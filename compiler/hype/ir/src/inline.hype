@@ -169,7 +169,7 @@ impl Inliner {
         out: &mut Function,
     ) -> Result<bool, OutOfMemory> {
         if !self.pick(program, finished, function, room)? {
-            return Ok(false)
+            return false
         }
         out.clear()
         out.slots.copy_from(&function.slots)?
@@ -215,7 +215,7 @@ impl Inliner {
         for id in function.variables.ids() {
             out.variables[id] = placed(&self.now, function.variables[id], NO_SHIFT)
         }
-        Ok(true)
+        return true
     }
 
     /// Finds the calls that are replaced, and where each block goes: whether there is anything to do.
@@ -273,7 +273,7 @@ impl Inliner {
                 }
             }
         }
-        Ok(is_changed || !self.picked.is_empty())
+        return is_changed || !self.picked.is_empty()
     }
 
     /// Writes the blocks of a callee on from the one written now, in the place of a call of it, and
@@ -366,7 +366,6 @@ impl Inliner {
             let ends = Op.Fresh(at:, size: callee.slots[id].size)
             out.insts.push(Inst(op: ends, class: .Nothing, origin: call_origin))?.drop()
         }
-        Ok(())
     }
 }
 
@@ -399,7 +398,7 @@ fn copy_marks(
     for nth in run {
         mut mark = from.marks[nth]
         if mark.before > before {
-            return Ok(nth)
+            return nth
         }
         mark.before = out.insts.len()
         mark.variable = Id.new(shift.variables + mark.variable.index())
@@ -410,7 +409,7 @@ fn copy_marks(
         }
         out.marks.push(mark)?
     }
-    Ok(run.end())
+    return run.end()
 }
 
 /// A variable whose home is by the values and the slots as they are in the function it goes to.
@@ -445,7 +444,7 @@ fn start(
     for nth in 0..block.params.len() {
         now[block.params.start() + nth] = ValueId.new(first + nth)
     }
-    Ok(started)
+    return started
 }
 
 /// An instruction of `from` as it is in `out`.
@@ -464,7 +463,7 @@ fn copied(
         op => op,
     }
     let op = op.by(|value| Ok(now[value.index()]))?
-    Ok(Inst(op:, class: inst.class, origin: shift.origin(inst.origin)))
+    return Inst(op:, class: inst.class, origin: shift.origin(inst.origin))
 }
 
 /// The function a call runs, where that is through a table that is known.
@@ -490,7 +489,7 @@ fn listed(
     for value in from.list(values) {
         buffer.push(now[value.index()])?
     }
-    out.push_list(buffer)
+    return out.push_list(buffer)?
 }
 
 /// The end of a block of `from` with its values as they are in `out`, and its blocks as they were.
@@ -501,12 +500,12 @@ fn ended(
     end: End,
     out: &mut Function,
 ) -> Result<End, OutOfMemory> {
-    match end {
-        .Jump(to:, args:) => Ok(.Jump(to:, args: listed(buffer, now, from, args, out)?)),
+    return match end {
+        .Jump(to:, args:) => .Jump(to:, args: listed(buffer, now, from, args, out)?),
         .Branch(test:, yes:, no:) =>
-            Ok(.Branch(test: test.by(|value| Ok(now[value.index()]))?, yes:, no:)),
-        .Return(values) => Ok(.Return(listed(buffer, now, from, values, out)?)),
-        .Stop => Ok(.Stop),
+            .Branch(test: test.by(|value| Ok(now[value.index()]))?, yes:, no:),
+        .Return(values) => .Return(listed(buffer, now, from, values, out)?),
+        .Stop => .Stop,
     }
 }
 

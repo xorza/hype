@@ -60,7 +60,7 @@ pub enum FromFault {
 fn may_refer(program: &Program, ty: TyId) -> Result<bool, OutOfMemory> {
     mut held = Vec<usize>.new(program.heap)
     params_held(program, ty, &mut held)?
-    Ok(!held.is_empty() || is_in_doubt(program, ty)? || region_count(program, ty)? > 0)
+    return !held.is_empty() || is_in_doubt(program, ty)? || region_count(program, ty)? > 0
 }
 
 /// What is wrong with `sources`, what `from` names for a declaration of `types`.
@@ -72,7 +72,7 @@ pub fn fault_of(
     let DeclaredTypes(params:, ret:, of:, self_of:) = types
     let is_ret_in_doubt = is_in_doubt(program, ret)?
     if !is_ret_in_doubt && region_count(program, ret)? == 0 {
-        return Ok(Some(.NoResult))
+        return Some(.NoResult)
     }
     for nth in 0..sources.len() {
         let param = sources[nth].param()
@@ -86,13 +86,13 @@ pub fn fault_of(
             _, _ => params[param],
         }
         if !may_refer(program, ty)? {
-            return Ok(Some(.NoReference(nth:, ty:)))
+            return Some(.NoReference(nth:, ty:))
         }
     }
     let is_known = !is_ret_in_doubt &&
         !params.iter().try_any(|ty| is_in_doubt(program, *ty))? &&
         is_by_rule(program, sources, params, ret, of)?
-    Ok(is_known.then(|| FromFault.Known))
+    return is_known.then(|| FromFault.Known)
 }
 
 /// `open`, which is `written` with arguments put in, or that itself, with what its result depends on: by the rule
@@ -120,59 +120,55 @@ pub fn settled_fn(
     // Those it is made with are settled too.
     let ret = settled(program, ret)?
     let params = settled_tys(program, params)?
-    Ok(
-        FnTy(
-            head: FnHead(
-                asyncness: open.head.asyncness,
-                result_from: .Settled(sources),
-                threads: open.head.threads,
-            ),
-            params: open.params,
-            ret: open.ret,
-            given: given_through(program, ret, NO_POSITIONS, open.ret)?,
-            given_params: given_params_through(program, params, NO_POSITIONS, open.params)?,
+    return FnTy(
+        head: FnHead(
+            asyncness: open.head.asyncness,
+            result_from: .Settled(sources),
+            threads: open.head.threads,
         ),
+        params: open.params,
+        ret: open.ret,
+        given: given_through(program, ret, NO_POSITIONS, open.ret)?,
+        given_params: given_params_through(program, params, NO_POSITIONS, open.params)?,
     )
 }
 
 /// `ty` with each `fn` in it settled.
 pub fn settled(program: &mut Program, ty: TyId) -> Result<TyId, OutOfMemory> {
-    Ok(
-        if program.types.facts(ty).has_open_sources {
-            subst(program, ty, NO_ARGS, .Open)?
-        } else {
-            ty
-        },
-    )
+    return if program.types.facts(ty).has_open_sources {
+        subst(program, ty, NO_ARGS, .Open)?
+    } else {
+        ty
+    }
 }
 
 fn settled_tys(program: &mut Program, tys: TysId) -> Result<TysId, OutOfMemory> {
     let types = &program.types
     if types.lists[tys].iter().any(|ty| types.facts(*ty).has_open_sources) {
-        subst_tys(program, tys, NO_ARGS, .Open)
+        return subst_tys(program, tys, NO_ARGS, .Open)?
     } else {
-        Ok(tys)
+        return tys
     }
 }
 
 fn settled_args(program: &mut Program, args: ArgsId) -> Result<ArgsId, OutOfMemory> {
     if program.types.args_facts(args).has_open_sources {
-        subst_args(program, args, NO_ARGS, .Open)
+        return subst_args(program, args, NO_ARGS, .Open)?
     } else {
-        Ok(args)
+        return args
     }
 }
 
 fn settled_lazy(program: &mut Program, ty: Lazy<TyId>) -> Result<Lazy<TyId>, OutOfMemory> {
-    Ok(if ty is .Done(Ok(ty)) { Lazy.Done(Ok(settled(program, ty)?)) } else { ty })
+    return if ty is .Done(Ok(ty)) { Lazy.Done(Ok(settled(program, ty)?)) } else { ty }
 }
 
 fn settled_trait(program: &mut Program, trait_ref: TraitRef) -> Result<TraitRef, OutOfMemory> {
-    Ok(TraitRef(def: trait_ref.def, args: settled_args(program, trait_ref.args)?))
+    return TraitRef(def: trait_ref.def, args: settled_args(program, trait_ref.args)?)
 }
 
 fn settled_stated(program: &mut Program, stated: Stated) -> Result<Stated, OutOfMemory> {
-    Ok(Stated(items: stated.items, tys: settled_tys(program, stated.tys)?))
+    return Stated(items: stated.items, tys: settled_tys(program, stated.tys)?)
 }
 
 /// Settles each `fn` type that the declarations read so far hold, once every fact of the structs is found. One
@@ -217,7 +213,7 @@ pub fn settle_fns(program: &mut Program) -> Result<(), OutOfMemory> {
         program.adts.fields[nth].ty = settled(program, program.adts.fields[nth].ty)?
     }
     settle_traits(program)?
-    settle_named(program)
+    settle_named(program)?
 }
 
 /// Those of what the traits, the impls and the bounds state.
@@ -249,7 +245,6 @@ fn settle_traits(program: &mut Program) -> Result<(), OutOfMemory> {
         let args = settled_args(program, program.traits.dyns_written[nth].ty.args)?
         program.traits.dyns_written[nth].ty.args = args
     }
-    Ok(())
 }
 
 /// Those of what waits for the values that types name, and of what an editor is told.
@@ -262,12 +257,11 @@ fn settle_named(program: &mut Program) -> Result<(), OutOfMemory> {
         let ty = settled(program, program.named_values.misplaced[nth].ty)?
         program.named_values.misplaced[nth].ty = ty
     }
-    let editor = program.editor.as_ref() else { return Ok(()) }
+    let editor = program.editor.as_ref() else { return }
     for (field:, ty:) in editor.record.open_field_tys(&program.types)? {
         let ty = settled(program, ty)?
         if program.editor.as_mut() is Some(editor) {
             editor.record.settle_field(field, ty)?
         }
     }
-    Ok(())
 }

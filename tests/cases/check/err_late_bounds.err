@@ -10,12 +10,12 @@ src/main.hype:29:31: error: `u16` does not implement `Small`
 src/main.hype:17:16: note: required by this impl
 impl<T: Small> Told for Held<T> {
                ^^^^
-src/main.hype:38:27: error: `u16` does not implement `Small`
+src/main.hype:37:27: error: `u16` does not implement `Small`
     let told: &dyn Told = &held
                           ^^^^^
 src/main.hype:17:16: note: required by this impl
 impl<T: Small> Told for Held<T> {
                ^^^^
-src/main.hype:44:42: error: nothing here states the argument of `T`: a call states it in `< >`
+src/main.hype:43:42: error: nothing here states the argument of `T`: a call states it in `< >`
     let _: Box<dyn Told> = Box.new(heap, Held(value: None))?
                                          ^^^^^^^^^^^^^^^^^

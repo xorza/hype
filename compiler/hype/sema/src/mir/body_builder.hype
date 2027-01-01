@@ -76,22 +76,20 @@ impl BodyBuilder {
         mut projections = SliceInterner<Projection>.new(heap)
         let whole = projections.intern(&[])?
         assert(whole == WHOLE)
-        Ok(
-            Self(
-                blocks: Vec.from(heap, [Draft(start: 0, reads_start: 0, end: None)])?,
-                entered: Vec.from(heap, [ENTRY])?,
-                statements: Vec.new(heap),
-                nodes: Vec.new(heap),
-                reads: Vec.new(heap),
-                pending: Vec.new(heap),
-                waiting: 0,
-                locals: Table.new(heap),
-                projections: projections.move(),
-                operands: Slices.new(heap),
-                cases: Slices.new(heap),
-                current: ENTRY,
-                projection: Vec.new(heap),
-            ),
+        return Self(
+            blocks: Vec.from(heap, [Draft(start: 0, reads_start: 0, end: None)])?,
+            entered: Vec.from(heap, [ENTRY])?,
+            statements: Vec.new(heap),
+            nodes: Vec.new(heap),
+            reads: Vec.new(heap),
+            pending: Vec.new(heap),
+            waiting: 0,
+            locals: Table.new(heap),
+            projections: projections.move(),
+            operands: Slices.new(heap),
+            cases: Slices.new(heap),
+            current: ENTRY,
+            projection: Vec.new(heap),
         )
     }
 
@@ -100,7 +98,7 @@ impl BodyBuilder {
         let block = BlockId.new(self.blocks.len())
         // The starts are set when it is entered.
         self.blocks.push(Draft(start: 0, reads_start: 0, end: None))?
-        Ok(block)
+        return block
     }
 
     /// Statements go to `block` from here: one that has none yet, after the last has ended.
@@ -112,7 +110,7 @@ impl BodyBuilder {
         entered.start = start
         entered.reads_start = self.reads.len()
         self.current = block
-        self.entered.push(block)
+        self.entered.push(block)?
     }
 
     /// Ends the block statements go to. One is entered before the next statement.
@@ -127,7 +125,6 @@ impl BodyBuilder {
         let block = &mut self.blocks[self.current.index()]
         assert(block.end is None)
         block.end = Some(end)
-        Ok(())
     }
 
     /// Ends the block where control leaves for good, as at a `return`: what is written after
@@ -139,13 +136,13 @@ impl BodyBuilder {
     ) -> Result<(), OutOfMemory> {
         self.end(terminator, node)?
         let unreached = self.block()?
-        self.enter(unreached)
+        self.enter(unreached)?
     }
 
     /// Nothing goes on from here: the block goes to itself, and what is written after it to one
     /// nothing reaches.
     local fn stop(self: &mut Self, node: NodeId) -> Result<(), OutOfMemory> {
-        self.leave(.Goto(self.current), node)
+        self.leave(.Goto(self.current), node)?
     }
 
     /// Goes on where `value` is `bits`, and to `fail` where it is not.
@@ -160,7 +157,7 @@ impl BodyBuilder {
         let cases = self.cases.push(&[Case(value: bits, target: next)])?
         let switch = Terminator.Switch(value:, cases:, otherwise: fail_)
         self.end(switch, node)?
-        self.enter(next)
+        self.enter(next)?
     }
 
     /// Calls `callee`, and goes on in a block of its own.
@@ -173,7 +170,7 @@ impl BodyBuilder {
     ) -> Result<(), OutOfMemory> {
         let next = self.block()?
         self.call_then(callee, args, dest, next, node)?
-        self.enter(next)
+        self.enter(next)?
     }
 
     /// Calls `callee`, which goes on to `next`.
@@ -186,7 +183,7 @@ impl BodyBuilder {
         node: NodeId,
     ) -> Result<(), OutOfMemory> {
         let args = self.operands.push(args)?
-        self.end(.Call(callee:, args:, dest:, next:), node)
+        self.end(.Call(callee:, args:, dest:, next:), node)?
     }
 
     /// The value a place holds ends. Whether it holds one there is decided later, by the
@@ -195,7 +192,7 @@ impl BodyBuilder {
     local fn drop_place(self: &mut Self, place: Place, node: NodeId) -> Result<(), OutOfMemory> {
         let next = self.block()?
         self.end(.Drop(place:, next:), node)?
-        self.enter(next)
+        self.enter(next)?
     }
 
     local fn push(
@@ -206,7 +203,7 @@ impl BodyBuilder {
     ) -> Result<(), OutOfMemory> {
         self.settle_reads()?
         self.statements.push(.Assign(place:, value:))?
-        self.nodes.push(node)
+        self.nodes.push(node)?
     }
 
     local fn begin_storage(
@@ -215,12 +212,12 @@ impl BodyBuilder {
         node: NodeId,
     ) -> Result<(), OutOfMemory> {
         self.statements.push(.StorageLive(local))?
-        self.nodes.push(node)
+        self.nodes.push(node)?
     }
 
     local fn end_storage(self: &mut Self, local: LocalId, node: NodeId) -> Result<(), OutOfMemory> {
         self.statements.push(.StorageDead(local))?
-        self.nodes.push(node)
+        self.nodes.push(node)?
     }
 
     /// Notes that `place` holds nothing from here on, as each part of it was taken.
@@ -233,13 +230,13 @@ impl BodyBuilder {
         )
         self.settle_reads()?
         self.statements.push(.Deinit(place))?
-        self.nodes.push(node)
+        self.nodes.push(node)?
     }
 
     /// Notes that the assignment or the end of a block that comes next reads `place`, which
     /// is written at `node`.
     local fn note_read(self: &mut Self, place: Place, node: NodeId) -> Result<(), OutOfMemory> {
-        self.pending.push((place:, node:))
+        self.pending.push((place:, node:))?
     }
 
     /// What is noted so far waits, while other statements are written before the one that reads it,
@@ -268,12 +265,11 @@ impl BodyBuilder {
             self.reads.push(Read(at:, place: pending.place, node: pending.node))?
         }
         self.pending.truncate(self.waiting)
-        Ok(())
     }
 
     /// A local that no scope ends, as its storage is the call's.
     local fn local(self: &mut Self, ty: TyId) -> Result<Place, OutOfMemory> {
-        Ok(Place.whole(self.locals.push(Local(ty:, name: None, known: None))?))
+        return Place.whole(self.locals.push(Local(ty:, name: None, known: None))?)
     }
 
     /// What a place holds one step inwards.
@@ -281,7 +277,7 @@ impl BodyBuilder {
         self.projection.clear()
         self.projection.push_all(&self.projections[of.projection])?
         self.projection.push(step)?
-        Ok(Place(local: of.local, projection: self.projections.intern(&self.projection)?))
+        return Place(local: of.local, projection: self.projections.intern(&self.projection)?)
     }
 
     /// The body, without the blocks nothing reaches, and its reads in the order of their points.
@@ -355,7 +351,7 @@ impl BodyBuilder {
             captured: captured.move(),
             env:,
         )
-        Ok((mir: mir.move(), reads: reads.move()))
+        return (mir: mir.move(), reads: reads.move())
     }
 
     /// Whether each block is reached from the entry.
@@ -372,7 +368,7 @@ impl BodyBuilder {
                 found.push(next)?
             }
         }
-        Ok(is_reached.move())
+        return is_reached.move()
     }
 }
 

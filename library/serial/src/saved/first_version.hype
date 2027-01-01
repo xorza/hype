@@ -56,7 +56,7 @@ fn heroes(heap: Heap) -> Result<Vec<Hero>, OutOfMemory> {
         )?,
         under: Some(Box.new(heap, under.move())?),
     )
-    Vec.from(heap, [first.move()])
+    return Vec.from(heap, [first.move()])?
 }
 
 /// How many bytes it has, and it: 21 types, from the struct on.

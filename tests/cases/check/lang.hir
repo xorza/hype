@@ -124,18 +124,19 @@ main.methods(n: i32, r: &i32) -> bool
       Call bool.flip: bool
         Literal true: bool
 main.options(flag: bool) -> Option<i32>
-  Block: Option<i32>
+  Block: Never
     Let: Result<i32, bool>
       Wild: Result<i32, bool>
       Variant Ok: Result<i32, bool>
         value: Literal 1: i32
-    value: If: Option<i32>
-      cond: Binding flag: bool
-      then: Block: Option<i32>
-        value: Variant Some: Option<i32>
-          value: Literal 2: i32
-      else: Block: Option<i32>
-        value: Variant None: Option<i32>
+    value: Return: Never
+      If: Option<i32>
+        cond: Binding flag: bool
+        then: Block: Option<i32>
+          value: Variant Some: Option<i32>
+            value: Literal 2: i32
+        else: Block: Option<i32>
+          value: Variant None: Option<i32>
 other."core is checked without a test runner"() -> u8
   Block: u8
     Block: ()
@@ -157,31 +158,32 @@ other.matched(r: Result<i32, bool>) -> i32
         Literal 0: i32
       Binding r: Result<i32, bool>
 other.names(flag: bool) -> Result<Option<i32>, bool>
-  Block: Result<Option<i32>, bool>
+  Block: Never
     Let some: Option<i32>
       Variant Some: Option<i32>
         value: Literal 1: i32
     Let none: Option<i32>
       Variant None: Option<i32>
-    value: Match: Result<Option<i32>, bool>
-      Arm: Result<Option<i32>, bool>
-        Variant Some: Option<i32>
-          value: Binding n: i32
-        If: Result<Option<i32>, bool>
-          cond: Binding flag: bool
-          then: Block: Never
-            value: Return: Never
-              Variant Err: Result<Option<i32>, bool>
-                error: Eq: bool
-                  Binding n: i32
-                  Literal 1: i32
-          else: Block: Result<Option<i32>, bool>
-            value: Variant Ok: Result<Option<i32>, bool>
-              value: Move: Option<i32>
-                Binding none: Option<i32>
-      Arm: Result<Option<i32>, bool>
-        Variant None: Option<i32>
-        Variant Ok: Result<Option<i32>, bool>
-          value: Variant Some: Option<i32>
-            value: Literal 2: i32
-      Binding some: Option<i32>
+    value: Return: Never
+      Match: Result<Option<i32>, bool>
+        Arm: Result<Option<i32>, bool>
+          Variant Some: Option<i32>
+            value: Binding n: i32
+          If: Result<Option<i32>, bool>
+            cond: Binding flag: bool
+            then: Block: Never
+              value: Return: Never
+                Variant Err: Result<Option<i32>, bool>
+                  error: Eq: bool
+                    Binding n: i32
+                    Literal 1: i32
+            else: Block: Result<Option<i32>, bool>
+              value: Variant Ok: Result<Option<i32>, bool>
+                value: Move: Option<i32>
+                  Binding none: Option<i32>
+        Arm: Result<Option<i32>, bool>
+          Variant None: Option<i32>
+          Variant Ok: Result<Option<i32>, bool>
+            value: Variant Some: Option<i32>
+              value: Literal 2: i32
+        Binding some: Option<i32>

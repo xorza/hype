@@ -61,7 +61,7 @@ impl Scope {
     ) -> Option<*mut Task> {
         mut group = group
         mut scope = scope
-        unsafe {
+        return unsafe {
             loop {
                 while group is Some(at) {
                     if (*at).first is Some(task) {

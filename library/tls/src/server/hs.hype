@@ -49,10 +49,10 @@ impl<A: Alloc> ServerState<A> {
         m: Message<A>,
     ) -> Result<(), Error> {
         if self is .ExpectTraffic(traffic) {
-            return traffic.handle(common, m.move())
+            return traffic.handle(common, m.move())?
         }
         if self is .Tls12(state) {
-            return state.handle(config, common, m.move())
+            return state.handle(config, common, m.move())?
         }
         *self = match replace(self, .Failed) {
             .ExpectClientHello(state) => state.move().handle(config, common, &m)?,
@@ -62,12 +62,12 @@ impl<A: Alloc> ServerState<A> {
             .ExpectFinished(state) => state.move().handle(config, common, &m)?,
             .ExpectTraffic(_) | .Tls12(_) | .Failed => unreachable(),
         }
-        return Ok(())
+        return
     }
 
     /// What there is once both sides agreed on keys.
     pub fn traffic(self: &mut Self) -> Option<&mut Traffic> {
-        match self {
+        return match self {
             .ExpectTraffic(traffic) => Some(traffic),
             .Tls12(state) => state.traffic(),
             _ => None,
@@ -161,7 +161,7 @@ impl<A: Alloc> ExpectClientHello<A> {
             signature_schemes: signature_schemes.move(),
         )
 
-        match suite {
+        return match suite {
             .Tls13(suite) => tls13
                 .CompleteClientHelloHandling(
                     config:,
@@ -170,7 +170,7 @@ impl<A: Alloc> ExpectClientHello<A> {
                     suite:,
                     chosen: chosen.move(),
                 )
-                .handle_client_hello(common, client_hello, parsed, encoded),
+                .handle_client_hello(common, client_hello, parsed, encoded)?,
             .Tls12(suite) => {
                 mut transcript = if config.client_auth is Some(_) {
                     transcript.move().start_hash_and_keep(suite.hash())
@@ -186,7 +186,7 @@ impl<A: Alloc> ExpectClientHello<A> {
                     suite,
                     chosen.move(),
                 )?
-                Ok(.Tls12(state.move()))
+                return .Tls12(state.move())
             },
         }
     }
@@ -229,7 +229,7 @@ impl<A: Alloc> ExpectClientHello<A> {
                 .PeerIncompatible(.SignatureAlgorithmsExtensionRequired),
             )
         }
-        Ok(sni.move())
+        return sni.move()
     }
 }
 
@@ -241,7 +241,7 @@ fn choose_version<A: Alloc>(
 ) -> Result<ProtocolVersion, PeerIncompatible> {
     if client_hello.extensions.supported_versions is Some(versions) {
         if versions.tls13 && highest == .Tls13 {
-            return Ok(.Tls13)
+            return .Tls13
         }
         if !versions.tls12 || is_retry {
             fail .Tls12NotOfferedOrEnabled
@@ -251,7 +251,7 @@ fn choose_version<A: Alloc>(
     } else if is_retry {
         fail .SupportedVersionsExtensionRequired
     }
-    Ok(.Tls12)
+    return .Tls12
 }
 
 /// The ways to sign that the client takes, where one of its suites for `version` is signed so.
@@ -261,9 +261,7 @@ fn usable_schemes<A: Alloc>(
     version: ProtocolVersion,
 ) -> Result<Vec<SignatureScheme, A>, OutOfMemory> {
     mut usable = Vec<SignatureScheme>.new(alloc)
-    let offered = client_hello.extensions.signature_schemes.as_ref() else {
-        return Ok(usable.move())
-    }
+    let offered = client_hello.extensions.signature_schemes.as_ref() else { return usable.move() }
     // Found once, as a hello has room for thousands of both.
     mut of_suites = Vec<SignatureScheme>.new(alloc)
     for suite in &TLS12_CIPHER_SUITES {
@@ -281,7 +279,7 @@ fn usable_schemes<A: Alloc>(
             usable.push(*scheme)?
         }
     }
-    Ok(usable.move())
+    return usable.move()
 }
 
 /// The first suite of the client's that this server has too and that goes with `key`, and of the groups that both have the best.
@@ -309,7 +307,7 @@ fn choose_suite_and_kx_group<A: Alloc>(
             .Tls12(suite) => key.choose_scheme(suite.sign()) is Some(_),
         }
         if suite.version() == version && is_usable {
-            return Ok((suite:, group:))
+            return (suite:, group:)
         }
     }
     fail .NoCipherSuitesInCommon
@@ -334,7 +332,7 @@ pub fn process_extensions<A: Alloc>(
     if !is_resumed && hello.extensions.server_name is Some(.SingleDnsName(_)) {
         extensions.server_name_ack = Some(())
     }
-    Ok(extensions.move())
+    return extensions.move()
 }
 
 /// The first of ours that is one of theirs.
@@ -349,7 +347,7 @@ fn select_protocol<A: Alloc>(
             }
         }
     }
-    None
+    return None
 }
 
 /// Whether two hellos ask for the same host, or both for none.

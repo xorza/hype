@@ -29,7 +29,7 @@ impl Trees {
         ast: Ast,
     ) -> Result<(), OutOfMemory> {
         let name = String.from(heap, file.name())?
-        self.files.insert(name.move(), (file: file.move(), ast: ast.move()))
+        self.files.insert(name.move(), (file: file.move(), ast: ast.move()))?
     }
 
     /// The module `file` as it is here, with its tree, where the text is the same. It is gone from here then.

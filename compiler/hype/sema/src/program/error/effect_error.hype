@@ -294,19 +294,19 @@ impl EffectError {
                 location: at,
             ),
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 
 /// What `callee` is in an error's text.
 fn callee_phrase(program: &Program, callee: EffectCallee) -> Result<String, OutOfMemory> {
-    match callee {
+    return match callee {
         .Function(callee) | .Given(def: callee, ..) | .Operation(callee) =>
-            String.from(program.heap, "`${item_name(program, callee)}`"),
-        .Fn => String.from(program.heap, "this `fn`"),
-        .Reference => String.from(program.heap, "a reference to its implementation"),
+            String.from(program.heap, "`${item_name(program, callee)}`")?,
+        .Fn => String.from(program.heap, "this `fn`")?,
+        .Reference => String.from(program.heap, "a reference to its implementation")?,
         .Implementation(effect_def) =>
-            String.from(program.heap, "this implementation of `${program.name(effect_def)}`"),
+            String.from(program.heap, "this implementation of `${program.name(effect_def)}`")?,
     }
 }
 

@@ -16,9 +16,9 @@ impl From<OutOfMemory> for NoEdit {
 
 /// Whether `edit` was made: a lack of memory is no reason that a person is told of.
 pub fn is_made(edit: Result<(), NoEdit>) -> Result<bool, OutOfMemory> {
-    match edit.move() {
-        Ok(_) => Ok(true),
-        Err(.Refused(_)) => Ok(false),
+    return match edit.move() {
+        Ok(_) => true,
+        Err(.Refused(_)) => false,
         Err(.OutOfMemory) => fail OutOfMemory(),
     }
 }
@@ -26,8 +26,8 @@ pub fn is_made(edit: Result<(), NoEdit>) -> Result<bool, OutOfMemory> {
 impl NoEdit {
     /// What the person is told.
     export fn told(self: Self) -> Result<String, OutOfMemory> {
-        match self.move() {
-            .Refused(why) => Ok(why.move()),
+        return match self.move() {
+            .Refused(why) => why.move(),
             .OutOfMemory => fail OutOfMemory(),
         }
     }

@@ -12,7 +12,7 @@ pub struct FieldElement { value: u16 }
 
 /// It, where it is < q.
 fn field_check_reduced(a: u16) -> Option<FieldElement> {
-    if a >= Q { None } else { Some(FieldElement(value: a)) }
+    return if a >= Q { None } else { Some(FieldElement(value: a)) }
 }
 
 /// Reduces a value a < 2q.
@@ -320,7 +320,7 @@ impl NttElement {
             f.f[2 * i] = field_check_reduced(u16.wrapping_from(d & 0b1111_1111_1111))?
             f.f[2 * i + 1] = field_check_reduced(u16.wrapping_from(d >> 12))?
         }
-        Some(f)
+        return Some(f)
     }
 
     /// Multiplies the two.

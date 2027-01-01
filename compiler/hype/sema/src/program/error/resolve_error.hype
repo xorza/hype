@@ -700,7 +700,7 @@ impl ResolveError {
                 (message: String.from(program.heap, what)?, location: at)
             },
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 
@@ -736,8 +736,8 @@ pub enum Holder { Module, Impl, ImplOfTrait, Trait, Effect, Variant }
 
 /// What keeps something from where it is named, that `seen` sees.
 fn private_to(program: &Program, seen: Audience) -> Result<String, OutOfMemory> {
-    match seen {
-        .Module => String.from(program.heap, "is private to its module"),
+    return match seen {
+        .Module => String.from(program.heap, "is private to its module")?,
         .Under(path) => {
             mut text = String.from(program.heap, "is private to `")?
             mut separator = ""
@@ -746,13 +746,13 @@ fn private_to(program: &Program, seen: Audience) -> Result<String, OutOfMemory> 
                 separator = "."
             }
             text.append("` and the modules under it")?
-            Ok(text.move())
+            text.move()
         },
-        .Package => String.from(program.heap, "is private to its package"),
+        .Package => String.from(program.heap, "is private to its package")?,
         .Everyone => panic("every module sees what is `export`"),
     }
 }
 
 fn not_declared(program: &Program, at: Location) -> Result<String, OutOfMemory> {
-    String.from(program.heap, "`${text_at(program, at)}` is not declared")
+    return String.from(program.heap, "`${text_at(program, at)}` is not declared")?
 }

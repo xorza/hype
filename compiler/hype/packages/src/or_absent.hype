@@ -5,9 +5,9 @@ use core.io_error.IoError
 /// What was read, and `None` where it cannot be, which is as if it were not there. A lack of memory says nothing of what is
 /// there, and stays an error.
 export fn or_absent<T>(read: Result<T, IoError>) -> Result<Option<T>, OutOfMemory> {
-    match read.move() {
-        Ok(value) => Ok(Some(value.move())),
+    return match read.move() {
+        Ok(value) => Some(value.move()),
         Err(.OutOfMemory) => fail OutOfMemory(),
-        Err(_) => Ok(None),
+        Err(_) => None,
     }
 }

@@ -95,22 +95,22 @@ impl Choice {
             }
         }
         choice.fixed = roots.fixed.move()
-        Ok(choice.move())
+        return choice.move()
     }
 
     /// Asks for a release, which the manifest at `by` depends on.
     export fn ask(self: &mut Self, release: &Release, by: &Str) -> Result<(), Conflict> {
         let heap = self.heap
         if self.is_fixed(&release.name, release.origin.at, by)? {
-            return Ok(())
+            return
         }
         let node = self.node(Some(&release.name), release.origin.copy(heap)?, by)?
-        self.add_candidate(&release.name, node, by)
+        self.add_candidate(&release.name, node, by)?
     }
 
     /// Whether the package `name` is none to choose, where `by` asks for it at `at`.
     fn is_fixed(self: &Self, name: &PackageName, at: At, by: &Str) -> Result<bool, Conflict> {
-        match self.fixed.get(&name.text) {
+        return match self.fixed.get(&name.text) {
             Some(.Folder(folder:, version: Some(version), naming: .Dependency, ..)) => {
                 if at is .Tag(asked) && *version < asked {
                     fail .OldFolder(
@@ -121,10 +121,10 @@ impl Choice {
                         by: String.from(self.heap, by)?,
                     )
                 }
-                Ok(true)
+                true
             },
-            Some(_) => Ok(true),
-            None => Ok(false),
+            Some(_) => true,
+            None => false,
         }
     }
 
@@ -144,7 +144,7 @@ impl Choice {
                     None => self.nodes[place].name = Some(name.copy(heap)?),
                 }
             }
-            return Ok(place)
+            return place
         }
         let place = self.nodes.len()
         if place == NODES_MAX {
@@ -162,7 +162,7 @@ impl Choice {
             ),
         )?
         self.places.insert(origin.move(), place)?
-        Ok(place)
+        return place
     }
 
     /// Adds `node` to those of the package `name`, all of which are from one folder of one repository.
@@ -176,10 +176,10 @@ impl Choice {
         let candidates = self.names.get_mut(&name.text) else {
             let name = String.from(heap, name.text.as_str())?
             self.names.insert(name.move(), Vec.from(heap, [node])?)?
-            return Ok(())
+            return
         }
         if candidates.contains(&node) {
-            return Ok(())
+            return
         }
         let origin = &self.nodes[node].origin
         for known in candidates {
@@ -203,12 +203,11 @@ impl Choice {
             }
         }
         candidates.push(node)?
-        Ok(())
     }
 
     /// The next package to read, whose manifest may ask for others.
     export fn wanted(self: &Self) -> Option<Wanted> {
-        (self.given_count < self.nodes.len()).then(|| self.wanted_at(self.given_count))
+        return (self.given_count < self.nodes.len()).then(|| self.wanted_at(self.given_count))
     }
 
     fn wanted_at(self: &Self, node: usize) -> Wanted {
@@ -221,7 +220,6 @@ impl Choice {
         assert(self.given_count < self.nodes.len())
         self.follow(self.given_count, fetched)?
         self.given_count += 1
-        Ok(())
     }
 
     /// Chooses among the releases of each name, once every package was given. What it asks for is [told](Choice.tell)
@@ -234,7 +232,7 @@ impl Choice {
         for (key: name, value: nodes) in &self.names {
             match self.latest(name, nodes)? {
                 .Node(node) => latest.push(node)?,
-                .History(history) => return Ok(.History(history)),
+                .History(history) => return .History(history),
             }
         }
         mut names = Map<String, Taken>.new(heap)
@@ -270,7 +268,7 @@ impl Choice {
             }
             releases.push(SettledRelease(origin: node.origin.copy(heap)?, needs: needs.move()))?
         }
-        Ok(.Settled(Settled(releases: releases.move(), names: names.move())))
+        return .Settled(Settled(releases: releases.move(), names: names.move()))
     }
 
     /// The packages that a question is of, which are at two commits of one repository.
@@ -279,7 +277,7 @@ impl Choice {
     }
 
     export fn tell(self: &mut Self, history: History, holds: bool) -> Result<(), OutOfMemory> {
-        self.histories.insert(history, holds)
+        self.histories.insert(history, holds)?
     }
 
     /// The one of `nodes`, those of the package `name`, that has all the others in its history: of
@@ -288,7 +286,7 @@ impl Choice {
         mut best = nodes[0]
         for node in &nodes[1..] {
             let history = History(later: best, earlier: *node)
-            let is_later = self.is_later(history) else { return Ok(.History(history)) }
+            let is_later = self.is_later(history) else { return .History(history) }
             if !is_later {
                 best = *node
             }
@@ -299,7 +297,7 @@ impl Choice {
                 continue
             }
             let history = History(later: best, earlier: *node)
-            let is_later = self.is_later(history) else { return Ok(.History(history)) }
+            let is_later = self.is_later(history) else { return .History(history) }
             if !is_later {
                 fail .NoLatest(
                     name: String.from(self.heap, name)?,
@@ -308,12 +306,12 @@ impl Choice {
                 )
             }
         }
-        Ok(.Node(best))
+        return .Node(best)
     }
 
     /// `None` where it was not told yet, and versions do not say it.
     fn is_later(self: &Self, history: History) -> Option<bool> {
-        match self.nodes[history.later].origin.at, self.nodes[history.earlier].origin.at {
+        return match self.nodes[history.later].origin.at, self.nodes[history.earlier].origin.at {
             .Tag(version), .Tag(other) => Some(version > other),
             _, _ => self.histories.get(&history).map(|holds| *holds),
         }
@@ -322,7 +320,7 @@ impl Choice {
     /// Asks for what the package at `node` depends on.
     fn follow(self: &mut Self, node: usize, fetched: &Fetched) -> Result<(), Conflict> {
         let heap = self.heap
-        let manifest = fetched.manifest.as_ref() else { return Ok(()) }
+        let manifest = fetched.manifest.as_ref() else { return }
         let name = manifest.name()
         let origin = self.nodes[node].origin.copy(heap)?
         let path = fetched.path.as_str()
@@ -335,7 +333,7 @@ impl Choice {
                 let by = String.from(heap, self.nodes[node].by.as_str())?
                 self.nodes[node].name = Some(name.copy(heap)?)
                 if self.is_fixed(name, origin.at, &by)? {
-                    return Ok(())
+                    return
                 }
                 self.add_candidate(name, node, &by)?
             },
@@ -371,7 +369,6 @@ impl Choice {
             })?
         }
         self.nodes[node].needs = needs.move()
-        Ok(())
     }
 }
 
@@ -381,11 +378,9 @@ fn other_name(
     found: &PackageName,
     by: &Str,
 ) -> Result<Conflict, OutOfMemory> {
-    Ok(
-        Conflict.OtherName(
-            name: String.from(heap, name.text.as_str())?,
-            found: String.from(heap, found.text.as_str())?,
-            by: String.from(heap, by)?,
-        ),
+    return Conflict.OtherName(
+        name: String.from(heap, name.text.as_str())?,
+        found: String.from(heap, found.text.as_str())?,
+        by: String.from(heap, by)?,
     )
 }

@@ -19,7 +19,7 @@ fn hash_of<T: Hash>(value: T) -> u64 {
 }
 
 fn text<T: Show>(heap: Heap, value: T) -> Result<String, OutOfMemory> {
-    String.from(heap, "${value}")
+    return String.from(heap, "${value}")?
 }
 
 fn shown{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -32,7 +32,6 @@ fn shown{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let read: Result<Vec<u8>, IoError> = Ok(Vec.from(heap, [104, 105])?)
     Out.print("${done} ${read}")
     assert(text(heap, [7_u8])? == text(heap, &[7_u8])?)
-    Ok(())
 }
 
 fn ordered(heap: Heap) -> Result<(), OutOfMemory> {
@@ -60,7 +59,6 @@ fn ordered(heap: Heap) -> Result<(), OutOfMemory> {
                 [Vec.from(heap, [1_u8])?, Vec.from(heap, [1, 5])?, Vec.from(heap, [2])?],
             )?,
     )
-    Ok(())
 }
 
 fn hashed(heap: Heap) -> Result<(), OutOfMemory> {
@@ -95,7 +93,6 @@ fn hashed(heap: Heap) -> Result<(), OutOfMemory> {
     mut boxes = OrderedMap<Box<u32>, i32>.new(heap)
     boxes.insert(Box.new(heap, 7)?, 70)?
     assert(boxes.remove(&7_u32) == Some(70))
-    Ok(())
 }
 
 fn copied{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -123,12 +120,11 @@ fn copied{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut texts = Vec.from(heap, ["a", "b"])?
     texts.as_mut_slice().copy_from(&["c", "d"])
     Out.print(texts.move())
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     shown(heap)?
     ordered(heap)?
     hashed(heap)?
-    copied(heap)
+    copied(heap)?
 }

@@ -28,7 +28,7 @@ fn env_of(heap: Heap, set: &[Variable]) -> Result<GivenEnv, OutOfMemory> {
             None => env.set_not_utf8(one.name)?,
         }
     }
-    Ok(env.move())
+    return env.move()
 }
 
 comptime ALL = [Folder.Config, .Data, .State, .Cache]
@@ -40,7 +40,6 @@ fn assert_places(heap: Heap, set: &[Variable], places: &Array<&Str, 4>) -> Resul
             assert(ALL[nth].of(heap, "hype") == Ok(String.from(heap, places[nth])?))
         }
     }
-    Ok(())
 }
 
 fn assert_errors(
@@ -53,7 +52,6 @@ fn assert_errors(
             assert(ALL[nth].of(heap, "hype") == Err(error[nth]))
         }
     }
-    Ok(())
 }
 
 @when(target.os == .Linux)

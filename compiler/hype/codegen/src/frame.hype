@@ -68,7 +68,7 @@ pub comptime WHOLE_FLOAT: u64 = 16
 /// that it reads.
 pub fn bounded(end: u64, saved: u64, came: u64) -> Option<u64> {
     let size = multiple_from(saturating_add(end, saved), ALIGN)
-    (saturating_add(size, came) <= SIZE_MAX).then(|| size - saved)
+    return (saturating_add(size, came) <= SIZE_MAX).then(|| size - saved)
 }
 
 impl Frame {
@@ -126,14 +126,14 @@ impl Frame {
         for (value:, offset:) in &plan.came_on_stack {
             came = max(came, *offset + function.insts[*value].class.bytes())
         }
-        let size = bounded(end, saved, came) else { return Ok(false) }
+        let size = bounded(end, saved, came) else { return false }
         self.size = size
         self.record = size + saved
         // Those the caller passed on the stack are read where they came.
         for (value:, offset:) in &plan.came_on_stack {
             self.spills[value.index()] = Some(self.record + RECORD_SIZE + *offset)
         }
-        Ok(true)
+        return true
     }
 
     /// Finds what the frame holds, that which is named most for each of its bytes first.
@@ -187,7 +187,6 @@ impl Frame {
             // The greater share first: a.uses / a.size > b.uses / b.size.
             (u64.from(b.uses) * a.share()).cmp(&(u64.from(a.uses) * b.share()))
         })
-        Ok(())
     }
 
     /// Counts the slot that a load is of which an instruction, or a block's end, does itself.

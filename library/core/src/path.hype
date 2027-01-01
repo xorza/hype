@@ -16,7 +16,7 @@ export fn name(path: &Str) -> Option<&Str> {
     let bytes = path.as_bytes()
     let end = end_of_names(bytes, bytes.len())
     let name = &path[start_of_name(bytes, end)..end]
-    if name.is_empty() || name == "." || name == ".." { None } else { Some(name) }
+    return if name.is_empty() || name == "." || name == ".." { None } else { Some(name) }
 }
 
 /// The path without its last name, which is empty of a name alone, or `None` of a root and of an
@@ -25,7 +25,7 @@ export fn parent(path: &Str) -> Option<&Str> {
     let bytes = path.as_bytes()
     let end = end_of_names(bytes, bytes.len())
     let start = start_of_name(bytes, end)
-    if start == end { None } else { Some(&path[..end_of_names(bytes, start)]) }
+    return if start == end { None } else { Some(&path[..end_of_names(bytes, start)]) }
 }
 
 /// What follows the last `.` of its last name, or `None` where there is none past the name's first
@@ -33,13 +33,13 @@ export fn parent(path: &Str) -> Option<&Str> {
 export fn extension(path: &Str) -> Option<&Str> {
     let name = name(path)?
     let at = dot_of(name)?
-    Some(&name[at + 1..])
+    return Some(&name[at + 1..])
 }
 
 /// Its last name without the extension and the `.` before it.
 export fn stem(path: &Str) -> Option<&Str> {
     let name = name(path)?
-    Some(match dot_of(name) {
+    return Some(match dot_of(name) {
         Some(at) => &name[..at],
         None => name,
     })
@@ -56,12 +56,12 @@ export fn join<A: Alloc>(alloc: A, folder: &Str, path: &Str) -> Result<String<A>
     if own.is_absolute || own.volume > 0 {
         // It says where it is by itself.
         joined.append(path)?
-        return Ok(joined.move())
+        return joined.move()
     }
     joined.append(if own.is_at_top { &folder[..above.volume] } else { folder })?
     if has_mark(bytes) {
         push_names(&mut joined, path)?
-        return Ok(joined.move())
+        return joined.move()
     }
     // `C:/a` is not what `a` is in the folder `C:`.
     let is_bare = above.volume == bytes.len() && !above.is_absolute
@@ -69,7 +69,7 @@ export fn join<A: Alloc>(alloc: A, folder: &Str, path: &Str) -> Result<String<A>
         joined.append("/")?
     }
     joined.append(path)?
-    Ok(joined.move())
+    return joined.move()
 }
 
 /// Goes from the folder `joined`, which starts with `\\?\`, by each name of `path`.
@@ -94,7 +94,6 @@ fn push_names<A: Alloc>(joined: &mut String<A>, path: &Str) -> Result<(), OutOfM
     if root(joined.as_str().as_bytes()).volume == joined.len() {
         joined.append("\\")?
     }
-    Ok(())
 }
 
 /// `path` with a `/` between its names on every system, so that one is shown alike however it was written: one that
@@ -103,7 +102,7 @@ export fn slashed<A: Alloc>(alloc: A, path: &Str) -> Result<String<A>, OutOfMemo
     mut text = String.new(alloc)
     if target.os != .Windows || has_mark(path.as_bytes()) {
         text.append(path)?
-        return Ok(text.move())
+        return text.move()
     }
     for (at: nth, item: part) in path.split('\\').enumerate() {
         if nth > 0 {
@@ -111,7 +110,7 @@ export fn slashed<A: Alloc>(alloc: A, path: &Str) -> Result<String<A>, OutOfMemo
         }
         text.append(part)?
     }
-    Ok(text.move())
+    return text.move()
 }
 
 /// Whether `path` starts with the names of the folder `folder` and goes on: by their texts, so each is to be
@@ -236,7 +235,7 @@ fn start_of_name(path: &[u8], end: usize) -> usize {
 
 fn dot_of(name: &Str) -> Option<usize> {
     let at = name.rfind('.')?
-    if at == 0 { None } else { Some(at) }
+    return if at == 0 { None } else { Some(at) }
 }
 
 test "a path is shown with one separator" fn(heap: Heap) {

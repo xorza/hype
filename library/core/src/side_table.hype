@@ -48,24 +48,24 @@ impl<T, V, A: Alloc> SideTable<T, V, A> {
         if number == 0 {
             self.entries.push(Entry(id:, value: value.move()))?
             *self.place_mut(id) = u32.from(end)
-            return Ok(None)
+            return None
         }
         let entry = &mut self.entries[number]
         if id.version < entry.id.version {
-            return Ok(Some(value.move()))
+            return Some(value.move())
         }
         entry.id = id
-        Ok(Some(replace(&mut entry.value, value.move())))
+        return Some(replace(&mut entry.value, value.move()))
     }
 
     export fn get(self: &Self, id: Id<T>) -> Option<&V> {
         let number = self.find(id)?
-        Some(&self.entries[number].value)
+        return Some(&self.entries[number].value)
     }
 
     export fn get_mut(self: &mut Self, id: Id<T>) -> Option<&mut V> {
         let number = self.find(id)?
-        Some(&mut self.entries[number].value)
+        return Some(&mut self.entries[number].value)
     }
 
     export fn contains(self: &Self, id: Id<T>) -> bool {
@@ -83,7 +83,7 @@ impl<T, V, A: Alloc> SideTable<T, V, A> {
         }
         *self.place_mut(last.id) = u32.from(number)
         let Entry(value:, ..) = replace(&mut self.entries[number], last.move())
-        Some(value.move())
+        return Some(value.move())
     }
 
     /// Ends every value, and keeps the memory.
@@ -131,7 +131,11 @@ impl<T, V, A: Alloc> SideTable<T, V, A> {
             return None
         }
         let there = self.entries[number].id
-        if there.slot == id.slot && there.version == id.version { Some(number) } else { None }
+        return if there.slot == id.slot && there.version == id.version {
+            Some(number)
+        } else {
+            None
+        }
     }
 
     /// Makes the page of the slot of `id` where there is none.
@@ -144,7 +148,6 @@ impl<T, V, A: Alloc> SideTable<T, V, A> {
         if page is None {
             *page = Some(Box.new(self.alloc, Array.filled(0))?)
         }
-        Ok(())
     }
 
     /// Where the number of the entry for the slot of `id` stands, whose page there is.
@@ -161,7 +164,7 @@ impl<T, V, A: Alloc> Iterator for Iter<T, V, A> {
 
     fn next(self: &mut Self) -> Option<(id: Id<T>, value: &V)> {
         let entry = self.entries.next()?
-        Some((id: entry.id, value: &entry.value))
+        return Some((id: entry.id, value: &entry.value))
     }
 
     fn left_min(self: &Self) -> usize {
@@ -176,7 +179,7 @@ impl<T, V, A: Alloc> Iterator for IterMut<T, V, A> {
 
     fn next(self: &mut Self) -> Option<(id: Id<T>, value: &mut V)> {
         let entry = self.entries.next()?
-        Some((id: entry.id, value: &mut entry.value))
+        return Some((id: entry.id, value: &mut entry.value))
     }
 
     fn left_min(self: &Self) -> usize {
@@ -218,7 +221,7 @@ impl<T, V, A: Alloc> Iterator for Drain<T, V, A> {
 
     fn next(self: &mut Self) -> Option<(id: Id<T>, value: V)> {
         let Entry(id:, value:) = self.entries.pop()?
-        Some((id:, value: value.move()))
+        return Some((id:, value: value.move()))
     }
 
     fn left_min(self: &Self) -> usize {

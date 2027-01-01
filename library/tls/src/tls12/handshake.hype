@@ -25,7 +25,7 @@ pub fn signed_server_kx<A: Alloc>(
     message.push_all(&randoms.client.bytes)?
     message.push_all(&randoms.server.bytes)?
     params.encode(&mut message)?
-    Ok(message.move())
+    return message.move()
 }
 
 /// Sends one message of the handshake, and notes it.
@@ -36,7 +36,7 @@ pub fn emit<A: Alloc>(
 ) -> Result<(), OutOfMemory> {
     let m = PlainMessage.build_handshake(common.alloc, .Tls12, message)?
     transcript.add(&m.payload)?
-    common.send_msg(&m)
+    common.send_msg(&m)?
 }
 
 /// Says that what follows is sealed, and ends the handshake of this side with it.
@@ -52,7 +52,7 @@ pub fn emit_ccs_and_finished<A: Alloc>(
     )
     let verify_data = secrets.verify_data(&transcript.current_hash(), common.side)
     let finished = Payload(bytes: Vec.from_slice(common.alloc, &verify_data)?)
-    emit(common, transcript, &.Finished(finished.move()))
+    emit(common, transcript, &.Finished(finished.move()))?
 }
 
 /// Takes the message after which what the other side sends is sealed.
@@ -69,7 +69,7 @@ pub fn receive_ccs<A: Alloc>(
     // Note: msgs layer validates trivial contents of CCS.
     let decrypter = secrets.decrypter(common.side)
     common.record_layer.set_message_decrypter(.Tls12(decrypter.move()))
-    return Ok(())
+    return
 }
 
 /// Takes the message that ends the handshake of the other side.
@@ -90,7 +90,7 @@ pub fn receive_finished<A: Alloc>(
         fail common.send_fatal_alert(.DecryptError, .DecryptError)
     }
     transcript.add(encoded)?
-    return Ok(())
+    return
 }
 
 /// Everything has been set up: what comes are the bytes of a program.
@@ -99,5 +99,5 @@ pub fn receive_traffic<A: Alloc>(common: &mut CommonState<A>, m: &Message<A>) ->
         .ApplicationData(payload) => common.take_received_plaintext(*payload)?,
         _ => fail inappropriate_message(m),
     }
-    return Ok(())
+    return
 }

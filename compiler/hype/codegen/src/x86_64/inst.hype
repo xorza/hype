@@ -674,6 +674,5 @@ impl Inst {
             .XorFp(rd:, rn:, rm:) =>
                 out.vex(packed(0x57), .Least, rd.number, rn.number, rm.number)?,
         }
-        Ok(())
     }
 }

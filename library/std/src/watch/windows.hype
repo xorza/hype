@@ -96,7 +96,7 @@ local unsafe fn start(root: &Str, below: Below) -> Result<usize, WatchError> {
                 WatchError.from(error(code))
             }
         }
-        Ok(watched.address())
+        return watched.address()
     }
 }
 
@@ -130,7 +130,7 @@ unsafe fn events(watched: *mut Watched) -> *mut u32 {
 }
 
 local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
-    unsafe { Operation.wait(&mut (*at(number)).operation).await() }
+    unsafe { Operation.wait(&mut (*at(number)).operation).await()? }
 }
 
 local unsafe fn take(
@@ -146,7 +146,7 @@ local unsafe fn take(
         let code = if is_told != 0 { 0 } else { last_error() }
         if (*watched).is_over || code != 0 && code != ERROR_NOTIFY_ENUM_DIR {
             (*watched).is_over = true
-            return give("", .Gone)
+            return give("", .Gone)?
         }
         if len > 0 {
             tell_all(events(watched), give)?
@@ -156,7 +156,6 @@ local unsafe fn take(
         // Only now, as what came is told anew after a lack of memory. Where that is refused the next call says so.
         ask(watched).drop()
     }
-    Ok(())
 }
 
 /// Each a `FILE_NOTIFY_INFORMATION`: how far the next is, or 0, what came, the bytes of the path below the root, and the path.
@@ -174,7 +173,7 @@ unsafe fn tell_all(
         }
         tell(units, what, &mut room, give)?
         if next == 0 {
-            return Ok(())
+            return
         }
         event = unsafe { event.add(usize.from(next) / 4) }
     }
@@ -190,7 +189,7 @@ fn tell(
     give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
 ) -> Result<(), OutOfMemory> {
     if units.len() > UNITS_MAX {
-        return give("", .AllBelow)
+        return give("", .AllBelow)?
     }
     for unit in units.iter_mut() {
         if *unit == 0x5c {
@@ -200,13 +199,13 @@ fn tell(
     let is_new = what == FILE_ACTION_ADDED || what == FILE_ACTION_RENAMED_NEW_NAME
     let len = write_utf8(units, room)
     // One that is no text is an error of the list.
-    let path = Str.from_bytes(&room.as_slice()[..len]) else { return give("", .AllBelow) }
+    let path = Str.from_bytes(&room.as_slice()[..len]) else { return give("", .AllBelow)? }
     match start_of_short_name(path) {
         Some(at) => {
             let len = if at > 0 { at - 1 } else { 0 }
-            give(&path[..len], .AllBelow)
+            give(&path[..len], .AllBelow)?
         },
-        None => give(path, if is_new { Where.AllBelow } else { Where.Itself }),
+        None => give(path, if is_new { Where.AllBelow } else { Where.Itself })?,
     }
 }
 
@@ -225,7 +224,7 @@ fn start_of_short_name(path: &Str) -> Option<usize> {
         }
         start += bytes.len() + 1
     }
-    None
+    return None
 }
 
 /// Eight, a dot and three.

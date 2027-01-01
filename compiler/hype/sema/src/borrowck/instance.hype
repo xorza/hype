@@ -18,7 +18,7 @@ local fn declared(body: Body, program: &Program) -> Option<Instance> {
     if program.defs.signatures[body.def] != .Done(Ok(body.signature)) {
         return None
     }
-    match program.defs.trait_fns.get(&body.def) {
+    return match program.defs.trait_fns.get(&body.def) {
         Some(of_trait) => Some(*of_trait),
         None => specialized(program, body.def),
     }
@@ -30,9 +30,9 @@ local fn param_region(
     of: CheckedBody,
     position: usize,
 ) -> Result<Option<DeclaredRegion>, OutOfMemory> {
-    match declared_region(of, RESULT, position)? {
-        .Written(..) => Ok(None),
-        region => Ok(Some(region)),
+    return match declared_region(of, RESULT, position)? {
+        .Written(..) => None,
+        region => Some(region),
     }
 }
 
@@ -63,7 +63,6 @@ local fn declared_region(
             found = Some(region)
         }
         next += count
-        Ok(())
     })?
-    Ok(found else { panic("a region of its type") })
+    return found else { panic("a region of its type") }
 }

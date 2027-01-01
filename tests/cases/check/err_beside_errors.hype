@@ -10,7 +10,7 @@ struct Chain { }
 impl Iterator for Chain {
     type Item = Peek<Chain>
 
-    fn next(self: &mut Self) -> Option<Peek<Chain>> { None }
+    fn next(self: &mut Self) -> Option<Peek<Chain>> { return None }
 }
 fn ended(chain: Chain) { }
 

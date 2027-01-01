@@ -119,7 +119,6 @@ impl Tasks {
                 job(handed.take()).await()
             }).await()?
         }
-        Ok(())
     }
 
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
@@ -132,8 +131,8 @@ impl Tasks {
         mut result: Option<Result<T, E>> = None
         let given = unsafe { Given.new(&mut result) }
         let is_late = Tasks.stop_after(time, async || given.put(job().await())).await()
-        match result_of(result.move()) {
-            Ok(value) => Ok(value.move()),
+        return match result_of(result.move()) {
+            Ok(value) => value.move(),
             Err(error) => fail if is_late { E.from(.TimedOut) } else { error.move() },
         }
     }
@@ -181,7 +180,7 @@ pub async unsafe fn run_each<@must_close T: Send>{Tasks}(
         if nth == places.len() {
             places.push(unsafe { Place.new(heap, job, call)? })?
         }
-        let item = next().await() else { return Ok(None) }
-        Ok(Some(Job(closure: unsafe { places[nth].start(item.move()) })))
-    }).await()
+        let item = next().await() else { return None }
+        return Some(Job(closure: unsafe { places[nth].start(item.move()) }))
+    }).await()?
 }

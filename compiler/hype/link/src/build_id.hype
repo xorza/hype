@@ -50,14 +50,14 @@ fn after(start: &[u8], at: usize, mark: &[u8]) -> Result<usize, BuildId> {
     if &start[at..end] != mark {
         fail .Unknown
     }
-    Ok(end)
+    return end
 }
 
 fn word(start: &[u8], at: usize) -> Result<usize, BuildId> {
     if start.len() < at + 4 {
         fail .Past(at + 4)
     }
-    Ok(usize.from(u32.from_le(&start[at..])))
+    return usize.from(u32.from_le(&start[at..]))
 }
 
 fn in_elf(start: &[u8]) -> Result<usize, BuildId> {
@@ -69,7 +69,7 @@ fn in_elf(start: &[u8]) -> Result<usize, BuildId> {
         if word(start, header)? == PT_NOTE {
             // Its one note has a name of 4 bytes, and is of the kind `NT_GNU_BUILD_ID`.
             let mark = [4_u8, 0, 0, 0, 16, 0, 0, 0, 3, 0, 0, 0, 0x47, 0x4e, 0x55, 0]
-            return after(start, word(start, header + 8)?, &mark)
+            return after(start, word(start, header + 8)?, &mark)?
         }
     }
     fail .Unknown
@@ -79,7 +79,7 @@ fn in_macho(start: &[u8]) -> Result<usize, BuildId> {
     mut command = 32_usize
     for _ in 0..word(start, 16)? {
         if word(start, command)? == LC_UUID {
-            return Ok(command + 8)
+            return command + 8
         }
         command += word(start, command + 4)?
     }
@@ -98,7 +98,7 @@ fn in_pe(start: &[u8]) -> Result<usize, BuildId> {
         if addr <= entry && entry < addr + word(start, section + 16)? {
             let at = word(start, section + 20)? + entry - addr
             // `PointerToRawData`, the last of the entry.
-            return after(start, word(start, at + pe.DEBUG_ENTRY_LEN - 4)?, pe.PDB_MARK.as_bytes())
+            return after(start, word(start, at + pe.DEBUG_ENTRY_LEN - 4)?, pe.PDB_MARK.as_bytes())?
         }
     }
     fail .Unknown

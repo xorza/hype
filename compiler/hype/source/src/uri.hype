@@ -7,12 +7,12 @@ use std.percent
 /// The URI of the file at `path`, a path from the root: one for each path, whichever way an editor
 /// would escape it.
 export fn of_path(heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
-    of_path_on(&target.os, heap, path)
+    return of_path_on(&target.os, heap, path)?
 }
 
 /// The path of the file that `uri` names, or `None` for what is on no disk.
 export fn path_of(heap: Heap, uri: &Str) -> Result<Option<String>, OutOfMemory> {
-    path_on(&target.os, heap, uri)
+    return path_on(&target.os, heap, uri)?
 }
 
 comptime SCHEME: &Str = "file://"
@@ -21,13 +21,13 @@ fn of_path_on(os: &Os, heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
     mut uri = String.from(heap, SCHEME)?
     if *os != .Windows {
         uri.append("${percent.of(path, .Slashes)}")?
-        return Ok(uri.move())
+        return uri.move()
     }
     let path = path.replace(heap, '\\', "/")?
     mut rest = path.as_str()
     if rest.starts_with("//") {
         // Of a share, whose machine is the authority.
-        return String.from(heap, "file:${percent.of(rest, .Slashes)}")
+        return String.from(heap, "file:${percent.of(rest, .Slashes)}")?
     }
     if has_drive(rest) {
         // Its colon stays as it is.
@@ -35,26 +35,26 @@ fn of_path_on(os: &Os, heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
         rest = &rest[2..]
     }
     uri.append("${percent.of(rest, .Slashes)}")?
-    Ok(uri.move())
+    return uri.move()
 }
 
 fn path_on(os: &Os, heap: Heap, uri: &Str) -> Result<Option<String>, OutOfMemory> {
-    let path = uri.strip_prefix(SCHEME) else { return Ok(None) }
+    let path = uri.strip_prefix(SCHEME) else { return None }
     let has_machine = !path.starts_with('/')
     if has_machine && (*os != .Windows || path.is_empty()) {
-        return Ok(None)
+        return None
     }
     let path = match percent.read(heap, path) {
         Ok(path) => path.move(),
         Err(.OutOfMemory) => fail OutOfMemory(),
-        Err(_) => return Ok(None),
+        Err(_) => return None,
     }
     if has_machine {
-        return Ok(Some(String.from(heap, "//${path}")?))
+        return Some(String.from(heap, "//${path}")?)
     }
     let path = path.as_str()
     let is_from_drive = *os == .Windows && has_drive(&path[1..])
-    Ok(Some(String.from(heap, if is_from_drive { &path[1..] } else { path })?))
+    return Some(String.from(heap, if is_from_drive { &path[1..] } else { path })?)
 }
 
 fn has_drive(path: &Str) -> bool {

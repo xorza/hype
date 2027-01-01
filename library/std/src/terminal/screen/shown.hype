@@ -46,7 +46,7 @@ impl Shown {
             if opened is Err(_) {
                 shown.is_open.store(false)
             }
-            opened
+            opened?
         }
     }
 
@@ -69,7 +69,6 @@ impl Shown {
                 self.end(scheduler, &device)
                 fail OpenError.from(why)
             }
-            Ok(())
         }
     }
 
@@ -106,14 +105,14 @@ impl Shown {
             loop {
                 let came = shown.came.as_mut() else { panic("the `Screen` is open") }
                 if came.next(is_all)? is Some(event) {
-                    return Ok(event.move())
+                    return event.move()
                 }
                 if shown.is_ended {
-                    return Ok(.Ended)
+                    return .Ended
                 }
                 if device.size() is Some(size) && shown.size != Some(size) {
                     shown.size = Some(size)
-                    return Ok(.Resized(size))
+                    return .Resized(size)
                 }
                 if Task.is_stopped(task) {
                     fail .Stopped
@@ -169,7 +168,7 @@ unsafe fn opened() -> *mut Shown {
 unsafe fn made() -> Result<*mut Shown, OutOfMemory> {
     unsafe {
         if runtime.kept_change() is Some(_) {
-            return Ok(opened())
+            return opened()
         }
         let room = heap_alloc(size_of<Shown>(), align_of<Shown>()) else { fail OutOfMemory() }
         let shown: *mut Shown = room.cast()
@@ -187,10 +186,10 @@ unsafe fn made() -> Result<*mut Shown, OutOfMemory> {
                 bytes: Array.filled(0),
             ),
         )
-        let first = runtime.keep_change(&(*shown).kept) else { return Ok(shown) }
+        let first = runtime.keep_change(&(*shown).kept) else { return shown }
         // Another thread made one meanwhile.
         heap_free(room, size_of<Shown>(), align_of<Shown>())
-        Ok((*first).at().cast())
+        return (*first).at().cast()
     }
 }
 

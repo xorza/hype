@@ -189,5 +189,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${base.id()} ${ends}")
     base.drop()
     Out.print("${ends}")
-    Ok(())
 }

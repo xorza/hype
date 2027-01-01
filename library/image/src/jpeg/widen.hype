@@ -62,12 +62,10 @@ impl Widening {
 
 impl<A: Alloc> Widener<A> {
     pub fn new(alloc: A, frame: &Frame<A>, part: &Component<A>) -> Result<Widener<A>, OutOfMemory> {
-        Ok(
-            Widener(
-                widening: Widening.of(frame, part),
-                numbers: Vec.filled(alloc, 1 + part.width + SPARE, 0)?,
-                row: Vec.filled(alloc, usize.from(frame.width) + 2 * SPARE, 0)?,
-            ),
+        return Widener(
+            widening: Widening.of(frame, part),
+            numbers: Vec.filled(alloc, 1 + part.width + SPARE, 0)?,
+            row: Vec.filled(alloc, usize.from(frame.width) + 2 * SPARE, 0)?,
         )
     }
 

@@ -93,7 +93,7 @@ impl RawAddress {
             }
             raw.put(PATH_START + nth, byte)
         }
-        Some(raw.move())
+        return Some(raw.move())
     }
 
     /// Two bytes tell the kind, and on macOS one the size and one the kind.

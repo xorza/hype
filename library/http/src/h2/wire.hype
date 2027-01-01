@@ -33,7 +33,7 @@ comptime KINDS: Array<(name: &Str, kind: Kind), 11> = [
 
 impl Wire {
     pub fn new(heap: Heap) -> Result<Wire, OutOfMemory> {
-        Ok(Wire(heap:, encoder: Encoder.new(heap)?, decoder: Decoder.new(heap)?))
+        return Wire(heap:, encoder: Encoder.new(heap)?, decoder: Decoder.new(heap)?)
     }
 
     /// The bytes of the frames that `lines` tell. `PREFACE` is what a client says first.
@@ -46,7 +46,7 @@ impl Wire {
                 self.put(line, &mut out)?
             }
         }
-        Ok(out.move())
+        return out.move()
     }
 
     fn put(self: &mut Self, line: &Str, out: &mut Vec<u8>) -> Result<(), OutOfMemory> {
@@ -107,7 +107,7 @@ impl Wire {
             }
         }
         FrameHeader(length: payload.len(), kind:, flags:, stream: number(stream)).put(out)?
-        out.push_all(&payload)
+        out.push_all(&payload)?
     }
 
     /// What frames say, a line for each. They are whole.
@@ -125,7 +125,7 @@ impl Wire {
             lines.append("\n")?
             left = &left[end..]
         }
-        Ok(lines.move())
+        return lines.move()
     }
 
     fn tell(
@@ -157,7 +157,7 @@ impl Wire {
                     separator = ";"
                     out.append(text(name))?
                     out.append("=")?
-                    out.append(text(value))
+                    out.append(text(value))?
                 })
                 if decoded is .Err(_) {
                     panic("no headers")
@@ -177,7 +177,6 @@ impl Wire {
                 out.append(text(payload))?
             },
         }
-        Ok(())
     }
 }
 

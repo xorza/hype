@@ -42,5 +42,5 @@ pub fn vectors(program: &Program, ty: TyId) -> Option<Vectors> {
         return Some(Vectors(lanes: Lanes.of(part), access: Access.vector(size), count: 1))
     }
     let count = size / register
-    Some(Vectors(lanes: Lanes.of(part), access: Access.vector(register), count:))
+    return Some(Vectors(lanes: Lanes.of(part), access: Access.vector(register), count:))
 }

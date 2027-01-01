@@ -44,7 +44,7 @@ local fn ask(
 ) -> Result<(), OutOfMemory> {
     let def = match callee {
         // It names the effect.
-        .Reference | .Implementation(..) => return Ok(()),
+        .Reference | .Implementation(..) => return,
         .Fn => None,
         .Function(def) | .Given(by: def, ..) | .Operation(def) => Some(def),
     }
@@ -54,7 +54,6 @@ local fn ask(
         let at = checker.names.at(node)
         checker.names.error(.Effect(.EffectHidden(effect_def:, def:, at:)))?.drop()
     }
-    Ok(())
 }
 
 /// Holds the call `called` at `node` to name each effect it uses in `used_effects`: those that were asked since
@@ -68,13 +67,13 @@ local fn hold_to_named(
     node: NodeId,
 ) -> Result<(), OutOfMemory> {
     if used_effects.is_empty() && checker.walk.asked.len() == first {
-        return Ok(())
+        return
     }
     let asked = Vec.from_slice(checker.heap, &checker.walk.asked[first..])?
     checker.walk.asked.truncate(first)
     let named = or_reported(
         effect_uses.used_effects(&mut checker.names, used_effects, .Call, .Module),
-    )? catch _ { return Ok(()) }
+    )? catch _ { return }
     mut unnamed = Vec<UsedEffect>.new(checker.heap)
     for AskedEffect(effect_def: def, callee:, is_allowed:) in &asked {
         let is_named = named.iter().any(|read| read.used.def == *def)
@@ -103,7 +102,6 @@ local fn hold_to_named(
         let at = checker.names.at(read.node)
         warn(checker.names.program, Warning(kind:, at:))?
     }
-    Ok(())
 }
 
 fn said_by(checker: &Checker, effect_def: DefId, callee: EffectCallee) -> SaidBy {
@@ -131,8 +129,8 @@ local fn function_called(
     args: ArgsId,
 ) -> Result<EffectCallee, OutOfMemory> {
     let called = EffectCallee.Function(def)
-    let .Trait(trait_def) = checker.names.program.defs[def].parent else { return Ok(called) }
-    let args = or_reported(resolved_args(checker, args))? catch _ { return Ok(called) }
+    let .Trait(trait_def) = checker.names.program.defs[def].parent else { return called }
+    let args = or_reported(resolved_args(checker, args))? catch _ { return called }
     let program = &*checker.names.program
     let of = &program.types.args[args][..program.defs.generics[trait_def].len()]
     let is_known = match of[0] {
@@ -140,12 +138,12 @@ local fn function_called(
         .Value(_) => panic("a trait's first argument is its type, `Self`"),
     }
     if !is_known || of.iter().any(|arg| program.types.arg_facts(*arg).holds_infer) {
-        return Ok(called)
+        return called
     }
-    let (block:, ..) = (match_impl(program, trait_def, of)? else { return Ok(called) })
-    match program.members.impl_item(block, program.defs[def].name) {
-        Some(by) => Ok(.Given(def:, by:)),
-        None => Ok(called),
+    let (block:, ..) = (match_impl(program, trait_def, of)? else { return called })
+    return match program.members.impl_item(block, program.defs[def].name) {
+        Some(by) => .Given(def:, by:),
+        None => called,
     }
 }
 

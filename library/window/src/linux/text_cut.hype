@@ -17,7 +17,7 @@ pub fn name_of(heap: Heap, name: &Str) -> Result<String, OutOfMemory> {
     let start = Str.from_bytes(&name.as_bytes()[..len]) else {
         panic("a name was cut within a character")
     }
-    String.from(heap, "${start}\0")
+    return String.from(heap, "${start}\0")?
 }
 
 /// Whether a character of `text` starts or ends at `at`.

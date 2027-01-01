@@ -75,18 +75,16 @@ export enum Arity {
 
 /// What the body of a constant of the type `ty` is, as a function's.
 pub fn signature_of_constant(program: &mut Program, ty: TyId) -> Result<Signature, OutOfMemory> {
-    Ok(
-        Signature(
-            params: program.types.lists.intern(&[])?,
-            ret: ty,
-            has_receiver: false,
-            safety: .Safe,
-            asyncness: .Plain,
-            arity: .Fixed,
-            effects: NO_EFFECTS,
-            result_from: NO_SOURCES,
-            given: NO_POSITIONS,
-            given_params: NO_POSITIONS,
-        ),
+    return Signature(
+        params: program.types.lists.intern(&[])?,
+        ret: ty,
+        has_receiver: false,
+        safety: .Safe,
+        asyncness: .Plain,
+        arity: .Fixed,
+        effects: NO_EFFECTS,
+        result_from: NO_SOURCES,
+        given: NO_POSITIONS,
+        given_params: NO_POSITIONS,
     )
 }

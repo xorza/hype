@@ -37,14 +37,12 @@ pub fn add_params(
             .ByAddress => classes.push(.Word)?,
         }
     }
-    Ok(())
 }
 
 fn add_leaves(leaves: &Leaves, run: Run, classes: &mut Vec<Class>) -> Result<(), OutOfMemory> {
     for leaf in run {
         classes.push(leaves.list[leaf].access.class())?
     }
-    Ok(())
 }
 
 /// The classes of what a function takes and gives.
@@ -68,22 +66,20 @@ impl Shape {
         instance: InstanceId,
     ) -> Result<Self, OutOfMemory> {
         if program.frames.get(instance) is Some(_) {
-            return Ok(
-                Shape(
-                    params: Vec.from(heap, OF_RUN)?,
-                    results: Vec.from(heap, [Class.Word])?,
-                    returned: Vec.from(heap, [Class.Word])?,
-                    is_open: false,
-                    // Who calls a run to go on gives where the frame is.
-                    has_result: false,
-                ),
+            return Shape(
+                params: Vec.from(heap, OF_RUN)?,
+                results: Vec.from(heap, [Class.Word])?,
+                returned: Vec.from(heap, [Class.Word])?,
+                is_open: false,
+                // Who calls a run to go on gives where the frame is.
+                has_result: false,
             )
         }
         let def = program.instances[instance].def
         let types = program.signature_types(instance)
         mut shape = Self.of_types(heap, program, leaves, program.linkage(def), types)?
         shape.is_open = program.arity(def) == .Variadic
-        Ok(shape.move())
+        return shape.move()
     }
 
     fn of_types(
@@ -112,7 +108,7 @@ impl Shape {
             },
             .ByAddress => shape.has_result = true,
         }
-        Ok(shape.move())
+        return shape.move()
     }
 
     /// Of what a call runs, or `None` for one through a table, which says no types.
@@ -122,14 +118,14 @@ impl Shape {
         leaves: &mut Leaves,
         callee: Callee,
     ) -> Result<Option<Self>, OutOfMemory> {
-        match callee {
+        return match callee {
             .Function(called) | .Extern(called) | .PanicText(called) =>
-                Ok(Some(Self.of_instance(heap, program, leaves, called)?)),
+                Some(Self.of_instance(heap, program, leaves, called)?),
             .Pointer(ty:, ..) => {
                 let types = program.extern_fn_types(ty)
-                Ok(Some(Self.of_types(heap, program, leaves, .Extern, types)?))
+                Some(Self.of_types(heap, program, leaves, .Extern, types)?)
             },
-            .Slot(..) => Ok(None),
+            .Slot(..) => None,
         }
     }
 }
@@ -175,7 +171,6 @@ pub fn check_signatures(
             }
         }
     }
-    Ok(())
 }
 
 fn are(function: &Function, values: &[ValueId], classes: &[Class]) -> bool {
@@ -207,7 +202,6 @@ fn are_passed(
             fail .WrongArgument(call:, nth:)
         }
     }
-    Ok(())
 }
 
 /// What stands after a call is no more than it gives. That nothing reads one is no fault.
@@ -226,7 +220,6 @@ fn are_given(function: &Function, call: ValueId, results: &[Class]) -> Result<()
             fail .WrongResult(value)
         }
     }
-    Ok(())
 }
 
 @when(test)
@@ -291,7 +284,7 @@ fn fault_of(
             ) catch _ { panic("`${name}` is built") }
             change(&mut function)?
             let leaves = &mut builder.leaves
-            return check_signatures(heap, program, leaves, made.instance, &function)
+            return check_signatures(heap, program, leaves, made.instance, &function)?
         }
     }
     panic("the program has `${name}`")
@@ -333,51 +326,35 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
         let program = &of.program
         for made in program.instances.made() {
             let name = program.name(program.instances[made.instance].def)
-            assert(
-                fault_of(heap, program, name, |_| {
-                    ()
-                    Ok(())
-                }) is
-                    Ok(_),
-            )
+            assert(fault_of(heap, program, name, |_| { () }) is Ok(_))
         }
 
         let taken = fault_of(heap, program, "sum", |function| {
             function.insts[first].class = .F64
-            Ok(())
         })
         assert(taken == Err(.WrongParams))
 
         // Nothing for two values, two words for a word and a float, and one for a result in memory.
         let words = [first, first]
-        let none = fault_of(heap, program, "sum", |function| {
-            give(function, NO_RUN)
-            Ok(())
-        })
+        let none = fault_of(heap, program, "sum", |function| { give(function, NO_RUN) })
         assert(none == Err(.WrongReturn(ENTRY)))
         let other = fault_of(heap, program, "sum", |function| {
             let values = function.push_list(&words)?
             give(function, values)
-            Ok(())
         })
         assert(other == Err(.WrongReturn(ENTRY)))
         let past = fault_of(heap, program, "large", |function| {
             let values = function.push_list(&[first])?
             give(function, values)
-            Ok(())
         })
         assert(past == Err(.WrongReturn(ENTRY)))
-        let to_c = fault_of(heap, program, "for_c", |function| {
-            give(function, NO_RUN)
-            Ok(())
-        })
+        let to_c = fault_of(heap, program, "for_c", |function| { give(function, NO_RUN) })
         assert(to_c == if *gives_address { Err(.WrongReturn(ENTRY)) } else { Ok(()) })
 
         // The run of one that may wait is given its frame and the task, and gives a word.
         let two = fault_of(heap, program, "waits", |function| {
             let values = function.push_list(&words)?
             give(function, values)
-            Ok(())
         })
         assert(two == Err(.WrongReturn(ENTRY)))
         mut run = first
@@ -385,7 +362,6 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
             let (value:, args:, ..) = call_of(function)
             run = value
             pass(function, Run.new(args.start(), args.start() + 1))
-            Ok(())
         })
         assert(alone == Err(.WrongArgument(call: run, nth: 1)))
 
@@ -397,7 +373,6 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
             let turned = fault_of(heap, program, *name, |function| {
                 assert(function.has_result == *is_apart)
                 function.has_result = !*is_apart
-                Ok(())
             })
             assert(turned == Err(.WrongResultPlace))
         }
@@ -416,7 +391,6 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 call = value
                 count = args.len()
                 pass(function, Run.new(args.start(), args.end() - 1))
-                Ok(())
             })
             let last: Result<(), Fault> = Err(.WrongArgument(call:, nth: count - 1))
             assert(fewer == if *is_open { Ok(()) } else { last })
@@ -424,7 +398,6 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 let at = call_of(function).args.start()
                 let value = function.list(Run.new(at, at + 1))[0]
                 function.insts[value].class = .F32
-                Ok(())
             })
             assert(other == Err(.WrongArgument(call:, nth: 0)))
             let more = fault_of(heap, program, *name, |function| {
@@ -433,7 +406,6 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
                 values.push(values[0])?
                 let args = function.push_list(&values)?
                 pass(function, args)
-                Ok(())
             })
             let past: Result<(), Fault> = Err(.WrongArgument(call:, nth: count))
             assert(more == if *is_open { Ok(()) } else { past })
@@ -443,7 +415,6 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
         let class = fault_of(heap, program, "calls_sum", |function| {
             given = ValueId.new(call_of(function).value.index() + 2)
             function.insts[given].class = .F64
-            Ok(())
         })
         assert(class == Err(.WrongResult(given)))
         let result = fault_of(heap, program, "calls_large", |function| {
@@ -453,7 +424,6 @@ test "a function takes, returns and passes what the signatures say" fn(heap: Hea
             assert(function.insts[given].op is .Fresh(..))
             let origin = function.insts[call].origin
             function.insts[given] = Inst(op: Op.Given(call:, nth: 0), class: .Word, origin:)
-            Ok(())
         })
         assert(result == Err(.NoCall(given)))
     }

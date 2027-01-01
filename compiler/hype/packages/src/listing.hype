@@ -47,16 +47,15 @@ impl Listing {
             graph.require(*member)?
             files.push(.Package(*member))?
         }
-        Ok(Listing(graph: graph.move(), here:, files: files.move()))
+        return Listing(graph: graph.move(), here:, files: files.move())
     }
 
     /// The path of a file, as it is told to a reader and read from the current folder.
     export fn path(self: &Self, heap: Heap, of: Stated) -> Result<String, OutOfMemory> {
-        match of {
-            .Package(node) =>
-                Ok(self.graph.nodes[node].folder.file(heap, MANIFEST_FILE)?.shown.move()),
+        return match of {
+            .Package(node) => self.graph.nodes[node].folder.file(heap, MANIFEST_FILE)?.shown.move(),
             .Workspace(place) =>
-                Ok(self.graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)?.shown.move()),
+                self.graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)?.shown.move(),
         }
     }
 
@@ -76,7 +75,7 @@ impl Listing {
 
     /// What a file states for the whole build: `None` for a member of a workspace.
     export fn rules(self: &Self, of: Stated) -> Option<&RootRules> {
-        match of {
+        return match of {
             .Package(node) => self.graph.whole_manifest(node).rules(),
             .Workspace(place) => Some(self.graph.whole_workspace(place).rules()),
         }
@@ -124,7 +123,7 @@ impl Listing {
                 ),
             )
         }
-        Ok(manifest.move())
+        return manifest.move()
     }
 
     /// The name that the package of the `nth` dependency of a file declares.
@@ -136,7 +135,7 @@ impl Listing {
     ) -> Result<String, LoadError> {
         let dependency = &self.dependencies(of)[nth]
         let path = match &dependency.source {
-            .Repository(release) => return Ok(String.from(heap, release.name.text.as_str())?),
+            .Repository(release) => return String.from(heap, release.name.text.as_str())?,
             .Folder(path) => String.from(heap, path.as_str())?,
         }
         let from = match of {
@@ -145,6 +144,6 @@ impl Listing {
         }
         let node = self.graph.reach_from(from, &path)?
         self.graph.require(node)?
-        Ok(String.from(heap, self.graph.whole_manifest(node).name().text.as_str())?)
+        return String.from(heap, self.graph.whole_manifest(node).name().text.as_str())?
     }
 }

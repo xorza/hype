@@ -12,10 +12,10 @@ impl Out for Quiet { fn print(self: &Self, n: i32) { } }
 unsafe extern fn says{Out}(n: i32)
 fn wraps{Out}(n: i32) { Out.print(n) }
 
-fn wrapped{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { Ok(Box.new(heap, |n| wraps(n))?) }
-fn made{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { Ok(Box.new(heap, |n| unsafe { says(n) })?) }
-fn nested{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { Ok(Box.new(heap, |n| run(|| unsafe { says(n) }))?) }
-fn lent{Out}(heap: Heap, out: &dyn Out) -> Result<Box<fn(i32)>, OutOfMemory> { Ok(Box.new(heap, move |n| out.print(n))?) }
+fn wrapped{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { return Box.new(heap, |n| wraps(n))? }
+fn made{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { return Box.new(heap, |n| unsafe { says(n) })? }
+fn nested{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { return Box.new(heap, |n| run(|| unsafe { says(n) }))? }
+fn lent{Out}(heap: Heap, out: &dyn Out) -> Result<Box<fn(i32)>, OutOfMemory> { return Box.new(heap, move |n| out.print(n))? }
 
 fn run(f: &fn()) { f() }
 
@@ -25,9 +25,8 @@ fn inside{Out}(heap: Heap, out: &dyn Out) -> Result<(), OutOfMemory> {
     f(1)
     run(|| unsafe { says(2) })
     run(|| out.print(2))
-    Ok(())
 }
-fn passed(heap: Heap) -> Result<Box<fn{dyn Out}(i32)>, OutOfMemory> { Ok(Box.new(heap, |n| unsafe { says(n) })?) }
+fn passed(heap: Heap) -> Result<Box<fn{dyn Out}(i32)>, OutOfMemory> { return Box.new(heap, |n| unsafe { says(n) })? }
 
 // Nor the implementation whose `impl` names it.
 effect Later { fn later(self: &Self, heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> }
@@ -35,6 +34,6 @@ struct Says { }
 impl{Out} Later for Says {
     fn later(self: &Self, heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> {
         run(|| unsafe { says(1) })
-        Ok(Box.new(heap, |n| unsafe { says(n) })?)
+        return Box.new(heap, |n| unsafe { says(n) })?
     }
 }

@@ -52,7 +52,7 @@ impl Trust {
     /// its list is read here.
     export fn system{Fs}(heap: Heap) -> Result<Trust, TrustError> {
         if system.IS_ASKED {
-            return Ok(Trust(judge: .System(heap:, extra_roots: Vec.new(heap))))
+            return Trust(judge: .System(heap:, extra_roots: Vec.new(heap)))
         }
         let found = load_native_certs(heap, &CERTIFICATE_FILE_NAMES, &CERTIFICATE_DIRS)?
         mut authorities = Authorities.new(heap)
@@ -71,17 +71,16 @@ impl Trust {
                 TrustError.NoAuthorities
             }
         }
-        Ok(Trust.of(authorities.move()))
+        return Trust.of(authorities.move())
     }
 
     /// Trusts the authority of a certificate too, given as DER.
     export fn add_der(self: &mut Self, certificate: &[u8]) -> Result<(), AddError> {
         match &mut self.judge {
-            .WebPki(authorities) => authorities.add_der(certificate),
+            .WebPki(authorities) => authorities.add_der(certificate)?,
             .System(heap:, extra_roots:) => {
                 check_extra(certificate)?
                 extra_roots.push(Vec.from_slice(*heap, certificate)?)?
-                Ok(())
             },
         }
     }
@@ -90,7 +89,7 @@ impl Trust {
     /// error.
     export fn add_pem(self: &mut Self, text: &[u8]) -> Result<(), AddError> {
         match &mut self.judge {
-            .WebPki(authorities) => authorities.add_pem(text),
+            .WebPki(authorities) => authorities.add_pem(text)?,
             .System(heap:, extra_roots:) => {
                 let certificates = certificates_of(*heap, text)?
                 for certificate in &certificates {
@@ -100,7 +99,6 @@ impl Trust {
                 for certificate in certificates.move() {
                     extra_roots.push(certificate.move())?
                 }
-                Ok(())
             },
         }
     }
@@ -126,7 +124,7 @@ impl Trust {
             ocsp_response,
             now,
             NETWORK_TIME_MAX,
-        )
+        )?
     }
 
     /// The same, where Windows waits for the network no longer than `network_time`. macOS takes no such limit.
@@ -143,7 +141,14 @@ impl Trust {
         match &self.judge {
             .WebPki(authorities) => {
                 let roots = &authorities.roots
-                webpki.verify_server_cert(alloc, roots, end_entity, intermediates, server_name, now)
+                webpki.verify_server_cert(
+                    alloc,
+                    roots,
+                    end_entity,
+                    intermediates,
+                    server_name,
+                    now,
+                )?
             },
             .System(extra_roots:, ..) => system.verify_server_cert(
                 alloc,
@@ -154,7 +159,7 @@ impl Trust {
                 ocsp_response,
                 now,
                 network_time,
-            ),
+            )?,
         }
     }
 }
@@ -179,7 +184,6 @@ impl From<OutOfMemory> for TrustError {
 /// The system would tell of one that it cannot read only as it is asked about another.
 fn check_extra(certificate: &[u8]) -> Result<(), AddError> {
     anchor_of(certificate)?.drop()
-    Ok(())
 }
 
 /// The certificate of an authority whose key nobody can read.
@@ -196,7 +200,7 @@ fn with_broken_key(heap: Heap, party: &Party) -> Result<Vec<u8>, OutOfMemory> {
     for i in end - 64..end {
         certificate[i] = 0xff
     }
-    Ok(certificate.move())
+    return certificate.move()
 }
 
 /// Holds a trust that trusts nobody of the test to who is added to it.
@@ -249,7 +253,6 @@ fn hold(heap: Heap, mut trust: Trust) -> Result<(), OutOfMemory> {
     assert(verify(&trust, of_server, "example.com", 1_767_225_601) is Err(.Expired(Some(_))))
     assert(verify(&trust, of_server, "example.com", 1_735_689_599) is Err(.NotValidYet(_)))
     assert(verify(&trust, &of_server[..100], "example.com", now) is Err(.BadEncoding))
-    Ok(())
 }
 
 test "a server is trusted by the word of who is added" fn(heap: Heap) {

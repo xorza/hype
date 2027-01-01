@@ -26,7 +26,7 @@ local fn relocation_table(heap: Heap, start: usize, places: &[usize]) -> Result<
         file.pad_to(end)?
         u32.from(end - block).put_le(&mut file.bytes[block + 4..])
     }
-    Ok(file.move())
+    return file.move()
 }
 
 test "a block of the relocation table is of a page and a multiple of 4 bytes" fn(heap: Heap) {

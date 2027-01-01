@@ -80,7 +80,7 @@ pub fn distance(from: usize, to: usize, bits: i64) -> Result<u32, LinkError> {
     if distance < -limit || distance >= limit {
         fail .TooLarge
     }
-    Ok(u32.wrapping_from(distance) & u32.wrapping_from((1_i64 << bits) - 1))
+    return u32.wrapping_from(distance) & u32.wrapping_from((1_i64 << bits) - 1)
 }
 
 impl RelocationKind {
@@ -93,7 +93,7 @@ impl RelocationKind {
         target: usize,
     ) -> Result<u32, LinkError> {
         assert(self == .Rel32 || place % 4 == 0)
-        Ok(match self {
+        return match self {
             .Call26 => {
                 assert(target % 4 == 0)
                 assert(instruction & 0x03ff_ffff == 0)
@@ -113,7 +113,7 @@ impl RelocationKind {
                 assert(instruction == 0)
                 distance(place + 4, target, 32)?
             },
-        })
+        }
     }
 }
 

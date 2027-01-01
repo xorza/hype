@@ -27,7 +27,7 @@ impl Mouse {
 
     /// Where the pointer is, if it is of `window`.
     pub fn place(self: &Self, window: WindowId) -> Option<Place> {
-        match self.over {
+        return match self.over {
             Some(over) if over.window == window => Some(over.place),
             _ => None,
         }

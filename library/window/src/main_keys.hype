@@ -93,5 +93,5 @@ pub fn main_code_of(number: u32) -> Option<KeyCode> {
         88 => .Function(12),
         _ => return None,
     }
-    Some(code)
+    return Some(code)
 }

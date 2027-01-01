@@ -100,7 +100,7 @@ pub fn new_recorder(driver: &MetalDriver) -> Result<RecorderHandles, GpuError> {
         }
         // One thread records either all of its commands or a part of a pass.
         let handle = CommandsHandle(number:)
-        Ok(RecorderHandles(pool: number, whole: handle, part: handle))
+        return RecorderHandles(pool: number, whole: handle, part: handle)
     }
 }
 
@@ -210,7 +210,7 @@ impl MetalCommands {
                 )
                 self.is_waiting = false
             }
-            Some(encoder)
+            return Some(encoder)
         }
     }
 
@@ -249,7 +249,7 @@ impl MetalCommands {
 
     /// The encoder of the pass, whose commands are being recorded. None where there was no memory for one.
     pub fn pass(self: &Self) -> Option<Id> {
-        match self.encoder {
+        return match self.encoder {
             .Pass(encoder) => Some(encoder),
             _ => None,
         }
@@ -378,7 +378,6 @@ impl MetalCommands {
         if mem.replace(&mut self.error, None) is Some(error) {
             fail error
         }
-        Ok(())
     }
 
     pub fn fail_by(self: &mut Self, error: GpuError) {
@@ -417,7 +416,7 @@ impl MetalCommands {
         unsafe { (begin.call)(buffer, begin.name, self.allocator) }
         self.add_step(.Commands(buffer))
         self.open = Some(buffer)
-        Some(buffer)
+        return Some(buffer)
     }
 
     unsafe fn close(self: &mut Self, driver: &MetalDriver) {

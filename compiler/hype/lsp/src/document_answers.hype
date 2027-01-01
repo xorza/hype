@@ -25,13 +25,13 @@ pub fn answer_formatted(
     // A text with an error has none, and its errors are told already.
     if !document.kind.has_style() || !ast.errors().is_empty() {
         answer_null(heap, id, out)?
-        return Ok(())
+        return
     }
     mut edits = Vec<Edit>.new(heap)
     if format(heap, document.source.name(), &ast, text)? is Some(found) {
         edits.push(edit(heap, &document.source, &found, encoding)?)?
     }
-    answer(heap, id, edits.move(), out)
+    answer(heap, id, edits.move(), out)?
 }
 
 /// What it declares, one in another.
@@ -45,7 +45,7 @@ pub fn answer_outline(
     let text = document.source.text()
     let symbols = outline(heap, &document.kind.parse(heap, text)?, text)?
     let (all:, end:) = (all: symbols.as_slice(), end: symbols.len())
-    answer(heap, id, nested(heap, &document.source, all, 0, end, encoding)?, out)
+    answer(heap, id, nested(heap, &document.source, all, 0, end, encoding)?, out)?
 }
 
 /// The lines that may be folded.
@@ -62,7 +62,7 @@ pub fn answer_folds(
         let kind = fold_kind(fold.kind)
         ranges.push(FoldingRange(start_line: fold.first, end_line: fold.last, kind:))?
     }
-    answer(heap, id, ranges.move(), out)
+    answer(heap, id, ranges.move(), out)?
 }
 
 @derive(Encode)
@@ -107,5 +107,5 @@ fn nested(
         )?
         at = symbol.end
     }
-    Ok(all.move())
+    return all.move()
 }

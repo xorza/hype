@@ -74,8 +74,8 @@ pub unsafe fn open(heap: Heap) -> Result<VulkanDriver, GpuError> {
         let global: GlobalCommands = load(loader.commands(VkInstance()))?
         let (instance:, presents:) = open_instance(heap, &global)?
         let commands: InstanceCommands = load(loader.commands(instance))?
-        match open_on(heap, &loader, instance, commands, presents) {
-            Ok(device) => Ok(device.move()),
+        return match open_on(heap, &loader, instance, commands, presents) {
+            Ok(device) => device.move(),
             Err(error) => {
                 (commands.vkDestroyInstance)(instance, None)
                 fail error
@@ -85,8 +85,8 @@ pub unsafe fn open(heap: Heap) -> Result<VulkanDriver, GpuError> {
 }
 
 fn load<T: Copy>(loaded: Result<T, LoadError>) -> Result<T, GpuError> {
-    match loaded {
-        Ok(table) => Ok(table),
+    return match loaded {
+        Ok(table) => table,
         Err(error) => fail GpuError.of_load(error),
     }
 }
@@ -129,7 +129,7 @@ unsafe fn open_instance(
         )
         mut instance = VkInstance()
         check((global.vkCreateInstance)(&info, None, &mut instance))?
-        Ok((instance:, presents:))
+        return (instance:, presents:)
     }
 }
 
@@ -148,7 +148,7 @@ pub fn listed<T: Copy>(
         check(code)?
         if code != vulkan.VK_INCOMPLETE {
             found.truncate(usize.from(count))
-            return Ok(found.move())
+            return found.move()
         }
     }
 }
@@ -206,30 +206,36 @@ unsafe fn open_on(
         }
         let handle = open_handle(heap, &commands, physical, family, presents, extras)?
         let device_table: DeviceCommands = load(device_commands(&commands, handle))?
-        match Shared.new(loader, instance, &commands, &device_table, handle, presents, extras) {
+        return match Shared.new(
+            loader,
+            instance,
+            &commands,
+            &device_table,
+            handle,
+            presents,
+            extras,
+        ) {
             Ok(shared) => {
                 mut queue = VkQueue()
                 (device_table.vkGetDeviceQueue)(handle, family, 0, &mut queue)
                 mut types = VkPhysicalDeviceMemoryProperties()
                 (commands.vkGetPhysicalDeviceMemoryProperties)(physical, &mut types)
-                Ok(
-                    VulkanDriver(
-                        heap:,
-                        instance:,
-                        instance_commands: commands,
-                        physical:,
-                        handle:,
-                        commands: device_table,
-                        family:,
-                        queue:,
-                        types:,
-                        presenting: shared.presenting,
-                        meshes: shared.meshes,
-                        rays: shared.rays,
-                        layout: shared.layout,
-                        timeline: shared.timeline,
-                        table: shared.table,
-                    ),
+                VulkanDriver(
+                    heap:,
+                    instance:,
+                    instance_commands: commands,
+                    physical:,
+                    handle:,
+                    commands: device_table,
+                    family:,
+                    queue:,
+                    types:,
+                    presenting: shared.presenting,
+                    meshes: shared.meshes,
+                    rays: shared.rays,
+                    layout: shared.layout,
+                    timeline: shared.timeline,
+                    table: shared.table,
                 )
             },
             Err(error) => {
@@ -260,7 +266,7 @@ unsafe fn drawing_family(
     physical: VkPhysicalDevice,
 ) -> Result<Option<u32>, OutOfMemory> {
     mut count = 0_u32
-    Ok(unsafe {
+    return unsafe {
         (commands.vkGetPhysicalDeviceQueueFamilyProperties)(physical, &mut count, None)
         mut families = Vec.filled(heap, usize.from(count), VkQueueFamilyProperties())?
         (commands.vkGetPhysicalDeviceQueueFamilyProperties)(
@@ -270,10 +276,10 @@ unsafe fn drawing_family(
         )
         let needed = vulkan.VK_QUEUE_GRAPHICS_BIT | vulkan.VK_QUEUE_COMPUTE_BIT
         let at = families.iter().position(|it| it.queueFlags & needed == needed) else {
-            return Ok(None)
+            return None
         }
         Some(u32.from(at))
-    })
+    }
 }
 
 /// The device with one queue.
@@ -316,7 +322,7 @@ unsafe fn open_handle(
     )
     mut handle = VkDevice()
     check(unsafe { (commands.vkCreateDevice)(physical, &info, None, &mut handle) })?
-    Ok(handle)
+    return handle
 }
 
 /// What a device is given as it is opened, for all that uses it.
@@ -375,8 +381,8 @@ impl Shared {
                 meshes:,
                 rays:,
             )
-            match shared.fill(commands, device) {
-                Ok(_) => Ok(shared),
+            return match shared.fill(commands, device) {
+                Ok(_) => shared,
                 Err(error) => {
                     // The timeline is the last there is, so it is not there.
                     (commands.vkDestroyPipelineLayout)(device, shared.layout, None)
@@ -410,7 +416,7 @@ impl Shared {
         let timeline_info = VkSemaphoreCreateInfo(pNext: link(&kind))
         unsafe {
             check((commands.vkCreatePipelineLayout)(device, &layout_info, None, &mut self.layout))?
-            check((commands.vkCreateSemaphore)(device, &timeline_info, None, &mut self.timeline))
+            check((commands.vkCreateSemaphore)(device, &timeline_info, None, &mut self.timeline))?
         }
     }
 }

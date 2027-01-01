@@ -49,7 +49,7 @@ pub fn load_native_certs{Fs}(
             certs.push(cert.move())?
         }
     }
-    Ok(CertificateResult(certs: certs.move(), error: out.error))
+    return CertificateResult(certs: certs.move(), error: out.error)
 }
 
 fn exists{Fs}(path: &Str) -> bool {
@@ -64,7 +64,7 @@ fn load_pem_certs_from_dir{Fs}(
 ) -> Result<(), OutOfMemory> {
     let entries = Fs.list(heap, dir) catch error {
         out.failed(error)?
-        return Ok(())
+        return
     }
     for entry in entries.move() {
         let entry = entry.move() catch _ {
@@ -94,7 +94,6 @@ fn load_pem_certs_from_dir{Fs}(
             }
         }
     }
-    Ok(())
 }
 
 /// The certificates of a file.
@@ -106,7 +105,7 @@ fn load_pem_certs{Fs}(
     mut certs = Vec<Vec<u8>>.new(heap)
     let text = Fs.read_all(heap, path) catch error {
         out.failed(error)?
-        return Ok(certs.move())
+        return certs.move()
     }
     for section in SliceIter.new(heap, &text) {
         match section.move() {
@@ -115,7 +114,7 @@ fn load_pem_certs{Fs}(
             Ok(_) | Err(_) => { },
         }
     }
-    Ok(certs.move())
+    return certs.move()
 }
 
 impl CertificateResult {
@@ -127,7 +126,6 @@ impl CertificateResult {
         if self.error is None {
             self.error = Some(error)
         }
-        Ok(())
     }
 }
 
@@ -220,5 +218,4 @@ fn write{Fs}(path: &Str, texts: &[&Str]) -> Result<(), IoError> {
     for text in texts {
         file.write{Fs}(text.as_bytes())?
     }
-    Ok(())
 }

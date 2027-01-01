@@ -28,7 +28,7 @@ fn f() { chain(&Made(it: None)) }
 fn g(it: &Crate) { first(it) }
 fn h() { let k = none }
 fn some<T, B: Has<Of = T>>(it: &B) { }
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
 fn i(it: &Crate) { let k: fn(&Crate) = some
     k.move()(it) }
 fn j(it: &Crate) { let k = some

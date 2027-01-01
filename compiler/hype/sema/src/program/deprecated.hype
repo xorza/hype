@@ -33,9 +33,8 @@ pub fn read_deprecated(
                 program.report(.Marker(.DeprecatedForm(at)))?.drop()
             },
         }
-        return Ok(())
+        return
     }
-    Ok(())
 }
 
 /// The text `@deprecated` takes: one literal that nothing is put into and that says something.
@@ -46,23 +45,23 @@ fn deprecated_text(
 ) -> Result<Option<String>, OutOfMemory> {
     let ast = program.sources.ast(file)
     let items = ast.list(
-        (ast.marker(program.sources.files()[file].text(), attribute).args else { return Ok(None) }),
+        (ast.marker(program.sources.files()[file].text(), attribute).args else { return None }),
     )
     if items.len() != 1 {
-        return Ok(None)
+        return None
     }
     let arg = items[0]
-    let .StrLiteral(pieces) = ast.node(arg) else { return Ok(None) }
+    let .StrLiteral(pieces) = ast.node(arg) else { return None }
     mut text = String.new(program.heap)
     for piece in ast.list(pieces) {
         match ast.node(*piece) {
-            .Subst(..) => return Ok(None),
+            .Subst(..) => return None,
             _ => { },
         }
         let token = ast.first_token(*piece)
         ast.tokens().push_text(program.sources.files()[file].text(), token, &mut text)?
     }
-    Ok(if text.as_str().trim().is_empty() { None } else { Some(text.move()) })
+    return if text.as_str().trim().is_empty() { None } else { Some(text.move()) }
 }
 
 /// Keeps that `of`, the item `owner` or a field or a variant of it, is named `name` at `at`: for an
@@ -76,9 +75,9 @@ pub fn note_use(
 ) -> Result<(), OutOfMemory> {
     let node = NodeKey(file: program.def_file(owner), node: of)
     program.note(at.file, at.span.start(), .Declared(node))?
-    let text = program.markers.deprecated.get(&node) else { return Ok(()) }
+    let text = program.markers.deprecated.get(&node) else { return }
     let kind = WarningKind.Deprecated(name:, text: *text)
-    warn(program, Warning(kind:, at:))
+    warn(program, Warning(kind:, at:))?
 }
 
 /// Where each thing that is deprecated is written.
@@ -88,7 +87,7 @@ local fn deprecated_places(program: &Program) -> Result<Vec<Location>, OutOfMemo
         places.push(program.node_location(item.file, item.node))?
     }
     places.push_all(&deprecated_blocks(program)?)?
-    Ok(places.move())
+    return places.move()
 }
 
 /// Each `impl` block of a deprecated type, which is a part of the type.
@@ -111,5 +110,5 @@ fn deprecated_blocks(program: &Program) -> Result<Vec<Location>, OutOfMemory> {
             )?
         }
     }
-    Ok(blocks.move())
+    return blocks.move()
 }

@@ -18,34 +18,34 @@ impl From<Low> for High {
 }
 
 fn run<E>(f: fn() -> Result<i32, E>) -> Result<i32, E> {
-    f()
+    return f()?
 }
 
 fn low(n: i32) -> Result<i32, Low> {
     if n > 1 {
         fail Low(n:)
     }
-    Ok(n)
+    return n
 }
 
 fn high(n: i32) -> Result<i32, High> {
     if n > 0 {
         fail High(n:)
     }
-    Ok(n)
+    return n
 }
 
 fn both(n: i32) -> Result<i32, High> {
-    run(|| {
+    return run(|| {
         let first = low(n)?
-        Ok(first + high(n)?)
-    })
+        return first + high(n)?
+    })?
 }
 
 // The closure around another takes what its place states too, for the one inside it.
 fn nested(n: i32) -> Result<i32, High> {
     let given: Result<i32, High> = made(|| run(|| Ok(low(n)? + high(n)?)))
-    given
+    return given?
 }
 
 fn made<T>(f: fn() -> T) -> T {

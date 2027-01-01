@@ -52,12 +52,12 @@ local fn binary_trait(
     let def = or_reported(operator_method(checker, .Binary(op), node))?
     let def = def catch _ {
         place(checker, rhs, .Anything)?.drop()
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     if op.is_comparison() {
         let right = place(checker, rhs, .Ty(left_ty))?
         let operands = [borrowed(checker, left)?, borrowed(checker, right)?]
-        return lang_call(checker, def, &[.Ty(left_ty)], &operands, node)
+        return lang_call(checker, def, &[.Ty(left_ty)], &operands, node)?
     }
     let hint = rhs_hint(checker, def, left_ty, |_| true)?
     let right = place(checker, rhs, hint)?
@@ -68,7 +68,7 @@ local fn binary_trait(
         let right_ty = checker.ty(right)?
         forget_ty(checker, right_ty)
     }
-    binary_call(checker, def, left, right, node)
+    return binary_call(checker, def, left, right, node)?
 }
 
 /// The function of the trait of `operator` that an impl gives the types `left`, a
@@ -85,21 +85,21 @@ local fn mixed_operator(
     if is_builtin_operand(checker, right) ||
             checker.kind(right) is .Infer(..) ||
             !(checker.kind(left) is .Int(..) | .Float(..)) {
-        return Ok(None)
+        return None
     }
-    let OperatorMethod(item:, name: method) = (operator.method() else { return Ok(None) })
-    let function = lang_function(checker, item, method) else { return Ok(None) }
+    let OperatorMethod(item:, name: method) = (operator.method() else { return None })
+    let function = lang_function(checker, item, method) else { return None }
     let program = &mut *checker.names.program
-    let def = program.lang.get(item) else { return Ok(None) }
+    let def = program.lang.get(item) else { return None }
     // A comparison is of one type.
     if program.defs.generics[def].len() != 2 {
-        return Ok(None)
+        return None
     }
     let args = program.types.args.intern(&[.Ty(left), .Ty(right)])?
     let env = checker.names.scope.env
     let goal = program.trait_ref(def, args)
     let found = or_unmet(solve(checker.names.program, goal, env))?
-    Ok((found is Ok(_)).then(|| function))
+    return (found is Ok(_)).then(|| function)
 }
 
 /// The call of `def`, a binary operator's function that is no comparison's, on two
@@ -118,7 +118,7 @@ local fn binary_call(
         given(checker, right, .Ty(right_ty), .TwoPhase)?,
     ]
     let args = [Arg.Ty(left_ty), .Ty(right_ty)]
-    lang_call(checker, def, &args, &operands, node)
+    return lang_call(checker, def, &args, &operands, node)?
 }
 
 /// `-a` or `!a` where `value`, `a`, is of a type of the program: the call of the function of
@@ -130,11 +130,11 @@ local fn unary_trait(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let def = or_reported(operator_method(checker, operator, node))? catch _ {
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let ty = checker.ty(value)?
     let operand = given(checker, value, .Ty(ty), .TwoPhase)?
-    lang_call(checker, def, &[.Ty(ty)], &[operand], node)
+    return lang_call(checker, def, &[.Ty(ty)], &[operand], node)?
 }
 
 /// `a += b` where `place`, `a`, is of a type of the program: the call of the assign
@@ -151,12 +151,12 @@ local fn assign_trait(
     let def = or_reported(operator_method(checker, .Assign(op), node))?
     let def = def catch _ {
         place(checker, rhs, .Anything)?.drop()
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let hint = rhs_hint(checker, def, ty, |_| true)?
     let value = place(checker, rhs, hint)?
     settle_operand(checker, def, ty, value)?
-    assign_call(checker, def, target, value, node)
+    return assign_call(checker, def, target, value, node)?
 }
 
 /// The call of `def`, an assign operator's function, which lends `place` and takes
@@ -175,7 +175,7 @@ local fn assign_call(
     let lent = reference(&mut checker.names, .Mutable, ty)?
     let lent = checker.push(.Ref(borrow: .TwoPhase, place:), lent, checker.node(place))?
     let args = [Arg.Ty(ty), .Ty(value_ty)]
-    lang_call(checker, def, &args, &[lent, value], node)
+    return lang_call(checker, def, &args, &[lent, value], node)?
 }
 
 /// `s[i]` where `base`, `s`, is of a type of the program: what `Index.index(&s, i)`
@@ -192,7 +192,7 @@ local fn index_trait(
         if !(checker.names.node(arg) is .Range(..)) {
             place(checker, arg, .Anything)?.drop()
         }
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let ty = checker.ty(base)?
     let index = index_value(checker, def, ty, arg)?
@@ -201,10 +201,10 @@ local fn index_trait(
     let call = lang_call(checker, def, &args, &[lent, index], node)?
     checker.body.lendings.insert(call, .Index)?
     let ty = checker.ty(call)?
-    match checker.kind(ty) {
-        .Ref(pointee:, ..) => checker.push(.Deref(call), pointee, node),
+    return match checker.kind(ty) {
+        .Ref(pointee:, ..) => checker.push(.Deref(call), pointee, node)?,
         // What is wrong with the library's `Index` is reported.
-        _ => checker.error_expr(node),
+        _ => checker.error_expr(node)?,
     }
 }
 
@@ -219,7 +219,7 @@ fn index_value(
     if checker.names.node(arg) is .Range(start:, end:, limits:) {
         let item = range_item(if end is Some(_) { Some(limits) } else { None })
         let hint = rhs_hint(checker, method, ty, |found| found == Some(item))?
-        return range_index(checker, start, end, limits, arg, hint)
+        return range_index(checker, start, end, limits, arg, hint)?
     }
     let hint = rhs_hint(checker, method, ty, |found| found is None)?
     let index = checker.infer_expr(arg, hint)?
@@ -227,7 +227,7 @@ fn index_value(
     settle_operand(checker, method, ty, index)?
     // A range that has a name is one still.
     let found = checker.ty(index)?
-    Ok(if range_of(checker, found) is Some(_) { index } else { held_to(checker, index, hint)? })
+    return if range_of(checker, found) is Some(_) { index } else { held_to(checker, index, hint)? }
 }
 
 /// Turns the call of `Index.index` or `box_get` that `call` is, one the compiler wrote, into
@@ -237,10 +237,10 @@ local fn lent_mut(
     checker: &mut Checker,
     call: ExprId,
 ) -> Result<Option<(place: ExprId, of: Lending)>, OutOfMemory> {
-    let of = *(checker.body.lendings.get(&call) else { return Ok(None) })
+    let of = *(checker.body.lendings.get(&call) else { return None })
     let ty = checker.ty(call)?
     if checker.kind(ty) is .Ref(mutability: .Mutable, ..) {
-        return Ok(None)
+        return None
     }
     let .Call(callee: shared, generics:, args:) = checker.body.hir.exprs[call] else {
         panic("the compiler wrote a call")
@@ -258,9 +258,9 @@ local fn lent_mut(
         .Index => lang_method(checker, .IndexMut, "index_mut", .Operator, node),
     }
     let lending = (place: base, of:)
-    let def = or_reported(def)? catch _ { return Ok(Some(lending)) }
+    let def = or_reported(def)? catch _ { return Some(lending) }
     let signature = or_reported(signature(&mut checker.names, def))? catch _ {
-        return Ok(Some(lending))
+        return Some(lending)
     }
     let ty = checker.ty(base)?
     checker.body.hir.exprs[lent] = .Ref(borrow: .TwoPhase, place: base)
@@ -273,7 +273,7 @@ local fn lent_mut(
     if of == .Index {
         oblige(checker, def, generics, node)?
     }
-    Ok(Some(lending))
+    return Some(lending)
 }
 
 /// What the operand after `Self` takes where the program has one impl for `ty` of the trait of
@@ -297,11 +297,11 @@ fn rhs_hint(
             None => .Anything,
         }
         if hint is Some(_) {
-            return Ok(.Anything)
+            return .Anything
         }
         hint = Some(own)
     }
-    Ok(hint else .Anything)
+    return hint else .Anything
 }
 
 /// Has `operand`, given after a value of `ty`, be of what the one impl takes that takes what it could be: so
@@ -315,10 +315,10 @@ fn settle_operand(
     let found = checker.ty(operand)?
     mut only: Option<TyId> = None
     for stated in stated_operands(checker, method, ty)?.iter() {
-        let stated = *stated else { return Ok(()) }
+        let stated = *stated else { return }
         if could_be(checker, found, stated)? {
             if only is Some(_) {
-                return Ok(())
+                return
             }
             only = Some(stated)
         }
@@ -327,7 +327,6 @@ fn settle_operand(
         let at = checker.names.at(checker.node(operand))
         is_same(checker, found, only, at)?.drop()
     }
-    Ok(())
 }
 
 /// The type of the parameter after `Self` in each impl for `ty` of the trait of `method`: `None` where
@@ -342,7 +341,7 @@ fn stated_operands(
     }
     mut found = Vec<Option<TyId>>.new(checker.heap)
     if checker.kind(ty) is .Param(..) | .Assoc(..) {
-        return Ok(found.move())
+        return found.move()
     }
     mut fitting = Vec<(bindings: Vec<Option<Arg>>, header: TraitRef)>.new(checker.heap)
     for block in impls_for(checker.names.program, trait_def, ty) {
@@ -372,7 +371,7 @@ fn stated_operands(
             },
         )?
     }
-    Ok(found.move())
+    return found.move()
 }
 
 /// `&place`, as an operator lends it.
@@ -380,7 +379,7 @@ local fn borrowed(checker: &mut Checker, place: ExprId) -> Result<ExprId, OutOfM
     let ty = checker.ty(place)?
     let ty = reference(&mut checker.names, .Shared, ty)?
     let expr = Expr.Ref(borrow: .Shared, place:)
-    checker.push(expr, ty, checker.node(place))
+    return checker.push(expr, ty, checker.node(place))?
 }
 
 /// The function `name` of the trait the library marks as `item`, where it is one.
@@ -388,7 +387,7 @@ local fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option<
     let program = &*checker.names.program
     let trait_def = program.lang.get(item)?
     let symbol = program.symbols.find(name)?
-    program.members.item(trait_def, symbol)
+    return program.members.item(trait_def, symbol)
 }
 
 /// The function of a lang trait that an operator at `node` calls for `operator`.
@@ -400,7 +399,7 @@ fn operator_method(
     let OperatorMethod(item:, name: method) = (operator.method() else {
         panic("each operator that is written has a trait")
     })
-    lang_method(checker, item, method, .Operator, node)
+    return lang_method(checker, item, method, .Operator, node)?
 }
 
 /// The function `method` of the lang trait `item`, which `by` at `node` calls:
@@ -417,7 +416,7 @@ local fn lang_method(
         fail .Reported(checker.names.error(.Lang(.LangMissing(item:, by:, at:)))?)
     }
     let function = lang_function(checker, item, method)
-    Ok(function else { panic("a lang trait holds the functions the compiler calls") })
+    return function else { panic("a lang trait holds the functions the compiler calls") }
 }
 
 /// The call of `def`, a lang trait's function, with the trait's arguments `args`, of the
@@ -432,7 +431,7 @@ local fn lang_call(
     let call = call_of_bounds_met(checker, def, args, operands, node)?
     let generics = checker.names.program.types.args.intern(args)?
     oblige(checker, def, generics, node)?
-    Ok(call)
+    return call
 }
 
 /// [`lang_call`], of a function whose bounds `args` are known to meet.
@@ -460,5 +459,5 @@ local fn call_of_bounds_met(
     let args = checker.take_list(mark)?
     let ty = declared(checker, signature.ret, instance)?
     let call = Expr.Call(callee: def, generics: instance, args:)
-    checker.push(call, ty, node)
+    return checker.push(call, ty, node)?
 }

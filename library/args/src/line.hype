@@ -35,7 +35,7 @@ impl Line {
         if error is .OutOfMemory {
             fail OutOfMemory()
         }
-        Ok(Stop.Wrong(error: error.move(), command: String.from(heap, &self.command)?))
+        return Stop.Wrong(error: error.move(), command: String.from(heap, &self.command)?)
     }
 
     /// The texts of the part `part` below `level` commands, in the order they stand in.
@@ -51,7 +51,7 @@ impl Line {
                 texts.push(&self.args[given.arg][given.start..])?
             }
         }
-        Ok(texts.move())
+        return texts.move()
     }
 
     /// Reads `args`, which are the line after the program's name.
@@ -101,7 +101,7 @@ impl Line {
         if reading.missing(shape)? is Some(error) {
             fail reading.line.wrong(heap, error.move())?
         }
-        Ok(reading.line.move())
+        return reading.line.move()
     }
 }
 
@@ -135,26 +135,26 @@ impl Reading {
     }
 
     fn own<T: Show>(self: &Self, value: T) -> Result<String, OutOfMemory> {
-        String.from(self.heap, value.move())
+        return String.from(self.heap, value.move())?
     }
 
     fn next(self: &mut Self, root: &Shape) -> Result<Step, UsageError> {
         let arg = self.take()
         if arg == "--" {
             self.take_all(root)?
-            return Ok(.End)
+            return .End
         }
         if arg.strip_prefix("--") is Some(option) {
-            return self.take_named(root, option)
+            return self.take_named(root, option)?
         }
         if is_option(arg) {
-            return self.take_letters(root, arg)
+            return self.take_letters(root, arg)?
         }
         if !self.shape(root).commands.is_empty() {
-            return self.take_command(root, arg)
+            return self.take_command(root, arg)?
         }
         self.take_place(root)?
-        Ok(.More)
+        return .More
     }
 
     /// `option` is without its `--`.
@@ -165,15 +165,15 @@ impl Reading {
             None => (name: option, start: None),
         }
         match name {
-            "help" => return Ok(.Help),
-            "version" => return Ok(.Version),
+            "help" => return .Help,
+            "version" => return .Version,
             _ => { },
         }
         for level in (0..=self.level()).rev() {
             for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(.Named) {
                 if part.name.as_str() == name {
                     self.take_option(level, at, part, start)?
-                    return Ok(.More)
+                    return .More
                 }
             }
         }
@@ -203,7 +203,7 @@ impl Reading {
             let letter = letter_at(arg, at)
             at += letter.len()
             if letter == "h" {
-                return Ok(.Help)
+                return .Help
             }
             let (level:, part: nth) = (self.short(root, letter) else {
                 // What follows may be its value, and says nothing.
@@ -229,7 +229,7 @@ impl Reading {
                 break
             }
         }
-        if wrong.move() is Some(error) { fail error.move() } else { Ok(.More) }
+        return if wrong.move() is Some(error) { fail error.move() } else { return .More }
     }
 
     fn short(self: &Self, root: &Shape, letter: &Str) -> Option<(level: usize, part: usize)> {
@@ -240,7 +240,7 @@ impl Reading {
                 }
             }
         }
-        None
+        return None
     }
 
     /// Takes the option `part`, with the value that starts at the byte `start` of its own argument, or else the next one.
@@ -255,17 +255,17 @@ impl Reading {
             if start is Some(_) {
                 fail .ValueOfFlag(self.own(part)?)
             }
-            return self.give(level, nth, part, 0)
+            return self.give(level, nth, part, 0)?
         }
         if start is Some(start) {
-            return self.give(level, nth, part, start)
+            return self.give(level, nth, part, start)?
         }
         mut next: Option<String> = None
         if !self.is_done() && self.line.args[self.at] != "--" {
             let text = self.line.args[self.at]
             if !is_option(text) {
                 self.at += 1
-                return self.give(level, nth, part, 0)
+                return self.give(level, nth, part, 0)?
             }
             next = Some(self.own(text)?)
         }
@@ -275,7 +275,7 @@ impl Reading {
     fn take_command(self: &mut Self, root: &Shape, name: &Str) -> Result<Step, UsageError> {
         if name != "help" {
             self.go_to(root, name)?
-            return Ok(.More)
+            return .More
         }
         // What is asked about may lie deeper: `help remote add`.
         while !self.is_done() {
@@ -284,7 +284,7 @@ impl Reading {
                 self.go_to(root, name)?
             }
         }
-        Ok(.Help)
+        return .Help
     }
 
     fn go_to(self: &mut Self, root: &Shape, name: &Str) -> Result<(), UsageError> {
@@ -296,7 +296,7 @@ impl Reading {
             if command.name.as_str() == name {
                 self.line.commands.push(at)?
                 self.line.command.append(" ${name}")?
-                return Ok(())
+                return
             }
         }
         mut known = Vec<&Str>.new(self.heap)
@@ -318,7 +318,7 @@ impl Reading {
         let level = self.level()
         for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(.Place) {
             if part.is_many() || !self.is_given(level, at) {
-                return self.give(level, at, part, 0)
+                return self.give(level, at, part, 0)?
             }
         }
         fail .OneTooMany(self.own(self.line.args[self.at - 1])?)
@@ -336,7 +336,6 @@ impl Reading {
                 self.take_place(root)?
             }
         }
-        Ok(())
     }
 
     /// Gives the argument that was read last, from its byte `start` on, to a part.
@@ -351,7 +350,6 @@ impl Reading {
             fail .Repeated(self.own(part)?)
         }
         self.line.given.push(Given(level:, part: nth, arg: self.at - 1, start:))?
-        Ok(())
     }
 
     fn is_given(self: &Self, level: usize, part: usize) -> bool {
@@ -367,11 +365,11 @@ impl Reading {
                 .iter()
                 .enumerate() {
                 if part.is_required && !self.is_given(level, at) {
-                    return Ok(Some(.Missing(self.own(part)?)))
+                    return Some(.Missing(self.own(part)?))
                 }
             }
         }
-        Ok(if self.shape(root).commands.is_empty() { None } else { Some(.NoCommand) })
+        return if self.shape(root).commands.is_empty() { None } else { Some(.NoCommand) }
     }
 }
 

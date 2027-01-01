@@ -34,20 +34,20 @@ impl Mul<f64> for Scaled<u8> {
 
 fn found(n: i32) -> Result<&[u8], i32> {
     if n == 0 {
-        return Ok(&[])
+        return &[]
     }
-    match n {
-        1 => Ok(&[4]),
-        _ => Ok(&[5, 6]),
+    return match n {
+        1 => &[4],
+        _ => &[5, 6],
     }
 }
 
 fn boxed(heap: Heap) -> Result<Option<Box<dyn Named>>, OutOfMemory> {
-    Ok(Some(Box.new(heap, Seven())?))
+    return Some(Box.new(heap, Seven())?)
 }
 
 fn lent(n: &mut i32) -> Option<&i32> {
-    Some(n)
+    return Some(n)
 }
 
 fn length(made: &fn() -> Result<&[u8], i32>) -> usize {
@@ -57,7 +57,7 @@ fn length(made: &fn() -> Result<&[u8], i32>) -> usize {
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let of = |n: i32| (found(n) catch _ { &[] }).len()
     Out.print("${of(0)} ${of(1)} ${of(2)}")
-    let named = boxed(heap)? else { return Ok(()) }
+    let named = boxed(heap)? else { return }
     mut n = 3_i32
     Out.print("${named.name()} ${lent(&mut n) else &0} ${length(|| Ok(&[1, 2, 3]))}")
     let pair: Pair<&[u8]> = Pair(first: &[1, 2], second: &[])
@@ -65,5 +65,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // What an operator gives states nothing of what it is given.
     let scaled: Scaled<u16> = Scaled(by: Some(1_u8), times: 2.0) * 1.5
     Out.print("${scaled.by else 0} ${scaled.times}")
-    Ok(())
 }

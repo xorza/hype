@@ -44,12 +44,11 @@ pub fn at_home{Random, Tasks}(
                 let listener = Net.listen(Address.any(port)) catch why { panic("${why}") }
                 let done = job{Web}(&listener).await()
                 listener.move().close{Net}()
-                done
+                done?
             })
             done?
         }
     }
-    Ok(())
 }
 
 /// Runs `job` while requests are answered by `handler`. The server is to stop once `job` closes what it is given, and where it does not
@@ -62,7 +61,7 @@ pub async fn served{Web}(
     handler: &async fn{dyn Web}(Request) + Sync,
     job: &mut async fn{dyn Web}(&Channel<()>) -> Result<(), OutOfMemory> + Send,
 ) -> Result<(), OutOfMemory> {
-    served_telling(heap, listener, over, limits, |_| { }, handler, job).await()
+    served_telling(heap, listener, over, limits, |_| { }, handler, job).await()?
 }
 
 /// As `served`, where `refused` is told what came to no handler.
@@ -94,5 +93,5 @@ pub async fn served_telling{Web}(
         },
     ).await()
     assert(both.left == Ok(()))
-    both.right
+    both.right?
 }

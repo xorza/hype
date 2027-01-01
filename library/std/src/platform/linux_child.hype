@@ -78,7 +78,7 @@ local unsafe fn start(
         held: 0,
         failed: 0,
     )
-    unsafe { begin(&mut task) }
+    return unsafe { begin(&mut task)? }
 }
 
 /// The path of this program's folder, with a zero after it.
@@ -86,11 +86,11 @@ fn current_folder() -> Result<Buffer, IoError> {
     mut path = new_buffer()
     let start = path.as_mut_slice().as_mut_ptr().address()
     result(unsafe { syscall(GETCWD, start, SIZE, 0, 0, 0, 0) })?.drop()
-    Ok(path.move())
+    return path.move()
 }
 
 unsafe fn new_memory(name: usize, flags: usize) -> Result<i32, IoError> {
-    Ok(i32.from(result(unsafe { syscall(MEMFD_CREATE, name, flags, 0, 0, 0, 0) })?))
+    return i32.from(result(unsafe { syscall(MEMFD_CREATE, name, flags, 0, 0, 0, 0) })?)
 }
 
 /// A file in memory that holds `bytes`, read from its start.
@@ -103,10 +103,10 @@ local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
             Err(.Other(code)) if code == EINVAL => new_memory(name, MFD_CLOEXEC)?,
             file => file?,
         }
-        match linux.write(file, bytes) {
+        return match linux.write(file, bytes) {
             Ok(count) if count == bytes.len() => {
                 syscall(LSEEK, usize.from(file), 0, 0, 0, 0, 0).drop()
-                Ok(file)
+                file
             },
             Ok(_) => {
                 close(file)
@@ -124,7 +124,7 @@ local unsafe fn new_pipe() -> Result<Pipe, IoError> {
     mut ends = [0_i32, 0]
     let at: *mut Array<i32, 2> = &mut ends
     result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
-    Ok(Pipe(from: ends[0], to: ends[1]))
+    return Pipe(from: ends[0], to: ends[1])
 }
 
 /// Starts a child, and gives its number and the file that says that it ended.
@@ -144,7 +144,7 @@ unsafe fn begin(task: &mut Task) -> Result<Started, IoError> {
         unmap(stack, STACK)
         let process = i64.from(result(given)?)
         if task.failed == 0 {
-            return Ok(Started(process:, end: Some(end[0])))
+            return Started(process:, end: Some(end[0]))
         }
         close(end[0])
         wait(process)?.drop()
@@ -197,20 +197,20 @@ impl Task {
 local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
     mut asked = posix.asked(child)
     unsafe { poll(&mut asked, ns) }?
-    Ok(posix.ready(&asked))
+    return posix.ready(&asked)
 }
 
 local unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
     mut asked = [posix.pollfd(file, posix.POLLIN)]
     unsafe { poll(&mut asked, Some(0)) }?
-    Ok(posix.is_said(asked[0]))
+    return posix.is_said(asked[0])
 }
 
 local unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
     mut count = [0_i32]
     let at: *mut Array<i32, 1> = &mut count
     result(unsafe { syscall(IOCTL, usize.from(pipe), FIONREAD, at.address(), 0, 0, 0) })?.drop()
-    Ok(usize.from(count[0]))
+    return usize.from(count[0])
 }
 
 local unsafe fn wait(process: i64) -> Result<Ended, IoError> {
@@ -218,11 +218,10 @@ local unsafe fn wait(process: i64) -> Result<Ended, IoError> {
     let at: *mut Array<i32, 1> = &mut status
     let process = usize.wrapping_from(process)
     posix.whole(|| result(unsafe { syscall(WAIT4, process, at.address(), 0, 0, 0, 0) }))?.drop()
-    Ok(posix.ended(status[0]))
+    return posix.ended(status[0])
 }
 
 local unsafe fn kill(process: i64) -> Result<(), IoError> {
     let process = usize.wrapping_from(process)
     result(unsafe { syscall(KILL, process, SIGKILL, 0, 0, 0, 0) })?.drop()
-    Ok(())
 }

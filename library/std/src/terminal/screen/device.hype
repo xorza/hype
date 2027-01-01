@@ -51,11 +51,11 @@ impl Device {
         options: ScreenOptions,
         before: Option<Device>,
     ) -> Result<Device, OpenError> {
-        unsafe {
+        return unsafe {
             comptime if target.os == .Windows {
-                windows.find(options, before)
+                windows.find(options, before)?
             } else {
-                posix.find(options, before)
+                posix.find(options, before)?
             }
         }
     }
@@ -71,7 +71,7 @@ impl Device {
             if self.is_full {
                 terminal.print(self.output, FULL_START.as_bytes())?
             }
-            terminal.print(self.output, sequences.START.as_bytes())
+            terminal.print(self.output, sequences.START.as_bytes())?
         }
     }
 
@@ -120,6 +120,6 @@ impl Device {
     }
 
     local unsafe fn size(self: &Self) -> Option<Size> {
-        unsafe { terminal.terminal_size(self.output) }
+        return unsafe { terminal.terminal_size(self.output) }
     }
 }

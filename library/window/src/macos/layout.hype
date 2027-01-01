@@ -111,7 +111,6 @@ impl Layout {
                 text.append(value)?
             }
         }
-        Ok(())
     }
 
     fn key_with(self: &Self, number: u32, held: u32) -> Key {

@@ -21,11 +21,11 @@ impl Parents {
                 above[child.index()] = Some(node)
             }
         }
-        Ok(Parents(above: above.move()))
+        return Parents(above: above.move())
     }
 
     pub fn of(self: &Self, node: NodeId) -> Option<NodeId> {
-        self.above[node.index()]
+        return self.above[node.index()]
     }
 
     /// Whether a node stands in a text, which is on one line.

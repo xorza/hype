@@ -90,7 +90,7 @@ impl char {
         } else {
             return None
         }
-        (value < base).then(|| value)
+        return (value < base).then(|| value)
     }
 }
 

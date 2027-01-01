@@ -48,7 +48,6 @@ impl KnownValues {
         self.buckets.refill(count, 0)?
         self.entries.clear()
         self.bits = [None, None]
-        Ok(())
     }
 
     fn bucket(self: &Self, hash: u32) -> usize {
@@ -75,7 +74,7 @@ impl KnownValues {
                 return Some(entry.value)
             }
         }
-        None
+        return None
     }
 
     fn add(
@@ -87,7 +86,6 @@ impl KnownValues {
         let bucket = self.bucket(hash)
         self.entries.push(Entry(hash:, value:, test:, previous: self.buckets[bucket]))?
         self.buckets[bucket] = self.entries.len()
-        Ok(())
     }
 
     /// Writes an instruction with no effects only on the first use in its scope.
@@ -99,28 +97,28 @@ impl KnownValues {
         if inst.op is .Const(word) && word <= 1 && inst.class == .Word {
             let index = usize.from(word)
             if self.bits[index] is Some(value) {
-                return Ok(value)
+                return value
             }
             let value = function.insts.push(inst)?
             self.bits[index] = Some(value)
-            return Ok(value)
+            return value
         }
         let hash = hash_of(&inst.op, inst.class)
         if self.find(function, &inst.op, inst.class, hash) is Some(value) {
-            return Ok(value)
+            return value
         }
         let value = function.insts.push(inst)?
         self.add(hash, value, None)?
-        Ok(value)
+        return value
     }
 
     pub fn compared(self: &Self, function: &Function, test: Test) -> Option<ValueId> {
         let op = Op.Compare(test)
-        self.find(function, &op, .Word, hash_of(&op, .Word))
+        return self.find(function, &op, .Word, hash_of(&op, .Word))
     }
 
     pub fn learn(self: &mut Self, test: Test, value: ValueId) -> Result<(), OutOfMemory> {
-        self.add(hash_of(&.Compare(test), .Word), value, Some(test))
+        self.add(hash_of(&.Compare(test), .Word), value, Some(test))?
     }
 
     pub fn mark(self: &Self) -> Mark {

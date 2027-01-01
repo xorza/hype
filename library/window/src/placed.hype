@@ -6,13 +6,13 @@ use core.mem.{align_of, size_of}
 
 /// The memory of a `T`, which holds none yet.
 pub fn room<T>(heap: Heap) -> Result<*mut T, OutOfMemory> {
-    Ok(heap.alloc(size_of<T>(), align_of<T>())?.cast())
+    return heap.alloc(size_of<T>(), align_of<T>())?.cast()
 }
 
 pub fn place<T>(heap: Heap, value: T) -> Result<*mut T, OutOfMemory> {
     let at = room<T>(heap)?
     unsafe { at.write(value.move()) }
-    Ok(at)
+    return at
 }
 
 /// Gives back the memory that `room` gave, which holds none.

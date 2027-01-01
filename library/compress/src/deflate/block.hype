@@ -157,7 +157,6 @@ impl<A: Alloc> Block<A> {
     pub fn literal(self: &mut Self, byte: u8) -> Result<(), OutOfMemory> {
         self.steps.push(u32.from(byte))?
         self.symbols[usize.from(byte)] += 1
-        Ok(())
     }
 
     pub fn copy(self: &mut Self, len: usize, distance: usize) -> Result<(), OutOfMemory> {
@@ -167,7 +166,6 @@ impl<A: Alloc> Block<A> {
         self.symbols[of_len.symbol] += 1
         self.distances[of_distance.symbol] += 1
         self.more_bits += u64.from(of_len.more_bits + of_distance.more_bits)
-        Ok(())
     }
 
     /// Writes it, where it gives `bytes`, and starts the next. One of no bytes has the fixed code, in which its end takes 7 bits.
@@ -211,7 +209,6 @@ impl<A: Alloc> Block<A> {
         self.symbols = Array.filled(0)
         self.distances = Array.filled(0)
         self.more_bits = 0
-        Ok(())
     }
 
     fn store(self: &Self, writer: &mut BitWriter<A>, bytes: &[u8], is_last: bool) {
@@ -295,7 +292,7 @@ impl<A: Alloc> Block<A> {
         for nth in 0..3_usize {
             bits += u64.from(counts[16 + nth]) * u64.from(RUN_BITS[nth])
         }
-        Ok((codes: codes.move(), bits:))
+        return (codes: codes.move(), bits:)
     }
 
     fn put_lens(

@@ -80,7 +80,9 @@ impl Threads {
         if next.load() < count {
             panic("${MISSED}")
         }
-        if is_short.load() { fail OutOfMemory() } else { Ok(()) }
+        if is_short.load() {
+            fail OutOfMemory()
+        }
     }
 }
 
@@ -103,7 +105,6 @@ test "no change is lost between threads" fn{Threads}() {
             calls.add(1).drop()
             total.lock(|t| *t += *item)
             *item = 0
-            Ok(())
         })?
         for item in &items {
             assert(*item == 0)
@@ -129,7 +130,6 @@ test "a value is made once, and is one for all" fn{Threads}(heap: Heap) {
             assert(list.as_slice() == &[round, 7])
             let at: *Vec<u64> = list
             *seen = at.address()
-            Ok(())
         })?
         assert(made.load() == 1)
         for at in &seen {
@@ -176,7 +176,7 @@ fn blocks(heap: Heap, start: u64) -> Result<Vec<Box<u64>>, OutOfMemory> {
     for n in start..start + BLOCKS {
         made.push(Box.new(heap, n)?)?
     }
-    Ok(made.move())
+    return made.move()
 }
 
 fn emptied(blocks: &mut Vec<Box<u64>>) -> u64 {

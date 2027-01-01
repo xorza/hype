@@ -30,11 +30,11 @@ pub struct Cert {
 
 impl Cert {
     pub fn for_trust_anchor(cert_der: &[u8]) -> Result<Cert, Error> {
-        Cert.from_input(cert_der, .IgnoreCritical)
+        return Cert.from_input(cert_der, .IgnoreCritical)?
     }
 
     pub fn from_der(cert_der: &[u8]) -> Result<Cert, Error> {
-        Cert.from_input(cert_der, .Strict)
+        return Cert.from_input(cert_der, .Strict)?
     }
 
     fn from_input(cert_der: &[u8], ext_policy: UnknownExtensionPolicy) -> Result<Cert, Error> {
@@ -101,7 +101,7 @@ impl Cert {
             tagged.end(.TrailingData)?
         }
         tbs.end(.TrailingData)?
-        Ok(cert)
+        return cert
     }
 }
 
@@ -114,7 +114,7 @@ fn version3(input: &mut Reader) -> Result<(), Error> {
         // v3
         fail .UnsupportedCertVersion
     }
-    tagged.end(.UnsupportedCertVersion)
+    tagged.end(.UnsupportedCertVersion)?
 }
 
 pub fn lenient_certificate_serial_number(input: &mut Reader) -> Result<(), Error> {
@@ -128,7 +128,6 @@ pub fn lenient_certificate_serial_number(input: &mut Reader) -> Result<(), Error
     //   Note: Non-conforming CAs may issue certificates with serial numbers that are negative or zero.  Certificate users
     //   SHOULD be prepared to gracefully handle such certificates.
     let _ = der.expect_tag(input, der.INTEGER)?
-    Ok(())
 }
 
 /// `cert` with the extension, where that is one that is known.
@@ -149,7 +148,7 @@ fn remember_cert_extension(
         der.expect_tag(&mut value, der.OCTET_STRING)?.drop()
         value.end(.BadDer)?
         cert.has_scts = true
-        return Ok(cert)
+        return cert
     }
 
     let id = extension.standard_id() else 0
@@ -169,7 +168,7 @@ fn remember_cert_extension(
         // Unsupported extension
         _ => {
             extension.unsupported(ext_policy)?
-            return Ok(cert)
+            return cert
         },
     }
     // The extension value has already been set, indicating that we encountered it more than once in our serialized data.
@@ -193,5 +192,5 @@ fn remember_cert_extension(
         31 => cert.has_crl_distribution_points = true,
         _ => cert.eku = Some(contents),
     }
-    Ok(cert)
+    return cert
 }

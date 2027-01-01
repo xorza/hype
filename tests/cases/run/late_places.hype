@@ -130,7 +130,7 @@ impl World {
 }
 
 fn text(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
-    String.from(heap, text)
+    return String.from(heap, text)?
 }
 
 fn library{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -190,11 +190,10 @@ fn library{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     world.items[0].x = 3
     world.items[1].x = 3
     Out.print("${world.turn()}").drop()
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let log = Log(digits: Atomic.new(0_u64))
     order(&log)
-    library(heap)
+    library(heap)?
 }

@@ -61,7 +61,7 @@ impl Rewrite {
         among: &[Location],
     ) -> Result<NewName, OutOfMemory> {
         self.names.push(free_name(self.program, wanted, among)?)?
-        Ok(NewName(index: self.names.len() - 1))
+        return NewName(index: self.names.len() - 1)
     }
 
     pub fn text_of(self: &Self, name: NewName) -> &Str {
@@ -69,11 +69,11 @@ impl Rewrite {
     }
 
     pub fn put(self: &mut Self, at: Span, text: String) -> Result<(), OutOfMemory> {
-        self.write(at, Vec.from(self.program.heap, [Piece.Text(text.move())])?)
+        self.write(at, Vec.from(self.program.heap, [Piece.Text(text.move())])?)?
     }
 
     pub fn write(self: &mut Self, at: Span, pieces: Vec<Piece>) -> Result<(), OutOfMemory> {
-        self.edits.push(Edit(at:, pieces: pieces.move()))
+        self.edits.push(Edit(at:, pieces: pieces.move()))?
     }
 
     /// The item of the file that holds `at`.
@@ -103,18 +103,17 @@ impl Rewrite {
                     }
                 }
                 if count != 1 {
-                    return Ok(false)
+                    return false
                 }
             }
         }
-        Ok(true)
+        return true
     }
 
     pub fn bring_in(self: &mut Self, path: &Str) -> Result<(), OutOfMemory> {
         if !self.used.iter().any(|one| one.as_str() == path) {
             self.used.push(String.from(self.program.heap, path)?)?
         }
-        Ok(())
     }
 
     /// Has the package of the file depend on what `entry` says. Its manifest has no error.
@@ -134,7 +133,6 @@ impl Rewrite {
             panic("it has an entry more")
         })
         self.of_manifest = Some(Change(file:, at:, text: text.move()))
-        Ok(())
     }
 
     /// Has the name of `def` stand for it in the module, or says why it cannot.
@@ -143,13 +141,13 @@ impl Rewrite {
         let name = program.name(def)
         let of = program.defs[def]
         if program.sources.named(self.module, of.name) == Some(Ok(.Def(def))) {
-            return Ok(())
+            return
         }
         if program.sources.modules[self.module].declares(of.name) {
             fail .Refused(self.is_taken(name)?)
         }
         if Builtin.from_name(name) is Some(_) {
-            return Ok(())
+            return
         }
         if !sees(program, self.module, of.module, of.visibility) {
             fail .Refused(String.from(program.heap, "`${name}` is not seen in this module")?)
@@ -163,11 +161,10 @@ impl Rewrite {
             )
         }
         self.bring_in(&path)?
-        Ok(())
     }
 
     fn is_taken(self: &Self, name: &Str) -> Result<String, OutOfMemory> {
-        String.from(self.program.heap, "`${name}` stands for another thing in this module")
+        return String.from(self.program.heap, "`${name}` stands for another thing in this module")?
     }
 
     /// The changes that make it: each item that has one is laid out again, and no other.
@@ -237,7 +234,7 @@ impl Rewrite {
         if self.of_manifest.move() is Some(change) {
             changes.push(change.move())?
         }
-        Ok(Finished(changes: changes.move(), standing: standing.move()))
+        return Finished(changes: changes.move(), standing: standing.move())
     }
 }
 
@@ -265,7 +262,7 @@ fn bared(heap: Heap, text: String) -> Result<String, OutOfMemory> {
         cuts.push((at: Span.new(end, rest), by: ",", kept: Span.new(end, close.start())))?
     }
     if cuts.is_empty() {
-        return Ok(text.move())
+        return text.move()
     }
     cuts.as_mut_slice().sort_by_key(|it| it.at.start())
     mut out = String.new(heap)
@@ -277,5 +274,5 @@ fn bared(heap: Heap, text: String) -> Result<String, OutOfMemory> {
         done = cut.at.end()
     }
     out.append(&written[done..])?
-    Ok(out.move())
+    return out.move()
 }

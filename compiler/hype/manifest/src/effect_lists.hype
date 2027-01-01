@@ -23,8 +23,8 @@ export struct EffectList {
 
 impl Written for EffectLists {
     fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
-        let lists = Vec<EffectList>.read(reader, value)? else { return Ok(None) }
-        Ok(Some(EffectLists(lists: lists.move(), at: reader.ast.span(reader.text, value))))
+        let lists = Vec<EffectList>.read(reader, value)? else { return None }
+        return Some(EffectLists(lists: lists.move(), at: reader.ast.span(reader.text, value)))
     }
 }
 
@@ -34,8 +34,8 @@ impl Entry for EffectList {
         name: Id<Str>,
         field: &NamedField,
     ) -> Result<Option<Self>, OutOfMemory> {
-        let packages = PackageList.read(reader, field.value)? else { return Ok(None) }
-        Ok(Some(EffectList(effect_name: name, packages: packages.move())))
+        let packages = PackageList.read(reader, field.value)? else { return None }
+        return Some(EffectList(effect_name: name, packages: packages.move()))
     }
 
     fn form() -> Form {
@@ -51,6 +51,6 @@ impl EffectLists {
                 return Some(&list.packages)
             }
         }
-        None
+        return None
     }
 }

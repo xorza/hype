@@ -25,7 +25,7 @@ local fn call(
     let program = b.program
     let types = program.signature_types(called)
     let of = if intrinsic is .Filled { types.ret } else { types.params[0] }
-    let from = vectors(program, of) else { return Ok(false) }
+    let from = vectors(program, of) else { return false }
     let start = b.by.values.len()
     // Whether what it gives is a number, and no vectors.
     let number = match intrinsic {
@@ -48,7 +48,7 @@ local fn call(
             } else if from.lanes == .F32 && made.lanes == .F16 {
                 narrowed(b, args[0], from, made)?
             } else {
-                return Ok(false)
+                return false
             }
             None
         },
@@ -75,7 +75,7 @@ local fn call(
         },
         _ => match operator(intrinsic, from.lanes) {
             Some(op) => of_two(b, op, args, from)?,
-            None => return Ok(false),
+            None => return false,
         },
     }
     match number {
@@ -95,7 +95,7 @@ local fn call(
             b.by.values.truncate(start)
         },
     }
-    Ok(true)
+    return true
 }
 
 /// The operator that an intrinsic of two vectors is, where the compiler has instructions for it.
@@ -122,7 +122,7 @@ fn operator(intrinsic: VectorIntrinsic, lanes: Lanes) -> Option<VectorOp> {
         .MulCarryless => (op: .MulCarryless, is_there: true),
         _ => return None,
     }
-    if is_there { Some(op) } else { None }
+    return if is_there { Some(op) } else { None }
 }
 
 /// Adds the vectors of an operand to the values.
@@ -132,7 +132,6 @@ fn read(b: &mut Building, operand: Operand, of: Vectors) -> Result<(), OutOfMemo
         let value = b.load_at(at.base, at.offset + of.offset(nth), of.access)?
         b.by.values.push(value)?
     }
-    Ok(())
 }
 
 /// Takes the values from `start` on away, but for those of the result, which begin at `made`.
@@ -162,7 +161,7 @@ fn of_two(
         b.by.values.push(value)?
     }
     settle(b, start, start + 2 * count)
-    Ok(None)
+    return None
 }
 
 /// An operator on the parts of the first `bytes` of two vectors: those after are any.
@@ -176,9 +175,9 @@ fn operated(
 ) -> Result<ValueId, OutOfMemory> {
     let class = of.access.class()
     if is_by_f32(b, of.lanes) && !(op is .And | .Or | .Xor) {
-        return half_vector.of_two(b, op, bytes, class, lhs, rhs)
+        return half_vector.of_two(b, op, bytes, class, lhs, rhs)?
     }
-    b.push(.Vector(op:, lanes: of.lanes, lhs:, rhs:), class)
+    return b.push(.Vector(op:, lanes: of.lanes, lhs:, rhs:), class)?
 }
 
 /// Whether the processor computes with no parts of the kind but as `f32`.
@@ -205,7 +204,6 @@ fn widened(
         }
     }
     settle(b, start, start + count)
-    Ok(())
 }
 
 /// The `f16` nearest each `f32`, of two vectors or of the one there is.
@@ -226,7 +224,6 @@ fn narrowed(
         b.by.values.push(value)?
     }
     settle(b, start, start + count)
-    Ok(())
 }
 
 fn of_three(
@@ -255,7 +252,7 @@ fn of_three(
         b.by.values.push(value)?
     }
     settle(b, start, start + 3 * count)
-    Ok(None)
+    return None
 }
 
 fn shifted(
@@ -273,7 +270,7 @@ fn shifted(
         let value = b.push(op, of.access.class())?
         b.by.values[nth] = value
     }
-    Ok(None)
+    return None
 }
 
 /// The bytes from `from` on, with the first ones after the last.
@@ -309,7 +306,7 @@ fn rotated(
         b.by.values.push(value)?
     }
     settle(b, start, start + count)
-    Ok(None)
+    return None
 }
 
 fn concat(
@@ -319,7 +316,7 @@ fn concat(
     high: ValueId,
     class: Class,
 ) -> Result<ValueId, OutOfMemory> {
-    Ok(if by == 0 { low } else { b.push(.Concat(by:, low:, high:), class)? })
+    return if by == 0 { low } else { b.push(.Concat(by:, low:, high:), class)? }
 }
 
 fn reversed(
@@ -340,7 +337,7 @@ fn reversed(
         b.by.values.push(value)?
     }
     settle(b, start, start + count)
-    Ok(None)
+    return None
 }
 
 /// What the table, the last of the values, has at each place.
@@ -358,7 +355,7 @@ fn looked_up(
         b.by.values[nth] = value
     }
     settle(b, start - 1, start)
-    Ok(None)
+    return None
 }
 
 /// The sum of the parts of the values from `start` on, the second half of them always added to the first.
@@ -384,9 +381,9 @@ fn sum(b: &mut Building, start: usize, of: Vectors) -> Result<ValueId, OutOfMemo
     }
     let part = b.push(.Bits(left), Class.of_lanes(lanes))?
     if lanes.is_float() || lanes.bytes() == 8 {
-        return Ok(part)
+        return part
     }
-    b.push(.Extend(ty: lanes.int(), value: part), .Word)
+    return b.push(.Extend(ty: lanes.int(), value: part), .Word)?
 }
 
 /// A bit for each part of the masks from `start` on, the first part's the lowest.
@@ -410,5 +407,5 @@ fn bits(b: &mut Building, start: usize, of: Vectors) -> Result<ValueId, OutOfMem
             None => part,
         })
     }
-    Ok(all else { panic("a value has a vector") })
+    return all else { panic("a value has a vector") }
 }

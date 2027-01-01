@@ -33,7 +33,7 @@ export trait Made {
         }
         comptime for v in Self.variants {
             if index == v.index {
-                return Ok(v(comptime for f in v.fields { f.name: made<f.type>(heap)? }))
+                return v(comptime for f in v.fields { f.name: made<f.type>(heap)? })
             }
         }
         panic("a variant has an index below their count")
@@ -42,7 +42,7 @@ export trait Made {
 
 /// One of any type that has it.
 fn made<T: Made>{Random}(heap: Heap) -> Result<T, OutOfMemory> {
-    T.made(heap)
+    return T.made(heap)?
 }
 
 /// One value more, of a list and of a text: 7 times in 8, so there are 7 on average, and never for a zero.
@@ -51,14 +51,12 @@ fn is_more{Random}() -> bool {
 }
 
 impl Made for () {
-    fn made{Random}(heap: Heap) -> Result<(), OutOfMemory> {
-        Ok(())
-    }
+    fn made{Random}(heap: Heap) -> Result<(), OutOfMemory> { }
 }
 
 impl Made for bool {
     fn made{Random}(heap: Heap) -> Result<bool, OutOfMemory> {
-        Ok(Random.below(2_u8) == 1)
+        return Random.below(2_u8) == 1
     }
 }
 
@@ -92,61 +90,61 @@ fn number<T>{Random}() -> T {
 
 impl Made for u8 {
     fn made{Random}(heap: Heap) -> Result<u8, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for u16 {
     fn made{Random}(heap: Heap) -> Result<u16, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for u32 {
     fn made{Random}(heap: Heap) -> Result<u32, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for u64 {
     fn made{Random}(heap: Heap) -> Result<u64, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for usize {
     fn made{Random}(heap: Heap) -> Result<usize, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for i8 {
     fn made{Random}(heap: Heap) -> Result<i8, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for i16 {
     fn made{Random}(heap: Heap) -> Result<i16, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for i32 {
     fn made{Random}(heap: Heap) -> Result<i32, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for i64 {
     fn made{Random}(heap: Heap) -> Result<i64, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
 impl Made for isize {
     fn made{Random}(heap: Heap) -> Result<isize, OutOfMemory> {
-        Ok(number())
+        return number()
     }
 }
 
@@ -169,10 +167,10 @@ fn float_kind{Random}() -> FloatKind {
 impl Made for f64 {
     fn made{Random}(heap: Heap) -> Result<f64, OutOfMemory> {
         comptime ENDS = [-0.0_f64, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 5e-324, 1.7976931348623157e308]
-        match float_kind() {
-            .Usual(value) => Ok(value),
-            .Any => Ok(f64_of(Random.bits())),
-            .End => Ok(ENDS[Random.below(ENDS.len())]),
+        return match float_kind() {
+            .Usual(value) => value,
+            .Any => f64_of(Random.bits()),
+            .End => ENDS[Random.below(ENDS.len())],
         }
     }
 }
@@ -180,10 +178,10 @@ impl Made for f64 {
 impl Made for f32 {
     fn made{Random}(heap: Heap) -> Result<f32, OutOfMemory> {
         comptime ENDS = [-0.0_f32, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 1e-45, 3.4028235e38]
-        match float_kind() {
-            .Usual(value) => Ok(f32.from(value)),
-            .Any => Ok(f32_of(u32.wrapping_from(Random.bits()))),
-            .End => Ok(ENDS[Random.below(ENDS.len())]),
+        return match float_kind() {
+            .Usual(value) => f32.from(value),
+            .Any => f32_of(u32.wrapping_from(Random.bits())),
+            .End => ENDS[Random.below(ENDS.len())],
         }
     }
 }
@@ -192,14 +190,14 @@ impl Made for f32 {
 impl Made for f16 {
     fn made{Random}(heap: Heap) -> Result<f16, OutOfMemory> {
         comptime ENDS = [-0.0_f16, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 6e-8, 65504.0]
-        match float_kind() {
+        return match float_kind() {
             .Usual(value) => if f16.checked_from(value) is Some(value) {
-                Ok(value)
+                value
             } else {
-                Ok(f16.from(value / 65536.0))
+                f16.from(value / 65536.0)
             },
-            .Any => Ok(f16_of(u16.wrapping_from(Random.bits()))),
-            .End => Ok(ENDS[Random.below(ENDS.len())]),
+            .Any => f16_of(u16.wrapping_from(Random.bits())),
+            .End => ENDS[Random.below(ENDS.len())],
         }
     }
 }
@@ -211,12 +209,12 @@ impl Made for char {
         comptime TYPED = 95_u32
         if Random.below(4_u8) < 3 {
             let after = Random.below(TYPED)
-            return Ok(char.from(0x20 + (0x61 - 0x20 + after) % TYPED))
+            return char.from(0x20 + (0x61 - 0x20 + after) % TYPED)
         }
         // Without the surrogates, which are none.
         comptime COUNT = 0x11_0000_u32 - 0x800
         let nth = Random.below(COUNT) >> Random.below(21_u32)
-        Ok(char.from(if nth < 0xd800 { nth } else { nth + 0x800 }))
+        return char.from(if nth < 0xd800 { nth } else { nth + 0x800 })
     }
 }
 
@@ -226,7 +224,7 @@ impl Made for String {
         while is_more() {
             text.append(char.made(heap)?)?
         }
-        Ok(text.move())
+        return text.move()
     }
 }
 
@@ -236,7 +234,7 @@ impl<T: Made> Made for Vec<T> {
         while is_more() {
             list.push(T.made(heap)?)?
         }
-        Ok(list.move())
+        return list.move()
     }
 }
 
@@ -246,20 +244,20 @@ impl<T: Made> Made for Deque<T> {
         while is_more() {
             list.push_back(T.made(heap)?)?
         }
-        Ok(list.move())
+        return list.move()
     }
 }
 
 impl<T: Made> Made for Box<T> {
     fn made{Random}(heap: Heap) -> Result<Box<T>, OutOfMemory> {
-        Box.new(heap, T.made(heap)?)
+        return Box.new(heap, T.made(heap)?)?
     }
 }
 
 /// `None` is the simplest.
 impl<T: Made> Made for Option<T> {
     fn made{Random}(heap: Heap) -> Result<Option<T>, OutOfMemory> {
-        Ok(if Random.below(4_u8) == 0 { None } else { Some(T.made(heap)?) })
+        return if Random.below(4_u8) == 0 { None } else { Some(T.made(heap)?) }
     }
 }
 
@@ -277,11 +275,11 @@ impl<T: Made, N: usize> Made for Array<T, N> {
             unsafe { first.add(at).write(value.move()) }
         }
         let whole: *Array<T, N> = room.cast()
-        Ok(unsafe {
+        return unsafe {
             let values = whole.read()
             heap.free(room, SIZE, ALIGN)
             values.move()
-        })
+        }
     }
 }
 
@@ -302,12 +300,12 @@ fn made_of<T: Made + Show>(heap: Heap, seed: u64, count: usize) -> Result<String
             list.push(T.made(heap)?)?
         }
     }
-    String.from(heap, list.move())
+    return String.from(heap, list.move())?
 }
 
 @when(test)
 fn simplest<T: Made + Show>(heap: Heap) -> Result<String, OutOfMemory> {
-    with Random = HandedRandom.new(&[]) { String.from(heap, "${T.made(heap)?}") }
+    with Random = HandedRandom.new(&[]) { return String.from(heap, "${T.made(heap)?}")? }
 }
 
 test "zeros make the simplest value" fn(heap: Heap) {

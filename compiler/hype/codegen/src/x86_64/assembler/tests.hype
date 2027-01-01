@@ -101,7 +101,7 @@ fn compared(heap: Heap, cond: inst.Cond, of: Reg, is_led_to: bool) -> Result<usi
         memory: None,
     )
     asm.branch_by(step, yes, no, .No)?
-    Ok(asm.code.here() - start)
+    return asm.code.here() - start
 }
 
 test "an `and` says by itself whether it gives zero" fn(heap: Heap) {
@@ -157,7 +157,7 @@ fn is_written(
     expected.code.bind(labels[insts.len()])
     // With what fills the last 16 bytes up.
     assert(expected.finish()?)
-    Ok(asm.code.bytes == expected.code.bytes)
+    return asm.code.bytes == expected.code.bytes
 }
 
 /// Whether an operator of a number in `rax` and one in `rcx`, which is `known` where one is, is written so.
@@ -181,7 +181,7 @@ fn is_operated(
         places: [.Reg(AnyReg.general(RAX)), .Reg(AnyReg.general(RCX)), .Const(0)],
         memory: None,
     )
-    is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
+    return is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))?
 }
 
 test "a rotation and a swap of bytes take the width of their number" fn(heap: Heap) {
@@ -451,7 +451,7 @@ fn is_converted(heap: Heap, ty: &Str, insts: &[Inst], leads: &[Lead]) -> Result<
         places: [.Reg(AnyReg.general(RCX)), .Const(0), .Const(0)],
         memory: None,
     )
-    is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
+    return is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))?
 }
 
 test "a float made of an integer waits for nothing that was in its register" fn(heap: Heap) {
@@ -486,7 +486,7 @@ fn is_copied(heap: Heap, size: u64, insts: &[Inst], leads: &[Lead]) -> Result<bo
         places: [.Reg(AnyReg.general(RAX)), .Reg(AnyReg.general(RCX)), .Const(0)],
         memory: None,
     )
-    is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))
+    return is_written(heap, insts, leads, |asm, site| asm.write(step, site.move()))?
 }
 
 test "a short copy takes the smallest last chunk that covers the bytes left" fn(heap: Heap) {

@@ -35,7 +35,7 @@ src/main.hype:97:4: error: this function uses `Array<Pair<Half>, 2>`, which is t
 fn an_array(at: Array<Pair<Half>, 2>) { }
    ^^^^^^^^
 src/main.hype:98:4: error: this function uses `Option<(a: Half, b: Half)>`, which is too large: a value has less than 2^63 bytes
-fn a_result(at: &Half) -> Option<(a: Half, b: Half)> { None }
+fn a_result(at: &Half) -> Option<(a: Half, b: Half)> { return None }
    ^^^^^^^^
 src/main.hype:100:4: error: this function uses `Option<Pair<Half>>`, which is too large: a value has less than 2^63 bytes
 fn a_local<T>(at: &T) { let y: Option<Pair<T>> = None }

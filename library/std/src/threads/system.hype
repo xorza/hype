@@ -95,7 +95,7 @@ unsafe fn start_helper(start: &ThreadStart, before: Option<*mut Helper>) -> Opti
         }
         heap_free(block, size_of<Helper>(), align_of<Helper>())
     }
-    None
+    return None
 }
 
 /// Waits for the end of a helper, and gives the one started before it.
@@ -104,6 +104,6 @@ unsafe fn end_helper(helper: *mut Helper) -> Option<*mut Helper> {
         threads.join_thread(&mut (*helper).thread[0])
         let before = (*helper).before
         heap_free(helper.cast(), size_of<Helper>(), align_of<Helper>())
-        before
+        return before
     }
 }

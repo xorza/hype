@@ -148,7 +148,6 @@ local fn write(asm: &mut A64Assembler, step: Step) -> Result<(), OutOfMemory> {
         .LaneBits(lanes:, ..) => writer.lane_bits(lanes, given(result), fp(places[0]))?,
         _ => panic("it is of no vector"),
     }
-    Ok(())
 }
 
 /// `mov` of a whole register to another.
@@ -156,7 +155,6 @@ local fn mov_vector(asm: &mut A64Assembler, rd: FpReg, rn: FpReg) -> Result<(), 
     if rd != rn {
         asm.push(.Parts(word: ORR, rd:, rn:, rm: rn))?
     }
-    Ok(())
 }
 
 impl Writer {
@@ -167,12 +165,12 @@ impl Writer {
         rn: FpReg,
         rm: FpReg,
     ) -> Result<(), OutOfMemory> {
-        self.asm.push(.Parts(word:, rd:, rn:, rm:))
+        self.asm.push(.Parts(word:, rd:, rn:, rm:))?
     }
 
     /// An instruction of one register besides its result.
     fn part(self: &mut Self, word: u64, rd: FpReg, rn: FpReg) -> Result<(), OutOfMemory> {
-        self.parts(word, rd, rn, V0)
+        self.parts(word, rd, rn, V0)?
     }
 
     fn of_two(
@@ -190,15 +188,10 @@ impl Writer {
             if op == .AesRound {
                 self.part(AESMC, FP_TEMP, FP_TEMP)?
             }
-            return self.parts(EOR, rd, FP_TEMP, rhs)
+            return self.parts(EOR, rd, FP_TEMP, rhs)?
         }
         let (is_turned:, word:) = single(op, lanes)
-        if is_turned {
-            self.parts(word, rd, rhs, lhs)?
-        } else {
-            self.parts(word, rd, lhs, rhs)?
-        }
-        Ok(())
+        if is_turned { self.parts(word, rd, rhs, lhs)? } else { self.parts(word, rd, lhs, rhs)? }
     }
 
     /// By a register, a part is shifted to the left by the low byte of another, or to the right where that
@@ -216,14 +209,14 @@ impl Writer {
         let is_signed = lanes.is_signed()
         if count is .Const(by) {
             if by == 0 {
-                return mov_vector(self.asm, rd, rn)
+                return mov_vector(self.asm, rd, rn)?
             }
             let word: u64 = if is_left {
                 0x4f00_5400 | (bits + by) << 16
             } else {
                 (if is_signed { 0x4f00_0400_u64 } else { 0x6f00_0400 }) | (2 * bits - by) << 16
             }
-            return self.part(word, rd, rn)
+            return self.part(word, rd, rn)?
         }
         mut count = word(count)
         if !is_left {
@@ -231,7 +224,7 @@ impl Writer {
             count = TEMP
         }
         self.spread(lanes, FP_TEMP, count)?
-        self.parts(same(!is_signed, width(lanes), 0b01000), rd, rn, FP_TEMP)
+        self.parts(same(!is_signed, width(lanes), 0b01000), rd, rn, FP_TEMP)?
     }
 
     /// `fmla` adds to the register its result is in.
@@ -246,7 +239,7 @@ impl Writer {
         let to = if rd == c || rd != a && rd != b { rd } else { FP_TEMP }
         mov_vector(self.asm, to, c)?
         self.parts(of_floats(false, 0, lanes, 0b11001), to, a, b)?
-        mov_vector(self.asm, rd, to)
+        mov_vector(self.asm, rd, to)?
     }
 
     /// Every part of `rd` is a number. `TEMP` is lost where that is a constant.
@@ -256,7 +249,7 @@ impl Writer {
                 let bits = bits & (ONES >> 64 - 8 * lanes.bytes())
                 let byte = bits & 0xff
                 if bits == byte * 0x0101_0101_0101_0101 & (ONES >> 64 - 8 * lanes.bytes()) {
-                    return self.asm.push(.MovBytes(rd:, imm: byte))
+                    return self.asm.push(.MovBytes(rd:, imm: byte))?
                 }
                 self.asm.mov_imm(TEMP, bits)?
                 self.spread(lanes, rd, TEMP)?
@@ -266,12 +259,11 @@ impl Writer {
                 self.part(0x4e00_0400 | lanes.bytes() << 16, rd, reg.fp())?,
             _ => self.spread(lanes, rd, word(value))?,
         }
-        Ok(())
     }
 
     /// `dup`, of the low bytes of a general register.
     fn spread(self: &mut Self, lanes: Lanes, rd: FpReg, rn: Reg) -> Result<(), OutOfMemory> {
-        self.asm.push(.ToParts(word: 0x4e00_0c00 | lanes.bytes() << 16, rd:, rn:))
+        self.asm.push(.ToParts(word: 0x4e00_0c00 | lanes.bytes() << 16, rd:, rn:))?
     }
 
     fn select(
@@ -289,7 +281,6 @@ impl Writer {
             mov_vector(self.asm, rd, mask)?
             self.parts(BSL, rd, yes, no)?
         }
-        Ok(())
     }
 
     fn concat(
@@ -299,16 +290,16 @@ impl Writer {
         low: FpReg,
         high: FpReg,
     ) -> Result<(), OutOfMemory> {
-        self.parts(EXT | by << 11, rd, low, high)
+        self.parts(EXT | by << 11, rd, low, high)?
     }
 
     fn reversed(self: &mut Self, lanes: Lanes, rd: FpReg, rn: FpReg) -> Result<(), OutOfMemory> {
         if lanes.bytes() == 8 {
-            return self.concat(8, rd, rn, rn)
+            return self.concat(8, rd, rn, rn)?
         }
         // `rev64`: the parts of each half, which then change places.
         self.part(0x4e20_0800 | width(lanes) << 22, rd, rn)?
-        self.concat(8, rd, rd, rd)
+        self.concat(8, rd, rd, rd)?
     }
 
     /// The lower half first, which clears the upper one.
@@ -318,11 +309,11 @@ impl Writer {
         low: FpReg,
         high: Option<FpReg>,
     ) -> Result<(), OutOfMemory> {
-        let high = high else { return self.part(FCVTN, rd, low) }
+        let high = high else { return self.part(FCVTN, rd, low)? }
         let to = if rd == high { FP_TEMP } else { rd }
         self.part(FCVTN, to, low)?
         self.part(FCVTN | UPPER, to, high)?
-        mov_vector(self.asm, rd, to)
+        mov_vector(self.asm, rd, to)?
     }
 
     fn lane_bits(self: &mut Self, lanes: Lanes, rd: Reg, mask: FpReg) -> Result<(), OutOfMemory> {
@@ -335,7 +326,7 @@ impl Writer {
             for _ in 0..3_usize {
                 self.parts(ADDP, FP_TEMP, FP_TEMP, FP_TEMP)?
             }
-            return self.asm.push(.FromParts(word: UMOV, rd:, rn: FP_TEMP))
+            return self.asm.push(.FromParts(word: UMOV, rd:, rn: FP_TEMP))?
         }
         // `xtn`: the lower half of each part, all in a general register, a bit of each. The product
         // brings that of the part `nth` from `step * nth` to `64 - step + nth`, and the others elsewhere.
@@ -352,7 +343,7 @@ impl Writer {
         self.asm.push(.Logical(op: .And, rd: TEMP, rn: TEMP, mask: lowest))?
         self.asm.mov_imm(TEMP2, by)?
         self.asm.push(.MulAdd(width: .X, op: .Madd, rd: TEMP, rn: TEMP, rm: TEMP2, ra: ZR))?
-        self.asm.push(.Bitfield(extension: .Zero, rd:, rn: TEMP, immr: 64 - step, imms: 63))
+        self.asm.push(.Bitfield(extension: .Zero, rd:, rn: TEMP, immr: 64 - step, imms: 63))?
     }
 }
 

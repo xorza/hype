@@ -69,7 +69,6 @@ fn kid{Clock, Net, Random, Signals, Tasks, Watches}(
         }),
         other => panic("no child does `${other}`"),
     }
-    Ok(())
 }
 
 /// What `name` panics with.
@@ -92,7 +91,6 @@ fn ended{Out, Processes}(heap: Heap, this: &Str, name: &Str) -> Result<(), IoErr
     let text = Str.from_bytes(error.as_slice()) else { panic("not UTF-8") }
     let (before: _, after:) = (text.split_once("panic: ") else { panic("it did not panic") })
     Out.print("${name}: ${after.trim()}")
-    Ok(())
 }
 
 fn main{Clock, Env, Net, Out, Processes, Random, Signals, Tasks, Watches}(
@@ -101,7 +99,7 @@ fn main{Clock, Env, Net, Out, Processes, Random, Signals, Tasks, Watches}(
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     if args.len() > 1 {
         kid(heap, args[1])?
-        return Ok(())
+        return
     }
     for name in &[
         "nobody sends",
@@ -113,5 +111,4 @@ fn main{Clock, Env, Net, Out, Processes, Random, Signals, Tasks, Watches}(
     ] {
         ended(heap, args[0], *name)?
     }
-    Ok(())
 }

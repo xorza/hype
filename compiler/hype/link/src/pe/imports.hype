@@ -22,13 +22,11 @@ impl Imports {
         mut file = File.new(heap)
         mut slot_addrs = Vec.filled(heap, count, 0_usize)?
         if count == 0 {
-            return Ok(
-                Imports(
-                    file: file.move(),
-                    descriptors: NO_DIRECTORY,
-                    slots: NO_DIRECTORY,
-                    slot_addrs: slot_addrs.move(),
-                ),
+            return Imports(
+                file: file.move(),
+                descriptors: NO_DIRECTORY,
+                slots: NO_DIRECTORY,
+                slot_addrs: slot_addrs.move(),
             )
         }
         let libraries = &object.libraries
@@ -85,7 +83,7 @@ impl Imports {
         file.put_bytes(&library_names.bytes)?
         file.pad_to(names_addr - addr)?
         file.put_bytes(&names.bytes)?
-        Ok(Imports(file: file.move(), descriptors:, slots:, slot_addrs: slot_addrs.move()))
+        return Imports(file: file.move(), descriptors:, slots:, slot_addrs: slot_addrs.move())
     }
 }
 

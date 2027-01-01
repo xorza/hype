@@ -163,7 +163,7 @@ fn check(
             },
         }
     }
-    Some(SyntaxError(kind: wrong, at: rest))
+    return Some(SyntaxError(kind: wrong, at: rest))
 }
 
 test "every well formed number" fn() {

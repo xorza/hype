@@ -23,7 +23,7 @@ impl<A: Alloc> HandshakeHashBuffer<A> {
 
     /// Hash/buffer a handshake message, by its encoding.
     pub fn add(self: &mut Self, encoded: &[u8]) -> Result<(), OutOfMemory> {
-        self.buffer.push_all(encoded)
+        self.buffer.push_all(encoded)?
     }
 
     /// Get the hash value if we were to hash `extra` too.
@@ -65,12 +65,11 @@ impl<A: Alloc> HandshakeHash<A> {
         if self.messages.as_mut() is Some(messages) {
             messages.push_all(encoded)?
         }
-        Ok(())
     }
 
     /// The messages until now, which are kept no longer.
     pub fn take_messages(self: &mut Self) -> Option<Vec<u8, A>> {
-        replace(&mut self.messages, None)
+        return replace(&mut self.messages, None)
     }
 
     /// What stands for the messages before a HelloRetryRequest, which is their hash.
@@ -80,7 +79,7 @@ impl<A: Alloc> HandshakeHash<A> {
             alloc,
             old_hash.as_slice(),
         )?
-        Ok(HandshakeHashBuffer(buffer: old_handshake_hash_msg.get_encoding(alloc)?))
+        return HandshakeHashBuffer(buffer: old_handshake_hash_msg.get_encoding(alloc)?)
     }
 
     /// Get the hash value if we were to hash `extra` too.
@@ -116,7 +115,7 @@ test "messages are hashed the same before and after their hash is known" fn(heap
 fn started(heap: Heap) -> Result<HandshakeHashBuffer, OutOfMemory> {
     mut buffer = HandshakeHashBuffer.new(heap)
     buffer.add(&[1, 2])?
-    Ok(buffer.move())
+    return buffer.move()
 }
 
 test "the messages are kept until they are taken, where they are asked for" fn(heap: Heap) {

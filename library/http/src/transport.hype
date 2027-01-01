@@ -51,7 +51,7 @@ impl<A: Alloc> Transport<A> {
             &PROTOCOLS,
             time,
         ).await()?
-        Ok(.Tls(tls.move()))
+        return .Tls(tls.move())
     }
 
     /// Agrees with the client that `stream` leads to on what they speak over. `stream` is closed where that fails, or takes longer than
@@ -63,19 +63,18 @@ impl<A: Alloc> Transport<A> {
         time: Duration,
     ) -> Result<Transport<A>, HttpError> from (stream, over) {
         let config = match over {
-            .Plain => return Ok(.Plain(stream.move())),
+            .Plain => return .Plain(stream.move()),
             .Tls(config) => config,
         }
         let tls = TlsStream.accept{Web}(alloc, stream.move(), config, &PROTOCOLS, time).await()?
-        Ok(.Tls(tls.move()))
+        return .Tls(tls.move())
     }
 
     /// Whether the two ends agreed on HTTP/2, which they do by TLS alone.
     pub fn is_of_two(self: &Self, alloc: A) -> Result<bool, OutOfMemory> {
-        match self {
-            .Plain(_) => Ok(false),
-            .Tls(stream) =>
-                Ok(stream.protocol(alloc)? is Some(protocol) && protocol.as_str() == H2),
+        return match self {
+            .Plain(_) => false,
+            .Tls(stream) => stream.protocol(alloc)? is Some(protocol) && protocol.as_str() == H2,
         }
     }
 
@@ -84,9 +83,9 @@ impl<A: Alloc> Transport<A> {
         self: &Self,
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
-        match self {
-            .Plain(stream) => Ok(stream.read{Net}(into).await()?),
-            .Tls(stream) => Ok(stream.read{Clock, Net, Random}(into).await()?),
+        return match self {
+            .Plain(stream) => stream.read{Net}(into).await()?,
+            .Tls(stream) => stream.read{Clock, Net, Random}(into).await()?,
         }
     }
 
@@ -104,14 +103,13 @@ impl<A: Alloc> Transport<A> {
             }
             left -= min(left, count)
         }
-        Ok(())
     }
 
     /// Writes the first of the bytes and gives how many. One that was stopped has written none, or left some of them for `flush`.
     pub async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, HttpError> {
-        match self {
-            .Plain(stream) => Ok(stream.write_some{Net}(bytes).await()?),
-            .Tls(stream) => Ok(stream.write_some{Net}(bytes).await()?),
+        return match self {
+            .Plain(stream) => stream.write_some{Net}(bytes).await()?,
+            .Tls(stream) => stream.write_some{Net}(bytes).await()?,
         }
     }
 
@@ -129,7 +127,7 @@ impl<A: Alloc> Transport<A> {
             *done += count
             pace.count(count)
         }
-        pace.wait(0, async || self.flush().await()).await()
+        pace.wait(0, async || self.flush().await()).await()?
     }
 
     /// Sends what a `write_some` that was stopped has left.
@@ -138,7 +136,6 @@ impl<A: Alloc> Transport<A> {
             .Plain(_) => (),
             .Tls(stream) => stream.write_some{Net}(&[]).await()?.drop(),
         }
-        Ok(())
     }
 
     /// Says that no more is written.
@@ -147,7 +144,6 @@ impl<A: Alloc> Transport<A> {
             .Plain(stream) => stream.finish{Net}()?,
             .Tls(stream) => stream.finish{Net}().await()?,
         }
-        Ok(())
     }
 
     pub fn peer(self: &Self) -> Peer {
@@ -162,9 +158,9 @@ impl<A: Alloc> Transport<A> {
         self: &Self,
         alloc: B,
     ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
-        match self {
-            .Plain(_) => Ok(Vec.new(alloc)),
-            .Tls(stream) => stream.peer_certificates(alloc),
+        return match self {
+            .Plain(_) => Vec.new(alloc),
+            .Tls(stream) => stream.peer_certificates(alloc)?,
         }
     }
 

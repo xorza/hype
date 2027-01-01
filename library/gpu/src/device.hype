@@ -92,18 +92,16 @@ impl Device {
     }
 
     pub fn open(heap: Heap) -> Result<Device, GpuError> {
-        Ok(
-            Device(
-                heap:,
-                driver: system.open(heap)?,
-                queue: Mutex.new(Queue(submitted: 0, failure: None)),
-                prelude: Mutex.new(None),
-                tickets: Mutex.new(Tickets.new(heap)),
-                recorders: Mutex.new(Vec.new(heap)),
-                places: Mutex.new(Places.new(heap)),
-                memory: Mutex.new(Pools.new(heap)),
-                frames: Atomic.new(0),
-            ),
+        return Device(
+            heap:,
+            driver: system.open(heap)?,
+            queue: Mutex.new(Queue(submitted: 0, failure: None)),
+            prelude: Mutex.new(None),
+            tickets: Mutex.new(Tickets.new(heap)),
+            recorders: Mutex.new(Vec.new(heap)),
+            places: Mutex.new(Places.new(heap)),
+            memory: Mutex.new(Pools.new(heap)),
+            frames: Atomic.new(0),
         )
     }
 
@@ -132,7 +130,7 @@ impl Device {
 
     /// Makes room for one more thing, which is given to `retire` once it was made, or else to `forget`.
     pub fn expect(self: &Self) -> Result<(), OutOfMemory> {
-        self.tickets.lock(|tickets| tickets.expect())
+        self.tickets.lock(|tickets| tickets.expect())?
     }
 
     /// Of a thing that was not made.
@@ -149,7 +147,6 @@ impl Device {
     fn collect(self: &Self) -> Result<(), GpuError> {
         let now = self.driver.done()?
         unsafe { self.free_all(now) }
-        Ok(())
     }
 
     /// Ends what nothing names any more once the GPU's timeline is at `now`.
@@ -189,7 +186,7 @@ impl Device {
     pub fn take_buffer(self: &Self, size: u64, memory: Memory) -> Result<BufferPlace, GpuError> {
         let (place:, block:) = self.take_memory(.Buffers(memory), size)?
         let BlockHandles(buffer:, address:, mapped:, ..) = block
-        Ok(BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(place.offset()))
+        return BufferPlace(place:, buffer:, offset: 0, address:, mapped:).further(place.offset())
     }
 
     /// Finds a place for `image`, which is there from then on.
@@ -202,7 +199,7 @@ impl Device {
             unsafe { self.free_memory(place) }
             fail error
         }
-        Ok(place)
+        return place
     }
 
     /// What rays are sent against, or through, of `shape` at most.
@@ -215,8 +212,10 @@ impl Device {
         }
         let RayNeeds(size:, align:, kind:, ..) = unsafe { self.driver.ray_needs(shape) }
         let (place:, block:) = self.take_memory(kind, size_aligned(size, align))?
-        match unsafe { self.driver.new_rays(shape, size, &block, place.offset_aligned(align)) } {
-            Ok(handle) => Ok((handle:, place:)),
+        return match unsafe {
+            self.driver.new_rays(shape, size, &block, place.offset_aligned(align))
+        } {
+            Ok(handle) => (handle:, place:),
             Err(error) => {
                 unsafe { self.free_memory(place) }
                 fail error
@@ -233,11 +232,11 @@ impl Device {
         for wait in &[Wait.No, .ForAll] {
             let taken = self.try_memory(kind, size)
             if !(taken is Err(.OutOfMemory)) {
-                return taken.move()
+                return taken.move()?
             }
             self.make_room(*wait)?
         }
-        self.try_memory(kind, size)
+        return self.try_memory(kind, size)?
     }
 
     fn try_memory(
@@ -246,9 +245,9 @@ impl Device {
         size: u64,
     ) -> Result<(place: Place, block: BlockHandles), GpuError> {
         let driver = self.driver
-        self.memory.lock(|pools| {
+        return self.memory.lock(|pools| {
             if pools.find(kind, size)? is Some(place) {
-                return Ok((place:, block: pools.handles(place)))
+                return (place:, block: pools.handles(place))
             }
             mut refused: Option<BlockSize> = None
             while BlockSize.next(size, refused) is Some(block_size) {
@@ -258,14 +257,14 @@ impl Device {
                             unsafe { driver.end_block(&block) }
                             fail .OutOfMemory
                         }
-                        return Ok((place:, block:))
+                        return (place:, block:)
                     },
                     Err(.OutOfMemory) => refused = Some(block_size),
                     Err(error) => fail error,
                 }
             }
             fail .OutOfMemory
-        })
+        })?
     }
 
     /// Ends what was let go of and no commands use any more, and gives the driver back each block that is empty then.
@@ -279,7 +278,6 @@ impl Device {
         while self.memory.lock(|pools| pools.take_unused()) is Some(block) {
             unsafe { self.driver.end_block(&block) }
         }
-        Ok(())
     }
 
     unsafe fn free_memory(self: &Self, place: Place) {
@@ -299,7 +297,7 @@ impl Device {
         for wait in &[Some(Wait.No), Some(.ForAll), None] {
             let place = self.places.lock(|places| unsafe { places.add(driver, view, is_written) })?
             if place is Some(place) {
-                return Ok(place)
+                return place
             }
             if *wait is Some(wait) {
                 self.make_room(wait)?
@@ -310,7 +308,7 @@ impl Device {
 
     pub fn sampler(self: &Self, options: SamplerOptions) -> Result<u32, GpuError> {
         let driver = self.driver
-        self.places.lock(|places| unsafe { places.sampler(driver, options) })
+        return self.places.lock(|places| unsafe { places.sampler(driver, options) })?
     }
 
     /// Has the new image of `texture` be ready for use before anything that is submitted from now on.
@@ -322,8 +320,7 @@ impl Device {
             if prelude is Some(prelude) {
                 unsafe { self.driver.prepare_image(prelude.recorder.handles.whole, texture) }
             }
-            Ok(())
-        })
+        })?
     }
 
     fn new_prelude(self: &Self) -> Result<Prelude, GpuError> {
@@ -337,12 +334,12 @@ impl Device {
             self.give_up(ticket)
             fail error
         }
-        Ok(Prelude(recorder: recorder.move(), ticket:))
+        return Prelude(recorder: recorder.move(), ticket:)
     }
 
     pub fn wait_idle(self: &Self) -> Result<(), GpuError> {
         // Nobody may submit meanwhile.
-        self.queue.lock(|_queue| self.driver.wait_idle())
+        self.queue.lock(|_queue| self.driver.wait_idle())?
     }
 
     /// Has `commands` run, by their ticket, after what has to run before them, and gives the number that this has.
@@ -357,7 +354,7 @@ impl Device {
             self.driver.wait(before + 1 - SUBMISSIONS_AHEAD)?
         }
         self.collect()?
-        self.queue.lock(|queue| {
+        return self.queue.lock(|queue| {
             if queue.failure is Some(error) {
                 fail error
             }
@@ -404,8 +401,8 @@ impl Device {
                     tickets.retire(.Recorder(recorder.move()))
                 }
             })
-            Ok(number)
-        })
+            return number
+        })?
     }
 
     /// The number of a frame of one of its windows, higher than each before.
@@ -420,7 +417,7 @@ impl Device {
 
     /// The ticket of commands that are recorded from now on, by which nothing that they may name ends before they are done.
     pub fn begin(self: &Self) -> Result<u64, OutOfMemory> {
-        self.tickets.lock(|tickets| tickets.begin())
+        return self.tickets.lock(|tickets| tickets.begin())?
     }
 
     /// Ends the ticket of commands that are not to run.
@@ -432,10 +429,10 @@ impl Device {
     pub fn take_recorder(self: &Self) -> Result<Recorder, GpuError> {
         self.expect()?
         let kept = self.recorders.lock(|recorders| recorders.pop())
-        match kept.move() {
-            Some(recorder) => Ok(recorder.move()),
+        return match kept.move() {
+            Some(recorder) => recorder.move(),
             None => match self.driver.new_recorder() {
-                Ok(handles) => Ok(Recorder.new(self, handles)),
+                Ok(handles) => Recorder.new(self, handles),
                 Err(error) => {
                     self.forget()
                     fail error

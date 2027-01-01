@@ -87,7 +87,7 @@ impl TlsStream {
             async || Net.connect{Tasks}(heap, name, port).await(),
         ).await()?
         let left = time - (Clock.now() - since)
-        TlsStream.connect(heap, stream.move(), config, server_name, protocols, left).await()
+        return TlsStream.connect(heap, stream.move(), config, server_name, protocols, left).await()?
     }
 }
 
@@ -107,7 +107,7 @@ impl<A: Alloc> TlsStream<A> {
             stream.move().close{Net}()
             fail .OutOfMemory
         }
-        TlsStream.over(alloc, stream.move(), connection.move(), time).await()
+        return TlsStream.over(alloc, stream.move(), connection.move(), time).await()?
     }
 
     /// Shows the client that `stream` leads to who this server is, by `config`, and agrees with it on keys. The first of `protocols`
@@ -124,7 +124,7 @@ impl<A: Alloc> TlsStream<A> {
             stream.move().close{Net}()
             fail .OutOfMemory
         }
-        TlsStream.over(alloc, stream.move(), connection.move(), time).await()
+        return TlsStream.over(alloc, stream.move(), connection.move(), time).await()?
     }
 
     async fn over{Clock, Net, Random, Tasks}(
@@ -151,14 +151,12 @@ impl<A: Alloc> TlsStream<A> {
         let (core:, sessions:) = core.move().into_traffic()
         reading.try_send(deframer_buffer.move()).drop()
         writing.try_send(ByteQueue.new(alloc, DEFAULT_BUFFER_LIMIT)).drop()
-        Ok(
-            TlsStream(
-                stream: stream.move(),
-                core: Mutex.new(core.move()),
-                sessions: sessions.move(),
-                reading: reading.move(),
-                writing: writing.move(),
-            ),
+        return TlsStream(
+            stream: stream.move(),
+            core: Mutex.new(core.move()),
+            sessions: sessions.move(),
+            reading: reading.move(),
+            writing: writing.move(),
         )
     }
 
@@ -181,10 +179,10 @@ impl<A: Alloc> TlsStream<A> {
         self: &Self,
         alloc: B,
     ) -> Result<Option<String<B>>, OutOfMemory> {
-        self.core.lock(|core| match core.common_state.server_name.as_ref() {
+        return self.core.lock(|core| match core.common_state.server_name.as_ref() {
             Some(name) => Ok(Some(String.from(alloc, name)?)),
             None => Ok(None),
-        })
+        })?
     }
 
     /// Which sort of handshake there was.
@@ -200,17 +198,17 @@ impl<A: Alloc> TlsStream<A> {
         self: &Self,
         alloc: B,
     ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
-        self.core.lock(|core| core.common_state.peer_certificates(alloc))
+        return self.core.lock(|core| core.common_state.peer_certificates(alloc))?
     }
 
     /// The protocol that both ends agreed to speak, of those that this one offered.
     export fn protocol<B: Alloc>(self: &Self, alloc: B) -> Result<Option<String<B>>, OutOfMemory> {
-        self.core.lock(|core| {
-            Ok(match core.common_state.protocol() {
+        return self.core.lock(|core| {
+            return match core.common_state.protocol() {
                 Some(name) => Some(String.from(alloc, name)?),
                 None => None,
-            })
-        })
+            }
+        })?
     }
 
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other
@@ -222,7 +220,7 @@ impl<A: Alloc> TlsStream<A> {
         mut buffer = self.reading.receive().await()?
         let result = self.read_in_turn(&mut buffer, into).await()
         self.reading.try_send(buffer.move()).drop()
-        result
+        return result?
     }
 
     async fn read_in_turn{Clock, Net, Random}(
@@ -231,7 +229,7 @@ impl<A: Alloc> TlsStream<A> {
         into: &mut [u8],
     ) -> Result<usize, TlsError> {
         if into.is_empty() {
-            return Ok(0)
+            return 0
         }
         loop {
             let handled = self.core.lock(|core| {
@@ -246,8 +244,8 @@ impl<A: Alloc> TlsStream<A> {
                 fail TlsError.from(error)
             }
             let in_handshake = match handled {
-                .Read(count) => return Ok(count),
-                .Finished => return Ok(0),
+                .Read(count) => return count,
+                .Finished => return 0,
                 .NeedsMore(in_handshake) => in_handshake,
             }
             // As the word that there is no other handshake, for which the other end may wait.
@@ -269,7 +267,7 @@ impl<A: Alloc> TlsStream<A> {
         mut queue = self.writing.receive().await()?
         let result = self.write_in_turn(&mut queue, bytes).await()
         self.give_back(queue.move())
-        result
+        result?
     }
 
     async fn write_in_turn{Net}(
@@ -284,7 +282,7 @@ impl<A: Alloc> TlsStream<A> {
                 fail self.told(queue, error).await()
             }
             if queue.is_empty() {
-                return Ok(())
+                return
             }
         }
     }
@@ -295,7 +293,7 @@ impl<A: Alloc> TlsStream<A> {
         mut queue = self.writing.receive().await()?
         let result = self.write_some_in_turn(&mut queue, bytes).await()
         self.give_back(queue.move())
-        result
+        return result?
     }
 
     async fn write_some_in_turn{Net}(
@@ -308,7 +306,7 @@ impl<A: Alloc> TlsStream<A> {
         // What is sealed counts as written: what is not sent now is sent before anything else, and who writes that is told
         // of the error.
         self.send(queue).await().drop()
-        Ok(count)
+        return count
     }
 
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
@@ -317,14 +315,14 @@ impl<A: Alloc> TlsStream<A> {
         mut queue = self.writing.receive().await()?
         let result = self.finish_in_turn(&mut queue).await()
         self.give_back(queue.move())
-        result
+        result?
     }
 
     async fn finish_in_turn{Net}(self: &Self, queue: &mut ByteQueue<A>) -> Result<(), TlsError> {
         self.core.lock(|core| core.common_state.send_close_notify(.Finished))?
         self.write_in_turn(queue, &[]).await()?
         self.stream.finish{Net}()?
-        return Ok(())
+        return
     }
 
     /// Fills `out` with bytes that both ends have and nobody else, for the use that `label` names, and `context`, by
@@ -337,7 +335,7 @@ impl<A: Alloc> TlsStream<A> {
         label: &[u8],
         context: Option<&[u8]>,
     ) -> Result<(), Error> {
-        self.core.lock(|core| core.export_keying_material(out, label, context))
+        self.core.lock(|core| core.export_keying_material(out, label, context))?
     }
 
     /// Ends it. It neither waits nor says so to the other end, to which it is cut off unless `finish` was called.
@@ -349,12 +347,12 @@ impl<A: Alloc> TlsStream<A> {
     /// Seals as many of `bytes` as there is room for, and gives their count. `queue` is empty, and has them then, with what
     /// else is to be sent.
     fn seal(self: &Self, queue: &mut ByteQueue<A>, bytes: &[u8]) -> Result<usize, Error> {
-        self.core.lock(|core| {
+        return self.core.lock(|core| {
             let count = if bytes.is_empty() { Ok(0) } else { core.send_plaintext(bytes) }
             let empty = replace(queue, ByteQueue.new(core.common_state.alloc, DEFAULT_BUFFER_LIMIT))
             *queue = replace(&mut core.common_state.sendable_tls, empty.move())
-            count
-        })
+            return count?
+        })?
     }
 
     /// Ends the turn to write, and sends what this end had to say meanwhile, which whoever found that left to this one.
@@ -417,10 +415,10 @@ impl<A: Alloc> TlsStream<A> {
             let payload = Vec.from_slice(common.alloc, &[0_u8, 0, 0, 0])?
             common.send_msg(
                 &PlainMessage(typ: .Handshake, version: .Tls12, payload: payload.move()),
-            )
+            )?
         })
         done?
-        self.write(&[]).await()
+        self.write(&[]).await()?
     }
 
     /// Sends what tells the other end of an error, if it is still there, and gives the error.
@@ -435,7 +433,7 @@ impl<A: Alloc> TlsStream<A> {
             let count = self.stream.write_some{Net}(queue.peek()).await()?
             queue.consume(count)
         }
-        return Ok(())
+        return
     }
 }
 
@@ -446,7 +444,7 @@ fn turns<A: Alloc>(
     (reading: Channel<DeframerVecBuffer<A>, A>, writing: Channel<ByteQueue<A>, A>),
     OutOfMemory,
 > {
-    Ok((reading: Channel.new(alloc, 1)?, writing: Channel.new(alloc, 1)?))
+    return (reading: Channel.new(alloc, 1)?, writing: Channel.new(alloc, 1)?)
 }
 
 /// Goes on until both ends agreed on keys, and the other has what it needs to know so. It has `time` from `since` on.
@@ -468,7 +466,7 @@ async fn shake_hands<A: Alloc>{Clock, Net, Random, Tasks}(
         }
         result?
         if !connection.is_handshaking() {
-            return Ok(())
+            return
         }
         // As in `read_in_turn`.
         let room = connection.room()? else { fail .Tls(.PeerSentOversizedRecord) }
@@ -496,7 +494,7 @@ async fn shake_on<A: Alloc>{Clock, Random, Tasks}(
         connection.core.handle_verdict(verdict)?
         connection.process()?
     }
-    return Ok(())
+    return
 }
 
 impl Show for TlsError {

@@ -38,5 +38,5 @@ pub fn splice(
             out.push(piece.move())?
         }
     }
-    out.push(.Kept(file:, at: Span.new(done, at.end())))
+    out.push(.Kept(file:, at: Span.new(done, at.end())))?
 }

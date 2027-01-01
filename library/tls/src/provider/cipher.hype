@@ -94,8 +94,8 @@ impl Aead for LessSafeKey {
         additional_data: &[u8],
     ) -> Result<(), OpenError> {
         match self {
-            .Aes(cipher) => cipher.open(nonce, text, tag, additional_data),
-            .ChaCha20(cipher) => cipher.open(nonce, text, tag, additional_data),
+            .Aes(cipher) => cipher.open(nonce, text, tag, additional_data)?,
+            .ChaCha20(cipher) => cipher.open(nonce, text, tag, additional_data)?,
         }
     }
 }

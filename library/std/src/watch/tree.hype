@@ -67,7 +67,7 @@ impl State {
             Some(before) => before == seen || before.is_folder() && seen.is_folder(),
             None => false,
         }
-        if is_same && self.why == now.why { None } else { Some(.Changed) }
+        return if is_same && self.why == now.why { None } else { Some(.Changed) }
     }
 }
 
@@ -85,21 +85,19 @@ impl<A: Alloc> Tree<A> {
         for name in skip {
             names.push(String.from(alloc, *name)?)?
         }
-        Ok(
-            Tree(
-                alloc:,
-                root: String.from(alloc, root)?,
-                only: match only {
-                    Some(name) => Some(String.from(alloc, name)?),
-                    None => None,
-                },
-                skip: names.move(),
-                known: OrderedMap.new(alloc),
-                places: OrderedMap.new(alloc),
-                told: OrderedMap.new(alloc),
-                paths_max:,
-                is_gone: false,
-            ),
+        return Tree(
+            alloc:,
+            root: String.from(alloc, root)?,
+            only: match only {
+                Some(name) => Some(String.from(alloc, name)?),
+                None => None,
+            },
+            skip: names.move(),
+            known: OrderedMap.new(alloc),
+            places: OrderedMap.new(alloc),
+            told: OrderedMap.new(alloc),
+            paths_max:,
+            is_gone: false,
         )
     }
 
@@ -112,16 +110,16 @@ impl<A: Alloc> Tree<A> {
     pub fn ask(self: &mut Self, path: &Str, place: Where) -> Result<bool, OutOfMemory> {
         if place == .Gone {
             self.lose()?
-            return Ok(true)
+            return true
         }
         if self.is_gone || !self.is_of_interest(path) {
-            return Ok(false)
+            return false
         }
         if self.places.get_mut(path) is Some(known) {
             if place == .AllBelow {
                 *known = place
             }
-            return Ok(true)
+            return true
         }
         if self.places.len() == PLACES_MAX {
             self.places.insert(String.new(self.alloc), .AllBelow)?
@@ -129,10 +127,10 @@ impl<A: Alloc> Tree<A> {
             while self.places.len() > 1 {
                 self.places.pop_last().drop()
             }
-            return Ok(true)
+            return true
         }
         self.places.insert(String.from(self.alloc, path)?, place)?
-        Ok(true)
+        return true
     }
 
     fn is_of_interest(self: &Self, path: &Str) -> bool {
@@ -165,19 +163,19 @@ impl<A: Alloc> Tree<A> {
         number: usize,
     ) -> Result<(), WatchError> {
         if self.is_gone {
-            return Ok(())
+            return
         }
         let root = match watches.look(&self.root) {
             Ok(root) => root,
             Err(.NotFound) => {
                 self.lose()?
-                return Ok(())
+                return
             },
             Err(why) => fail WatchError.from(why),
         }
         if self.known.get("") is Some(before) && !before.seen.is_same(&root) {
             self.lose()?
-            return Ok(())
+            return
         }
         while self.places.first() is Some((key: path, value: place)) {
             let place = *place
@@ -194,7 +192,6 @@ impl<A: Alloc> Tree<A> {
             // Only now, as what fails is to be looked at again.
             self.places.remove(path.as_str()).drop()
         }
-        Ok(())
     }
 
     /// The root is gone, and all in it.
@@ -208,7 +205,6 @@ impl<A: Alloc> Tree<A> {
         self.told.remove("").drop()
         self.places.clear()
         self.known.clear()
-        Ok(())
     }
 
     /// What the disk has at `path` and below it, in the order of the paths, or `None` where that is what is known. A folder that is known is
@@ -223,11 +219,11 @@ impl<A: Alloc> Tree<A> {
         mut found = Vec<Found<A>>.new(self.alloc)
         // What is in no folder that is known is found as that is.
         if !path.is_empty() && !self.is_listed(above(path)) {
-            return Ok(None)
+            return None
         }
         let seen = match watches.look(&self.real(path)?) {
             Ok(seen) => seen,
-            Err(.NotFound) => return Ok(Some(found.move())),
+            Err(.NotFound) => return Some(found.move()),
             Err(why) if path.is_empty() || why == .OutOfMemory => fail WatchError.from(why),
             Err(_) => {
                 // That it may not be looked at is a matter of its folder, of which it is told once.
@@ -235,12 +231,12 @@ impl<A: Alloc> Tree<A> {
                 if self.known.get(folder) is Some(known) && known.why is None {
                     self.places.insert(String.from(self.alloc, folder)?, .AllBelow)?
                 }
-                return Ok(None)
+                return None
             },
         }
         if place == .Itself && self.known.get(path) is Some(known) && known.why is None {
             if known.seen == seen || seen.is_folder() && known.seen.is_same(&seen) {
-                return Ok(None)
+                return None
             }
         }
         found.push(Found(path: String.from(self.alloc, path)?, known: Known.of(seen)))?
@@ -263,7 +259,7 @@ impl<A: Alloc> Tree<A> {
             found.push(kept.move())?
         }
         found.as_mut_slice().sort_by(|a, b| a.path.cmp(&b.path))
-        Ok(Some(found.move()))
+        return Some(found.move())
     }
 
     /// Watches the folder that is the one at `nth`, and adds what is in it. What is known there and may not be looked at goes into `kept`,
@@ -280,11 +276,11 @@ impl<A: Alloc> Tree<A> {
         let path = path.as_str()
         let seen = found[nth].known.seen
         if !seen.is_folder() || self.is_skipped(name_of(path)) {
-            return Ok(())
+            return
         }
         // Of the folder of one file nothing else is looked at.
         if self.only is Some(_) && !path.is_empty() {
-            return Ok(())
+            return
         }
         let first = found.len()
         // First, so that nothing which is made in it meanwhile is missed.
@@ -294,7 +290,7 @@ impl<A: Alloc> Tree<A> {
                 self.list_names(watches, path, found)?
             },
             // It is gone since it was looked at, of which the folder above it tells.
-            Err(.NotFound | .Io(.NotAFolder)) if !path.is_empty() => return Ok(()),
+            Err(.NotFound | .Io(.NotAFolder)) if !path.is_empty() => return,
             Err(.Io(why)) if !is_shortage(why) => {
                 // The system tells of the same folder still.
                 if self.known.get(path) is Some(known) && known.seen.is_same(&seen) {
@@ -308,7 +304,6 @@ impl<A: Alloc> Tree<A> {
             found[nth].known.why = why
             self.look_at_rest(watches, path, first, found, kept)?
         }
-        Ok(())
     }
 
     /// Adds what a folder names, and gives why that is not all.
@@ -334,19 +329,19 @@ impl<A: Alloc> Tree<A> {
             watches.list(&self.real(path)?, |name, seen| {
                 if found.len() == self.paths_max {
                     is_full = true
-                    return Ok(())
+                    return
                 }
                 mut below = String.from(self.alloc, start.as_str())?
                 below.append(name)?
-                found.push(Found(path: below.move(), known: Known.of(seen)))
+                found.push(Found(path: below.move(), known: Known.of(seen)))?
             })
         }
-        match listed {
+        return match listed {
             _ if is_full => fail .TooMany,
-            Ok(_) => Ok(None),
-            Err(.NotFound | .NotAFolder) if !path.is_empty() => Ok(None),
+            Ok(_) => None,
+            Err(.NotFound | .NotAFolder) if !path.is_empty() => None,
             Err(why) if is_shortage(why) => fail WatchError.from(why),
-            Err(why) => Ok(Some(why)),
+            Err(why) => Some(why),
         }
     }
 
@@ -385,7 +380,6 @@ impl<A: Alloc> Tree<A> {
                 Err(_) => self.keep(known, kept)?,
             }
         }
-        Ok(())
     }
 
     /// Adds what is known at `path` and below it to `kept`.
@@ -400,7 +394,6 @@ impl<A: Alloc> Tree<A> {
             }
             kept.push(Found(path: String.from(self.alloc, path)?, known: *known))?
         }
-        Ok(())
     }
 
     /// The known paths at `path` and below it, and which of them were not found.
@@ -421,7 +414,7 @@ impl<A: Alloc> Tree<A> {
             }
             gone.count(self.alloc, known, found)?
         }
-        Ok(gone.move())
+        return gone.move()
     }
 
     /// What each path below `path` starts with.
@@ -430,7 +423,7 @@ impl<A: Alloc> Tree<A> {
         if !path.is_empty() {
             start.append("/")?
         }
-        Ok(start.move())
+        return start.move()
     }
 
     /// Has what was found be what is known. What a program is to be told is noted before any of that changes, so after an error the same
@@ -459,7 +452,6 @@ impl<A: Alloc> Tree<A> {
             }
             self.known.insert(path.move(), known)?
         }
-        Ok(())
     }
 
     /// Notes each path that is another once `gone` are known no more and `found` are.
@@ -482,7 +474,7 @@ impl<A: Alloc> Tree<A> {
             if before != now {
                 note(self.alloc, &mut self.told, only, &before)?
             }
-            return Ok(())
+            return
         }
         for path in gone {
             if self.known.get(path.as_str()) is Some(known) {
@@ -500,7 +492,6 @@ impl<A: Alloc> Tree<A> {
                 note(self.alloc, &mut self.told, path, &before)?
             }
         }
-        Ok(())
     }
 
     /// What there is to tell of a path.
@@ -521,7 +512,7 @@ impl<A: Alloc> Tree<A> {
 
     /// Why the root cannot be read.
     pub fn trouble(self: &Self) -> Option<IoError> {
-        if self.known.get("") is Some(root) { root.why } else { None }
+        return if self.known.get("") is Some(root) { root.why } else { None }
     }
 
     /// Each path that is another than it was told, in order, and what became of it.
@@ -550,18 +541,17 @@ impl<A: Alloc> Tree<A> {
                 }
                 break
             }
-            let next = next.move() else { return Ok(()) }
+            let next = next.move() else { return }
             self.places.remove(next.as_str()).drop()
         }
-        Ok(())
     }
 
     /// Where on the disk a path is.
     fn real(self: &Self, path: &Str) -> Result<String<A>, OutOfMemory> {
         if path.is_empty() {
-            return String.from(self.alloc, self.root.as_str())
+            return String.from(self.alloc, self.root.as_str())?
         }
-        join(self.alloc, &self.root, path)
+        return join(self.alloc, &self.root, path)?
     }
 }
 
@@ -588,7 +578,7 @@ impl<A: Alloc> Iterator for Changes<A> {
                 return Some((path: path.as_str(), kind:))
             }
         }
-        None
+        return None
     }
 }
 
@@ -606,14 +596,17 @@ impl<A: Alloc> Gone<A> {
         if found_at(found, path) is None {
             self.paths.push(String.from(alloc, path)?)?
         }
-        Ok(())
     }
 }
 
 /// The one at a path among those that were found, in the order of the paths.
 fn found_at<A: Alloc>(found: &[Found<A>], path: &Str) -> Option<&Found<A>> from found {
     let nth = found.count_before(|found| found.path.as_str() < path)
-    if nth < found.len() && found[nth].path.as_str() == path { Some(&found[nth]) } else { None }
+    return if nth < found.len() && found[nth].path.as_str() == path {
+        Some(&found[nth])
+    } else {
+        None
+    }
 }
 
 /// Notes what the program was told of a path that may be another. What was noted first is what it was told.
@@ -626,7 +619,6 @@ fn note<A: Alloc>(
     if !told.contains(path) {
         told.insert(String.from(alloc, path)?, *before)?
     }
-    Ok(())
 }
 
 fn name_of(path: &Str) -> &Str {

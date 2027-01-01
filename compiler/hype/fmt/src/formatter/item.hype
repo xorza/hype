@@ -26,14 +26,14 @@ local fn file(
             f.line_end()?
         }
     }
-    write_file_items(f, items)
+    write_file_items(f, items)?
 }
 
 /// `@when(condition) module`.
 fn write_when_module(f: &mut Formatter, marker: NodeId) -> Result<(), OutOfMemory> {
     when(f, marker)?
     f.space()?
-    f.take(.Ident)
+    f.take(.Ident)?
 }
 
 /// The items of a file, each from a line of its own, and each run of `use` in order.
@@ -62,7 +62,6 @@ fn write_file_items(f: &mut Formatter, items: NodeList) -> Result<(), OutOfMemor
         use_run(f, run.move())?
         run = Vec.new(heap)
     }
-    Ok(())
 }
 
 /// The items of a body, each from a line of its own. A `use` among them is the checker's to refuse.
@@ -74,7 +73,6 @@ fn write_items(f: &mut Formatter, items: NodeList) -> Result<(), OutOfMemory> {
         }
         item(f, items[nth])?
     }
-    Ok(())
 }
 
 /// Lines of documentation, each ended: no blank line stands between two of them, nor
@@ -84,7 +82,6 @@ fn write_docs(f: &mut Formatter, docs: NodeList) -> Result<(), OutOfMemory> {
         f.doc()?
         f.layout.push(.Hard(false))?
     }
-    Ok(())
 }
 
 /// The attributes of a field, a variant or a generic parameter, on its line.
@@ -93,7 +90,6 @@ fn inline_attributes(f: &mut Formatter, attributes: NodeList) -> Result<(), OutO
         attribute(f, *one)?
         f.space()?
     }
-    Ok(())
 }
 
 local fn attribute(f: &mut Formatter, attribute: NodeId) -> Result<(), OutOfMemory> {
@@ -102,7 +98,6 @@ local fn attribute(f: &mut Formatter, attribute: NodeId) -> Result<(), OutOfMemo
         .Attribute(inner) => value(f, inner)?,
         _ => panic("a list of attributes holds nothing else"),
     }
-    Ok(())
 }
 
 /// An item. A statement that is none, which the checker refuses, is one here too.
@@ -256,7 +251,6 @@ local fn item(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
         },
         _ => statement(f, id, .Statement)?,
     }
-    Ok(())
 }
 
 /// `async`, `unsafe` and `extern "lib"`, before a function's `fn` or a library's variable, with a space
@@ -272,7 +266,6 @@ fn write_words(f: &mut Formatter) -> Result<(), OutOfMemory> {
             f.space()?
         }
     }
-    Ok(())
 }
 
 /// `export`, `pub` or `local`, and a space, or nothing.
@@ -283,7 +276,6 @@ fn write_visibility(f: &mut Formatter, visibility: Visibility) -> Result<(), Out
         .Package => f.word(.KwPub)?,
         .Parent => f.word(.Ident)?,
     }
-    Ok(())
 }
 
 /// What starts a struct, an enum, a trait or an effect, up to its generic parameters.
@@ -302,7 +294,7 @@ fn type_head(
     f.eat_word(.KwUnsafe)?
     f.word(keyword)?
     f.take(.Ident)?
-    write_generics(f, generics)
+    write_generics(f, generics)?
 }
 
 /// `: ty`, or nothing.
@@ -311,7 +303,6 @@ local fn annotation(f: &mut Formatter, ty: Option<NodeId>) -> Result<(), OutOfMe
         f.word(.Colon)?
         value(f, ty)?
     }
-    Ok(())
 }
 
 /// The items of an `impl`, a `trait` or an `effect` in their braces, a line each at least.
@@ -320,21 +311,20 @@ fn item_body(f: &mut Formatter, items: NodeList) -> Result<(), OutOfMemory> {
     f.take(.LBrace)?
     if f.ast.list(items).is_empty() {
         empty(f, .Lines)?
-        return Ok(())
+        return
     }
     let mark = f.layout.open(.Whole)?
     start_list(f, .Lines)?
     write_items(f, items)?
     end_list(f, .Lines)?
     f.close(mark, None)?
-    f.take(.RBrace)
+    f.take(.RBrace)?
 }
 
 fn write_generics(f: &mut Formatter, generics: NodeList) -> Result<(), OutOfMemory> {
     if !f.ast.list(generics).is_empty() {
         comma_list(f, f.kind(), generics, .Tight, .GenericParam)?.drop()
     }
-    Ok(())
 }
 
 local fn generic_param(f: &mut Formatter, param: NodeId) -> Result<Option<Mark>, OutOfMemory> {
@@ -355,7 +345,7 @@ local fn generic_param(f: &mut Formatter, param: NodeId) -> Result<Option<Mark>,
         },
         _ => panic("a list of generic parameters holds nothing else"),
     }
-    Ok(None)
+    return None
 }
 
 /// `{Fs}(path: &Str)`. The list that breaks where the head does not fit is the parameters', or with none
@@ -374,7 +364,7 @@ fn effects_and_params(
     } else {
         effects(f, used_effects)?
     }
-    write_params(f, params, is_variadic)
+    write_params(f, params, is_variadic)?
 }
 
 /// The parameters of a function, whose line ends are its signature's.
@@ -382,7 +372,7 @@ fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) -> Resul
     f.take(.LParen)?
     if f.ast.list(params).is_empty() && !is_variadic {
         empty(f, .Tight)?
-        return Ok(())
+        return
     }
     if is_variadic {
         start_list(f, .Tight)?
@@ -397,7 +387,7 @@ fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) -> Resul
     } else {
         comma_items(f, params, .Tight, .Param)?.drop()
     }
-    f.take(.RParen)
+    f.take(.RParen)?
 }
 
 local fn param(f: &mut Formatter, param: NodeId) -> Result<Option<Mark>, OutOfMemory> {
@@ -407,7 +397,7 @@ local fn param(f: &mut Formatter, param: NodeId) -> Result<Option<Mark>, OutOfMe
         .Param(ty:, ..) => annotation(f, Some(ty))?,
         _ => panic("a list of parameters holds nothing else"),
     }
-    Ok(None)
+    return None
 }
 
 /// `-> ty`, where there is one, and `from` with the names after it.
@@ -434,7 +424,6 @@ local fn returned(
             comma_list(f, .LParen, from, .Tight, .BorrowedName)?.drop()
         },
     }
-    Ok(())
 }
 
 /// `map`, `inner(self)` or `static`, one of what `from` names.
@@ -445,7 +434,6 @@ local fn borrowed_name(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory>
         f.take(.Ident)?
         f.take(.RParen)?
     }
-    Ok(())
 }
 
 /// `{Fs, dyn Net}`, where there are any here.
@@ -453,7 +441,6 @@ local fn effects(f: &mut Formatter, used_effects: NodeList) -> Result<(), OutOfM
     if !used_effects.is_empty() {
         comma_list(f, .LBrace, used_effects, .Tight, .Effect)?.drop()
     }
-    Ok(())
 }
 
 local fn used_effect(f: &mut Formatter, used: NodeId) -> Result<Option<Mark>, OutOfMemory> {
@@ -462,29 +449,28 @@ local fn used_effect(f: &mut Formatter, used: NodeId) -> Result<Option<Mark>, Ou
         .UsedEffect(effect_path:, ..) => value(f, effect_path)?,
         _ => panic("a list of effects holds nothing else"),
     }
-    Ok(None)
+    return None
 }
 
 /// The fields of a struct or a variant in their braces.
 fn write_members(f: &mut Formatter, members: NodeList) -> Result<(), OutOfMemory> {
     comma_list(f, .LBrace, members, .Braces, .Member)?.drop()
-    Ok(())
 }
 
 /// A field, or a `comptime` block of more of them.
 local fn member(f: &mut Formatter, member: NodeId) -> Result<Option<Mark>, OutOfMemory> {
-    match f.node(member) {
+    return match f.node(member) {
         .FieldDecl(docs:, attributes:, visibility:, name:, ty:, default:, ..) => {
             write_docs(f, docs)?
             inline_attributes(f, attributes)?
             write_visibility(f, visibility)?
             value(f, name)?
             annotation(f, Some(ty))?
-            let default = default else { return Ok(None) }
+            let default = default else { return None }
             f.space()?
-            assigned(f, .Eq, default)
+            assigned(f, .Eq, default)?
         },
-        _ => expression(f, member, .Value),
+        _ => expression(f, member, .Value)?,
     }
 }
 
@@ -498,7 +484,7 @@ local fn variant(f: &mut Formatter, variant: NodeId) -> Result<Option<Mark>, Out
     if f.kind() == .LParen {
         comma_list(f, .LParen, fields, .Tight, .Member)?.drop()
     }
-    Ok(None)
+    return None
 }
 
 /// `= value`, from the `=` or the `=>`.
@@ -509,7 +495,7 @@ local fn assigned(
 ) -> Result<Option<Mark>, OutOfMemory> {
     f.take(sign)?
     let kind = if sign == .FatArrow { GroupKind.Arm } else { GroupKind.Head }
-    assigned_value(f, kind, value)
+    return assigned_value(f, kind, value)?
 }
 
 /// The value after an `=` or another operator of the kind. It starts a line of its own where it would not even start on this
@@ -523,7 +509,7 @@ local fn assigned_value(
     let is_block = f.node(value) is .Block(_) && !is_commented
     if f.is_in_subst || is_block {
         f.space()?
-        return expression(f, value, .Value)
+        return expression(f, value, .Value)?
     }
     let mark = f.layout.open(kind)?
     f.indent()?
@@ -534,7 +520,7 @@ local fn assigned_value(
     if is_commented {
         f.layout.break_group(mark)
     }
-    Ok(tail)
+    return tail
 }
 
 /// Whether something stands before the `{` of the block that `value` is.

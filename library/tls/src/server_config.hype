@@ -45,20 +45,18 @@ impl ServerConfig {
         heap: Heap,
         certified: CertifiedKey,
     ) -> Result<ServerConfig, OutOfMemory> {
-        Ok(
-            ServerConfig(
-                certified: Vec.from(heap, [certified.move()])?,
-                client_auth: None,
-                ticketer: TicketRotator.new(),
-                highest: .Tls13,
-            ),
+        return ServerConfig(
+            certified: Vec.from(heap, [certified.move()])?,
+            client_auth: None,
+            ticketer: TicketRotator.new(),
+            highest: .Tls13,
         )
     }
 
     /// Shows this certificate to a client that asks for a name that it has, and for a kind of signature that its key gives, unless
     /// one that was added before is as good. A client that none suits is shown the first of all.
     export fn add_certificate(self: &mut Self, certified: CertifiedKey) -> Result<(), OutOfMemory> {
-        self.certified.push(certified.move())
+        self.certified.push(certified.move())?
     }
 
     /// Asks each client for a certificate by one of `authorities`, which `peer_certificates` gives then. The system's are not
@@ -76,7 +74,7 @@ impl ServerConfig {
         mut plain = session.get_encoding(alloc)?
         let ticket = self.ticketer.encrypt(alloc, &plain)?
         wipe(&mut plain)
-        Ok(ticket.move())
+        return ticket.move()
     }
 
     /// The session of a ticket, where this server made it. Whether the client is still let in is for `may_resume` to say.
@@ -85,13 +83,13 @@ impl ServerConfig {
         alloc: A,
         ticket: &[u8],
     ) -> Result<Option<ServerSessionValue<A>>, OutOfMemory> {
-        mut plain = self.ticketer.decrypt(alloc, ticket)? else { return Ok(None) }
+        mut plain = self.ticketer.decrypt(alloc, ticket)? else { return None }
         let session = ServerSessionValue<A>.read_bytes(alloc, &plain)
         wipe(&mut plain)
-        match session.move() {
-            Ok(session) => Ok(Some(session.move())),
+        return match session.move() {
+            Ok(session) => Some(session.move()),
             Err(.OutOfMemory) => fail OutOfMemory(),
-            Err(_) => Ok(None),
+            Err(_) => None,
         }
     }
 

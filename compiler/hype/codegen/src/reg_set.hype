@@ -55,7 +55,7 @@ impl Iterator for RegsOf {
         }
         let reg = AnyReg.of(usize.from(self.left.trailing_zeros()))
         self.left &= self.left - 1
-        Some(reg)
+        return Some(reg)
     }
 }
 

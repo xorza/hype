@@ -16,7 +16,7 @@ impl Signals for SystemSignals {
     }
 
     async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
-        unsafe { (*Scheduler.of_program()).requests.wait(number).await() }
+        unsafe { (*Scheduler.of_program()).requests.wait(number).await()? }
     }
 
     fn end(self: &Self, _number: usize) {

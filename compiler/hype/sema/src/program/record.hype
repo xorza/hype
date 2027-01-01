@@ -74,11 +74,11 @@ impl<T: Eq> Lacked<T> {
             Some(before) => *before != lacked,
             None => false,
         }
-        self.by_place.insert(at, if is_other { None } else { lacked.move() })
+        self.by_place.insert(at, if is_other { None } else { lacked.move() })?
     }
 
     export fn get(self: &Self, at: Location) -> Option<&T> {
-        self.by_place.get(&at)?.as_ref()
+        return self.by_place.get(&at)?.as_ref()
     }
 }
 
@@ -106,14 +106,12 @@ impl Record {
             self.names.push(Set.new(self.heap))?
         }
         self.names[file.index()].insert(NameUse(start:, meaning:))?.drop()
-        Ok(())
     }
 
     local fn declare(self: &mut Self, node: NodeKey, def: DefId) -> Result<(), OutOfMemory> {
         if !self.defs.contains(&node) {
             self.defs.insert(node, def)?
         }
-        Ok(())
     }
 
     pub fn hold(
@@ -125,14 +123,12 @@ impl Record {
         if before is Some(before) && before != holds {
             self.holds.insert(binding, None)?
         }
-        Ok(())
     }
 
     pub fn field(self: &mut Self, field: NodeKey, ty: TyId) -> Result<(), OutOfMemory> {
         if !self.field_tys.contains(&field) {
             self.field_tys.insert(field, ty)?
         }
-        Ok(())
     }
 
     /// The fields whose types hold a `fn` that is not settled yet.
@@ -146,27 +142,27 @@ impl Record {
                 open.push((field: *entry.key, ty: *entry.value))?
             }
         }
-        Ok(open.move())
+        return open.move()
     }
 
     pub fn settle_field(self: &mut Self, field: NodeKey, ty: TyId) -> Result<(), OutOfMemory> {
-        self.field_tys.insert(field, ty)
+        self.field_tys.insert(field, ty)?
     }
 
     /// The names of a file, in no order of their places.
     export fn names_of(self: &Self, file: FileId) -> Option<&Set<NameUse>> {
-        self.names.as_slice().get(file.index())
+        return self.names.as_slice().get(file.index())
     }
 
     export fn def_of(self: &Self, node: NodeKey) -> Option<DefId> {
-        Some(*self.defs.get(&node)?)
+        return Some(*self.defs.get(&node)?)
     }
 
     export fn holds_of(self: &Self, binding: TokenKey) -> Option<Holds> {
-        *self.holds.get(&binding)?
+        return *self.holds.get(&binding)?
     }
 
     export fn field_ty(self: &Self, field: NodeKey) -> Option<TyId> {
-        Some(*self.field_tys.get(&field)?)
+        return Some(*self.field_tys.get(&field)?)
     }
 }

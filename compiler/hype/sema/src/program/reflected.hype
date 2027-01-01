@@ -60,9 +60,9 @@ impl FieldsIn {
 
     /// The name that `v.name` is: a struct's or a tuple's is its type's.
     pub fn variant_symbol(self: Self, program: &mut Program) -> Result<Symbol, OutOfMemory> {
-        match self {
-            .Ty(ty) => name_symbol(program, ty),
-            .Variant(of:, nth:) => Ok(variant_symbol(program, of, nth)),
+        return match self {
+            .Ty(ty) => name_symbol(program, ty)?,
+            .Variant(of:, nth:) => variant_symbol(program, of, nth),
         }
     }
 
@@ -75,12 +75,12 @@ impl FieldsIn {
 
     /// What has the fields as a message names it: `Shape.Circle` for a variant.
     local fn name(self: Self, program: &Program) -> Result<String, OutOfMemory> {
-        match self {
-            .Ty(ty) => String.from(program.heap, ty_name(program, ty)),
+        return match self {
+            .Ty(ty) => String.from(program.heap, ty_name(program, ty))?,
             .Variant(of:, nth:) => String.from(
                 program.heap,
                 "${ty_name(program, of)}.${variant_name(program, of, nth)}",
-            ),
+            )?,
         }
     }
 }
@@ -88,7 +88,7 @@ impl FieldsIn {
 /// The name of `ty` as a text of the program.
 pub fn name_symbol(program: &mut Program, ty: TyId) -> Result<Symbol, OutOfMemory> {
     let text = String.from(program.heap, ty_name(program, ty))?
-    program.symbols.intern(&text)
+    return program.symbols.intern(&text)?
 }
 
 /// The name of the field at the position `nth` of `of`, whose fields are read.
@@ -105,7 +105,7 @@ pub fn default_of(program: &Program, of: FieldsIn, nth: usize) -> Option<DefId> 
         .Ty(ty) => ty,
         .Variant(..) => return None,
     }
-    match program.types[ty] {
+    return match program.types[ty] {
         .Adt(def:, ..) => match program.members.field_defaults.get(
             &MemberKey(def:, name: field_symbol(program, ty, nth)),
         ) {

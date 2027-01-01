@@ -49,7 +49,6 @@ fn gives(heap: Heap) -> Result<(), OutOfMemory> {
     let b: Box<fn(i32) -> i32> = Box.new(heap, give.move())?
     let r = Player(hp: 1)
     let by_reference = |x: i32| eat(r.move())
-    Ok(())
 }
 
 fn uncopied() {
@@ -214,7 +213,7 @@ fn gives_captured(heap: Heap) -> Result<(), OutOfMemory> {
     let held = move || g()
     held().drop()
     lent_box(&held)
-    v.push(Box.new(heap, 1_i32)?)
+    v.push(Box.new(heap, 1_i32)?)?
 }
 
 // Taken as one that is called again, or of what it holds by reference.
@@ -225,13 +224,13 @@ fn stated_lent(heap: Heap) -> Result<(), OutOfMemory> {
     let by_ref: &fn() -> Option<Box<i32>> = || x
     let inside: &mut fn() -> Option<Box<i32>> = move || {
         let inner = move || x
-        inner()
+        return inner()
     }
     let g = move || x
     let calls: &mut fn() -> Option<Box<i32>> = move || g()
     let through = &g
     through().drop()
-    v.push(Box.new(heap, 1_i32)?)
+    v.push(Box.new(heap, 1_i32)?)?
 }
 
 // Called through a reference, where it gives away what it captured.
@@ -257,7 +256,7 @@ fn unchanging(heap: Heap) -> Result<(), OutOfMemory> {
         x
     }
     g().drop()
-    v.push(1_i32)
+    v.push(1_i32)?
 }
 
 // The second call is of what the first gave away.
@@ -267,7 +266,7 @@ fn called_twice(heap: Heap) -> Result<(), OutOfMemory> {
     let g = move || x
     g().drop()
     g().drop()
-    v.push(Box.new(heap, 1_i32)?)
+    v.push(Box.new(heap, 1_i32)?)?
 }
 
 // A reference to a closure is no closure given away, which a `fn` held by value takes.
@@ -283,9 +282,9 @@ fn given_away_late(heap: Heap) -> Result<(), OutOfMemory> {
     let inside: &mut fn() -> Option<Box<i32>> = move || {
         let inner = move || x
         inner()
-        inner()
+        return inner()
     }
-    v.push(Box.new(heap, 1_i32)?)
+    v.push(Box.new(heap, 1_i32)?)?
 }
 
 // A call lends a closure that changes what it captured as `&mut`, for as long as it runs.

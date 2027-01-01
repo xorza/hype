@@ -113,7 +113,7 @@ fn erased<T: Copy>(cell: &mut Last<T>, x: T) -> T {
 }
 
 fn boxed<T: Copy>(heap: Heap, x: T) -> Result<Box<dyn Cell<T>>, OutOfMemory> {
-    Ok(Box.new(heap, Last(value: x, puts: 5))?)
+    return Box.new(heap, Last(value: x, puts: 5))?
 }
 
 fn longest(sources: &[&dyn Source<&Str>]) -> &Str {
@@ -154,16 +154,12 @@ impl Shelf {
 }
 fn keep<T: Shape>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> {
     shelf.kept = Box.new(shelf.heap, x.move())?
-    Ok(())
 }
 fn run(f: fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> {
-    f()
+    f()?
 }
 fn keep_later<T: Shape>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> {
-    run(move || {
-        shelf.kept = Box.new(shelf.heap, x.move())?
-        Ok(())
-    })
+    run(move || { shelf.kept = Box.new(shelf.heap, x.move())? })?
 }
 fn lower(solid: Box<dyn Solid>) -> Box<dyn Shape> {
     solid
@@ -175,7 +171,6 @@ trait Moved {
 impl<T: Shape> Moved for Last<T> {
     fn move_to(self: Self, shelf: &mut Shelf) -> Result<(), OutOfMemory> {
         shelf.kept = Box.new(shelf.heap, self.value.move())?
-        Ok(())
     }
 }
 
@@ -238,5 +233,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${shelf.area()}")
     let solid: Box<dyn Solid> = Box.new(heap, Block(side: &sides[3], height: 7))?
     Out.print("${solid.height()} ${lower(solid.move()).area()}")
-    Ok(())
 }

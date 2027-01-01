@@ -167,7 +167,7 @@ impl Idle {
         if self.keeper is Some(nth) && self.standing(nth) is .Waiting(..) {
             return Some(nth)
         }
-        if self.started < self.count { Some(self.started) } else { None }
+        return if self.started < self.count { Some(self.started) } else { None }
     }
 
     /// Has one of those that wait look for a task that was made ready, or starts one where none waits.
@@ -251,7 +251,7 @@ impl Idle {
     }
 
     fn after(self: &Self, nth: usize) -> Option<usize> {
-        match self.standing(nth) {
+        return match self.standing(nth) {
             .Waiting(after:, ..) => after,
             .NotStarted | .Busy | .Searching => unreachable(),
         }

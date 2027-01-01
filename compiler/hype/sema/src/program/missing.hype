@@ -68,7 +68,7 @@ export fn missing(
     within: Span,
 ) -> Result<Vec<Missing>, OutOfMemory> {
     mut missing = Vec<Missing>.new(program.heap)
-    let editor = program.editor.as_ref() else { return Ok(missing.move()) }
+    let editor = program.editor.as_ref() else { return missing.move() }
     let record = &editor.record
     let broken = broken_names(program)?
     for nth in 0..program.told.errors().len() {
@@ -130,7 +130,7 @@ export fn missing(
         let Diagnostic(message:, ..) = error.diagnostic(program)?
         missing.push(Missing(at: at.span, message: message.move(), what: what.move()))?
     }
-    Ok(missing.move())
+    return missing.move()
 }
 
 /// What the effects of the function `user` are written on: itself, or the `impl` whose operation it is.
@@ -163,7 +163,7 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option<DefId>
         .Module | .Trait(_) => return Some(user),
         .Struct(_) | .Body(_) => return None,
     }
-    match program.defs.signatures[declared] {
+    return match program.defs.signatures[declared] {
         .Done(Ok(signature)) => program.types.effects[signature.effects]
             .iter()
             .any(|used| used.def == effect_def)

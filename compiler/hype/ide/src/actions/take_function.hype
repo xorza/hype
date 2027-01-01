@@ -4,13 +4,15 @@ use actions.asked.Asked
 use actions.is_named_in.is_named_in
 use actions.rewrite.Rewrite
 use actions.selected.Selected
-use actions.slot.{JOINED, Parents}
+use actions.slot.{JOINED, Parents, Slot}
 use actions.type_text.type_text
 use edit.{Edit, NewName, Piece, splice}
 use names.binding_word
 use no_edit.is_made
 use sema.code.Code
 use sema.code.apart.{Apart, Input, statements_apart, value_apart}
+use sema.code.form.{Form, form_of, held_by}
+use sema.code.tested.Fallible
 use sema.program.Program
 use sema.program.adt_region.region_count
 use sema.program.ty.TyId
@@ -43,27 +45,42 @@ struct Taken {
     file: FileId,
     at: Span,
     apart: Apart,
+    /// The value that it ends with, where that is an `Option` or a `Result`.
+    ending: Option<Ending>,
     house: House,
     name: NewName,
     parents: &Parents,
 }
 
+struct Ending { node: NodeId, form: Form }
+
 pub fn take_out_function(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
     let (program:, file:) = (program: asked.program, file: asked.file)
     let (ast:, text:) = (ast: asked.ast(), text: asked.text())
-    let selected = Selected.new(program, file, asked.selection) else { return Ok(None) }
-    let code = asked.code.as_ref() else { return Ok(None) }
-    let apart = match selected.statements() {
+    let selected = Selected.new(program, file, asked.selection) else { return None }
+    let code = asked.code.as_ref() else { return None }
+    mut (apart:, last:) = match selected.statements() {
         Some(statements) => {
             let nodes = statements.nodes(ast)
-            (statements_apart(code, nodes[0], nodes[nodes.len() - 1])? else { return Ok(None) })
+            let last = nodes[nodes.len() - 1]
+            (apart: (statements_apart(code, nodes[0], last)? else { return None }), last:)
         },
-        None => (value_of(code, ast, &selected)? else { return Ok(None) }),
+        None => (value_of(code, ast, &selected)? else { return None }),
     }
     if !code.is_whole() {
-        return Ok(None)
+        return None
     }
-    let house = House.new(program, file, selected.at)? else { return Ok(None) }
+    mut ending: Option<Ending> = None
+    if apart.value is Some(ty) && held_by(program, ty) is Some(_) {
+        let form = form_of(code, last, ty)? else { return None }
+        // The function around it makes the `Result` of it.
+        if form.leaves[0].kind == .Value && form.leaves[0].node == ast.unwrapped(last) {
+            apart.value = form.value
+        } else {
+            ending = Some(Ending(node: last, form: form.move()))
+        }
+    }
+    let house = House.new(program, file, selected.at)? else { return None }
     let whole = Location(file:, span: Span.new(0, text.len()))
     let name = rewrite.new_name("taken_out", &[whole])?
     let taken = Taken(
@@ -71,14 +88,19 @@ pub fn take_out_function(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<
         file:,
         at: selected.at,
         apart: apart.move(),
+        ending: ending.move(),
         house: house.move(),
         name:,
         parents: &asked.parents,
     )
-    taken.write(rewrite)
+    return taken.write(rewrite)?
 }
 
-fn value_of(code: &Code, ast: &Ast, selected: &Selected) -> Result<Option<Apart>, OutOfMemory> {
+fn value_of(
+    code: &Code,
+    ast: &Ast,
+    selected: &Selected,
+) -> Result<Option<(apart: Apart, last: NodeId)>, OutOfMemory> {
     for node in &selected.nodes()? {
         // It is no value of its own, or one that is as short as a call.
         if ast.node(*node) is
@@ -94,10 +116,10 @@ fn value_of(code: &Code, ast: &Ast, selected: &Selected) -> Result<Option<Apart>
             continue
         }
         if value_apart(code, *node)? is Some(apart) {
-            return Ok(Some(apart.move()))
+            return Some((apart: apart.move(), last: *node))
         }
     }
-    Ok(None)
+    return None
 }
 
 impl House {
@@ -105,45 +127,39 @@ impl House {
         let heap = program.heap
         let ast = program.sources.ast(file)
         let text = program.sources.files()[file].text()
-        let item = ast.item_at(text, at) else { return Ok(None) }
+        let item = ast.item_at(text, at) else { return None }
         let whole = ast.span(text, item)
         mut generics = Vec<NodeId>.new(heap)
         mut whens = Vec<NodeId>.new(heap)
-        match ast.node(item) {
+        return match ast.node(item) {
             .Fn(generics: own, when:, ..) => {
                 push_all(ast, own, &mut generics)?
                 push_condition(ast, when, &mut whens)?
-                Ok(
-                    Some(
-                        House(
-                            after: whole,
-                            generics: generics.move(),
-                            is_member: false,
-                            whens: whens.move(),
-                            of_test: None,
-                        ),
+                Some(
+                    House(
+                        after: whole,
+                        generics: generics.move(),
+                        is_member: false,
+                        whens: whens.move(),
+                        of_test: None,
                     ),
                 )
             },
             .Test(kind:, when:, ..) => {
                 push_condition(ast, when, &mut whens)?
-                Ok(
-                    Some(
-                        House(
-                            after: whole,
-                            generics: generics.move(),
-                            is_member: false,
-                            whens: whens.move(),
-                            of_test: Some(kind),
-                        ),
+                Some(
+                    House(
+                        after: whole,
+                        generics: generics.move(),
+                        is_member: false,
+                        whens: whens.move(),
+                        of_test: Some(kind),
                     ),
                 )
             },
             .Impl(generics: outer, implemented:, items:, ..) => {
-                let member = ast.around(text, ast.list(items), at) else { return Ok(None) }
-                let .Fn(generics: own, when: own_when, ..) = ast.node(member) else {
-                    return Ok(None)
-                }
+                let member = ast.around(text, ast.list(items), at) else { return None }
+                let .Fn(generics: own, when: own_when, ..) = ast.node(member) else { return None }
                 let is_member = implemented is None
                 // In its block, that says what it is of and when it is there. That of a trait takes no condition.
                 if !is_member {
@@ -151,19 +167,17 @@ impl House {
                 }
                 push_all(ast, own, &mut generics)?
                 push_condition(ast, own_when, &mut whens)?
-                Ok(
-                    Some(
-                        House(
-                            after: if is_member { ast.span(text, member) } else { whole },
-                            generics: generics.move(),
-                            is_member:,
-                            whens: whens.move(),
-                            of_test: None,
-                        ),
+                Some(
+                    House(
+                        after: if is_member { ast.span(text, member) } else { whole },
+                        generics: generics.move(),
+                        is_member:,
+                        whens: whens.move(),
+                        of_test: None,
                     ),
                 )
             },
-            _ => Ok(None),
+            _ => None,
         }
     }
 }
@@ -176,14 +190,12 @@ fn push_condition(
     if when is Some(when) && ast.node(when) is .When(condition) {
         out.push(condition)?
     }
-    Ok(())
 }
 
 fn push_all(ast: &Ast, nodes: NodeList, out: &mut Vec<NodeId>) -> Result<(), OutOfMemory> {
     for node in ast.list(nodes) {
         out.push(*node)?
     }
-    Ok(())
 }
 
 impl Taken {
@@ -200,7 +212,7 @@ impl Taken {
     }
 
     fn word(self: &Self, text: &Str) -> Result<Piece, OutOfMemory> {
-        Ok(Piece.Text(String.from(self.program.heap, text)?))
+        return Piece.Text(String.from(self.program.heap, text)?)
     }
 
     fn kept(self: &Self, at: Span) -> Piece {
@@ -211,24 +223,24 @@ impl Taken {
         let heap = self.program.heap
         let own = self.receiver()
         if !self.house.is_member && self.names_own() {
-            return Ok(None)
+            return None
         }
         // What each parameter is written as, whose text says which generic parameters are named.
         mut types = Vec<String>.new(heap)
         for input in &self.apart.inputs {
-            types.push((self.input_type(input, rewrite)? else { return Ok(None) }))?
+            types.push((self.input_type(input, rewrite)? else { return None }))?
         }
-        let ret = self.result_type(rewrite)? else { return Ok(None) }
+        let ret = self.result_type(rewrite)? else { return None }
         // The effects after a `fn` type are its own, and nothing parts those of the function from them.
         let last = ret.as_str().strip_prefix('&') else &ret
         let last = last.strip_prefix("mut ") else last
         if !self.apart.used_effects.is_empty() &&
                 (last.starts_with("fn(") || last.starts_with("async fn(")) {
-            return Ok(None)
+            return None
         }
         for used in &self.apart.used_effects {
             if !is_made(rewrite.name(*used))? {
-                return Ok(None)
+                return None
             }
         }
         let generics = self.generics(&types, &ret)?
@@ -239,14 +251,14 @@ impl Taken {
         self.function(&generics, &types, &ret, &mut written)?
         let end = self.house.after.end()
         rewrite.write(Span.new(end, end), written.move())?
-        Ok(Some(()))
+        return Some(())
     }
 
     /// The `self` that it takes, where that is one of its inputs.
     fn receiver(self: &Self) -> Option<TokenId> {
         let first = self.apart.inputs.first()?
         let is_self = self.text_of(first.token) == "self"
-        is_self.then(|| first.token)
+        return is_self.then(|| first.token)
     }
 
     fn text_of(self: &Self, token: TokenId) -> &Str from inner(self) {
@@ -277,22 +289,20 @@ impl Taken {
             // It is what the function that has it says.
             let declared = self.program.sources
                 .files()[self.file]
-                .slice((self.declared_type(input.token) else { return Ok(None) }))
-            return Ok(
-                Some(match input.passing {
-                    .Read => String.from(heap, "&Self")?,
-                    _ => String.from(heap, "${before}${declared}")?,
-                }),
-            )
+                .slice((self.declared_type(input.token) else { return None }))
+            return Some(match input.passing {
+                .Read => String.from(heap, "&Self")?,
+                _ => String.from(heap, "${before}${declared}")?,
+            })
         }
         let ty = match input.passing {
             .Read => (type_text(self.program, self.program.pointee(input.ty), rewrite)? else {
-                return Ok(None)
+                return None
             }),
-            _ => (type_text(self.program, input.ty, rewrite)? else { return Ok(None) }),
+            _ => (type_text(self.program, input.ty, rewrite)? else { return None }),
         }
         let before = if input.passing == .Read { "&" } else { before }
-        Ok(Some(String.from(heap, "${before}${ty}")?))
+        return Some(String.from(heap, "${before}${ty}")?)
     }
 
     fn declared_type(self: &Self, name: TokenId) -> Option<Span> {
@@ -302,21 +312,21 @@ impl Taken {
                 return Some(ast.span(self.text(), ty))
             }
         }
-        None
+        return None
     }
 
     /// What it gives: nothing, a value, what it binds, or a tuple of that.
     fn result_type(self: &Self, rewrite: &mut Rewrite) -> Result<Option<String>, OutOfMemory> {
         let heap = self.program.heap
         if self.apart.value is Some(ty) {
-            return type_text(self.program, ty, rewrite)
+            return type_text(self.program, ty, rewrite)?
         }
         let outputs = &self.apart.outputs
         if outputs.is_empty() {
-            return Ok(Some(String.new(heap)))
+            return Some(String.new(heap))
         }
         if outputs.len() == 1 {
-            return type_text(self.program, outputs[0].ty, rewrite)
+            return type_text(self.program, outputs[0].ty, rewrite)?
         }
         mut all = String.from(heap, "(")?
         for nth in 0..outputs.len() {
@@ -324,13 +334,11 @@ impl Taken {
             all.append(self.text_of(outputs[nth].token))?
             all.append(": ")?
             all.append(
-                (type_text(self.program, outputs[nth].ty, rewrite)? else {
-                    return Ok(None)
-                }).as_str(),
+                (type_text(self.program, outputs[nth].ty, rewrite)? else { return None }).as_str(),
             )?
         }
         all.append(")")?
-        Ok(Some(all.move()))
+        return Some(all.move())
     }
 
     /// The generic parameters that it names, by itself or in the bound of one that it does.
@@ -369,7 +377,7 @@ impl Taken {
                 generics.push(all[nth])?
             }
         }
-        Ok(generics.move())
+        return generics.move()
     }
 
     fn generic_token(self: &Self, node: NodeId) -> TokenId {
@@ -421,7 +429,7 @@ impl Taken {
         out.push(.Reads(self.name))?
         // One that no parameter says is said here.
         let is_said = generics.iter().try_all(|node| {
-            types.iter().try_any(|one| says(heap, one, self.generic_name(*node)))
+            return types.iter().try_any(|one| says(heap, one, self.generic_name(*node)))?
         })?
         if !is_said {
             for nth in 0..generics.len() {
@@ -455,7 +463,11 @@ impl Taken {
                 .Plain => ")",
                 .Async => ").await()",
             })?,
-        )
+        )?
+        // What the part gives all of is given on.
+        if self.ending.as_ref() is Some(ending) && ending.form.is_given {
+            out.push(self.word("?")?)?
+        }
     }
 
     /// Writes the function.
@@ -509,7 +521,7 @@ impl Taken {
         out.push(self.word(" {\n")?)?
         self.body(out)?
         self.end(out)?
-        out.push(self.word("\n}")?)
+        out.push(self.word("\n}")?)?
     }
 
     /// Writes when it is there, which is as what holds the part is.
@@ -538,7 +550,6 @@ impl Taken {
         if before == " && " {
             out.push(self.word(")\n")?)?
         }
-        Ok(())
     }
 
     /// Whether the whole module is built for what runs `kind` alone.
@@ -548,14 +559,12 @@ impl Taken {
         if ast.node(ast.root()) is .File(when:, ..) {
             push_condition(ast, when, &mut whens)?
         }
-        Ok(
-            whens
-                .iter()
-                .any(
-                    |when| ast.node(*when) == .Name &&
-                        self.text_of(ast.first_token(*when)) == kind.word(),
-                ),
-        )
+        return whens
+            .iter()
+            .any(
+                |when| ast.node(*when) == .Name &&
+                    self.text_of(ast.first_token(*when)) == kind.word(),
+            )
     }
 
     /// Writes what the result lives no longer than, where no rule of the language says it.
@@ -566,7 +575,7 @@ impl Taken {
             None => self.apart.outputs.iter().try_any(|one| holds(program, one.ty))?,
         }
         if !is_held {
-            return Ok(())
+            return
         }
         mut sources = Vec<TokenId>.new(program.heap)
         for input in &self.apart.inputs {
@@ -575,20 +584,23 @@ impl Taken {
             }
         }
         if sources.len() < 2 {
-            return Ok(())
+            return
         }
         for nth in 0..sources.len() {
             out.push(self.word(if nth == 0 { " from (" } else { ", " })?)?
             out.push(self.kept(self.token(sources[nth])))?
         }
-        out.push(self.word(")")?)
+        out.push(self.word(")")?)?
     }
 
-    /// Writes the part, in which a name that is lent is a reference.
+    /// Writes the part, in which a name that is lent is a reference, as a function gives what it ends with.
     fn body(self: &Self, out: &mut Vec<Piece>) -> Result<(), OutOfMemory> {
         let ast = self.ast()
         let text = self.text()
         mut edits = Vec<Edit>.new(self.program.heap)
+        if self.ending.as_ref() is Some(ending) {
+            self.give(ending, &mut edits)?
+        }
         for input in &self.apart.inputs {
             let lent = match input.passing {
                 .Lent(mutability) => mutability,
@@ -601,7 +613,48 @@ impl Taken {
             }
         }
         edits.as_mut_slice().sort_by_key(|it| it.at.start())
-        splice(self.file, self.at, edits.move(), out)
+        splice(self.file, self.at, edits.move(), out)?
+    }
+
+    /// Pushes what makes the value that the part ends with what a function gives.
+    fn give(self: &Self, ending: &Ending, edits: &mut Vec<Edit>) -> Result<(), OutOfMemory> {
+        let (ast:, text:) = (ast: self.ast(), text: self.text())
+        let Ending(node:, form:) = ending
+        let start = ast.span(text, *node).start()
+        if form.of == .OptionTy || form.value is Some(_) {
+            edits.push(self.edit(Span.new(start, start), [self.word("return ")?])?)?
+        }
+        if form.is_given {
+            return
+        }
+        for leaf in &form.leaves {
+            let at = ast.span(text, leaf.node)
+            match leaf.kind {
+                .Present(value) => {
+                    let value = ast.span(text, value)
+                    edits.push(self.edit(Span.new(at.start(), value.start()), [])?)?
+                    edits.push(self.edit(Span.new(value.end(), at.end()), [])?)?
+                },
+                .Absent(error) => {
+                    let error = ast.span(text, error)
+                    let word = self.word("fail ")?
+                    edits.push(self.edit(Span.new(at.start(), error.start()), [word.move()])?)?
+                    edits.push(self.edit(Span.new(error.end(), at.end()), [])?)?
+                },
+                .Whole(is_moved) => {
+                    let is_apart = Slot.Postfix.is_apart(ast.node(leaf.node))
+                    if is_apart {
+                        edits.push(self.edit(Span.new(at.start(), at.start()), [self.word("(")?])?)?
+                    }
+                    let after = self.word(if is_apart { ")" } else { "" })?
+                    let given = self.word(given_on(form.of, is_moved))?
+                    edits.push(
+                        self.edit(Span.new(at.end(), at.end()), [after.move(), given.move()])?,
+                    )?
+                },
+                .Nothing | .Value | .Tried => { },
+            }
+        }
     }
 
     /// Writes what it gives of what it binds.
@@ -609,8 +662,13 @@ impl Taken {
         let heap = self.program.heap
         let outputs = &self.apart.outputs
         if outputs.len() == 1 {
-            out.push(self.word("\n")?)?
+            let held = held_by(self.program, outputs[0].ty)
+            let is_returned = held is Some(held) && (held.of == .OptionTy || held.value is Some(_))
+            out.push(self.word(if is_returned { "\nreturn " } else { "\n" })?)?
             out.push(self.kept(self.token(outputs[0].token)))?
+            if held is Some(held) {
+                out.push(self.word(given_on(held.of, !outputs[0].is_copied))?)?
+            }
         } else if outputs.len() > 1 {
             for nth in 0..outputs.len() {
                 let token = outputs[nth].token
@@ -626,15 +684,10 @@ impl Taken {
             }
             out.push(self.word(")")?)?
         }
-        Ok(())
     }
 
-    fn edit<N: usize>(
-        self: &Self,
-        at: Span,
-        pieces: Array<Piece, N>,
-    ) -> Result<Option<Edit>, OutOfMemory> {
-        Ok(Some(Edit(at:, pieces: Vec.from(self.program.heap, pieces.move())?)))
+    fn edit<N: usize>(self: &Self, at: Span, pieces: Array<Piece, N>) -> Result<Edit, OutOfMemory> {
+        return Edit(at:, pieces: Vec.from(self.program.heap, pieces.move())?)
     }
 
     /// How `name`, a value's, is written where it is a reference to that. `None` where it is as it was.
@@ -644,17 +697,19 @@ impl Taken {
         let at = ast.span(text, name)
         let kept = || Piece.Kept(file: self.file, at:)
         let parents = self.parents
-        let above = parents.of(name) else { return self.edit(at, [self.word("*")?, kept()]) }
+        let above = parents.of(name) else { return Some(self.edit(at, [self.word("*")?, kept()])?) }
         let whole = ast.span(text, above)
-        match ast.node(above) {
+        return match ast.node(above) {
             // One written short is the field's name too.
-            .Labeled(name: label, ..) if label == ast.first_token(name) => self.edit(
-                whole,
-                [self.word(&text[at.start()..at.end()])?, self.word(": *")?, kept()],
+            .Labeled(name: label, ..) if label == ast.first_token(name) => Some(
+                self.edit(
+                    whole,
+                    [self.word(&text[at.start()..at.end()])?, self.word(": *")?, kept()],
+                )?,
             ),
             // What is reached through a reference is written so too.
-            .Field(..) => Ok(None),
-            .Index(base:, ..) if base == name => Ok(None),
+            .Field(..) => None,
+            .Index(base:, ..) if base == name => None,
             .Unary(op: .Ref, ..) if lent == .Shared => {
                 if parents.of(above) is Some(around) &&
                         ast.node(around) is .Labeled(name: label, ..) {
@@ -662,19 +717,28 @@ impl Taken {
                     let is_in = self.at.start() <= label.start()
                     if is_in && text[label.start()..label.end()] == text[at.start()..at.end()] {
                         let short = Piece.Short(file: self.file, label:, name: at)
-                        return self.edit(ast.span(text, around), [short.move()])
+                        return Some(self.edit(ast.span(text, around), [short.move()])?)
                     }
                 }
-                self.edit(whole, [kept()])
+                Some(self.edit(whole, [kept()])?)
             },
             .Unary(op: .RefMut, ..) if is_argument(ast, parents, above) =>
-                self.edit(whole, [kept()]),
+                Some(self.edit(whole, [kept()])?),
             // What binds closer than a `*`.
             .Call(callee:, ..) if callee == name =>
-                self.edit(at, [self.word("(*")?, kept(), self.word(")")?]),
-            .Try(_) | .Await(_) => self.edit(at, [self.word("(*")?, kept(), self.word(")")?]),
-            _ => self.edit(at, [self.word("*")?, kept()]),
+                Some(self.edit(at, [self.word("(*")?, kept(), self.word(")")?])?),
+            .Try(_) | .Await(_) =>
+                Some(self.edit(at, [self.word("(*")?, kept(), self.word(")")?])?),
+            _ => Some(self.edit(at, [self.word("*")?, kept()])?),
         }
+    }
+}
+
+/// What stands after a place whose value a function gives on.
+fn given_on(of: Fallible, is_moved: bool) -> &Str {
+    match of {
+        .OptionTy => if is_moved { ".move()" } else { "" },
+        .ResultTy => if is_moved { ".move()?" } else { "?" },
     }
 }
 
@@ -691,21 +755,19 @@ fn is_argument(ast: &Ast, parents: &Parents, node: NodeId) -> bool {
 fn names(heap: Heap, ty: &Str, name: &Str) -> Result<bool, OutOfMemory> {
     mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, ty, &mut errors)?
-    Ok(tokens.ids().any(|token| token_text(&tokens, ty, token) == name))
+    return tokens.ids().any(|token| token_text(&tokens, ty, token) == name)
 }
 
 /// Whether a value of a type says what `name` is, which one of `name.Item` does not.
 fn says(heap: Heap, ty: &Str, name: &Str) -> Result<bool, OutOfMemory> {
     mut errors = Vec<SyntaxError>.new(heap)
     let tokens = Tokens.lex(heap, ty, &mut errors)?
-    Ok(
-        tokens.ids().any(|token| {
-            token_text(&tokens, ty, token) == name && tokens.kind_at(token.index() + 1) != .Dot
-        }),
-    )
+    return tokens.ids().any(|token| {
+        token_text(&tokens, ty, token) == name && tokens.kind_at(token.index() + 1) != .Dot
+    })
 }
 
 /// Whether a value of the type `ty` refers to something.
 fn holds(program: &Program, ty: TyId) -> Result<bool, OutOfMemory> {
-    Ok(region_count(program, ty)? > 0)
+    return region_count(program, ty)? > 0
 }

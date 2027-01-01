@@ -92,7 +92,6 @@ export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result<(), Fa
     for block in function.blocks.ids() {
         checked.block(block)?
     }
-    Ok(())
 }
 
 /// The block of each instruction, by its index: each has one at the end, and there each block's stand
@@ -122,7 +121,7 @@ fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result<Vec<Option
             }
         }
     }
-    Ok(blocks.move())
+    return blocks.move()
 }
 
 struct Checked {
@@ -183,7 +182,6 @@ impl Checked {
             .Branch(test:, ..) => self.test(id, test)?,
             .Return(..) | .Stop => { },
         }
-        Ok(())
     }
 
     fn marks(self: &Self, id: BlockId, block: Block) -> Result<(), Fault> {
@@ -203,7 +201,6 @@ impl Checked {
             }
             last = before
         }
-        Ok(())
     }
 
     /// Each value is given on every way to the instruction at `at` of a block.
@@ -222,14 +219,12 @@ impl Checked {
                 fail .UseBeforeValue(block:, value: *value)
             }
         }
-        Ok(())
     }
 
     fn reads(self: &Self, block: BlockId, value: ValueId, class: Class) -> Result<(), Fault> {
         if self.function.insts[value].class != class {
             fail .WrongClass(block:, value:)
         }
-        Ok(())
     }
 
     /// Two words or two floats of one class, words where their signs are left out.
@@ -238,30 +233,30 @@ impl Checked {
         if class != .Word && (class.float() is None || test.cond.is_unsigned()) {
             fail .WrongClass(block:, value: test.lhs)
         }
-        self.reads(block, test.rhs, class)
+        self.reads(block, test.rhs, class)?
     }
 
     fn address(self: &Self, block: BlockId, address: Address) -> Result<(), Fault> {
         if address.index is Some(index) {
             self.reads(block, index.value, .Word)?
         }
-        self.reads(block, address.base, .Word)
+        self.reads(block, address.base, .Word)?
     }
 
     /// The class of each value an instruction reads.
     fn classes(self: &Self, block: BlockId, inst: Inst) -> Result<(), Fault> {
         match inst.op {
-            .Compare(test) | .Check(test:, ..) | .Holds(test) => return self.test(block, test),
-            .Load(from:, ..) => return self.address(block, from),
+            .Compare(test) | .Check(test:, ..) | .Holds(test) => return self.test(block, test)?,
+            .Load(from:, ..) => return self.address(block, from)?,
             .Store(access:, to:, value:) => {
                 self.address(block, to)?
-                return self.reads(block, value, access.class())
+                return self.reads(block, value, access.class())?
             },
             .FloatToInt(value:, ..) | .FloatToFloat(value) => {
                 if self.function.insts[value].class.float() is None {
                     fail .WrongClass(block:, value:)
                 }
-                return Ok(())
+                return
             },
             .Bits(value) => {
                 // One of the two is a word, or a float is what a vector begins with.
@@ -270,18 +265,18 @@ impl Checked {
                 if class == .Nothing || !is_part && (class == .Word) == (inst.class == .Word) {
                     fail .WrongClass(block:, value:)
                 }
-                return Ok(())
+                return
             },
             .Vector(op: .AesRound | .AesLastRound | .MulCarryless, ..) if inst.class != .V128 =>
                 fail .WrongClass(block:, value: inst.op.operands().own()[0]),
             .VectorShift(value:, count:, ..) => {
                 self.reads(block, count, .Word)?
-                return self.reads(block, value, inst.class)
+                return self.reads(block, value, inst.class)?
             },
-            .Splat(lanes:, value:) => return self.reads(block, value, Class.of_lanes(lanes)),
+            .Splat(lanes:, value:) => return self.reads(block, value, Class.of_lanes(lanes))?,
             .Lookup(table:, places:) => {
                 self.reads(block, table, .V128)?
-                return self.reads(block, places, inst.class)
+                return self.reads(block, places, inst.class)?
             },
             .LaneBits(mask: value, ..) |
             .Widened(value:, ..) |
@@ -289,11 +284,11 @@ impl Checked {
                 if !self.function.insts[value].class.is_vector() {
                     fail .WrongClass(block:, value:)
                 }
-                return Ok(())
+                return
             },
             // A call is no value, and gives what comes after it. What a function takes is the
             // program's to say.
-            .Given(..) => return Ok(()),
+            .Given(..) => return,
             _ => { },
         }
         let class = match inst.op {
@@ -317,7 +312,6 @@ impl Checked {
                 fail .WrongClass(block:, value: *value)
             }
         }
-        Ok(())
     }
 }
 
@@ -439,7 +433,7 @@ fn a_loop(heap: Heap) -> Result<Function, OutOfMemory> {
     function.start_block(&[], origin)?.drop()
     let values = function.push_list(&[v(4)])?
     function.end_block(.Return(values), origin)
-    Ok(function.move())
+    return function.move()
 }
 
 @when(test)
@@ -620,7 +614,7 @@ fn marked(heap: Heap, home: Option<Home>, marks: &[Mark]) -> Result<Function, Ou
     let sum = builder.past(first, 8)?
     builder.function.marks.push_all(marks)?
     builder.give(sum)?
-    Ok(builder.function.move())
+    return builder.function.move()
 }
 
 test "a mark tells of what is there, in the order it stands" fn(heap: Heap) {

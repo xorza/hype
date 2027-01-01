@@ -34,9 +34,9 @@ src/main.hype:40:17: error: this is behind a reference, and what is not copyable
 src/main.hype:41:19: error: this is a value of an array, and what is not copyable is not moved out of one
     let b = all[0]?
                   ^
-src/main.hype:42:13: error: `Q` is not copyable, and is taken out only of a value given with `.move()`
-    Some(own?)
-            ^
+src/main.hype:42:20: error: `Q` is not copyable, and is taken out only of a value given with `.move()`
+    return Some(own?)
+                   ^
 src/main.hype:46:20: error: this is behind a reference, and what is not copyable is not moved out of one
     let q = kept.o else { panic("none") }
                    ^^^^

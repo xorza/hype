@@ -14,7 +14,7 @@ use writing_tests.unmarked
 fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> Result<String, OutOfMemory> {
     let (text: main, cursor:) = unmarked(heap, marked)?
     let before = TestProgram(main: &main, shapes:, has_other: true).checked(heap)?
-    match rename(&before, "/w", MAIN, cursor, name) {
+    return match rename(&before, "/w", MAIN, cursor, name) {
         Ok(tried) => {
             let main = changed(heap, &tried.changes, MAIN, &main)? else main.move()
             let shapes = changed(heap, &tried.changes, SHAPES, shapes)? else String.from(
@@ -22,9 +22,9 @@ fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> Result<String,
                 shapes,
             )?
             mut after = TestProgram(main: &main, shapes: &shapes, has_other: true).read(heap)?
-            Ok(tried.trial.refusal(&mut after)? else String.from(heap, "${main}--\n${shapes}")?)
+            tried.trial.refusal(&mut after)? else String.from(heap, "${main}--\n${shapes}")?
         },
-        Err(why) => why.move().told(),
+        Err(why) => why.move().told()?,
     }
 }
 
@@ -359,7 +359,7 @@ fn places(program: &Program, cursor: usize, has_declaration: bool) -> Result<Str
         let name = source.name().strip_prefix("/w/src/") else source.name()
         places.append(" ${name}:${at.line + 1}:${at.col + 1}")?
     }
-    Ok(places.move())
+    return places.move()
 }
 
 test "references are of every file" fn(heap: Heap) {

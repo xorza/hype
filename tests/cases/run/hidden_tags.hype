@@ -249,7 +249,7 @@ fn text_or(of: Option<&Str>, other: &Str) -> &Str from (of, other) {
 
 @cold
 fn found(at: usize, in_list: &[i32]) -> Option<&i32> {
-    if at < in_list.len() { Some(&in_list[at]) } else { None }
+    return if at < in_list.len() { Some(&in_list[at]) } else { None }
 }
 
 fn main{Out}() {

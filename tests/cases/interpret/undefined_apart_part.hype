@@ -13,5 +13,4 @@ fn main(heap: Heap) -> Result<(), OutOfMemory> {
     let first: *mut i64 = block.cast()
     let second: *mut i64 = unsafe { block.add(4) }.cast()
     unsafe { second.offset_from(first) }.drop()
-    Ok(())
 }

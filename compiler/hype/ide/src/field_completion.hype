@@ -12,7 +12,7 @@ export fn field_completion(
     text: &Str,
     cursor: usize,
 ) -> Result<Option<Completion>, OutOfMemory> {
-    let word = word_at(text, cursor) else { return Ok(None) }
+    let word = word_at(text, cursor) else { return None }
     let after = &text[word.end()..]
     mut items = Vec<Item>.new(heap)
     for one in offered(heap, file, ast.tokens(), text, word)? {
@@ -41,7 +41,7 @@ export fn field_completion(
         )?
     }
     if items.is_empty() {
-        return Ok(None)
+        return None
     }
-    Ok(Some(Completion(at: word, items: items.move(), is_incomplete: false)))
+    return Some(Completion(at: word, items: items.move(), is_incomplete: false))
 }

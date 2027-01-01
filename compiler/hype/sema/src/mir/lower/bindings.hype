@@ -44,7 +44,7 @@ local fn closure_params(
             lowerer.captured.push(Captured(name:, place:))?
         }
     }
-    Ok(closure.root)
+    return closure.root
 }
 
 /// Where a binding is: its local, or where a closure being lowered holds it.
@@ -106,7 +106,7 @@ local fn declare(
     }
     lowerer.binding_locals[nth] = Some(local)
     note_given(lowerer, binding, Place.whole(local))?
-    Ok(local)
+    return local
 }
 
 /// The locals of what a pattern of `scrutinee` binds, after those in `locals`: their storage
@@ -130,7 +130,6 @@ local fn declare_bindings(
         }
     }
     lowerer.pat_bindings.clear()
-    Ok(())
 }
 
 /// Has `binding` be at `place`, which is in no local of its own.
@@ -140,7 +139,7 @@ local fn hold_elsewhere(
     place: Place,
 ) -> Result<(), OutOfMemory> {
     lowerer.elsewhere.push((binding:, place:))?
-    note_given(lowerer, binding, place)
+    note_given(lowerer, binding, place)?
 }
 
 /// Notes that `binding` is at `place`, where the body has it of its caller or for an effect: a
@@ -152,11 +151,11 @@ fn note_given(lowerer: &mut Lowerer, binding: BindingId, place: Place) -> Result
         .Named | .Made | .Pattern => if place.local.index() <= lowerer.param_count {
             GivenAs.Value(name)
         } else {
-            return Ok(())
+            return
         },
-        .Implementation(..) => return Ok(()),
+        .Implementation(..) => return,
     }
-    lowerer.given.push(Given(place:, given:))
+    lowerer.given.push(Given(place:, given:))?
 }
 
 /// The local of a binding that is declared.

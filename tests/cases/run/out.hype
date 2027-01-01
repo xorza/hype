@@ -26,13 +26,11 @@ struct Buffer { text: &Mutex<String> }
 impl Out for Buffer {
     fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         self.text.lock(|t| t.append(Str.from_bytes(bytes) else "?"))?
-        Ok(())
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
         self.text.lock(|t| t.append("! "))?
         self.text.lock(|t| t.append(Str.from_bytes(bytes) else "?"))?
-        Ok(())
     }
 }
 

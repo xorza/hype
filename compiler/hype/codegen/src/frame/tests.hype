@@ -65,12 +65,12 @@ test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
 /// The address of a new slot.
 fn slot(draft: &mut Draft, size: u64) -> Result<ValueId, OutOfMemory> {
     let slot = draft.function.slots.push(Slot(size:, align: 8))?
-    draft.give(.Word, .Slot(slot))
+    return draft.give(.Word, .Slot(slot))?
 }
 
 fn load(draft: &mut Draft, base: ValueId) -> Result<ValueId, OutOfMemory> {
     let from = Address(base:, index: None, offset: 0)
-    draft.give(.Word, .Load(access: .Word, from:))
+    return draft.give(.Word, .Load(access: .Word, from:))?
 }
 
 /// The frame of a function for x86-64, by a plan.
@@ -79,7 +79,7 @@ fn laid_out(heap: Heap, function: &Function, plan: &Plan) -> Result<Frame, OutOf
     let Chosen(selected:, ..) = chosen<X64Assembler>(heap, function, registers.move())?
     mut frame = Frame.new(heap)
     assert(frame.lay_out(function, &selected, plan)?)
-    Ok(frame.move())
+    return frame.move()
 }
 
 test "what is named most for its size is near the ends of a frame" fn(heap: Heap) {

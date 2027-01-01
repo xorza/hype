@@ -58,7 +58,7 @@ test "each listed name is the language's" fn() {
 
 impl Builtin {
     export fn from_name(name: &Str) -> Option<Self> {
-        Some(match name {
+        return Some(match name {
             "bool" => .Bool,
             "char" => .Char,
             "Never" => .NeverTy,

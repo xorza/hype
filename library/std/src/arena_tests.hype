@@ -64,7 +64,7 @@ fn overwritten(arena: &Arena<&Counted>, heap: Heap, mark: u8) -> Result<usize, O
         }
     }
     let is_whole = |block: &Vec<u8, &Arena<&Counted>>| block.iter().all(|byte| *byte == mark)
-    Ok(blocks.iter().filter(|block| !is_whole(*block)).count())
+    return blocks.iter().filter(|block| !is_whole(*block)).count()
 }
 
 test "threads that share an arena are given blocks of their own" fn{Threads}(heap: Heap) {
@@ -78,10 +78,7 @@ test "threads that share an arena are given blocks of their own" fn{Threads}(hea
             (mark: 3, wrong: 1),
             (mark: 4, wrong: 1),
         ]
-        Threads.each(&mut marks, |each| {
-            each.wrong = overwritten(&arena, heap, each.mark)?
-            Ok(())
-        })?
+        Threads.each(&mut marks, |each| { each.wrong = overwritten(&arena, heap, each.mark)? })?
         for (wrong:, ..) in &marks {
             assert(*wrong == 0)
         }
@@ -106,7 +103,10 @@ test "an arena goes on where a run was refused to it" fn(heap: Heap) {
         if &long is Ok(long) {
             assert(long.iter().all(|byte| *byte == 2))
         }
-        if first is Ok(_) && long is Ok(_) && last is Ok(_) { Ok(()) } else { fail OutOfMemory() }
+        let is_whole = first is Ok(_) && long is Ok(_) && last is Ok(_)
+        if !is_whole {
+            fail OutOfMemory()
+        }
     })
 }
 
@@ -128,7 +128,7 @@ struct Counted { heap: Heap, count: Atomic<u32> }
 unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         self.count.add(1).drop()
-        self.heap.alloc(size, align)
+        return self.heap.alloc(size, align)?
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {

@@ -93,7 +93,7 @@ impl Tables {
         }
         let upcasts = self.upcasts.get_mut(&from) else { panic("added where it was not") }
         if upcasts.to.contains(&to) {
-            return Ok(made.move())
+            return made.move()
         }
         upcasts.to.push(to)?
         for table in &self.ids {
@@ -101,7 +101,7 @@ impl Tables {
                 made.push(table.ty)?
             }
         }
-        Ok(made.move())
+        return made.move()
     }
 
     /// What a `of` is taken as, in the order of the slots of its tables.
@@ -121,7 +121,7 @@ impl Tables {
 
     /// Where `table` is, if it is made.
     pub fn get(self: &Self, table: &VTable) -> Option<VTableId> {
-        self.ids.find(table)
+        return self.ids.find(table)
     }
 
     /// Adds `table`, which is not made yet, whose slots call `slots` in their order.
@@ -131,7 +131,6 @@ impl Tables {
         self.slots.push_all(slots)?
         let row = self.runs.push(Run.new(start, self.slots.len()))?
         assert(row == id)
-        Ok(())
     }
 
     /// The instances a table calls, in the order of its slots.

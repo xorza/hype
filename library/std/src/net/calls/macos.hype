@@ -44,7 +44,7 @@ pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
             close_socket(socket)
             fail failure
         }
-        Ok(socket)
+        return socket
     }
 }
 
@@ -56,14 +56,14 @@ unsafe fn prepared(socket: usize) -> Result<usize, Failure> {
             close_socket(socket)
         }
         set?
-        Ok(socket)
+        return socket
     }
 }
 
 unsafe fn set_up(socket: usize) -> Result<(), Failure> {
     unsafe {
         done(c.fcntl(i32.from(socket), F_SETFD, FD_CLOEXEC))?
-        done(c.fcntl(i32.from(socket), F_SETFL, O_NONBLOCK))
+        done(c.fcntl(i32.from(socket), F_SETFL, O_NONBLOCK))?
     }
 }
 
@@ -79,17 +79,17 @@ pub unsafe fn set_option(
         if given < 0 && *c.__error() == EINVAL {
             fail .Error(.Reset)
         }
-        done(given)
+        done(given)?
     }
 }
 
 pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     let len = to.len
-    unsafe { done(libsystem.bind(i32.from(socket), to.pointer(), len)) }
+    unsafe { done(libsystem.bind(i32.from(socket), to.pointer(), len))? }
 }
 
 pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result<(), Failure> {
-    unsafe { done(libsystem.listen(i32.from(socket), waiting_max)) }
+    unsafe { done(libsystem.listen(i32.from(socket), waiting_max))? }
 }
 
 pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
@@ -99,7 +99,7 @@ pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failu
         if given < 0 && *c.__error() == EINVAL {
             fail .Error(.Refused)
         }
-        done(given)
+        done(given)?
     }
 }
 
@@ -118,43 +118,45 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize,
             close_socket(socket)
             fail .Again
         }
-        Ok(socket)
+        return socket
     }
 }
 
 pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     let len: *mut u32 = &mut into.len
-    unsafe { done(libsystem.getsockname(i32.from(socket), into.pointer(), len)) }
+    unsafe { done(libsystem.getsockname(i32.from(socket), into.pointer(), len))? }
 }
 
 pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     let len: *mut u32 = &mut into.len
-    unsafe { done(libsystem.getpeername(i32.from(socket), into.pointer(), len)) }
+    unsafe { done(libsystem.getpeername(i32.from(socket), into.pointer(), len))? }
 }
 
 pub unsafe fn error_of(socket: usize) -> Result<(), Failure> {
     let error = unsafe { option_of(socket, SOL_SOCKET, SO_ERROR)? }
-    if error != 0 { fail failure(error) } else { Ok(()) }
+    if error != 0 {
+        fail failure(error)
+    }
 }
 
 pub unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failure> {
     mut value = 0_i32
     mut len = 4_u32
     unsafe { done(libsystem.getsockopt(i32.from(socket), level, option, &mut value, &mut len))? }
-    Ok(value)
+    return value
 }
 
 pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
     let len = into.len()
-    unsafe { result(libsystem.recv(i32.from(socket), into.as_mut_ptr(), len, 0)) }
+    return unsafe { result(libsystem.recv(i32.from(socket), into.as_mut_ptr(), len, 0))? }
 }
 
 pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
-    unsafe { result(libsystem.send(i32.from(socket), bytes.as_ptr(), bytes.len(), 0)) }
+    return unsafe { result(libsystem.send(i32.from(socket), bytes.as_ptr(), bytes.len(), 0))? }
 }
 
 pub unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
-    unsafe { done(libsystem.shutdown(i32.from(socket), 1)) }
+    unsafe { done(libsystem.shutdown(i32.from(socket), 1))? }
 }
 
 pub unsafe fn receive_from(
@@ -170,13 +172,15 @@ pub unsafe fn receive_from(
     mut message = [u64.from(from.pointer().address()), u64.from(from.len), u64.from(room), 1, 0, 0]
     let at = message.as_mut_slice().as_mut_ptr()
     let count = unsafe { result(libsystem.recvmsg(i32.from(socket), at, 0))? }
-    Ok(Message(count:, is_cut: message[5] >> 32 & MSG_TRUNC != 0))
+    return Message(count:, is_cut: message[5] >> 32 & MSG_TRUNC != 0)
 }
 
 pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result<usize, Failure> {
     let len = to.len
     let to = to.pointer()
-    unsafe { result(libsystem.sendto(i32.from(socket), bytes.as_ptr(), bytes.len(), 0, to, len)) }
+    return unsafe {
+        result(libsystem.sendto(i32.from(socket), bytes.as_ptr(), bytes.len(), 0, to, len))?
+    }
 }
 
 pub unsafe fn close_socket(socket: usize) {
@@ -184,11 +188,13 @@ pub unsafe fn close_socket(socket: usize) {
 }
 
 unsafe fn done(given: i32) -> Result<(), Failure> {
-    if given < 0 { fail failure(unsafe { *c.__error() }) } else { Ok(()) }
+    if given < 0 {
+        fail failure(unsafe { *c.__error() })
+    }
 }
 
 unsafe fn result(given: isize) -> Result<usize, Failure> {
-    if given < 0 { fail failure(unsafe { *c.__error() }) } else { Ok(usize.from(given)) }
+    return if given < 0 { fail failure(unsafe { *c.__error() }) } else { usize.from(given) }
 }
 
 pub fn failure(code: i32) -> Failure {

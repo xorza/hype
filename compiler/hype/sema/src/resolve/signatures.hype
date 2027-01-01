@@ -30,7 +30,7 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stopp
         .Done(Ok(signature)) => {
             let settled = signature_with_values(resolver.program, def, signature)?
             resolver.program.defs.signatures[def] = .Done(Ok(settled))
-            return Ok(settled)
+            return settled
         },
         .Done(Err(reported)) => fail .Reported(reported),
         .Running => panic("no signature is marked as being read"),
@@ -41,15 +41,15 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stopp
     let signature = or_reported(
         resolver.read_of(def, |resolver| {
             if resolver.program.defs[def].kind == .ExternLet {
-                variable_signature(resolver, def)
+                return variable_signature(resolver, def)?
             } else {
                 hold_head(resolver, def)?
-                read_signature(resolver, def)
+                return read_signature(resolver, def)?
             }
         }),
     )?
     resolver.program.defs.signatures[def] = .Done(signature)
-    Ok(signature?)
+    return signature?
 }
 
 /// Holds how the function `def` is declared, but for its types, to what one of its kind may be.
@@ -74,7 +74,6 @@ fn hold_head(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
         let at = resolver.at_token(name)
         resolver.error(.Resolve(.UnsafeRefused(at)))?.drop()
     }
-    Ok(())
 }
 
 /// Of the variable `def` of a library: what gives its address.
@@ -97,19 +96,17 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, 
         let at = resolver.at(written)
         fail .Reported(resolver.error(.Resolve(.ExternLetType(at)))?)
     }
-    Ok(
-        Signature(
-            params: resolver.program.types.lists.intern(&[])?,
-            ret: resolver.intern(.Ptr(mutability:, pointee:))?,
-            has_receiver: false,
-            safety: .Unsafe,
-            asyncness: .Plain,
-            arity: .Fixed,
-            effects: NO_EFFECTS,
-            result_from: NO_SOURCES,
-            given: NO_POSITIONS,
-            given_params: NO_POSITIONS,
-        ),
+    return Signature(
+        params: resolver.program.types.lists.intern(&[])?,
+        ret: resolver.intern(.Ptr(mutability:, pointee:))?,
+        has_receiver: false,
+        safety: .Unsafe,
+        asyncness: .Plain,
+        arity: .Fixed,
+        effects: NO_EFFECTS,
+        result_from: NO_SOURCES,
+        given: NO_POSITIONS,
+        given_params: NO_POSITIONS,
     )
 }
 
@@ -245,7 +242,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stop
     if is_intrinsic {
         intrinsic(resolver, def, self_of, self_ty, signature, body is Some(_))?
     }
-    Ok(signature)
+    return signature
 }
 
 /// Tells of each parameter, named at one of `names`, that has the language's name or that of one before it:
@@ -267,7 +264,6 @@ fn param_names(resolver: &mut Resolver, names: &[Option<TokenId>]) -> Result<(),
             }
         }
     }
-    Ok(())
 }
 
 /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.

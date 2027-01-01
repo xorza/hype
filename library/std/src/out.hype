@@ -36,10 +36,10 @@ struct SystemOut { }
 @default
 impl Out for SystemOut {
     fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        unsafe { terminal.print(1, bytes) }
+        unsafe { terminal.print(1, bytes)? }
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        unsafe { terminal.print(2, bytes) }
+        unsafe { terminal.print(2, bytes)? }
     }
 }

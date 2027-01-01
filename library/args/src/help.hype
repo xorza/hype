@@ -74,7 +74,7 @@ pub fn help_of(
     if path.is_empty() && !about.more.is_empty() {
         text.append("\n${about.more.trim_end()}\n")?
     }
-    Ok(text.move())
+    return text.move()
 }
 
 /// Of a table, with what is told of it at its right.
@@ -88,7 +88,7 @@ fn options(heap: Heap, shape: &Shape) -> Result<Vec<Row>, OutOfMemory> {
             rows.push(Row(left: left.move(), help: &part.told.help, fallback: part.default()))?
         }
     }
-    Ok(rows.move())
+    return rows.move()
 }
 
 /// A part as it is typed: `-j, --jobs <count>`, `<address>`, and in brackets what may be left out.
@@ -129,7 +129,7 @@ fn write_rows(
     rows: &[Row],
 ) -> Result<(), OutOfMemory> {
     if rows.is_empty() {
-        return Ok(())
+        return
     }
     text.append("\n${page.paint.of(&"${title}:", TITLE)}\n")?
     mut width = 0_usize
@@ -163,7 +163,6 @@ fn write_rows(
         }
         text.append("\n")?
     }
-    Ok(())
 }
 
 /// Puts a word at the column `at`, after a space or on a new line that starts at the column `start`.
@@ -179,7 +178,7 @@ fn put_word(
     if !is_first && *at + 1 + len <= page.columns {
         text.append(" ${word}")?
         *at += 1 + len
-        return Ok(())
+        return
     }
     if !is_first {
         text.append("\n")?
@@ -190,5 +189,4 @@ fn put_word(
     }
     text.append(word)?
     *at = start + len
-    Ok(())
 }

@@ -51,7 +51,7 @@ fn counted_blocks(heap: Heap, bytes: &[u8]) -> Result<Vec<Counted>, OutOfMemory>
         before = before.past(&bytes[nth * BLOCK..(nth + 1) * BLOCK])
     }
     blocks.push(before)?
-    Ok(blocks.move())
+    return blocks.move()
 }
 
 /// Whether a byte goes on with the character of the one before it.
@@ -106,29 +106,25 @@ impl SourceFile {
                 line_starts.push(at + 1)?
             }
         }
-        Ok(
-            SourceFile(
-                name: name.move(),
-                text: text.move(),
-                line_starts: line_starts.move(),
-                blocks: Once.new(),
-                digest: Once.new(),
-                heap:,
-            ),
+        return SourceFile(
+            name: name.move(),
+            text: text.move(),
+            line_starts: line_starts.move(),
+            blocks: Once.new(),
+            digest: Once.new(),
+            heap:,
         )
     }
 
     /// A file of which the name alone is known: it has no text, so it is never too long.
     export fn of_name(heap: Heap, name: String) -> Result<SourceFile, OutOfMemory> {
-        Ok(
-            SourceFile(
-                name: name.move(),
-                text: String.new(heap),
-                line_starts: Vec.from(heap, [0_usize])?,
-                blocks: Once.new(),
-                digest: Once.new(),
-                heap:,
-            ),
+        return SourceFile(
+            name: name.move(),
+            text: String.new(heap),
+            line_starts: Vec.from(heap, [0_usize])?,
+            blocks: Once.new(),
+            digest: Once.new(),
+            heap:,
         )
     }
 
@@ -138,15 +134,13 @@ impl SourceFile {
     }
 
     export fn copy(self: &Self, heap: Heap) -> Result<SourceFile, OutOfMemory> {
-        Ok(
-            SourceFile(
-                name: String.from(heap, self.name.as_str())?,
-                text: String.from(heap, self.text.as_str())?,
-                line_starts: Vec.from_slice(heap, &self.line_starts)?,
-                blocks: Once.new(),
-                digest: Once.new(),
-                heap:,
-            ),
+        return SourceFile(
+            name: String.from(heap, self.name.as_str())?,
+            text: String.from(heap, self.text.as_str())?,
+            line_starts: Vec.from_slice(heap, &self.line_starts)?,
+            blocks: Once.new(),
+            digest: Once.new(),
+            heap:,
         )
     }
 
@@ -249,9 +243,9 @@ impl SourceFile {
 
 /// A short file, for a test.
 export fn file_of(heap: Heap, name: &Str, text: &Str) -> Result<SourceFile, OutOfMemory> {
-    Ok(SourceFile.new(heap, String.from(heap, name)?, String.from(heap, text)?) catch _ {
+    return SourceFile.new(heap, String.from(heap, name)?, String.from(heap, text)?) catch _ {
         panic("the text is short")
-    })
+    }
 }
 
 test "the end of a text is an offset of 32 bits" fn() {

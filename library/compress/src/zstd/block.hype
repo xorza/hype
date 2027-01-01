@@ -134,7 +134,7 @@ impl Table {
             _ => if !self.is_there { return None },
         }
         self.is_there = true
-        Some(past)
+        return Some(past)
     }
 }
 
@@ -144,21 +144,19 @@ struct Literals { is_own: bool, start: usize, len: usize, past: usize }
 
 impl<A: Alloc> Memory<A> {
     pub fn new(alloc: A) -> Result<Memory<A>, OutOfMemory> {
-        Ok(
-            Memory(
-                codes: Codes.new(alloc)?,
-                tables: Box.new(
-                    alloc,
-                    Tables(
-                        runs: Table.new(),
-                        distances: Table.new(),
-                        lens: Table.new(),
-                        shares: Shares.none(),
-                    ),
-                )?,
-                distances: [1, 4, 8],
-                literals: Vec.new(alloc),
-            ),
+        return Memory(
+            codes: Codes.new(alloc)?,
+            tables: Box.new(
+                alloc,
+                Tables(
+                    runs: Table.new(),
+                    distances: Table.new(),
+                    lens: Table.new(),
+                    shares: Shares.none(),
+                ),
+            )?,
+            distances: [1, 4, 8],
+            literals: Vec.new(alloc),
         )
     }
 
@@ -181,10 +179,10 @@ impl<A: Alloc> Memory<A> {
         place: Place,
     ) -> Result<Option<Place>, OutOfMemory> {
         let end = bytes.len() - PAD
-        let literals = self.read_literals(bytes, PAD, end, len_max)? else { return Ok(None) }
+        let literals = self.read_literals(bytes, PAD, end, len_max)? else { return None }
         mut at = literals.past
         if at >= end {
-            return Ok(None)
+            return None
         }
         mut count = usize.from(bytes[at])
         at += 1
@@ -198,24 +196,24 @@ impl<A: Alloc> Memory<A> {
         let from = if literals.is_own { bytes } else { &self.literals }
         if count == 0 {
             if at != end {
-                return Ok(None)
+                return None
             }
             let to = place.at + literals.len
             (&mut room[place.at..to]).copy_from(
                 &from[literals.start..literals.start + literals.len],
             )
-            return Ok(Some(place.moved(to)))
+            return Some(place.moved(to))
         }
         if at >= end {
-            return Ok(None)
+            return None
         }
         let ways = bytes[at]
         if ways & 3 != 0 {
-            return Ok(None)
+            return None
         }
         let tables = &mut *self.tables
         at = (tables.runs.read(&RUNS, &mut tables.shares, ways >> 6, bytes, at + 1, end) else {
-            return Ok(None)
+            return None
         })
         at = (tables.distances.read(
             &DISTANCES,
@@ -224,25 +222,23 @@ impl<A: Alloc> Memory<A> {
             bytes,
             at,
             end,
-        ) else { return Ok(None) })
+        ) else { return None })
         at = (tables.lens.read(&LENS, &mut tables.shares, ways >> 2, bytes, at, end) else {
-            return Ok(None)
+            return None
         })
-        let bits = BackBits.new(bytes, at, end) else { return Ok(None) }
+        let bits = BackBits.new(bytes, at, end) else { return None }
         let from = &from[..literals.start + literals.len + PAD]
-        Ok(
-            run(
-                tables,
-                &mut self.distances,
-                bytes,
-                bits,
-                count,
-                from,
-                literals.start,
-                len_max,
-                room,
-                place,
-            ),
+        return run(
+            tables,
+            &mut self.distances,
+            bytes,
+            bits,
+            count,
+            from,
+            literals.start,
+            len_max,
+            room,
+            place,
         )
     }
 
@@ -255,7 +251,7 @@ impl<A: Alloc> Memory<A> {
     ) -> Result<Option<Literals>, OutOfMemory> {
         // Two bytes at the least are any block, and the head is up to five, of which those past the end are `PAD`.
         if end < at + 2 {
-            return Ok(None)
+            return None
         }
         let head = u64.from_le(&bytes[at..])
         let way = head & 3
@@ -268,20 +264,20 @@ impl<A: Alloc> Memory<A> {
             }
             let len = usize.from(len)
             if len > len_max {
-                return Ok(None)
+                return None
             }
             if way == 0 {
                 return if past + len > end {
-                    Ok(None)
+                    None
                 } else {
-                    Ok(Some(Literals(is_own: true, start: past, len:, past: past + len)))
+                    Some(Literals(is_own: true, start: past, len:, past: past + len))
                 }
             }
             if past >= end {
-                return Ok(None)
+                return None
             }
             self.literals.refill(len + PAD, bytes[past])?
-            return Ok(Some(Literals(is_own: false, start: 0, len:, past: past + 1)))
+            return Some(Literals(is_own: false, start: 0, len:, past: past + 1))
         }
         let (width:, past:) = match size {
             0 | 1 => (width: 10_u64, past: at + 3),
@@ -291,15 +287,15 @@ impl<A: Alloc> Memory<A> {
         let len = usize.from(head >> 4 & (1 << width) - 1)
         let packed = usize.from(head >> 4 + width & (1 << width) - 1)
         if len > len_max || len == 0 || past + packed > end {
-            return Ok(None)
+            return None
         }
         let stream_end = past + packed
         let start = if way == 2 {
-            (self.codes.read(bytes, past, stream_end) else { return Ok(None) })
+            (self.codes.read(bytes, past, stream_end) else { return None })
         } else if self.codes.is_there {
             past
         } else {
-            return Ok(None)
+            return None
         }
         if self.literals.len() < len + PAD {
             self.literals.resize(len + PAD, 0)?
@@ -310,7 +306,7 @@ impl<A: Alloc> Memory<A> {
         } else {
             // Fewer would leave the last stream none.
             if len < 6 || stream_end < start + 6 {
-                return Ok(None)
+                return None
             }
             let lens = u64.from_le(&bytes[start..])
             let (a:, b:, c:) = (
@@ -320,15 +316,15 @@ impl<A: Alloc> Memory<A> {
             )
             let start = start + 6
             if start + a + b + c > stream_end {
-                return Ok(None)
+                return None
             }
             let lens = [a, b, c, stream_end - start - a - b - c]
             self.codes.read_four(bytes, start, &lens, into)
         }
         if is_right {
-            Ok(Some(Literals(is_own: false, start: 0, len:, past: stream_end)))
+            return Some(Literals(is_own: false, start: 0, len:, past: stream_end))
         } else {
-            Ok(None)
+            return None
         }
     }
 }
@@ -425,5 +421,5 @@ fn run(
     (&mut room[at..at + rest]).copy_from(&literals[from..from + rest])
     at += rest
     *distances = last
-    Some(place.moved(at))
+    return Some(place.moved(at))
 }

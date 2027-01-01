@@ -59,7 +59,7 @@ fn meet{Clock, Random, Tasks}(
     server: &ServerConfig,
     name: &Str,
 ) -> Result<Ends, OutOfMemory> {
-    meet_by(heap, client, server, name, Protocols())
+    return meet_by(heap, client, server, name, Protocols())?
 }
 
 /// What each end offers to speak.
@@ -75,7 +75,7 @@ fn meet_by{Clock, Random, Tasks}(
 ) -> Result<Ends, OutOfMemory> {
     let world = World.new(heap, Weather.USUAL)
     with Net = world.net() {
-        world.run{Random}(async || {
+        return world.run{Random}(async || {
             let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
             defer listener.move().close{Net}()
             let both = Tasks.join(
@@ -89,8 +89,8 @@ fn meet_by{Clock, Random, Tasks}(
                     ask(heap, tcp.move(), client, name, protocols.client).await()
                 },
             ).await()
-            Ok(Ends(client: both.right.move(), server: both.left.move()))
-        })
+            return Ends(client: both.right.move(), server: both.left.move())
+        })?
     }
 }
 
@@ -107,7 +107,7 @@ async fn serve{Clock, Net, Random, Tasks}(
     let text = read_all(heap, &tls).await()?
     tls.write("the answer".as_bytes()).await()?
     tls.finish().await()?
-    Ok(seen(heap, &tls, text.move())?)
+    return seen(heap, &tls, text.move())?
 }
 
 async fn ask{Clock, Net, Random, Tasks}(
@@ -124,24 +124,22 @@ async fn ask{Clock, Net, Random, Tasks}(
     tls.write("the question".as_bytes()).await()?
     tls.finish().await()?
     let text = read_all(heap, &tls).await()?
-    Ok(seen(heap, &tls, text.move())?)
+    return seen(heap, &tls, text.move())?
 }
 
 fn seen<A: Alloc>(heap: Heap, tls: &TlsStream<A>, text: String) -> Result<Seen, OutOfMemory> {
     let certificates = tls.peer_certificates(heap)?
-    Ok(
-        Seen(
-            kind: tls.handshake_kind(),
-            version: tls.version(),
-            name: tls.server_name(heap)? else String.from(heap, "")?,
-            protocol: tls.protocol(heap)? else String.from(heap, "")?,
-            peer: if certificates.is_empty() {
-                Vec.new(heap)
-            } else {
-                Vec.from_slice(heap, &certificates[0])?
-            },
-            text: text.move(),
-        ),
+    return Seen(
+        kind: tls.handshake_kind(),
+        version: tls.version(),
+        name: tls.server_name(heap)? else String.from(heap, "")?,
+        protocol: tls.protocol(heap)? else String.from(heap, "")?,
+        peer: if certificates.is_empty() {
+            Vec.new(heap)
+        } else {
+            Vec.from_slice(heap, &certificates[0])?
+        },
+        text: text.move(),
     )
 }
 
@@ -150,7 +148,7 @@ async fn read_all<A: Alloc>{Clock, Net, Random}(
     tls: &TlsStream<A>,
 ) -> Result<String, TlsError> {
     let all = read_bytes(heap, tls).await()?
-    Ok(String.from_bytes(all.move()) else { panic("no text") })
+    return String.from_bytes(all.move()) else { panic("no text") }
 }
 
 async fn read_bytes<A: Alloc>{Clock, Net, Random}(
@@ -162,7 +160,7 @@ async fn read_bytes<A: Alloc>{Clock, Net, Random}(
     loop {
         let count = tls.read(&mut some).await()?
         if count == 0 {
-            return Ok(all.move())
+            return all.move()
         }
         all.push_all(&some[..count])?
     }
@@ -388,7 +386,7 @@ fn asking_server{Random}(
     with Clock = SetClock.at(NOW) {
         mut server = cast.server("example.com", 2)?
         server.ask_certificate(cast.authorities(), need)
-        Ok(server.move())
+        return server.move()
     }
 }
 
@@ -601,7 +599,7 @@ async fn wear_out{Clock, Net, Random, Tasks}(
     assert(tls.read(&mut word).await()? == 1)
     tls.write("all".as_bytes()).await()?
     tls.wear_out_after(1)
-    tls.write("more".as_bytes()).await()
+    tls.write("more".as_bytes()).await()?
 }
 
 async fn read_whole{Clock, Net, Random, Tasks}(
@@ -612,7 +610,7 @@ async fn read_whole{Clock, Net, Random, Tasks}(
     let tls = TlsStream.accept(heap, tcp.move(), config, &[], TIME).await()?
     defer tls.move().close()
     tls.write(&[1]).await()?
-    read_all(heap, &tls).await()
+    return read_all(heap, &tls).await()?
 }
 
 test "the other end is told that a connection closes as its key wore out"
@@ -727,7 +725,6 @@ fn{Random, Tasks}(heap: Heap) {
                         },
                     ).await()
                         .drop()
-                    Ok(())
                 })
                 done?
             }
@@ -804,7 +801,6 @@ fn{Random, Tasks}(heap: Heap) {
                 assert(client.write(&[3]).await() == Err(.Tls(.Finished)))
                 assert(client.write_some(&[3]).await() == Err(.Tls(.Finished)))
                 assert(client.finish().await() == Ok(()))
-                Ok(())
             })
             done?
         }
@@ -850,7 +846,6 @@ fn{Random, Tasks}(heap: Heap) {
                 assert(count % DEFAULT_BUFFER_LIMIT == 0)
                 assert(&all[..count] == &ones[..count])
                 assert(&all[count..] == "the rest".as_bytes())
-                Ok(())
             })
             done?
         }

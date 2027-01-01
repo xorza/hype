@@ -24,7 +24,7 @@ pub fn push_start(
     let def = push_own(program, .Fn, name, at, .Module)?
     let params = program.types.lists.intern(params)?
     let ret = mir.locals[RESULT].ty
-    settle_own(program, def, params, ret, .Plain, mir.move())
+    return settle_own(program, def, params, ret, .Plain, mir.move())?
 }
 
 /// Declares a function of the compiler's own, written where `at` is.
@@ -37,7 +37,7 @@ pub fn push_own(
 ) -> Result<DefId, OutOfMemory> {
     let Def(module:, node:, ..) = program.defs[at]
     let def = Def(kind:, name:, module:, node:, visibility: .Private, parent:)
-    program.make_def(def, .Start)
+    return program.make_def(def, .Start)?
 }
 
 /// Gives one its signature and its body.
@@ -68,5 +68,5 @@ pub fn settle_own(
     }
     let instance = program.instances.name(Instance(def:, args: NO_ARGS))?
     keep_mir(program, instance, mir.move(), signature)?
-    Ok(instance)
+    return instance
 }

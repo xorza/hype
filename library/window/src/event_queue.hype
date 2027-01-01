@@ -36,11 +36,13 @@ impl EventQueue {
 
     /// Fails where something went missing since the last call, which whoever runs the program's loop tells it.
     pub fn check(self: &mut Self) -> Result<(), OutOfMemory> {
-        if replace(&mut self.is_short, false) { fail OutOfMemory() } else { Ok(()) }
+        if replace(&mut self.is_short, false) {
+            fail OutOfMemory()
+        }
     }
 
     pub fn pop(self: &mut Self) -> Option<Event> {
-        self.events.pop_front()
+        return self.events.pop_front()
     }
 
     pub fn is_empty(self: &Self) -> bool {

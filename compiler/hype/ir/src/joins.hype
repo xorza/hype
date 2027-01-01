@@ -59,7 +59,6 @@ impl Joins {
             }
             self.piece(preds, pieces, piece)?
         }
-        Ok(())
     }
 
     /// Finds the frontier of every block, by
@@ -101,7 +100,6 @@ impl Joins {
                 }
             }
         }
-        Ok(())
     }
 
     fn piece(
@@ -151,7 +149,6 @@ impl Joins {
                 }
             }
         }
-        Ok(())
     }
 
     /// The pieces a block takes.
@@ -184,6 +181,6 @@ impl Iterator for Joined {
         let nth = self.next else { return None }
         let (piece:, next:) = self.list[nth]
         self.next = next
-        Some(piece)
+        return Some(piece)
     }
 }

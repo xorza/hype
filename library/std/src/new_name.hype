@@ -30,7 +30,7 @@ pub fn make_anew<T>{Random}(
         }
         let path = join(heap, folder, &name)?
         match make(&path) {
-            Ok(made) => return Ok((path: path.move(), made: made.move())),
+            Ok(made) => return (path: path.move(), made: made.move()),
             Err(.AlreadyExists) => { },
             Err(why) => fail why,
         }
@@ -55,7 +55,7 @@ test "a name is 80 bits, and one that is taken is passed over" fn(heap: Heap) {
             if asked.len() < 3 {
                 fail .AlreadyExists
             }
-            Ok(asked.len())
+            return asked.len()
         })
         let made = made.move() catch _ { panic("the third is free") }
         assert(made.path.as_str() == "a/b-abaaaaaaaaaaaaaa")
@@ -74,7 +74,9 @@ test "what always fails is told, and at once where it is no name that is taken" 
             mut count = 0_u32
             let made = make_anew(heap, "", "", |_| {
                 count += 1
-                if count > 1000 { Ok(()) } else { fail *error }
+                if count <= 1000 {
+                    fail *error
+                }
             })
             assert(made is Err(why) && why == *error)
             assert(count == *tries)

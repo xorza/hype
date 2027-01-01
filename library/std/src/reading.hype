@@ -39,7 +39,7 @@ pub fn all_bytes<A: Alloc>(
         let count = read(&mut bytes[len..])?
         if count == 0 {
             bytes.truncate(len)
-            return Ok(bytes.move())
+            return bytes.move()
         }
         len += count
     }
@@ -51,8 +51,8 @@ pub fn all_text<A: Alloc>(
     expected: u64,
     read: &mut fn(&mut [u8]) -> Result<usize, IoError>,
 ) -> Result<String<A>, IoError> {
-    match String.from_bytes(all_bytes(alloc, expected, read)?) {
-        Some(text) => Ok(text.move()),
+    return match String.from_bytes(all_bytes(alloc, expected, read)?) {
+        Some(text) => text.move(),
         None => fail .NotUtf8,
     }
 }
@@ -68,7 +68,7 @@ fn read_by(heap: Heap, whole: &[u8], expected: u64, most: usize) -> (bytes: Vec<
         (&mut into[..count]).copy_from(&whole[at..at + count])
         at += count
         calls += 1
-        Ok(count)
+        return count
     }) catch why { panic("${why}") }
     (bytes: bytes.move(), calls:)
 }

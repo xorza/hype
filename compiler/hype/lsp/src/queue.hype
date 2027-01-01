@@ -28,7 +28,6 @@ impl Queue {
             fail NotKept(question: question.move(), why: .OutOfMemory)
         }
         self.waiting.push(question.move()) catch _ { panic("there is room") }
-        Ok(())
     }
 
     /// Takes out all that wait. Each that waits on is [put back](Queue.put_back), in the same order. There is room for
@@ -36,18 +35,18 @@ impl Queue {
     pub fn take(self: &mut Self) -> Result<Vec<Question>, OutOfMemory> {
         mut room = Vec<Question>.new(self.heap)
         room.reserve(self.waiting.len())?
-        Ok(replace(&mut self.waiting, room.move()))
+        return replace(&mut self.waiting, room.move())
     }
 
     pub fn put_back(self: &mut Self, question: Question) -> Result<(), OutOfMemory> {
         assert(self.waiting.len() < QUESTION_COUNT_MAX)
-        self.waiting.push(question.move())
+        self.waiting.push(question.move())?
     }
 
     /// Takes out the request `id`. `None` where it has its answer.
     pub fn cancel(self: &mut Self, id: &Json) -> Option<Question> {
         let at = self.waiting.iter().position(|question| question.id == *id)?
-        Some(self.waiting.remove(at))
+        return Some(self.waiting.remove(at))
     }
 
     /// Takes out those of the document `name`.
@@ -61,7 +60,7 @@ impl Queue {
                 self.put_back(question.move())?
             }
         }
-        Ok(ended.move())
+        return ended.move()
     }
 }
 
@@ -73,7 +72,7 @@ fn question(heap: Heap, id: usize, name: Option<&Str>) -> Result<Question, OutOf
         Some(name) => Asked.Here(name: String.from(heap, name)?, what: .Colors),
         None => .Symbols(String.new(heap)),
     }
-    Ok(Question(id: id.move(), asked: asked.move()))
+    return Question(id: id.move(), asked: asked.move())
 }
 
 @when(test)
@@ -84,7 +83,7 @@ fn ids(heap: Heap, questions: &[Question]) -> Result<String, OutOfMemory> {
             ids.append("${*id} ")?
         }
     }
-    Ok(ids.move())
+    return ids.move()
 }
 
 test "as many questions wait as are kept" fn(heap: Heap) {

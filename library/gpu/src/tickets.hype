@@ -33,7 +33,7 @@ impl<T> Tickets<T> {
         let ticket = self.next
         self.live.push(Live(ticket:, done_at: None))?
         self.next += 1
-        Ok(ticket)
+        return ticket
     }
 
     pub fn submit(self: &mut Self, ticket: u64, done_at: u64) {
@@ -56,7 +56,6 @@ impl<T> Tickets<T> {
     pub fn expect(self: &mut Self) -> Result<(), OutOfMemory> {
         self.retired.reserve(self.things + 1 - self.retired.len())?
         self.things += 1
-        Ok(())
     }
 
     /// Of a thing that was not made, or that ends without waiting.
@@ -83,7 +82,7 @@ impl<T> Tickets<T> {
         if self.live.first() is Some(live) && live.ticket < oldest.before {
             return None
         }
-        match self.retired.pop_front() {
+        return match self.retired.pop_front() {
             Some(Retired(thing:, ..)) => {
                 self.things -= 1
                 Some(thing.move())

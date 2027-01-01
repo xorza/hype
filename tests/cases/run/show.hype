@@ -13,7 +13,6 @@ fn say{Out}(heap: Heap, text: Fmt) -> Result<(), OutOfMemory> {
     mut line = String.new(heap)
     text.show(&mut Writer.new(|piece| line.append(piece) catch _ { }))
     Out.print(line.as_str())
-    Ok(())
 }
 
 struct Vec2 { x: f32, y: f32 }
@@ -25,7 +24,7 @@ impl Show for Vec2 {
 }
 
 fn generic<T: Show>{Out}(heap: Heap, value: T) -> Result<(), OutOfMemory> {
-    say(heap, "<${value}>")
+    say(heap, "<${value}>")?
 }
 
 fn sizes{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -34,7 +33,7 @@ fn sizes{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     say(heap, "${-1_i1} ${3_u2} ${-7_isize} ${7_usize}")?
     say(heap, "${255_u8:x} ${-1_i8:x} ${-1_i5:x} ${-1_isize:x} ${0_u32:x}")?
     say(heap, "[${42_i32:5}] [${-42_i32:5}] [${42_i32:1}] [${2748_u32:5x}]")?
-    say(heap, "[${true}] [${false:7}] [${'é'}] [${'é':3}] [${'😀'}]")
+    say(heap, "[${true}] [${false:7}] [${'é'}] [${'é':3}] [${'😀'}]")?
 }
 
 fn floats{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -49,7 +48,7 @@ fn floats{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     say(heap, "${1.0996_f64:.3} ${-0.001_f64:.2} ${0.1_f32:.10} ${0.1_f64:.20}")?
     say(heap, "[${3.14159_f64:8.2}] [${-3.14159_f64:8.2}] [${1.5_f64:6}] [${1e22_f64:.1}]")?
     say(heap, "${1791770295115023.25_f64} ${1791770295115023.75_f64} ${2.0_f64}")?
-    say(heap, "${1e23_f64} ${1e23_f64:.0} ${5e-324_f64:.3}")
+    say(heap, "${1e23_f64} ${1e23_f64:.0} ${5e-324_f64:.3}")?
 }
 
 @derive(Show)
@@ -92,7 +91,7 @@ fn inside{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     say(heap, "${Some(at.move())} ${Some("${mark}${"a"} ${Some("b")}")}")?
     let boxed = Box.new(heap, String.from(heap, "a")?)?
     say(heap, "${boxed}")?
-    say(heap, "${Some(boxed.move())}")
+    say(heap, "${Some(boxed.move())}")?
 }
 
 // A zero before the width has zeros stand between the sign and the digits, and none before what is no number.
@@ -106,7 +105,7 @@ fn zeros{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         "[${-pi:08.2}] [${pi:08.2}] [${pi:010}] [${-1.5_f32:08}] [${1e22_f64:08}] [${pi:05.0}]",
     )?
     say(heap, "[${1.0_f64 / 0.0:06}] [${-1.0_f64 / 0.0:06}] [${0.0_f64 / 0.0:06.2}]")?
-    say(heap, "[${pi:.0}] [${pi:.02}] [${n:10}]")
+    say(heap, "[${pi:.0}] [${pi:.02}] [${n:10}]")?
 }
 
 struct Player { name: String, at: Vec2, hp: i32 }
@@ -138,5 +137,5 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     inside(heap)?
     sizes(heap)?
     floats(heap)?
-    zeros(heap)
+    zeros(heap)?
 }

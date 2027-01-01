@@ -23,21 +23,21 @@ impl Told for It {
 /// Its allocator is the one that its place states.
 fn told_of(heap: Heap, is_built: bool) -> Result<Box<dyn Told>, OutOfMemory> {
     if !is_built {
-        return Ok(Box.new(panic("later"), It(x: 1))?)
+        return Box.new(panic("later"), It(x: 1))?
     }
-    Ok(Box.new(heap, It(x: 2))?)
+    return Box.new(heap, It(x: 2))?
 }
 
 fn called(heap: Heap, is_built: bool) -> Result<Box<fn(i32) -> i32>, OutOfMemory> {
     if !is_built {
-        return Ok(Box.new(panic("later"), |x| x)?)
+        return Box.new(panic("later"), |x| x)?
     }
-    Ok(Box.new(heap, |x| x + 1)?)
+    return Box.new(heap, |x| x + 1)?
 }
 
 fn held<A: Alloc>(heap: Option<A>, x: i32) -> Result<Option<Box<It, A>>, OutOfMemory> {
-    let heap = heap.move() else { return Ok(None) }
-    Ok(Some(Box.new(heap.move(), It(x:))?))
+    let heap = heap.move() else { return None }
+    return Some(Box.new(heap.move(), It(x:))?)
 }
 
 /// Nothing before the `dyn` states the allocator.
@@ -46,10 +46,10 @@ fn stated_after() -> Result<bool, OutOfMemory> {
     let it = held(none, 3)?
     if it.move() is Some(it) {
         let told: Box<dyn Told> = it.move()
-        return Ok(told.told() == 3)
+        return told.told() == 3
     }
     let _: Option<Heap> = none
-    Ok(true)
+    return true
 }
 
 enum Held { Unit, One(value: i32), Two(left: i32, right: u8) }
@@ -89,5 +89,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(
         "built ${told_of(heap, true)?.told()} ${called(heap, true)?(3)} ${stated_after()?} ${sides(Ok(4))}",
     )
-    Ok(())
 }

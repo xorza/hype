@@ -58,7 +58,7 @@ export fn found(
     }
     found.as_mut_slice().sort_by(|a, b| a.compared_to(b))
     found.truncate(FOUND_COUNT_MAX)
-    Ok(found.move())
+    return found.move()
 }
 
 impl Found {

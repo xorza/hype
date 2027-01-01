@@ -124,70 +124,70 @@ src/main.hype:99:41: error: `text` ends, and a reference to it is given for a ty
 src/main.hype:100:5: note: it ends here
     }
     ^
-src/main.hype:116:26: error: `second` ends while a reference to it is still used
+src/main.hype:115:26: error: `second` ends while a reference to it is still used
         peek.held = Some(&second)
                          ^^^^^^^
-src/main.hype:117:5: note: it ends here
+src/main.hype:116:5: note: it ends here
     }
     ^
-src/main.hype:140:34: error: `second` ends while a reference to it is still used
+src/main.hype:139:34: error: `second` ends while a reference to it is still used
     peek.held = Some(Loud(value: &second))
                                  ^^^^^^^
-src/main.hype:141:1: note: it ends here
+src/main.hype:140:1: note: it ends here
 }
 ^
-src/main.hype:154:43: error: the result refers to `second`, which ends with the call
+src/main.hype:153:43: error: the result refers to `second`, which ends with the call
     let peek = Peek(iter: Of(a: first, b: &second), held: Some(first))
                                           ^^^^^^^
-src/main.hype:156:1: note: it ends here
+src/main.hype:155:1: note: it ends here
 }
 ^
-src/main.hype:165:17: error: `i32` does not implement `Iterator`
+src/main.hype:164:17: error: `i32` does not implement `Iterator`
         f.name: Peek<f.type>,
                 ^^^^^^^^^^^^
 src/main.hype:4:16: note: required by this bound
 struct Peek<I: Iterator> { iter: I, held: Option<I.Item> }
                ^^^^^^^^
 note: found in the instance `Peeks<Bare>`
-src/main.hype:180:29: error: `second` ends while a reference to it is still used
+src/main.hype:179:29: error: `second` ends while a reference to it is still used
         peeks.b.held = Some(&second)
                             ^^^^^^^
-src/main.hype:181:5: note: it ends here
+src/main.hype:180:5: note: it ends here
     }
     ^
-src/main.hype:186:18: error: `Missing` is not declared
+src/main.hype:185:18: error: `Missing` is not declared
 struct Unread<T: Missing> { item: T.Item }
                  ^^^^^^^
-src/main.hype:188:9: error: `Missing` is not declared
+src/main.hype:187:9: error: `Missing` is not declared
 impl<T: Missing> Unread<T> { }
         ^^^^^^^
-src/main.hype:218:31: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+src/main.hype:217:31: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
 impl<I: Iterator> Drained for Cached<I> { }
                               ^^^^^^^^^
-src/main.hype:220:19: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+src/main.hype:219:19: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
 impl<I: Iterator> Cached<I> { fn value(self: &Self) { } }
                   ^^^^^^^^^
-src/main.hype:226:19: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+src/main.hype:225:19: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
 fn holds<T: Holds<Cached<Count>>>(value: &T) { }
                   ^^^^^^^^^^^^^
-src/main.hype:237:27: error: this field makes `Endless<Left<u8>>` hold itself, by what an `impl` gives for its associated type
+src/main.hype:236:27: error: this field makes `Endless<Left<u8>>` hold itself, by what an `impl` gives for its associated type
 struct Endless<T: Next> { a: T.A, b: T.B }
                           ^
-src/main.hype:258:19: error: `Dull` does not implement `Bright`
+src/main.hype:257:19: error: `Dull` does not implement `Bright`
 fn each_shown() { each(Shown(value: Dull())) }
                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:257:12: note: required by this bound
+src/main.hype:256:12: note: required by this bound
 fn each<I: IntoIterator>(items: I) { }
            ^^^^^^^^^^^^
-src/main.hype:252:17: note: required by this impl
+src/main.hype:251:17: note: required by this impl
 impl<T: Bright> Iterator for Shown<T> {
                 ^^^^^^^^
-src/main.hype:267:40: error: `Two<Dull, Open>` does not implement `Good`: a parameter of the impl is given a must-close type, and is not marked `@must_close`
+src/main.hype:266:40: error: `Two<Dull, Open>` does not implement `Good`: a parameter of the impl is given a must-close type, and is not marked `@must_close`
 fn both_wrong(two: &Two<Dull, Open>) { good(two) }
                                        ^^^^^^^^^
-src/main.hype:266:24: note: required by this bound
+src/main.hype:265:24: note: required by this bound
 fn good<@must_close T: Good>(value: &T) { }
                        ^^^^
-src/main.hype:265:20: note: required by this impl
+src/main.hype:264:20: note: required by this impl
 impl<A: Bright, B> Good for Two<A, B> { }
                    ^^^^

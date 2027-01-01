@@ -56,7 +56,7 @@ local fn put(
     file: &mut File,
 ) -> Result<(), OutOfMemory> {
     if pieces.first() is Some(only) && only.bytes.offset == 0 && only.bytes.size == size {
-        return put_place(placed, only.place, file)
+        return put_place(placed, only.place, file)?
     }
     mut past = 0_usize
     for Piece(bytes:, place:) in pieces {
@@ -70,7 +70,6 @@ local fn put(
         file.put_uleb(bytes.size)?
         past = bytes.offset + bytes.size
     }
-    Ok(())
 }
 
 fn put_place(placed: Placed, place: Place, file: &mut File) -> Result<(), OutOfMemory> {
@@ -100,7 +99,6 @@ fn put_place(placed: Placed, place: Place, file: &mut File) -> Result<(), OutOfM
             file.put_u8(DW_OP_STACK_VALUE)?
         },
     }
-    Ok(())
 }
 
 fn put_address(placed: Placed, address: Address, file: &mut File) -> Result<(), OutOfMemory> {
@@ -135,13 +133,12 @@ fn put_address(placed: Placed, address: Address, file: &mut File) -> Result<(), 
             file.put_u8(DW_OP_PLUS)?
         }
     }
-    Ok(())
 }
 
 /// An address in the program, which a debugger moves as the program was.
 fn put_known(placed: Placed, at: usize, offset: i64, file: &mut File) -> Result<(), OutOfMemory> {
     file.put_u8(DW_OP_ADDR)?
-    file.put_u64(at.wrapping_add(usize.wrapping_from(offset)))
+    file.put_u64(at.wrapping_add(usize.wrapping_from(offset)))?
 }
 
 /// The places of a variable of a function whose code is `start` bytes into the program's.
@@ -169,7 +166,7 @@ local fn put_list(
         file.put_uleb(scratch.len())?
         file.put_bytes(&scratch.bytes)?
     }
-    file.put_u8(DW_LLE_END_OF_LIST)
+    file.put_u8(DW_LLE_END_OF_LIST)?
 }
 
 test "a place is an expression" fn(heap: Heap) {

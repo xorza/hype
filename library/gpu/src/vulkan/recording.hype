@@ -28,7 +28,6 @@ pub unsafe fn begin(device: &VulkanDriver, buffer: VkCommandBuffer) -> Result<()
         check((device.commands.vkBeginCommandBuffer)(buffer, &info))?
         set_table(device, buffer)
     }
-    Ok(())
 }
 
 /// Begins what is run inside of a pass that draws to `formats`.
@@ -60,7 +59,6 @@ pub unsafe fn begin_part(
         check((device.commands.vkBeginCommandBuffer)(buffer, &info))?
         set_table(device, buffer)
     }
-    Ok(())
 }
 
 /// Has the shaders of what is recorded find the table.

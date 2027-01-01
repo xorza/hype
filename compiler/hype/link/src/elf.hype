@@ -108,7 +108,7 @@ impl Layout {
         let word_count = relr(heap, &data.address_places)?.len()
         let first = Self.behind(heap, object, dynamic.move(), word_count, data, 0)?
         let segment_count = first.segments(heap)?.len()
-        Self.behind(heap, object, first.dynamic.move(), word_count, data, segment_count)
+        return Self.behind(heap, object, first.dynamic.move(), word_count, data, segment_count)?
     }
 
     /// The layout behind the headers of `segment_count` segments.
@@ -169,24 +169,22 @@ impl Layout {
             }
             starts[nth] = last.addr
         }
-        Ok(
-            Layout(
-                headers_len:,
-                note:,
-                dynamic: dynamic.move(),
-                moved:,
-                protected:,
-                text:,
-                datas: datas.move(),
-                starts:,
-                slots: slots.move(),
-            ),
+        return Layout(
+            headers_len:,
+            note:,
+            dynamic: dynamic.move(),
+            moved:,
+            protected:,
+            text:,
+            datas: datas.move(),
+            starts:,
+            slots: slots.move(),
         )
     }
 
     /// Where the loader's tables are that are only read: after the note.
     fn tables(self: &Self) -> Option<Tables> {
-        self.dynamic.as_ref().map(|dynamic| dynamic.tables(self.note.end()))
+        return self.dynamic.as_ref().map(|dynamic| dynamic.tables(self.note.end()))
     }
 
     fn addrs(self: &Self) -> Addresses {
@@ -236,7 +234,7 @@ impl Layout {
         // A stack that is not executable.
         let stack = Part(offset: 0, addr: 0, size: 0, align: 1)
         segments.push(Segment.new(PT_GNU_STACK, PF_R | PF_W, stack))?
-        Ok(segments.move())
+        return segments.move()
     }
 
     fn headers(self: &Self, heap: Heap, header: Header) -> Result<Headers, OutOfMemory> {
@@ -268,14 +266,12 @@ impl Layout {
             let name = add_name(&mut names, "", name)?
             sections.push(data.part.section(name, flags))?
         }
-        Ok(
-            Headers(
-                header:,
-                segments: self.segments(heap)?,
-                sections: sections.move(),
-                names: names.move(),
-                code_section:,
-            ),
+        return Headers(
+            header:,
+            segments: self.segments(heap)?,
+            sections: sections.move(),
+            names: names.move(),
+            code_section:,
         )
     }
 }
@@ -333,7 +329,7 @@ impl Executable {
         file.pad_to(checksum_at + 4)?
         put_sections(&mut file, &sections, &names, sections_offset)?
         assert(file.len() == size)
-        Ok(Executable(file: file.move(), id_at:, checksum_at:))
+        return Executable(file: file.move(), id_at:, checksum_at:)
     }
 }
 
@@ -368,7 +364,7 @@ pub fn link{Threads}(
     let checksum = crc32.of_file(heap, &debug.bytes)?
     checksum.put_le(&mut file.bytes[checksum_at..])
     let DebugFile(bytes:, ..) = debug.move()
-    Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_name.move()))
+    return Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_name.move())
 }
 
 /// What a program header says that a test holds.
@@ -380,7 +376,7 @@ struct Said { kind: usize, flags: usize, offset: usize, addr: usize, size: usize
 @when(test)
 fn said_of(heap: Heap, executable: &[u8]) -> Result<Vec<Said>, OutOfMemory> {
     // Behind the header, which says after 56 bytes how many there are.
-    (0..usize.from(executable[56]))
+    return (0..usize.from(executable[56]))
         .map(|nth| {
             let at = HEADER_LEN + PROGRAM_HEADER_LEN * nth
             Said(
@@ -391,7 +387,7 @@ fn said_of(heap: Heap, executable: &[u8]) -> Result<Vec<Said>, OutOfMemory> {
                 size: usize.from_le(&executable[at + 32..]),
             )
         })
-        .collect(heap)
+        .collect(heap)?
 }
 
 test "a kind of data has a segment of its own where there is any" fn{Threads}(heap: Heap) {

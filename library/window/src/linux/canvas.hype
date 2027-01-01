@@ -65,7 +65,7 @@ impl Canvas {
     ) -> Result<Option<WlBuffer>, OutOfMemory> {
         let count = usize.from(size.width) * usize.from(size.height)
         let listener = self.listener
-        let sheet = unsafe { (self.free_sheet(count * 4)? else { return Ok(None) }) }
+        let sheet = unsafe { (self.free_sheet(count * 4)? else { return None }) }
         unsafe {
             paint(slice.from_parts_mut(sheet.memory.at.cast(), count))
             let is_as_large = match &mut sheet.picture {
@@ -90,7 +90,7 @@ impl Canvas {
                 }
             }
         }
-        Ok(sheet.picture.as_ref().map(|picture| picture.buffer))
+        return sheet.picture.as_ref().map(|picture| picture.buffer)
     }
 
     /// One with room for `len` bytes that the compositor does not read.
@@ -98,7 +98,7 @@ impl Canvas {
         if self.sheets.iter().position(|it| it.is_free()) is Some(at) {
             if self.sheets[at].memory.len < len {
                 unsafe {
-                    let larger = self.new_sheet(len) else { return Ok(None) }
+                    let larger = self.new_sheet(len) else { return None }
                     let small = mem.replace(&mut self.sheets[at], larger.move())
                     if &small.picture is Some(picture) {
                         picture.buffer.destroy()
@@ -106,14 +106,14 @@ impl Canvas {
                     small.pool.destroy()
                 }
             }
-            return Ok(Some(&mut self.sheets[at]))
+            return Some(&mut self.sheets[at])
         }
         if self.sheets.len() == PICTURES_MAX {
-            return Ok(None)
+            return None
         }
-        let sheet = unsafe { (self.new_sheet(len) else { return Ok(None) }) }
+        let sheet = unsafe { (self.new_sheet(len) else { return None }) }
         self.sheets.push(sheet.move())?
-        Ok(self.sheets.last_mut())
+        return self.sheets.last_mut()
     }
 
     unsafe fn new_sheet(self: &Self, len: usize) -> Option<Sheet> {
@@ -139,7 +139,7 @@ impl Canvas {
             }
             // Both ends have the memory still.
             system.close(file).drop()
-            sheet.move()
+            return sheet.move()
         }
     }
 

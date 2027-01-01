@@ -96,17 +96,16 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
     /// Puts `value` under `key`, in the place of the one that was there. A key already there is kept.
     export fn insert(self: &mut Self, key: K, value: V) -> Result<(), OutOfMemory> {
         self.replace(key.move(), value.move())?.drop()
-        Ok(())
     }
 
     /// As `insert`, and gives the value that was there.
     export fn replace(self: &mut Self, key: K, value: V) -> Result<Option<V>, OutOfMemory> {
         let at = self.search(|there| key.cmp(there))
         if at is Some((place:, is_there: true)) {
-            return Ok(Some(replace(unsafe { &mut *value_at(place) }, value.move())))
+            return Some(replace(unsafe { &mut *value_at(place) }, value.move()))
         }
         self.add(at.map(|at| at.place), key.move(), value.move())?.drop()
-        Ok(None)
+        return None
     }
 
     /// The value under `key`, which `make` makes where there is none.
@@ -115,17 +114,17 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
             Some((place:, is_there: true)) => place,
             at => self.add(at.map(|at| at.place), key.move(), make())?,
         }
-        Ok(unsafe { &mut *value_at(place) })
+        return unsafe { &mut *value_at(place) }
     }
 
     export fn get<@unsized Q: OrderOf<K>>(self: &Self, key: &Q) -> Option<&V> {
         let place = self.find(key)?
-        Some(unsafe { &*value_at(place) })
+        return Some(unsafe { &*value_at(place) })
     }
 
     export fn get_mut<@unsized Q: OrderOf<K>>(self: &mut Self, key: &Q) -> Option<&mut V> {
         let place = self.find(key)?
-        Some(unsafe { &mut *value_at(place) })
+        return Some(unsafe { &mut *value_at(place) })
     }
 
     export fn contains<@unsized Q: OrderOf<K>>(self: &Self, key: &Q) -> bool {
@@ -136,7 +135,7 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
     export fn remove<@unsized Q: OrderOf<K>>(self: &mut Self, key: &Q) -> Option<V> {
         let place = self.find(key)?
         let (value:, ..) = unsafe { self.take_at(place) }
-        Some(value.move())
+        return Some(value.move())
     }
 
     /// The keys from `key` on, itself first where it is there, each with its value.
@@ -155,7 +154,7 @@ impl<K: Ord, V, A: Alloc> OrderedMap<K, V, A> {
 
     fn find<@unsized Q: OrderOf<K>>(self: &Self, key: &Q) -> Option<Place<K, V>> {
         let (place:, is_there:) = self.search(|there| key.cmp_key(there))?
-        is_there.then(|| place)
+        return is_there.then(|| place)
     }
 
     /// Where the key stands that `order` finds equal, or, where none does, the place in a leaf that it
@@ -196,24 +195,24 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
 
     export fn first(self: &Self) -> Option<(key: &K, value: &V)> {
         let place = self.end(false)?
-        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+        return Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
     }
 
     export fn last(self: &Self) -> Option<(key: &K, value: &V)> {
         let place = self.end(true)?
-        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+        return Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
     }
 
     /// Takes the first key and its value out, or `None` where there is none.
     export fn pop_first(self: &mut Self) -> Option<(key: K, value: V)> {
         let place = self.end(false)?
-        Some(unsafe { self.take_at(place) })
+        return Some(unsafe { self.take_at(place) })
     }
 
     /// Takes the last key and its value out, or `None` where there is none.
     export fn pop_last(self: &mut Self) -> Option<(key: K, value: V)> {
         let place = self.end(true)?
-        Some(unsafe { self.take_at(place) })
+        return Some(unsafe { self.take_at(place) })
     }
 
     /// Ends every key and its value, the first first.
@@ -238,7 +237,7 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
     /// The place of the first key, or of the last.
     fn end(self: &Self, is_last: bool) -> Option<Place<K, V>> {
         let root = self.root?
-        Some(unsafe { lowest(root, is_last) })
+        return Some(unsafe { lowest(root, is_last) })
     }
 
     fn places(self: &Self) -> Places<K, V> {
@@ -260,7 +259,7 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
             (*node).len = 0
             (*node).is_leaf = is_leaf
         }
-        Ok(node)
+        return node
     }
 
     unsafe fn free_node(self: &mut Self, node: *mut Node<K, V>) {
@@ -307,7 +306,7 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
             }
         }
         self.len += 1
-        Ok(place)
+        return place
     }
 
     /// Puts a key at a place of a leaf that has none equal to it, and gives where it is then. A node that is full is parted
@@ -318,11 +317,11 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
         key: K,
         value: V,
     ) -> Result<Place<K, V>, OutOfMemory> {
-        Ok(unsafe {
+        return unsafe {
             let Place(node:, nth:) = at
             if (*node).len < KEYS_MAX {
                 put(node, nth, key.move(), value.move())
-                return Ok(at)
+                return at
             }
             mut spare = self.nodes_to_part(node)?
             mut parted = part(node, take_spare(&mut spare))
@@ -341,12 +340,12 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
                     put(root, 0, key.move(), value.move())
                     set_child(root, 1, right)
                     self.root = Some(root)
-                    return Ok(at)
+                    return at
                 }
                 let nth = (*left).nth
                 if (*parent).len < KEYS_MAX {
                     put_with_child(parent, nth, key.move(), value.move(), right)
-                    return Ok(at)
+                    return at
                 }
                 parted = part(parent, take_spare(&mut spare))
                 if nth <= KEYS_MIN {
@@ -357,7 +356,7 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
                 }
                 left = parent
             }
-        })
+        }
     }
 
     /// The nodes that a key more in a leaf that is full takes, all of them before any is changed: one for each that is
@@ -391,7 +390,7 @@ impl<K, V, A: Alloc> OrderedMap<K, V, A> {
             unsafe { (*node).parent = first }
             first = Some(node)
         }
-        Ok(first)
+        return first
     }
 
     /// Takes a key and its value out.
@@ -649,7 +648,7 @@ unsafe fn lowest<K, V>(node: *mut Node<K, V>, is_last: bool) -> Place<K, V> {
 /// The place of the first key above a node whose keys are all before it.
 unsafe fn above<K, V>(place: Place<K, V>) -> Option<Place<K, V>> {
     mut node = place.node
-    unsafe {
+    return unsafe {
         loop {
             let parent = (*node).parent?
             if (*node).nth < (*parent).len {
@@ -663,7 +662,7 @@ unsafe fn above<K, V>(place: Place<K, V>) -> Option<Place<K, V>> {
 /// The place of the key after the one at `place`.
 unsafe fn after<K, V>(place: Place<K, V>) -> Option<Place<K, V>> {
     let Place(node:, nth:) = place
-    unsafe {
+    return unsafe {
         if !(*node).is_leaf {
             Some(lowest(*child_at(node, nth + 1), false))
         } else if nth + 1 < (*node).len {
@@ -688,7 +687,7 @@ unsafe fn before<K, V>(place: Place<K, V>) -> Option<Place<K, V>> {
         while (*first).nth == 0 {
             first = (*first).parent?
         }
-        Some(Place(node: (*first).parent?, nth: (*first).nth - 1))
+        return Some(Place(node: (*first).parent?, nth: (*first).nth - 1))
     }
 }
 
@@ -703,7 +702,7 @@ impl<K, V> Places<K, V> {
         self.left -= 1
         let place = self.first?
         self.first = unsafe { after(place) }
-        Some(place)
+        return Some(place)
     }
 
     fn next_back(self: &mut Self) -> Option<Place<K, V>> {
@@ -713,7 +712,7 @@ impl<K, V> Places<K, V> {
         self.left -= 1
         let place = self.last?
         self.last = unsafe { before(place) }
-        Some(place)
+        return Some(place)
     }
 }
 
@@ -726,7 +725,7 @@ impl<K, V, A: Alloc> Iterator for Iter<K, V, A> {
 
     fn next(self: &mut Self) -> Option<(key: &K, value: &V)> {
         let place = self.places.next()?
-        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+        return Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
     }
 
     fn left_min(self: &Self) -> usize {
@@ -737,7 +736,7 @@ impl<K, V, A: Alloc> Iterator for Iter<K, V, A> {
 impl<K, V, A: Alloc> DoubleEndedIterator for Iter<K, V, A> {
     fn next_back(self: &mut Self) -> Option<(key: &K, value: &V)> {
         let place = self.places.next_back()?
-        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+        return Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
     }
 }
 
@@ -749,7 +748,7 @@ impl<K, V, A: Alloc> Iterator for IterMut<K, V, A> {
     fn next(self: &mut Self) -> Option<(key: &K, value: &mut V)> {
         let place = self.places.next()?
         // No value is given twice.
-        Some(unsafe { (key: &*key_at(place), value: &mut *value_at(place)) })
+        return Some(unsafe { (key: &*key_at(place), value: &mut *value_at(place)) })
     }
 
     fn left_min(self: &Self) -> usize {
@@ -761,7 +760,7 @@ impl<K, V, A: Alloc> DoubleEndedIterator for IterMut<K, V, A> {
     fn next_back(self: &mut Self) -> Option<(key: &K, value: &mut V)> {
         let place = self.places.next_back()?
         // No value is given twice.
-        Some(unsafe { (key: &*key_at(place), value: &mut *value_at(place)) })
+        return Some(unsafe { (key: &*key_at(place), value: &mut *value_at(place)) })
     }
 }
 
@@ -774,7 +773,7 @@ impl<K, V, A: Alloc> Iterator for IterFrom<K, V, A> {
     fn next(self: &mut Self) -> Option<(key: &K, value: &V)> {
         let place = self.next?
         self.next = unsafe { after(place) }
-        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+        return Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
     }
 }
 
@@ -810,7 +809,7 @@ impl<K, V, A: Alloc> Iterator for Drain<K, V, A> {
     type Item = (key: K, value: V)
 
     fn next(self: &mut Self) -> Option<(key: K, value: V)> {
-        self.map.pop_first()
+        return self.map.pop_first()
     }
 
     fn left_min(self: &Self) -> usize {
@@ -820,7 +819,7 @@ impl<K, V, A: Alloc> Iterator for Drain<K, V, A> {
 
 impl<K, V, A: Alloc> DoubleEndedIterator for Drain<K, V, A> {
     fn next_back(self: &mut Self) -> Option<(key: K, value: V)> {
-        self.map.pop_last()
+        return self.map.pop_last()
     }
 }
 

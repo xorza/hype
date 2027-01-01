@@ -17,13 +17,13 @@ impl<T: Hash + Eq, A: Alloc> Set<T, A> {
 
     /// Holds room for `more` values past those it has, so as many are put in with none of them moved.
     export fn reserve(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
-        self.values.reserve(more)
+        self.values.reserve(more)?
     }
 
     /// Puts `value` in, and says whether it is new. One already there is kept, with its place in the
     /// order.
     export fn insert(self: &mut Self, value: T) -> Result<bool, OutOfMemory> {
-        Ok(self.values.replace(value.move(), ())? is None)
+        return self.values.replace(value.move(), ())? is None
     }
 
     export fn contains<@unsized Q: KeyOf<T>>(self: &Self, value: &Q) -> bool {
@@ -82,7 +82,7 @@ impl<T> Iterator for Iter<T> {
 
     fn next(self: &mut Self) -> Option<&T> {
         let (key:, ..) = self.values.next()?
-        Some(key)
+        return Some(key)
     }
 
     fn left_min(self: &Self) -> usize {
@@ -93,7 +93,7 @@ impl<T> Iterator for Iter<T> {
 impl<T> DoubleEndedIterator for Iter<T> {
     fn next_back(self: &mut Self) -> Option<&T> {
         let (key:, ..) = self.values.next_back()?
-        Some(key)
+        return Some(key)
     }
 }
 
@@ -119,7 +119,7 @@ impl<T: Hash + Eq, A: Alloc> Iterator for Union<T, A> {
     type Item = &T
 
     fn next(self: &mut Self) -> Option<&T> {
-        match self.values.next() {
+        return match self.values.next() {
             Some(value) => Some(value),
             None => self.others.next(),
         }
@@ -155,7 +155,7 @@ impl<T, A: Alloc> Iterator for Drain<T, A> {
     type Item = T
 
     fn next(self: &mut Self) -> Option<T> {
-        self.values.next().map(|(key:, ..)| key.move())
+        return self.values.next().map(|(key:, ..)| key.move())
     }
 
     fn left_min(self: &Self) -> usize {
@@ -165,7 +165,7 @@ impl<T, A: Alloc> Iterator for Drain<T, A> {
 
 impl<T, A: Alloc> DoubleEndedIterator for Drain<T, A> {
     fn next_back(self: &mut Self) -> Option<T> {
-        self.values.next_back().map(|(key:, ..)| key.move())
+        return self.values.next_back().map(|(key:, ..)| key.move())
     }
 }
 

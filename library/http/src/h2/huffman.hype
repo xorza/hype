@@ -94,7 +94,6 @@ pub fn encode<A: Alloc>(text: &[u8], out: &mut Vec<u8, A>) -> Result<(), OutOfMe
         let left = 8 - count
         out.push(u8.wrapping_from(held << left | (1 << left) - 1))?
     }
-    Ok(())
 }
 
 /// Puts the text that `bytes` are behind `out`, and tells whether they are one.
@@ -102,36 +101,34 @@ pub fn decode<A: Alloc>(bytes: &[u8], out: &mut Vec<u8, A>) -> Result<bool, OutO
     mut held = 0_u64
     mut count = 0_u64
     mut at = 0_usize
-    Ok(
+    return loop {
+        while count <= 32 && at < bytes.len() {
+            held = held << 8 | u64.from(bytes[at])
+            count += 8
+            at += 1
+        }
+        mut length = LENGTH_MIN
         loop {
-            while count <= 32 && at < bytes.len() {
-                held = held << 8 | u64.from(bytes[at])
-                count += 8
-                at += 1
+            if length > count {
+                // What is left is no symbol: less than a byte, of ones.
+                return count < 8 && held & (1 << count) - 1 == (1 << count) - 1
             }
-            mut length = LENGTH_MIN
-            loop {
-                if length > count {
-                    // What is left is no symbol: less than a byte, of ones.
-                    return Ok(count < 8 && held & (1 << count) - 1 == (1 << count) - 1)
+            let bits = u32.wrapping_from(held >> (count - length) & (1 << length) - 1)
+            let place = usize.wrapping_from(length)
+            if bits >= CODE.first[place] && bits - CODE.first[place] < CODE.count[place] {
+                let nth = CODE.start[place] + usize.from(bits - CODE.first[place])
+                let symbol = CODE.symbols[nth]
+                if usize.from(symbol) == END {
+                    return false
                 }
-                let bits = u32.wrapping_from(held >> (count - length) & (1 << length) - 1)
-                let place = usize.wrapping_from(length)
-                if bits >= CODE.first[place] && bits - CODE.first[place] < CODE.count[place] {
-                    let nth = CODE.start[place] + usize.from(bits - CODE.first[place])
-                    let symbol = CODE.symbols[nth]
-                    if usize.from(symbol) == END {
-                        return Ok(false)
-                    }
-                    out.push(u8.wrapping_from(symbol))?
-                    count -= length
-                    break
-                }
-                // Any bits of the greatest length are a symbol.
-                length += 1
+                out.push(u8.wrapping_from(symbol))?
+                count -= length
+                break
             }
-        },
-    )
+            // Any bits of the greatest length are a symbol.
+            length += 1
+        }
+    }
 }
 
 @when(test)
@@ -142,7 +139,7 @@ fn coded(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
     mut back = Vec<u8>.new(heap)
     assert(decode(&bytes, &mut back)?)
     assert(back.as_slice() == text.as_bytes())
-    String.from(heap, hex.of(&bytes))
+    return String.from(heap, hex.of(&bytes))?
 }
 
 test "a text is coded as RFC 7541 shows it" fn(heap: Heap) {

@@ -37,7 +37,6 @@ pub fn hold_to_asked_std(program: &mut Program) -> Result<(), OutOfMemory> {
     for error in errors.move() {
         program.report(error)?.drop()
     }
-    Ok(())
 }
 
 /// A name that a `use` brings in from `std`, at `token`.
@@ -74,7 +73,7 @@ fn unasked(program: &Program, module: &Module) -> Result<Option<TokenId>, OutOfM
         }
     }
     if brought.is_empty() {
-        return Ok(None)
+        return None
     }
     let ast = program.sources.ast(module.file())
     let text = program.sources.files()[module.file()].text()
@@ -112,7 +111,7 @@ fn unasked(program: &Program, module: &Module) -> Result<Option<TokenId>, OutOfM
             left.truncate(start)
         }
     }
-    Ok(first)
+    return first
 }
 
 /// Whether the condition `node` holds in no build but one of tests or of benches, as it is written.

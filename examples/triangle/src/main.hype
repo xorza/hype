@@ -52,7 +52,7 @@ impl Show for Problem {
 fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
     let device = Gpu.open(heap)?
     defer device.move().close{Gpu}()
-    Desktop.run(heap, |session| turn(session, &device))
+    Desktop.run(heap, |session| turn(session, &device))?
 }
 
 /// Draws until the window is closed.
@@ -83,8 +83,7 @@ fn turn{Clock, Gpu}(session: &mut Session, device: &Device) -> Result<(), Proble
             .CloseAsked(_) => session.stop(),
             _ => { },
         }
-        Ok(())
-    })
+    })?
 }
 
 /// Draws a frame of `size`, with the triangle turned to the left by `angle`.
@@ -109,5 +108,4 @@ fn draw{Gpu}(
         pass.draw(&root, Draw(vertices: 3))
     })
     swapchain.present{Gpu}(commands.move())?
-    Ok(())
 }

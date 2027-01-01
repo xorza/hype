@@ -401,7 +401,7 @@ impl ComptimeError {
                 location: at,
             ),
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 
@@ -447,10 +447,10 @@ impl Reflecting {
 /// match` have no name of their own.
 fn computed_name(program: &Program, def: DefId) -> Result<String, OutOfMemory> {
     let ast = program.sources.ast(program.def_file(def))
-    match ast.node(program.defs[def].node) {
+    return match ast.node(program.defs[def].node) {
         .Comptime(inner) if ast.node(inner) is .Match(..) =>
-            String.from(program.heap, "what this matches"),
-        .Comptime(..) | .If(..) => String.from(program.heap, "this condition"),
-        _ => String.from(program.heap, "`${item_name(program, def)}`"),
+            String.from(program.heap, "what this matches")?,
+        .Comptime(..) | .If(..) => String.from(program.heap, "this condition")?,
+        _ => String.from(program.heap, "`${item_name(program, def)}`")?,
     }
 }

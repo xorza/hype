@@ -39,7 +39,7 @@ impl Tls13CipherSuite {
                 return Some(*known)
             }
         }
-        None
+        return None
     }
 
     pub fn hash(self: Self) -> HashAlgorithm {
@@ -78,7 +78,7 @@ impl Tls13MessageEncrypter {
         out.push_all(payload)?
         out.push(typ.number())?
         let tag = self.enc_key.seal(&self.iv.nonce(seq), &mut out[start..], &aad)
-        out.push_all(&tag)
+        out.push_all(&tag)?
     }
 }
 
@@ -100,7 +100,7 @@ impl Tls13MessageDecrypter {
         self.dec_key.open(&self.iv.nonce(seq), &mut payload[..len], &tag, &aad) catch _ {
             fail .DecryptError
         }
-        into_tls13_unpadded_message(&payload[..len])
+        return into_tls13_unpadded_message(&payload[..len])?
     }
 }
 
@@ -119,7 +119,7 @@ fn into_tls13_unpadded_message(payload: &[u8]) -> Result<MessageSpan, Error> {
     if len > MAX_FRAGMENT_LEN {
         fail .PeerSentOversizedRecord
     }
-    Ok(MessageSpan(typ:, version: .Tls13, start: 0, end: len))
+    return MessageSpan(typ:, version: .Tls13, start: 0, end: len)
 }
 
 /// `v` is a message payload, immediately post-decryption.  This function removes zero padding bytes, until a non-zero byte

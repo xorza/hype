@@ -29,13 +29,11 @@ pub struct Told { pub help: String, pub short: String, pub value: String, pub is
 
 impl Told {
     pub fn new(heap: Heap, arg: Arg) -> Result<Told, OutOfMemory> {
-        Ok(
-            Told(
-                help: String.from(heap, arg.help)?,
-                short: String.from(heap, arg.short)?,
-                value: String.from(heap, arg.value)?,
-                is_hidden: arg.is_hidden,
-            ),
+        return Told(
+            help: String.from(heap, arg.help)?,
+            short: String.from(heap, arg.short)?,
+            value: String.from(heap, arg.value)?,
+            is_hidden: arg.is_hidden,
         )
     }
 }
@@ -46,7 +44,7 @@ impl Part {
     }
 
     pub fn default(self: &Self) -> Option<&Str> {
-        match &self.fallback {
+        return match &self.fallback {
             Some(text) => Some(text),
             None => None,
         }
@@ -101,6 +99,6 @@ impl Iterator for OfKind {
                 return Some((at:, part: &self.parts[at]))
             }
         }
-        None
+        return None
     }
 }

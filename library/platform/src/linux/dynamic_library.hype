@@ -12,5 +12,5 @@ comptime RTLD_NOW = 2_i32
 
 /// The address of `name` in the library `file`, each of which ends with a zero. The library stays open.
 pub unsafe fn find(file: &Str, name: &Str) -> Option<*u8> {
-    unsafe { dlsym(dlopen(file.as_bytes().as_ptr(), RTLD_NOW)?, name.as_bytes().as_ptr()) }
+    return unsafe { dlsym(dlopen(file.as_bytes().as_ptr(), RTLD_NOW)?, name.as_bytes().as_ptr()) }
 }

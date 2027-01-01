@@ -9,14 +9,14 @@
 ///
 /// Returns an error if `output` is too short.
 pub fn decode_secret(input: &[u8], output: &mut [u8]) -> Result<usize, Error> {
-    decode(input, output, &decode_secret_byte)
+    return decode(input, output, &decode_secret_byte)?
 }
 
 /// Decode base64 `input`, writing the result into `output`, and give how many bytes they are.
 ///
 /// `input` is treated as public, so its bytes are looked up in a table.
 pub fn decode_public(input: &[u8], output: &mut [u8]) -> Result<usize, Error> {
-    decode(input, output, &decode_public_byte)
+    return decode(input, output, &decode_public_byte)?
 }
 
 /// Provide an upper limit on how much space could be required to decode a base64 encoding of len `base64_len`.
@@ -92,7 +92,7 @@ fn decode(input: &[u8], output: &mut [u8], decode_byte: &fn(u8) -> u8) -> Result
         _ => fail .InvalidTrailingPadding,
     }
     write(buffer, output, output_offset, last)?
-    Ok(output_offset + last)
+    return output_offset + last
 }
 
 /// The first `count` bytes of the 48 bits of `buffer`.
@@ -103,7 +103,6 @@ fn write(buffer: u64, output: &mut [u8], at: usize, count: usize) -> Result<(), 
     for i in 0..count {
         output[at + i] = u8.wrapping_from(buffer >> (40 - 8 * u64.from(i)))
     }
-    Ok(())
 }
 
 @derive(Copy, Eq)
@@ -206,7 +205,7 @@ fn decode_both(input: &Str, output: &mut Array<u8, 64>, room: usize) -> Result<u
     if secret is Ok(len) {
         assert(output[..len] == other[..len])
     }
-    secret
+    return secret?
 }
 
 test "a text stands for the same bytes, whether it is a secret or not" fn() {

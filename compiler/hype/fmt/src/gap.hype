@@ -50,12 +50,11 @@ impl Gap {
             }
             at += 1
         }
-        Ok(())
     }
 
     /// The next comment not written yet.
     pub fn next(self: &Self) -> Option<Comment> {
-        Some(*self.comments.as_slice().get(self.written)?)
+        return Some(*self.comments.as_slice().get(self.written)?)
     }
 
     /// The next comment, where it stands on the line of the token before it; it counts as
@@ -66,14 +65,14 @@ impl Gap {
             return None
         }
         self.written += 1
-        Some(comment)
+        return Some(comment)
     }
 
     /// The next comment, which counts as written.
     pub fn take(self: &mut Self) -> Option<Comment> {
         let comment = self.next()?
         self.written += 1
-        Some(comment)
+        return Some(comment)
     }
 
     /// Whether a blank line stands before the next comment, or before the next token where every

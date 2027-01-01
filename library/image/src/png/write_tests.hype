@@ -22,7 +22,7 @@ fn is_same(a: &Image, b: &Image) -> bool {
 }
 
 fn read_back(heap: Heap, image: &Image, effort: Effort) -> Result<Image, OutOfMemory> {
-    Ok(read(heap, &write(heap, image, effort)?, ReadLimits()) catch error { panic("${error}") })
+    return read(heap, &write(heap, image, effort)?, ReadLimits()) catch error { panic("${error}") }
 }
 
 /// What is packed, each row with its filter.
@@ -31,9 +31,9 @@ fn raw_of(heap: Heap, image: &Image, effort: Effort) -> Result<Vec<u8>, OutOfMem
     mut at = 8_usize
     while Chunk.read(&file, at) is Ok(chunk) {
         if chunk.kind == .Data {
-            return Ok(Format.Zlib.unpack(heap, chunk.data, 1_000_000) catch _ {
+            return Format.Zlib.unpack(heap, chunk.data, 1_000_000) catch _ {
                 panic("it was packed")
-            })
+            }
         }
         at = chunk.end()
     }

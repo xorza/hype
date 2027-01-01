@@ -99,12 +99,12 @@ impl NamedValues {
         let places = self.places.get_or_make(value, || Vec.new(heap))?
         let nth = places.len()
         places.push(named)?
-        self.written.push(Written(at:, what: .Value(ValuePlace(value:, nth:))))
+        self.written.push(Written(at:, what: .Value(ValuePlace(value:, nth:))))?
     }
 
     /// Keeps that a name for a type is written at `at`, whose declaration is `declared`.
     pub fn push_name(self: &mut Self, at: Location, declared: Location) -> Result<(), OutOfMemory> {
-        self.written.push(Written(at:, what: .Name(declared)))
+        self.written.push(Written(at:, what: .Name(declared)))?
     }
 
     /// Puts the names in the order of the source, once each that is asked of is kept.
@@ -141,7 +141,7 @@ impl NamedValues {
             }
         }
         found.as_mut_slice().sort_by_key(|it| it.value.index())
-        Ok(found.move())
+        return found.move()
     }
 
     /// The places that name `value`.
@@ -163,7 +163,7 @@ impl NamedValues {
         for (key: value, ..) in &self.places {
             named.push(*value)?
         }
-        Ok(named.move())
+        return named.move()
     }
 }
 

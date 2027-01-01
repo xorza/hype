@@ -33,5 +33,5 @@ pub fn print_structs{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     print_layout<user32.DISPLAYCONFIG_MODE_INFO>(heap)?
     print_layout<user32.DISPLAYCONFIG_DEVICE_INFO_HEADER>(heap)?
     print_layout<user32.DISPLAYCONFIG_SOURCE_DEVICE_NAME>(heap)?
-    print_layout<user32.DISPLAYCONFIG_TARGET_DEVICE_NAME>(heap)
+    print_layout<user32.DISPLAYCONFIG_TARGET_DEVICE_NAME>(heap)?
 }

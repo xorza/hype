@@ -4,21 +4,21 @@ src/main.hype:9:9: error: an `else` opens an `Option` with no pattern, as `let x
 src/main.hype:10:5: error: an `else` opens an `Option` with no pattern, as `let x = value else { return }`
     Some(mut also) = find(1) else { return 0 }
     ^^^^^^^^^^^^^^
-src/main.hype:15:17: error: expected `Result<(), Mode>`, found `()`: write `return Ok(())`
-    if n == 0 { return }
-                ^^^^^^
-src/main.hype:20:27: error: expected `Option<()>`, found `()`: write `return Some(())`
+src/main.hype:15:24: error: a `return` makes the `Ok` itself: write `return`
+    if n == 0 { return Ok(()) }
+                       ^^^^^^
+src/main.hype:19:27: error: expected `Option<()>`, found `()`: write `return Some(())`
 fn seen() -> Option<()> { return }
                           ^^^^^^
-src/main.hype:22:36: error: expected `Result<i32, Mode>`, found `()`
+src/main.hype:21:36: error: expected `Result<i32, Mode>`, found `()`
 fn number() -> Result<i32, Mode> { return }
                                    ^^^^^^
-src/main.hype:25:18: error: `?` cannot leave a deferred call, which runs as its block ends: a call whose error is returned is made before
+src/main.hype:24:18: error: `?` cannot leave a deferred call, which runs as its block ends: a call whose error is returned is made before
     defer save(2)?
                  ^
-src/main.hype:33:16: error: expected `&Str`, found `Fmt`, whose text `String.from` makes
+src/main.hype:31:16: error: expected `&Str`, found `Fmt`, whose text `String.from` makes
     takes_text("at ${n}")
                ^^^^^^^^^
-src/main.hype:34:24: error: expected `String<Heap>`, found `Fmt`, whose text `String.from` makes
+src/main.hype:32:24: error: expected `String<Heap>`, found `Fmt`, whose text `String.from` makes
     let kept: String = "at ${n}"
                        ^^^^^^^^^

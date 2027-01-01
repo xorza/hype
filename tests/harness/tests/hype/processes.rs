@@ -68,7 +68,7 @@ use std.env.Env
 
 fn main{Env}() -> Result<u8, ArgsError> {
     let args = Env.args()?
-    Ok(if args.len() == 1 { 0 } else { 3 })
+    return if args.len() == 1 { 0 } else { 3 }
 }
 ";
 
@@ -241,11 +241,10 @@ use std.process.{Child, Command, Processes, Streams}
 
 fn main{Processes}() -> Result<(), IoError> {
     let child = Child.start{Processes}(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read(&[])))?
-    Ok(())
 }
 "#;
     const ERROR: &str = "\
-forgotten/src/main.hype:7:1: error: `child` is must-close, and is neither closed nor passed on here
+forgotten/src/main.hype:6:1: error: `child` is must-close, and is neither closed nor passed on here
 }
 ^
 ";
@@ -264,7 +263,6 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
     Out.print("${count}: ${first[0]}")
     let rest = In.read_text(heap)?
     Out.print("${rest.len()}: ${rest}")
-    Ok(())
 }
 "#;
     let program = Program::new(&asked.place("input"), "input", PROGRAM);
@@ -310,7 +308,7 @@ fn main{Fs, In, Out}() -> Result<(), IoError> {
     Out.write_error(\"error\\n\".as_bytes())?
     mut room = [0_u8, 0, 0, 0]
     let read = if In.read(&mut room)? == 0 { \"none\" } else { \"some\" }
-    first.write{Fs}(read.as_bytes())
+    first.write{Fs}(read.as_bytes())?
 }
 ",
     );

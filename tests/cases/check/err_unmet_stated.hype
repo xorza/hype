@@ -9,7 +9,7 @@ struct Bad { }
 impl Has for Crate { type Of = i32 }
 impl Has for Bad { type Of = Missing }
 fn some<T, B: Has<Of = T>>(it: &B) { }
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
 fn free<T>(it: i32) { }
 fn deep<T, U: Has<Of = T>, B: Has<Of = U>>(it: &B) { }
 struct Pair<T, B: Has<Of = T>> { it: Option<B>, at: Option<T> }

@@ -19,7 +19,7 @@ use types.impls.match_impl
 /// as the program is compiled. Such a body is checked for each instance.
 pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
     if program.defs.generics[def].is_empty() {
-        return Ok(false)
+        return false
     }
     let file = program.def_file(def)
     let ast = program.sources.ast(file)
@@ -29,7 +29,7 @@ pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
         .ComptimeLet(value: body, ..) |
         .ComptimeCheck(value: body, ..) |
         .FieldDecl(default: Some(body), ..) => body,
-        _ => return Ok(false),
+        _ => return false,
     }
     let params = program.defs.generics[def]
     let params = &program.defs.generic_params[params.start()..params.end()]
@@ -52,7 +52,7 @@ pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
                         if named.param_at(base) &&
                                 name == "attr" &&
                                 !is_bound_function(program, def, name) {
-                            return Ok(true)
+                            return true
                         }
                         open.push(base)?
                         open.push_all(ast.list(types))?
@@ -63,21 +63,21 @@ pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
                 }
             },
             .Field(base:, name:) if named.param_at(base) &&
-                    is_of_type(token_text(ast.tokens(), text, name)) => return Ok(true),
-            .ComptimeLet(..) | .ComptimeCheck(..) if named.has_any(node) => return Ok(true),
+                    is_of_type(token_text(ast.tokens(), text, name)) => return true,
+            .ComptimeLet(..) | .ComptimeCheck(..) if named.has_any(node) => return true,
             .Comptime(inner) => {
                 match ast.node(inner) {
-                    .For(iterable:, ..) => if named.has_any(iterable) { return Ok(true) },
+                    .For(iterable:, ..) => if named.has_any(iterable) { return true },
                     .Match(scrutinees:, arms:) => {
                         for value in ast.list(scrutinees) {
                             if named.has_any(*value) {
-                                return Ok(true)
+                                return true
                             }
                         }
                         for arm in ast.list(arms) {
                             if ast.node(*arm) is .Arm(guard: Some(guard), ..) &&
                                     named.has_any(guard) {
-                                return Ok(true)
+                                return true
                             }
                         }
                     },
@@ -88,7 +88,7 @@ pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
                     match ast.node(branches) {
                         .If(condition:, otherwise:, ..) => {
                             if named.has_any(condition) {
-                                return Ok(true)
+                                return true
                             }
                             let otherwise = otherwise else { break }
                             branches = otherwise
@@ -101,7 +101,7 @@ pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
         }
         ast.children(node, &mut open)?
     }
-    Ok(false)
+    return false
 }
 
 /// The generic parameters of a function, as the text of its body names them.
@@ -159,10 +159,10 @@ pub fn sees_as_impl(
     program: &Program,
     def: DefId,
 ) -> Result<Option<(ty: TyId, module: ModuleId)>, OutOfMemory> {
-    let Instance(def:, args:) = (specialized(program, def) else { return Ok(None) })
-    let .Trait(trait_def) = program.defs[def].parent else { return Ok(None) }
+    let Instance(def:, args:) = (specialized(program, def) else { return None })
+    let .Trait(trait_def) = program.defs[def].parent else { return None }
     let header = &program.types.args[args][..program.defs.generics[trait_def].len()]
     let .Ty(ty) = header[0] else { panic("a trait's first parameter is its type, `Self`") }
-    let (block:, ..) = (match_impl(program, trait_def, header)? else { return Ok(None) })
-    Ok(Some((ty:, module: program.defs.impls[block].module)))
+    let (block:, ..) = (match_impl(program, trait_def, header)? else { return None })
+    return Some((ty:, module: program.defs.impls[block].module))
 }

@@ -166,7 +166,6 @@ impl Diagnostic {
                 },
             }
         }
-        Ok(())
     }
 }
 
@@ -200,7 +199,7 @@ fn render_place(
     let start = first - line_span.start()
     let last = if span.end() < line_span.end() { span.end() } else { line_span.end() }
     let end = if last < line_span.start() + start { start } else { last - line_span.start() }
-    push_marked(line, Span.new(start, end), label.style, page, out)
+    push_marked(line, Span.new(start, end), label.style, page, out)?
 }
 
 /// Appends `line` and the carets under its bytes `marked`, or the part of a long one that has them. What it
@@ -269,7 +268,7 @@ fn push_marked(
     // One for an empty span, one at the line's end, and one of characters with no cell before the line's
     // first that has any.
     let carets = Carets(count: max(min(marked_cells, shown_after), 1))
-    out.append("${page.paint.of(&carets, style)}\n")
+    out.append("${page.paint.of(&carets, style)}\n")?
 }
 
 struct Carets { count: usize }
@@ -311,7 +310,7 @@ impl Groups {
                 break
             }
         }
-        Some(Group(start:, end: self.at, cells: cells(first)))
+        return Some(Group(start:, end: self.at, cells: cells(first)))
     }
 
     fn next_back(self: &mut Self) -> Option<Group> {
@@ -322,14 +321,14 @@ impl Groups {
             first = c
         }
         self.at = chars.as_str().len()
-        Some(Group(start: self.at, end:, cells: cells(first)))
+        return Some(Group(start: self.at, end:, cells: cells(first)))
     }
 }
 
 /// Appends `text` as it prints, and a line end.
 fn push_line(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
     push_text(text, out)?
-    out.append("\n")
+    out.append("\n")?
 }
 
 /// Appends `text` as it prints.
@@ -343,7 +342,6 @@ fn push_text(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
             out.append(c)?
         }
     }
-    Ok(())
 }
 
 /// The cells of what `c` prints as.
@@ -367,7 +365,7 @@ fn rendered(
 ) -> Result<String, OutOfMemory> {
     mut out = String.new(heap)
     diagnostic.render(files, page, &mut out)?
-    Ok(out.move())
+    return out.move()
 }
 
 /// Holds what prints of the bytes `start..end` of `text` to `expected`.
@@ -390,7 +388,6 @@ fn renders(
     mut out = String.new(heap)
     diagnostic.render(&files, Page(), &mut out)?
     assert(out.as_str() == expected)
-    Ok(())
 }
 
 test "a span is marked in its first line" fn(heap: Heap) {
@@ -452,7 +449,7 @@ fn times(heap: Heap, text: &Str, count: usize) -> Result<String, OutOfMemory> {
     for _ in 0..count {
         out.append(text)?
     }
-    Ok(out.move())
+    return out.move()
 }
 
 test "a long line is cut around the marked part" fn(heap: Heap) {

@@ -135,13 +135,11 @@ impl ManifestError {
             ),
             .DuplicatePackage(at) => (message: "this package is listed twice", at:),
         }
-        Ok(
-            Diagnostic(
-                severity: .Error,
-                message: String.from(heap, message)?,
-                place: .Span(Location(file:, span: at)),
-                notes: Vec.new(heap),
-            ),
+        return Diagnostic(
+            severity: .Error,
+            message: String.from(heap, message)?,
+            place: .Span(Location(file:, span: at)),
+            notes: Vec.new(heap),
         )
     }
 }

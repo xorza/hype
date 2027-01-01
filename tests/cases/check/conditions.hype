@@ -9,7 +9,7 @@ struct Pack { weight: u32 }
 enum Shape { Circle(r: f32), Rect(w: f32, h: f32), Empty }
 enum Message { Move(to: Point), Carry(pack: Pack), Quit }
 
-fn find(id: u32) -> Option<Point> { if id == 0 { Option.None } else { Option.Some(Point(x: 1, y: 2)) } }
+fn find(id: u32) -> Option<Point> { return if id == 0 { Option.None } else { Option.Some(Point(x: 1, y: 2)) } }
 
 // What a pattern binds holds after `&&` and in what is guarded, and is gone after it.
 fn scopes(id: u32, p: bool) -> i32 {

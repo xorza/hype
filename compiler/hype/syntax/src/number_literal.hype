@@ -24,7 +24,7 @@ impl NumberLiteral {
             return None
         }
         let digits = &text[number.digits.start()..number.digits.end()]
-        Some(
+        return Some(
             NumberLiteral(
                 base: number.base,
                 // The underscore before a suffix is the suffix's.
@@ -51,7 +51,7 @@ impl NumberLiteral {
             }
             value = value * u64.from(radix) + digit
         }
-        Some(value)
+        return Some(value)
     }
 
     /// A decimal literal as a float is read from: its digits, point and exponent, without the
@@ -64,7 +64,7 @@ impl NumberLiteral {
                 text.append(digit)?
             }
         }
-        Ok(text.move())
+        return text.move()
     }
 }
 

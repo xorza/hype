@@ -23,7 +23,7 @@ pub struct SharedSurface {
 impl SharedDisplay {
     /// Holds `display`, a connection that nobody else ends.
     pub unsafe fn new(heap: Heap, display: *mut u8) -> Result<*mut SharedDisplay, OutOfMemory> {
-        place(heap, SharedDisplay(heap:, display:, holders: 1))
+        return place(heap, SharedDisplay(heap:, display:, holders: 1))?
     }
 
     pub unsafe fn release(at: *mut SharedDisplay) {
@@ -45,12 +45,12 @@ impl SharedSurface {
         display: *mut SharedDisplay,
         surface: WlSurface,
     ) -> Result<*mut SharedSurface, OutOfMemory> {
-        Ok(unsafe {
+        return unsafe {
             let shared = SharedSurface(display:, surface:, holders: 1, pictures: 0)
             let at = place((*display).heap, shared.move())?
             (*display).holders += 1
             at
-        })
+        }
     }
 
     /// One more who holds it.

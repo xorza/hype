@@ -22,55 +22,53 @@ use value.{Times, Value}
 export trait Args {
     /// What the line says that the program was started with.
     fn from_env{Env, Terminal}(heap: Heap, about: &About) -> Result<Self, Stop> {
-        Self.parse_for(heap, Page.of_output(), about, args_of_env(heap, about)?)
+        return Self.parse_for(heap, Page.of_output(), about, args_of_env(heap, about)?)?
     }
 
     /// What `args` say, a line with no name of a program before them. The help has lines of up to 80 columns and no color.
     fn parse(heap: Heap, about: &About, args: &[&Str]) -> Result<Self, Stop> {
-        Self.parse_for(heap, Page(), about, args)
+        return Self.parse_for(heap, Page(), about, args)?
     }
 
     /// The library's own: what `args` say, with the help laid out for `page`.
     fn parse_for(heap: Heap, page: Page, about: &About, args: &[&Str]) -> Result<Self, Stop> {
         let shape = Self.shape(heap)?
         let line = Line.read(heap, page, about, &shape, args)?
-        Ok(Self.of_line(heap, &shape, &line, 0) catch error {
+        return Self.of_line(heap, &shape, &line, 0) catch error {
             fail line.wrong(heap, error.move())?
-        })
+        }
     }
 
     /// The library's own: what a line may hold.
     fn shape(heap: Heap) -> Result<Shape, OutOfMemory> {
         comptime _ = hold(flaw_of<Self>())
         comptime if Self.is_enum {
-            shape_of_variants<Self>(heap)
+            return shape_of_variants<Self>(heap)?
         } else {
-            shape_of_fields<Self>(heap)
+            return shape_of_fields<Self>(heap)?
         }
     }
 
     /// The library's own: the value that `line` holds below `level` commands.
     fn of_line(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result<Self, UsageError> {
         comptime if Self.is_enum {
-            of_variants(heap, shape, line, level)
+            return of_variants(heap, shape, line, level)?
         } else {
             mut parts = Parts(shape:, line:, level:, at: 0)
-            Ok(
-                Self(comptime for f in Self.fields {
-                    comptime if f.attr<Sub>() is Some(_) {
-                        f.name: args_of<f.type>(heap, shape, line, level)?,
-                    } else {
-                        f.name: match field_of<f.type>(heap, &mut parts)? {
-                            Some(value) => value.move(),
-                            None => comptime if f.default is Some(default) {
-                                default
-                            } else {
-                                unset<f.type>(heap)
-                            },
+            return Self(comptime for f in Self.fields {
+                comptime if f.attr<Sub>() is Some(_) {
+                    f.name: args_of<f.type>(heap, shape, line, level)?,
+                } else {
+                    f.name: match field_of<f.type>(heap, &mut parts)? {
+                        Some(value) => value.move(),
+                        None => comptime if f.default is Some(default) {
+                            default
+                        } else {
+                            unset<f.type>(heap)
                         },
-                    }
-                }),
-            )
+                    },
+                }
+            })
         }
     }
 }
@@ -99,7 +97,7 @@ fn shape_of_fields<T>(heap: Heap) -> Result<Shape, OutOfMemory> {
             )?
         }
     }
-    Ok(Shape(parts: parts.move(), commands: commands.move()))
+    return Shape(parts: parts.move(), commands: commands.move())
 }
 
 fn shape_of_variants<T>(heap: Heap) -> Result<Shape, OutOfMemory> {
@@ -119,7 +117,7 @@ fn shape_of_variants<T>(heap: Heap) -> Result<Shape, OutOfMemory> {
             )?
         }
     }
-    Ok(Shape(parts: Vec.new(heap), commands: commands.move()))
+    return Shape(parts: Vec.new(heap), commands: commands.move())
 }
 
 /// The command that `line` names below `level` others.
@@ -128,28 +126,26 @@ fn of_variants<T>(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Resul
     let below = &shape.commands[chosen].shape
     comptime for v in T.variants {
         if v.index == chosen {
-            return Ok(
-                v(comptime for f in v.fields {
-                    f.name: args_of<f.type>(heap, below, line, level + 1)?,
-                }),
-            )
+            return v(comptime for f in v.fields {
+                f.name: args_of<f.type>(heap, below, line, level + 1)?,
+            })
         }
     }
     panic("a line names one of the commands")
 }
 
 fn shape_of<T: Args>(heap: Heap) -> Result<Shape, OutOfMemory> {
-    T.shape(heap)
+    return T.shape(heap)?
 }
 
 fn args_of<T: Args>(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result<T, UsageError> {
-    T.of_line(heap, shape, line, level)
+    return T.of_line(heap, shape, line, level)?
 }
 
 /// The arguments after the program's name.
 fn args_of_env{Env}(heap: Heap, about: &About) -> Result<&[&Str], Stop> {
-    match Env.args() {
-        Ok(args) => if args.is_empty() { Ok(args) } else { Ok(&args[1..]) },
+    return match Env.args() {
+        Ok(args) => if args.is_empty() { args } else { &args[1..] },
         Err(.NotUtf8(index)) =>
             fail .Wrong(error: .NotUtf8(index), command: String.from(heap, about.name)?),
         // The one there is besides, of a type that may gain others.
@@ -168,9 +164,9 @@ pub fn times_of<T: Value>() -> Times {
 /// How a default is typed, where it says more than that nothing is given.
 fn shown<T: Value>(heap: Heap, default: &T) -> Result<Option<String>, OutOfMemory> {
     if default.is_unset() {
-        return Ok(None)
+        return None
     }
-    Ok(Some(String.from(heap, Default(value: default))?))
+    return Some(String.from(heap, Default(value: default))?)
 }
 
 /// A value as it is typed.
@@ -205,10 +201,10 @@ fn field_of<T: Value>(heap: Heap, parts: &mut Parts) -> Result<Option<T>, UsageE
     parts.at += 1
     let texts = parts.line.texts(heap, parts.level, at)?
     if texts.is_empty() {
-        return Ok(None)
+        return None
     }
-    match T.read_all(heap, &texts) {
-        Ok(value) => Ok(Some(value.move())),
+    return match T.read_all(heap, &texts) {
+        Ok(value) => Some(value.move()),
         Err(.Wrong(nth)) => fail .WrongValue(
             name: String.from(heap, &parts.shape.parts[at])?,
             takes: String.from(heap, Taken<T>())?,

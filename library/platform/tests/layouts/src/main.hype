@@ -23,5 +23,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     comptime if target.os == .Windows {
         win32_structs.print_structs(heap)?
     }
-    Ok(())
 }

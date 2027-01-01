@@ -101,9 +101,9 @@ impl Code {
         file: FileId,
         at: Span,
     ) -> Result<Option<Code>, OutOfMemory> {
-        let module = program.sources.module_of(file) else { return Ok(None) }
+        let module = program.sources.module_of(file) else { return None }
         let text = program.sources.files()[file].text()
-        let bodies = &(program.editor.as_ref() else { return Ok(None) }).record.bodies
+        let bodies = &(program.editor.as_ref() else { return None }).record.bodies
         for (key: def, value: body) in bodies {
             let Def(kind:, module: of, node:, parent:, ..) = program.defs[*def]
             if of != module || kind != .Fn || parent is .Body(_) {
@@ -111,24 +111,22 @@ impl Code {
             }
             let around = program.sources.ast(file).span(text, node)
             if around.start() <= at.start() && at.end() <= around.end() {
-                return Ok(Some(Code.new(program, *def, body)?))
+                return Some(Code.new(program, *def, body)?)
             }
         }
-        Ok(None)
+        return None
     }
 
     /// The body of `def`. `None` where it has none, or as [`around`](Code.around) has it.
     pub fn of(program: &Program, def: DefId) -> Result<Option<Code>, OutOfMemory> {
-        Ok(
-            Some(
-                Code.new(
-                    program,
-                    def,
-                    ((program.editor.as_ref() else { return Ok(None) }).record.bodies.get(
-                        &def,
-                    ) else { return Ok(None) }),
-                )?,
-            ),
+        return Some(
+            Code.new(
+                program,
+                def,
+                ((program.editor.as_ref() else { return None }).record.bodies.get(&def) else {
+                    return None
+                }),
+            )?,
         )
     }
 
@@ -144,7 +142,7 @@ impl Code {
         let file = program.def_file(def)
         mut code = Code(program:, file:, def:, body:, parents: parents.move())
         code.find_parents()?
-        Ok(code.move())
+        return code.move()
     }
 
     fn find_parents(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -157,7 +155,6 @@ impl Code {
                 self.parents[*part] = Some(expr)
             }
         }
-        Ok(())
     }
 
     /// Whether `def` is of the package that the body is of.
@@ -219,15 +216,15 @@ impl Code {
         block: NodeId,
     ) -> Result<Option<Named>, OutOfMemory> {
         let hir = &self.body.hir
-        let Written(outer:, value:) = (self.value_at(node)? else { return Ok(None) })
+        let Written(outer:, value:) = (self.value_at(node)? else { return None })
         let ty = hir.tables.tys[value]
         if self.program.types[ty] is .Unit | .NeverTy ||
                 is_unsized(self.program, ty) ||
                 acts_at_end(self.program, ty)? {
-            return Ok(None)
+            return None
         }
         if !self.may_leave(value)? {
-            return Ok(None)
+            return None
         }
         let is_lent = match self.parents[outer] {
             // A `for` keeps what it goes through.
@@ -244,21 +241,21 @@ impl Code {
         mut parts = Vec<Part>.new(self.program.heap)
         mut child = outer
         loop {
-            let parent = self.parents[child] else { return Ok(None) }
+            let parent = self.parents[child] else { return None }
             parts.clear()
             parts_of(hir, parent, &mut parts)?
             if hir.tables.nodes[parent] == block && hir.tables.exprs[parent] is .Block(..) {
-                return Ok(self.is_in(hir.tables.nodes[child], statement).then(|| Named(ty:, read:)))
+                return self.is_in(hir.tables.nodes[child], statement).then(|| Named(ty:, read:))
             }
             for Part(part:, turn:) in &parts {
                 if *part == child {
                     if *turn != .Once {
-                        return Ok(None)
+                        return None
                     }
                     break
                 }
                 if !self.passes(moved, *part)? {
-                    return Ok(None)
+                    return None
                 }
             }
             child = parent
@@ -266,13 +263,13 @@ impl Code {
     }
 
     /// The place that `node` gives away, as `place.move()`.
-    fn moved(self: &Self, node: NodeId) -> Option<NodeId> {
+    pub fn moved(self: &Self, node: NodeId) -> Option<NodeId> {
         let ast = self.ast()
         let callee = match ast.node(node) {
             .Call(callee:, args:, ..) if args.is_empty() => callee,
             _ => return None,
         }
-        match ast.node(callee) {
+        return match ast.node(callee) {
             .Field(base:, name:) if ast.tokens().kind_at(name.index()) == .KwMove => Some(base),
             _ => None,
         }
@@ -284,11 +281,11 @@ impl Code {
         // The language knows a value by what is in its parentheses.
         let node = self.ast().unwrapped(node)
         if self.moved(node) is Some(place) {
-            let Written(outer:, ..) = (self.written_at(place)? else { return Ok(None) })
+            let Written(outer:, ..) = (self.written_at(place)? else { return None })
             let is_move = hir.tables.exprs[outer] is .Move(_)
-            return Ok(is_move.then(|| Written(outer:, value: outer)))
+            return is_move.then(|| Written(outer:, value: outer))
         }
-        let written = self.written_at(node)? else { return Ok(None) }
+        let written = self.written_at(node)? else { return None }
         let Written(outer:, value:) = written
         if is_place(hir, value) {
             let is_lent = outer != value || match self.parents[outer] {
@@ -296,10 +293,10 @@ impl Code {
                 None => false,
             }
             if is_lent {
-                return Ok(None)
+                return None
             }
         }
-        Ok(Some(written))
+        return Some(written)
     }
 
     /// The expression that is written at `node`. `None` where none is, or more than one.
@@ -316,19 +313,19 @@ impl Code {
             }
             if is_outer {
                 if found is Some(_) {
-                    return Ok(None)
+                    return None
                 }
                 found = Some(expr)
             }
         }
-        let outer = found else { return Ok(None) }
+        let outer = found else { return None }
         mut value = outer
         mut parts = Vec<Part>.new(self.program.heap)
         loop {
             // The compiler writes the arms of an `else`, each at the same place.
             if hir.tables.exprs[value] is .Match(arms:, ..) &&
                     items_of(&hir.tables.arms, arms).iter().any(|arm| arm.node == node) {
-                return Ok(None)
+                return None
             }
             parts.clear()
             parts_of(hir, value, &mut parts)?
@@ -336,7 +333,7 @@ impl Code {
             for Part(part:, ..) in &parts {
                 if hir.tables.nodes[*part] == node {
                     if next is Some(_) {
-                        return Ok(None)
+                        return None
                     }
                     next = Some(*part)
                 }
@@ -347,9 +344,9 @@ impl Code {
         if self.ast().node(node) is .Index(..) &&
                 hir.tables.exprs[value] is .Call(..) &&
                 value != outer {
-            value = (self.parents[value] else { return Ok(None) })
+            value = (self.parents[value] else { return None })
         }
-        Ok(Some(Written(outer:, value:)))
+        return Some(Written(outer:, value:))
     }
 
     pub fn is_in(self: &Self, node: NodeId, outer: NodeId) -> bool {
@@ -360,23 +357,21 @@ impl Code {
 
     /// What matters of an expression that is evaluated sooner or later than it was.
     pub fn motion(self: &Self, expr: ExprId) -> Result<Motion, OutOfMemory> {
-        Ok(
-            Motion(
-                weight: self.weight(expr)?,
-                reads_changing: self.reads_changing(expr)?,
-                is_once: self.gives_away(expr)?,
-            ),
+        return Motion(
+            weight: self.weight(expr)?,
+            reads_changing: self.reads_changing(expr)?,
+            is_once: self.gives_away(expr)?,
         )
     }
 
     fn gives_away(self: &Self, expr: ExprId) -> Result<bool, OutOfMemory> {
         let hir = &self.body.hir
         if hir.tables.exprs[expr] is .Move(_) {
-            return Ok(true)
+            return true
         }
         mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)?
-        parts.iter().try_any(|one| self.gives_away(one.part))
+        return parts.iter().try_any(|one| self.gives_away(one.part))?
     }
 
     /// Whether `expr` is evaluated each time the body runs, or not at all, and never twice.
@@ -388,19 +383,19 @@ impl Code {
             parts.clear()
             parts_of(hir, parent, &mut parts)?
             if parts.iter().any(|one| one.part == child && one.turn != .Once) {
-                return Ok(false)
+                return false
             }
             child = parent
         }
-        Ok(child == hir.root)
+        return child == hir.root
     }
 
     /// Whether it makes no difference which of the two is evaluated first.
     pub fn passes(self: &Self, moved: Motion, part: ExprId) -> Result<bool, OutOfMemory> {
-        match moved.weight {
-            .Quiet => Ok(!moved.reads_changing || self.weight(part)? != .Acts),
-            .Panics => Ok(self.weight(part)? == .Quiet),
-            .Acts => Ok(self.weight(part)? == .Quiet && !self.reads_changing(part)?),
+        return match moved.weight {
+            .Quiet => !moved.reads_changing || self.weight(part)? != .Acts,
+            .Panics => self.weight(part)? == .Quiet,
+            .Acts => self.weight(part)? == .Quiet && !self.reads_changing(part)?,
         }
     }
 
@@ -412,14 +407,14 @@ impl Code {
         for Part(part:, ..) in &parts {
             weight = weight.or(self.weight(*part)?)
         }
-        Ok(weight)
+        return weight
     }
 
     /// That of an expression apart from its parts.
     fn own_weight(self: &Self, expr: ExprId) -> Result<Weight, OutOfMemory> {
         let hir = &self.body.hir
         let is_int = |of: ExprId| self.program.types[hir.tables.tys[of]] is .Int(..)
-        match hir.tables.exprs[expr] {
+        return match hir.tables.exprs[expr] {
             .Call(..) |
             .CallFn(..) |
             .Assign(..) |
@@ -430,27 +425,27 @@ impl Code {
             .Break |
             .Continue |
             .Return(..) |
-            .Error => Ok(.Acts),
+            .Error => .Acts,
             // It may end where it is.
             .Struct(_) | .Variant(..) | .Move(_) if acts_at_end(
                 self.program,
                 hir.tables.tys[expr],
-            )? => Ok(.Acts),
+            )? => .Acts,
             // What is behind a pointer may be changed by anyone.
             .Deref(value) => if self.program.types[hir.tables.tys[value]] is .Ref(..) {
-                Ok(Weight.Quiet)
+                Weight.Quiet
             } else {
-                Ok(Weight.Acts)
+                Weight.Acts
             },
-            .Index(..) | .Slice(..) | .Convert(conversion: .Exact, ..) => Ok(.Panics),
+            .Index(..) | .Slice(..) | .Convert(conversion: .Exact, ..) => .Panics,
             .Unary(op: .Neg, operand:) => if is_int(operand) {
-                Ok(Weight.Panics)
+                Weight.Panics
             } else {
-                Ok(Weight.Quiet)
+                Weight.Quiet
             },
             .Binary(op: .Mul | .Div | .Rem | .Add | .Sub | .Shl | .Shr, lhs:, ..) =>
-                Ok(if is_int(lhs) { Weight.Panics } else { Weight.Quiet }),
-            _ => Ok(.Quiet),
+                if is_int(lhs) { Weight.Panics } else { Weight.Quiet },
+            _ => .Quiet,
         }
     }
 
@@ -458,25 +453,25 @@ impl Code {
     fn reads_changing(self: &Self, expr: ExprId) -> Result<bool, OutOfMemory> {
         let hir = &self.body.hir
         match hir.tables.exprs[expr] {
-            .Binding(binding) => return Ok(hir.tables.bindings[binding].mutability == .Mutable),
-            .Deref(_) => return Ok(true),
+            .Binding(binding) => return hir.tables.bindings[binding].mutability == .Mutable,
+            .Deref(_) => return true,
             // The place alone matters, and not what it holds.
-            .Ref(place:, ..) => return self.is_moving(place),
+            .Ref(place:, ..) => return self.is_moving(place)?,
             _ => { },
         }
         mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)?
-        parts.iter().try_any(|one| self.reads_changing(one.part))
+        return parts.iter().try_any(|one| self.reads_changing(one.part))?
     }
 
     /// Whether a place may be another one later.
     fn is_moving(self: &Self, place: ExprId) -> Result<bool, OutOfMemory> {
-        match self.body.hir.tables.exprs[place] {
-            .Binding(_) => Ok(false),
-            .Field(base:, ..) => self.is_moving(base),
-            .Deref(value) => self.reads_changing(value),
-            .Index(base:, index:) => Ok(self.is_moving(base)? || self.reads_changing(index)?),
-            _ => self.reads_changing(place),
+        return match self.body.hir.tables.exprs[place] {
+            .Binding(_) => false,
+            .Field(base:, ..) => self.is_moving(base)?,
+            .Deref(value) => self.reads_changing(value)?,
+            .Index(base:, index:) => self.is_moving(base)? || self.reads_changing(index)?,
+            _ => self.reads_changing(place)?,
         }
     }
 
@@ -515,7 +510,7 @@ impl Code {
     pub fn effects_of(self: &Self, expr: ExprId) -> Result<Vec<DefId>, OutOfMemory> {
         mut effects = Vec<DefId>.new(self.program.heap)
         self.push_effects(expr, &mut effects)?
-        Ok(effects.move())
+        return effects.move()
     }
 
     fn push_effects(self: &Self, expr: ExprId, out: &mut Vec<DefId>) -> Result<(), OutOfMemory> {
@@ -530,7 +525,6 @@ impl Code {
         for Part(part:, ..) in &parts {
             self.push_effects(*part, out)?
         }
-        Ok(())
     }
 
     /// Whether a `with` around `expr`, and in `outer` where there is one, gives another implementation of one of `effects`.
@@ -565,7 +559,7 @@ impl Code {
     pub fn closure_of(self: &Self, root: ExprId) -> Option<ExprId> {
         let hir = &self.body.hir
         let ty = hir.tables.closures.iter().find(|one| one.root == root)?.ty
-        hir.tables.exprs
+        return hir.tables.exprs
             .ids()
             .find(|one| hir.tables.tys[*one] == ty && hir.tables.exprs[*one] is .Struct(_))
     }
@@ -579,32 +573,28 @@ impl Code {
         let hir = &self.body.hir
         mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)?
-        parts.iter().try_any(|one| {
-            Ok(
-                !is_place(hir, one.part) &&
-                    is_named_by(hir, expr, one.part) &&
-                    acts_at_end(self.program, hir.tables.tys[one.part])? ||
-                    self.lends_ended(one.part)?,
-            )
-        })
+        return parts.iter().try_any(|one| {
+            return !is_place(hir, one.part) &&
+                is_named_by(hir, expr, one.part) &&
+                acts_at_end(self.program, hir.tables.tys[one.part])? ||
+                self.lends_ended(one.part)?
+        })?
     }
 
     /// Whether `expr` may refer to a value that something in it makes, which ends as its statement does.
     pub fn refers_to_made(self: &Self, expr: ExprId) -> Result<bool, OutOfMemory> {
         let hir = &self.body.hir
-        match hir.tables.exprs[expr] {
+        return match hir.tables.exprs[expr] {
             // A closure is bound before a `fn` holds it.
-            .Own(closure) =>
-                Ok(!(hir.tables.exprs[closure] is .Move(_)) && !self.is_constant(closure)),
-            _ =>
-                Ok(region_count(self.program, hir.tables.tys[expr])? > 0 && self.lends_made(expr)?),
+            .Own(closure) => !(hir.tables.exprs[closure] is .Move(_)) && !self.is_constant(closure),
+            _ => region_count(self.program, hir.tables.tys[expr])? > 0 && self.lends_made(expr)?,
         }
     }
 
     /// Whether the value of `expr` may be made in another statement than the one that it is in: it neither lends nor refers to
     /// what ends as that does.
     pub fn may_leave(self: &Self, expr: ExprId) -> Result<bool, OutOfMemory> {
-        Ok(!self.lends_ended(expr)? && !self.refers_to_made(expr)?)
+        return !self.lends_ended(expr)? && !self.refers_to_made(expr)?
     }
 
     /// Whether a value that is made is lent for good, as `constant_data` of the MIR has it, whose rule this is a part of: of
@@ -624,14 +614,12 @@ impl Code {
         let hir = &self.body.hir
         mut parts = Vec<Part>.new(self.program.heap)
         parts_of(hir, expr, &mut parts)?
-        parts.iter().try_any(|one| {
-            Ok(
-                !is_place(hir, one.part) &&
-                    !self.is_constant(one.part) &&
-                    is_named_by(hir, expr, one.part) ||
-                    self.lends_made(one.part)?,
-            )
-        })
+        return parts.iter().try_any(|one| {
+            return !is_place(hir, one.part) &&
+                !self.is_constant(one.part) &&
+                is_named_by(hir, expr, one.part) ||
+                self.lends_made(one.part)?
+        })?
     }
 }
 

@@ -1,5 +1,5 @@
 async main.waits(n: i32, Tasks: &impl Tasks) -> Result<i32, Broken>
-  Block: Result<i32, Broken>
+  Block: Never
     Let: (left: Result<i32, Broken>, right: i32)
       Tuple: (left: Result<i32, Broken>, right: i32)
         left: Binding left: Result<i32, Broken>
@@ -14,41 +14,44 @@ async main.waits(n: i32, Tasks: &impl Tasks) -> Result<i32, Broken>
           Ref mut: &mut main.waits.{closure#1}<impl Tasks>
             Closure: main.waits.{closure#1}<impl Tasks>
         Binding Tasks: &impl Tasks
-    value: Variant Ok: Result<i32, Broken>
-      value: Add: i32
-        Match: i32
-          Arm: i32
-            Variant Ok: Result<i32, Broken>
-              value: Binding ?: i32
-            Binding ?: i32
-          Arm: Never
-            Variant Err: Result<i32, Broken>
-              error: Binding ?#1: Broken
-            Return: Never
+    value: Return: Never
+      Variant Ok: Result<i32, Broken>
+        value: Add: i32
+          Match: i32
+            Arm: i32
+              Variant Ok: Result<i32, Broken>
+                value: Binding ?: i32
+              Binding ?: i32
+            Arm: Never
               Variant Err: Result<i32, Broken>
-                error: Move: Broken
-                  Binding ?#1: Broken
-          Move: Result<i32, Broken>
-            Binding left: Result<i32, Broken>
-        Binding right: i32
+                error: Binding ?#1: Broken
+              Return: Never
+                Variant Err: Result<i32, Broken>
+                  error: Move: Broken
+                    Binding ?#1: Broken
+            Move: Result<i32, Broken>
+              Binding left: Result<i32, Broken>
+          Binding right: i32
 async main.waits.{closure#0}() -> Result<i32, Broken>
   captures &n
-  Block: Result<i32, Broken>
-    value: Call half: Result<i32, Broken>
-      Binding n: i32
+  Block: Never
+    value: Return: Never
+      Call half: Result<i32, Broken>
+        Binding n: i32
 async main.waits.{closure#1}() -> i32
   Literal 1: i32
 main.apply(f: &fn(i32) -> Option<i32>) -> Option<i32>
-  Block: Option<i32>
-    value: CallFn: Option<i32>
-      Literal 4: i32
-      Binding f: &fn(i32) -> Option<i32>
+  Block: Never
+    value: Return: Never
+      CallFn: Option<i32>
+        Literal 4: i32
+        Binding f: &fn(i32) -> Option<i32>
 main.call(f: &fn() -> T) -> T
   Block: T
     value: CallFn: T
       Binding f: &fn() -> T
 main.given(n: i32) -> Result<i32, Broken>
-  Block: Result<i32, Broken>
+  Block: Never
     Let sum: i32
       Match: i32
         Arm: i32
@@ -100,66 +103,70 @@ main.given(n: i32) -> Result<i32, Broken>
               Closure: main.given.{closure#2}
                 n: Ref: &i32
                   Binding n: i32
-    value: Variant Ok: Result<i32, Broken>
-      value: Add: i32
-        Add: i32
-          Binding sum: i32
-          Binding same: i32
-        Call shown: i32
-          Unsize: &fn(&Pair) -> &i32
-            Ref: &main.given.{closure#3}
-              Closure: main.given.{closure#3}
-          Ref: &Pair
-            Struct: Pair
-              left: Literal 1: i32
-              right: Literal 2: i32
+    value: Return: Never
+      Variant Ok: Result<i32, Broken>
+        value: Add: i32
+          Add: i32
+            Binding sum: i32
+            Binding same: i32
+          Call shown: i32
+            Unsize: &fn(&Pair) -> &i32
+              Ref: &main.given.{closure#3}
+                Closure: main.given.{closure#3}
+            Ref: &Pair
+              Struct: Pair
+                left: Literal 1: i32
+                right: Literal 2: i32
 main.given.{closure#0}() -> Result<i32, Broken>
   captures &n
-  Block: Result<i32, Broken>
-    value: Variant Ok: Result<i32, Broken>
-      value: Add: i32
-        Match: i32
-          Arm: i32
-            Variant Ok: Result<i32, Broken>
-              value: Binding ?: i32
-            Binding ?: i32
-          Arm: Never
-            Variant Err: Result<i32, Broken>
-              error: Binding ?#1: Broken
-            Return: Never
+  Block: Never
+    value: Return: Never
+      Variant Ok: Result<i32, Broken>
+        value: Add: i32
+          Match: i32
+            Arm: i32
+              Variant Ok: Result<i32, Broken>
+                value: Binding ?: i32
+              Binding ?: i32
+            Arm: Never
               Variant Err: Result<i32, Broken>
-                error: Move: Broken
-                  Binding ?#1: Broken
-          Call half: Result<i32, Broken>
-            Binding n: i32
-        Literal 1: i32
+                error: Binding ?#1: Broken
+              Return: Never
+                Variant Err: Result<i32, Broken>
+                  error: Move: Broken
+                    Binding ?#1: Broken
+            Call half: Result<i32, Broken>
+              Binding n: i32
+          Literal 1: i32
 main.given.{closure#1}() -> Result<(), Broken>
   captures &n
   Block: Result<(), Broken>
-    Drop: ()
-      Match: i32
-        Arm: i32
-          Variant Ok: Result<i32, Broken>
-            value: Binding ?#4: i32
-          Binding ?#4: i32
-        Arm: Never
-          Variant Err: Result<i32, Broken>
-            error: Binding ?#5: Broken
-          Return: Never
-            Variant Err: Result<(), Broken>
-              error: Move: Broken
-                Binding ?#5: Broken
-        Call half: Result<i32, Broken>
-          Binding n: i32
-    value: Variant Ok: Result<(), Broken>
-      value: Literal (): ()
+    value: Block: Result<(), Broken>
+      Drop: ()
+        Match: i32
+          Arm: i32
+            Variant Ok: Result<i32, Broken>
+              value: Binding ?#4: i32
+            Binding ?#4: i32
+          Arm: Never
+            Variant Err: Result<i32, Broken>
+              error: Binding ?#5: Broken
+            Return: Never
+              Variant Err: Result<(), Broken>
+                error: Move: Broken
+                  Binding ?#5: Broken
+          Call half: Result<i32, Broken>
+            Binding n: i32
+      value: Variant Ok: Result<(), Broken>
+        value: Literal (): ()
 main.given.{closure#2}(x: i32) -> Option<i32>
   captures &n
-  Block: Option<i32>
-    value: Variant Some: Option<i32>
-      value: Add: i32
-        Binding x: i32
-        Binding n: i32
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<i32>
+        value: Add: i32
+          Binding x: i32
+          Binding n: i32
 main.given.{closure#3}(pair: &Pair) -> &i32
   Block: &i32
     value: Ref: &i32
@@ -167,7 +174,7 @@ main.given.{closure#3}(pair: &Pair) -> &i32
         Deref: Pair
           Binding pair: &Pair
 main.half(n: i32) -> Result<i32, Broken>
-  Block: Result<i32, Broken>
+  Block: Never
     If: ()
       cond: Eq: bool
         Rem: i32
@@ -178,50 +185,53 @@ main.half(n: i32) -> Result<i32, Broken>
         value: Return: Never
           Variant Err: Result<i32, Broken>
             error: Struct: Broken
-    value: Variant Ok: Result<i32, Broken>
-      value: Div: i32
-        Binding n: i32
-        Literal 2: i32
+    value: Return: Never
+      Variant Ok: Result<i32, Broken>
+        value: Div: i32
+          Binding n: i32
+          Literal 2: i32
 main.made(heap: Heap, n: i32) -> Result<Box<fn(i32) -> Result<i32, Broken>, Heap>, OutOfMemory>
-  Block: Result<Box<fn(i32) -> Result<i32, Broken>, Heap>, OutOfMemory>
-    value: Variant Ok: Result<Box<fn(i32) -> Result<i32, Broken>, Heap>, OutOfMemory>
-      value: Unsize: Box<fn(i32) -> Result<i32, Broken>, Heap>
-        Match: Box<main.made.{closure#0}, Heap>
-          Arm: Box<main.made.{closure#0}, Heap>
-            Variant Ok: Result<Box<main.made.{closure#0}, Heap>, OutOfMemory>
-              value: Binding ?#2: Box<main.made.{closure#0}, Heap>
-            Move: Box<main.made.{closure#0}, Heap>
-              Binding ?#2: Box<main.made.{closure#0}, Heap>
-          Arm: Never
-            Variant Err: Result<Box<main.made.{closure#0}, Heap>, OutOfMemory>
-              error: Binding ?#3: OutOfMemory
-            Return: Never
-              Variant Err: Result<Box<fn(i32) -> Result<i32, Broken>, Heap>, OutOfMemory>
+  Block: Never
+    value: Return: Never
+      Variant Ok: Result<Box<fn(i32) -> Result<i32, Broken>, Heap>, OutOfMemory>
+        value: Unsize: Box<fn(i32) -> Result<i32, Broken>, Heap>
+          Match: Box<main.made.{closure#0}, Heap>
+            Arm: Box<main.made.{closure#0}, Heap>
+              Variant Ok: Result<Box<main.made.{closure#0}, Heap>, OutOfMemory>
+                value: Binding ?#2: Box<main.made.{closure#0}, Heap>
+              Move: Box<main.made.{closure#0}, Heap>
+                Binding ?#2: Box<main.made.{closure#0}, Heap>
+            Arm: Never
+              Variant Err: Result<Box<main.made.{closure#0}, Heap>, OutOfMemory>
                 error: Binding ?#3: OutOfMemory
-          Call Box.new<main.made.{closure#0}, Heap>: Result<Box<main.made.{closure#0}, Heap>, OutOfMemory>
-            Binding heap: Heap
-            Closure: main.made.{closure#0}
-              n: Binding n: i32
+              Return: Never
+                Variant Err: Result<Box<fn(i32) -> Result<i32, Broken>, Heap>, OutOfMemory>
+                  error: Binding ?#3: OutOfMemory
+            Call Box.new<main.made.{closure#0}, Heap>: Result<Box<main.made.{closure#0}, Heap>, OutOfMemory>
+              Binding heap: Heap
+              Closure: main.made.{closure#0}
+                n: Binding n: i32
 main.made.{closure#0}(x: i32) -> Result<i32, Broken>
   captures n
-  Block: Result<i32, Broken>
-    value: Variant Ok: Result<i32, Broken>
-      value: Add: i32
-        Match: i32
-          Arm: i32
-            Variant Ok: Result<i32, Broken>
-              value: Binding ?: i32
-            Binding ?: i32
-          Arm: Never
-            Variant Err: Result<i32, Broken>
-              error: Binding ?#1: Broken
-            Return: Never
+  Block: Never
+    value: Return: Never
+      Variant Ok: Result<i32, Broken>
+        value: Add: i32
+          Match: i32
+            Arm: i32
+              Variant Ok: Result<i32, Broken>
+                value: Binding ?: i32
+              Binding ?: i32
+            Arm: Never
               Variant Err: Result<i32, Broken>
-                error: Move: Broken
-                  Binding ?#1: Broken
-          Call half: Result<i32, Broken>
-            Binding x: i32
-        Binding n: i32
+                error: Binding ?#1: Broken
+              Return: Never
+                Variant Err: Result<i32, Broken>
+                  error: Move: Broken
+                    Binding ?#1: Broken
+            Call half: Result<i32, Broken>
+              Binding x: i32
+          Binding n: i32
 main.shown(f: &fn(&Pair) -> &i32, pair: &Pair) -> i32
   Block: i32
     value: Deref: i32
@@ -234,7 +244,7 @@ main.tried(f: fn() -> Result<(), E>) -> Result<(), E>
       Move: fn() -> Result<(), E>
         Binding f: fn() -> Result<(), E>
 main.values(pair: &Pair, n: i32) -> Result<i32, Broken>
-  Block: Result<i32, Broken>
+  Block: Never
     Let quarter: main.values.{closure#0}
       Closure: main.values.{closure#0}
     Let left: main.values.{closure#1}
@@ -271,67 +281,69 @@ main.values(pair: &Pair, n: i32) -> Result<i32, Broken>
           value: Literal 0: i32
     Let never: main.values.{closure#5}
       Closure: main.values.{closure#5}
-    value: Variant Ok: Result<i32, Broken>
-      value: Add: i32
-        Add: i32
+    value: Return: Never
+      Variant Ok: Result<i32, Broken>
+        value: Add: i32
           Add: i32
             Add: i32
-              Match: i32
-                Arm: i32
-                  Variant Ok: Result<i32, Broken>
-                    value: Binding ?#3: i32
-                  Binding ?#3: i32
-                Arm: Never
-                  Variant Err: Result<i32, Broken>
-                    error: Binding ?#4: Broken
-                  Return: Never
+              Add: i32
+                Match: i32
+                  Arm: i32
+                    Variant Ok: Result<i32, Broken>
+                      value: Binding ?#3: i32
+                    Binding ?#3: i32
+                  Arm: Never
                     Variant Err: Result<i32, Broken>
-                      error: Move: Broken
-                        Binding ?#4: Broken
-                CallFn: Result<i32, Broken>
-                  Literal 8: i32
-                  Unsize: &fn(i32) -> Result<i32, Broken>
-                    Ref: &main.values.{closure#0}
-                      Binding quarter: main.values.{closure#0}
-              Deref: i32
-                CallFn: &i32
-                  Binding pair: &Pair
-                  Unsize: &fn(&Pair) -> &i32
-                    Ref: &main.values.{closure#1}
-                      Binding left: main.values.{closure#1}
-            Field right: i32
-              Deref: Pair
-                CallFn: &Pair
-                  Unsize: &fn() -> &Pair
-                    Ref: &main.values.{closure#2}
-                      Binding held: main.values.{closure#2}
-          Match: i32
-            Arm: i32
-              Variant Some: Option<i32>
-                value: Binding else: i32
-              Binding else: i32
-            Arm: i32
-              Variant None: Option<i32>
-              Literal 0: i32
-            Binding first: Option<i32>
-        Binding rest: i32
+                      error: Binding ?#4: Broken
+                    Return: Never
+                      Variant Err: Result<i32, Broken>
+                        error: Move: Broken
+                          Binding ?#4: Broken
+                  CallFn: Result<i32, Broken>
+                    Literal 8: i32
+                    Unsize: &fn(i32) -> Result<i32, Broken>
+                      Ref: &main.values.{closure#0}
+                        Binding quarter: main.values.{closure#0}
+                Deref: i32
+                  CallFn: &i32
+                    Binding pair: &Pair
+                    Unsize: &fn(&Pair) -> &i32
+                      Ref: &main.values.{closure#1}
+                        Binding left: main.values.{closure#1}
+              Field right: i32
+                Deref: Pair
+                  CallFn: &Pair
+                    Unsize: &fn() -> &Pair
+                      Ref: &main.values.{closure#2}
+                        Binding held: main.values.{closure#2}
+            Match: i32
+              Arm: i32
+                Variant Some: Option<i32>
+                  value: Binding else: i32
+                Binding else: i32
+              Arm: i32
+                Variant None: Option<i32>
+                Literal 0: i32
+              Binding first: Option<i32>
+          Binding rest: i32
 main.values.{closure#0}(x: i32) -> Result<i32, Broken>
-  Block: Result<i32, Broken>
-    value: Call half: Result<i32, Broken>
-      Match: i32
-        Arm: i32
-          Variant Ok: Result<i32, Broken>
-            value: Binding ?: i32
-          Binding ?: i32
-        Arm: Never
-          Variant Err: Result<i32, Broken>
-            error: Binding ?#1: Broken
-          Return: Never
+  Block: Never
+    value: Return: Never
+      Call half: Result<i32, Broken>
+        Match: i32
+          Arm: i32
+            Variant Ok: Result<i32, Broken>
+              value: Binding ?: i32
+            Binding ?: i32
+          Arm: Never
             Variant Err: Result<i32, Broken>
-              error: Move: Broken
-                Binding ?#1: Broken
-        Call half: Result<i32, Broken>
-          Binding x: i32
+              error: Binding ?#1: Broken
+            Return: Never
+              Variant Err: Result<i32, Broken>
+                error: Move: Broken
+                  Binding ?#1: Broken
+          Call half: Result<i32, Broken>
+            Binding x: i32
 main.values.{closure#1}(of: &Pair) -> &i32
   Block: &i32
     value: Ref: &i32
@@ -344,7 +356,7 @@ main.values.{closure#2}() -> &Pair
     value: Binding pair: &Pair
 main.values.{closure#3}(x#1: i32) -> Option<i32>
   captures &mut total
-  Block: Option<i32>
+  Block: Never
     Assign Add: ()
       Binding total: i32
       Match: i32
@@ -365,8 +377,9 @@ main.values.{closure#3}(x#1: i32) -> Option<i32>
               value: Binding x#1: i32
           else: Block: Option<i32>
             value: Variant None: Option<i32>
-    value: Variant Some: Option<i32>
-      value: Binding total: i32
+    value: Return: Never
+      Variant Some: Option<i32>
+        value: Binding total: i32
 main.values.{closure#4}() -> i64
   Block: i64
     value: Literal 1: i64

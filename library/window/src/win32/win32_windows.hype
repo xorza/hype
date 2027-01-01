@@ -49,7 +49,7 @@ comptime MESSAGES_MAX = 256_u32
 
 pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
     let windows: Box<dyn Windows> = Box.new(heap, new_session(heap)?)?
-    Ok(windows.move())
+    return windows.move()
 }
 
 fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
@@ -76,7 +76,7 @@ fn new_session(heap: Heap) -> Result<Win32Windows, DesktopError> {
             fail error
         }
         set_state(own, Some(state))
-        Ok(Win32Windows(state:))
+        return Win32Windows(state:)
     }
 }
 
@@ -115,7 +115,7 @@ unsafe fn new_state(heap: Heap, own: isize) -> Result<*mut State, DesktopError> 
                 inside: 0,
             ),
         )
-        Ok(state)
+        return state
     }
 }
 
@@ -151,7 +151,6 @@ unsafe fn wait(state: *mut State) -> Result<(), DesktopError> {
             DispatchMessageW(&message).drop()
         }
     }
-    Ok(())
 }
 
 /// Who has the state, and ends it.
@@ -189,7 +188,7 @@ impl Windows for Win32Windows {
             }
             (*state).listener = None
             (*state).inbox.check()?
-            result.move()
+            result.move()?
         }
     }
 
@@ -202,26 +201,24 @@ impl Windows for Win32Windows {
     }
 
     fn has(self: &Self, feature: Feature) -> Result<bool, OutOfMemory> {
-        match feature {
-            .Gamepads => Ok(unsafe { (*self.state).has_pads()? }),
-            _ => Ok(true),
+        return match feature {
+            .Gamepads => unsafe { (*self.state).has_pads()? },
+            _ => true,
         }
     }
 
     fn monitors(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
-        monitors.list(heap)
+        return monitors.list(heap)?
     }
 
     fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
         let state = self.state
         unsafe { State.tell_clipboard(state, (*state).clipboard.set((*state).own, text)?) }
-        Ok(())
     }
 
     fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory> {
         let state = self.state
         unsafe { State.tell_clipboard(state, (*state).clipboard.ask((*state).own)?) }
-        Ok(())
     }
 
     fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -231,7 +228,6 @@ impl Windows for Win32Windows {
                 (*state).pad_devices = PadDevices.new((*state).heap, (*state).own)?
             }
         }
-        Ok(())
     }
 
     fn open(self: &mut Self, options: WindowOptions) -> Result<WindowId, DesktopError> {
@@ -298,7 +294,7 @@ impl Windows for Win32Windows {
                     },
                 }
             }
-            Ok(id)
+            return id
         }
     }
 
@@ -334,7 +330,6 @@ impl Windows for Win32Windows {
             let title = wide((*self.state).heap, title)?
             SetWindowTextW((*self.state).window(window).handle, title.as_slice().as_ptr()).drop()
         }
-        Ok(())
     }
 
     fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor) {
@@ -363,7 +358,7 @@ impl Windows for Win32Windows {
 
     fn monitor(self: &Self, window: WindowId) -> Option<MonitorId> {
         let handle = monitors.on(unsafe { (*self.state).window(window).handle })
-        if handle == 0 { None } else { Some(monitors.id_of(handle)) }
+        return if handle == 0 { None } else { Some(monitors.id_of(handle)) }
     }
 
     fn set_maximized(self: &mut Self, window: WindowId, is_maximized: bool) {
@@ -396,7 +391,7 @@ impl Windows for Win32Windows {
                 Some(monitor) => monitors.handle_of((*self.state).heap, monitor)?,
                 None => None,
             }
-            let info = monitors.info_of(chosen else monitors.on(handle)) else { return Ok(()) }
+            let info = monitors.info_of(chosen else monitors.on(handle)) else { return }
             let style = GetWindowLongPtrW(handle, user32.GWL_STYLE)
             mut placement = WINDOWPLACEMENT()
             GetWindowPlacement(handle, &mut placement).drop()
@@ -410,7 +405,6 @@ impl Windows for Win32Windows {
             SetWindowLongPtrW(handle, user32.GWL_STYLE, bare).drop()
             move_to(handle, info.rcMonitor, user32.SWP_FRAMECHANGED)
         }
-        Ok(())
     }
 
     fn leave_fullscreen(self: &mut Self, window: WindowId) {
@@ -448,7 +442,7 @@ impl Windows for Win32Windows {
             let kept = area.map(|area| KeptArea.new(area, scale_of(frame.dpi)))
             // Many programs say it with each picture.
             if frame.text_area == kept {
-                return Ok(())
+                return
             }
             let had = frame.text_area
             let handle = frame.handle
@@ -459,7 +453,6 @@ impl Windows for Win32Windows {
                 text_input.show(handle, kept)
             }
         }
-        Ok(())
     }
 
     fn ask_files(
@@ -484,7 +477,6 @@ impl Windows for Win32Windows {
                 (*state).inbox.events.push(.FilesChosen(window:, paths: paths.move()))
             }
         }
-        Ok(())
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {
@@ -498,7 +490,7 @@ impl Windows for Win32Windows {
 
 @when(test)
 fn keep(heap: Heap, event: &Event, told: &mut Vec<String>) -> Result<(), OutOfMemory> {
-    told.push(String.from(heap, "${event}")?)
+    told.push(String.from(heap, "${event}")?)?
 }
 
 test "a window takes the place that Windows proposes for another scale but where it is fullscreen, and has the person wait who logs out"

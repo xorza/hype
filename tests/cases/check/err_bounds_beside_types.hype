@@ -7,9 +7,9 @@ trait Plain { }
 struct Other { }
 struct Bad<T, B: Has<Of = T>> { it: Option<B>, at: Option<Missing> }
 struct Worse<T, B: Has<Of = T>> { it: Option<B>, at: Option<T>, more: Missing }
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
-fn with_<T, B: Has<Of = T>>(it: &B, at: T) -> Option<T> { None }
-fn plain<T, B: Plain>(it: B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
+fn with_<T, B: Has<Of = T>>(it: &B, at: T) -> Option<T> { return None }
+fn plain<T, B: Plain>(it: B) -> Option<T> { return None }
 fn a(it: &Other) { gives(it, 1) }
 fn b(it: &Other) { gives() }
 fn c(it: &Other) { gives(missing) }

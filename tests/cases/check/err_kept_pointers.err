@@ -58,12 +58,12 @@ src/main.hype:35:23: note: a value in no place ends with its statement
 fn given() -> *Info { &INFO }
                       ^^^^^
 note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
-src/main.hype:36:51: error: `INFO` ends while a raw pointer to it is kept
-fn given_in() -> Option<Block> { Some(Block(info: &INFO, size: count()?)) }
-                                                  ^^^^^
+src/main.hype:36:58: error: `INFO` ends while a raw pointer to it is kept
+fn given_in() -> Option<Block> { return Some(Block(info: &INFO, size: count()?)) }
+                                                         ^^^^^
 src/main.hype:36:34: note: a value in no place ends with its statement
-fn given_in() -> Option<Block> { Some(Block(info: &INFO, size: count()?)) }
-                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+fn given_in() -> Option<Block> { return Some(Block(info: &INFO, size: count()?)) }
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: a constant lives as long as the program where its type is `Copy`, and `Info` is not
 src/main.hype:38:21: error: `INFO` ends while a raw pointer to it is kept
     if yes { return &INFO }

@@ -48,7 +48,7 @@ impl<A: Alloc> HonSink<A> {
 
     /// As `Text.finish`.
     pub fn finish(self: Self, into: &mut String<A>, len: usize) -> Result<(), OutOfMemory> {
-        self.move().page.out.move().finish(into, len)
+        self.move().page.out.move().finish(into, len)?
     }
 }
 

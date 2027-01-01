@@ -17,13 +17,13 @@ impl Runtime {
             Some(package) => program.sources.holds_std(program.heap, package)?,
             None => true,
         }
-        Ok(Runtime(program:, entry:, has_std:))
+        return Runtime(program:, entry:, has_std:)
     }
 
     /// The instance of the library's function that a call of an intrinsic runs, where the library declares it and a call
     /// of the intrinsic reached it.
     export fn function(self: Self, intrinsic: Intrinsic) -> Option<InstanceId> {
-        match self.instance(intrinsic.runtime()?) {
+        return match self.instance(intrinsic.runtime()?) {
             Some(runtime) => Some(runtime),
             None => self.instance(intrinsic.of_core()?),
         }
@@ -31,12 +31,12 @@ impl Runtime {
 
     /// The instance of what a panic calls before it prints, where the library declares it.
     export fn panic_lock(self: Self) -> Option<InstanceId> {
-        self.instance(.RuntimePanicLock)
+        return self.instance(.RuntimePanicLock)
     }
 
     /// The instance of what is called before the first function, where the library declares it.
     export fn start(self: Self) -> Option<InstanceId> {
-        self.instance(.RuntimeStart)
+        return self.instance(.RuntimeStart)
     }
 
     fn instance(self: Self, item: LangItem) -> Option<InstanceId> {
@@ -45,6 +45,6 @@ impl Runtime {
         if !self.has_std && Some(program.package_of(def)) == program.sources.std {
             return None
         }
-        program.lang_instance(item)
+        return program.lang_instance(item)
     }
 }

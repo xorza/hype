@@ -84,7 +84,7 @@ pub fn hold(flaw: Option<Flaw>) {
 
 /// The first of `T`.
 pub fn flaw_of<T>() -> Option<Flaw> {
-    comptime if T.is_enum { flaw_of_variants<T>() } else { flaw_of_fields<T>() }
+    return comptime if T.is_enum { flaw_of_variants<T>() } else { flaw_of_fields<T>() }
 }
 
 fn is_enum<T>() -> bool {
@@ -186,7 +186,7 @@ fn flaw_of_fields<T>() -> Option<Flaw> {
     if has_sub && has_place {
         return Some(.PlaceBesideSub)
     }
-    if has_sub && has_rest { Some(.RestBesideSub) } else { None }
+    return if has_sub && has_rest { Some(.RestBesideSub) } else { None }
 }
 
 fn flaw_of_variants<T>() -> Option<Flaw> {
@@ -221,7 +221,7 @@ fn flaw_of_variants<T>() -> Option<Flaw> {
             return Some(.NoStruct(v.name))
         }
     }
-    None
+    return None
 }
 
 /// Whether an `Arg` may give it: also none.

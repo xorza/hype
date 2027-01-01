@@ -78,7 +78,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 
 - **`gpu fn` stands where `async fn` does**, on a function, a method and a method of a trait, with none of `comptime`, `async`, `unsafe` and `extern` beside it. `gpu` is a word of the language there alone, so the package `gpu` keeps its name.
   - Refused: ordinary Hype by a marker, the earlier plan, by which either the rules are the processor's or one text means two things; [Slang](https://shader-slang.org) in files of its own, a large compiler in C++ beside this one, whose structs the checker does not see.
-- **It ends as any function does**, by its last expression, or [by a `return` or a `fail`](returns.md) where it returns an `Option` or a `Result`. One that a pipeline starts returns no `Result`, as nobody is there to take the error.
+- **It ends as any function does**, by its last expression, or [by a `return` or a `fail`](../DESIGN.md#errors) where it returns an `Option` or a `Result`. One that a pipeline starts returns no `Result`, as nobody is there to take the error.
 - **A `gpu fn` calls a `gpu fn`, and no other function calls one.** Structs, enums, traits and `comptime` values are for both, so what the compiler can compute is written once, in Hype, and read in both.
   - Cost: a helper that both sides need is written twice.
 - **One that a pipeline starts has a marker with its stage**: `@compute(group: [8, 8, 1])`, `@vertex`, `@fragment`, `@mesh(group:, corners:, triangles:)`, `@task(group:)`, as [WGSL](https://www.w3.org/TR/WGSL/#entry-points) and Metal have. The numbers are `comptime` and may name its value parameters. No `gpu fn` calls one of these.

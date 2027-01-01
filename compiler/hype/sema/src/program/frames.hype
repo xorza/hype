@@ -57,15 +57,14 @@ impl Frames {
         self.failed.clear()
         self.settled.clear()
         self.laid_count = 0
-        Ok(())
     }
 
     export fn get(self: &Self, instance: InstanceId) -> Option<&Frame> {
-        self.of.get(&instance)
+        return self.of.get(&instance)
     }
 
     pub fn insert(self: &mut Self, instance: InstanceId, frame: Frame) -> Result<(), OutOfMemory> {
-        self.of.insert(instance, frame.move())
+        self.of.insert(instance, frame.move())?
     }
 
     pub fn all(self: &Self) -> &Map<InstanceId, Frame> {
@@ -86,7 +85,7 @@ impl Frames {
             return None
         }
         self.laid_count += 1
-        Some(next)
+        return Some(next)
     }
 
     /// Leaves the types laid out so far as they are.
@@ -96,7 +95,6 @@ impl Frames {
 
     pub fn fail_of(self: &mut Self, instance: InstanceId) -> Result<(), OutOfMemory> {
         self.failed.insert(instance)?.drop()
-        Ok(())
     }
 
     pub fn has_failed(self: &Self, instance: InstanceId) -> bool {
@@ -105,7 +103,6 @@ impl Frames {
 
     pub fn leave_out(self: &mut Self, package: PackageId) -> Result<(), OutOfMemory> {
         self.left_out.insert(package)?.drop()
-        Ok(())
     }
 
     pub fn is_left_out(self: &Self, package: PackageId) -> bool {
@@ -114,7 +111,6 @@ impl Frames {
 
     pub fn settle(self: &mut Self, ty: TyId) -> Result<(), OutOfMemory> {
         self.settled.insert(ty)?.drop()
-        Ok(())
     }
 
     pub fn is_settled(self: &Self, ty: TyId) -> bool {
@@ -123,14 +119,14 @@ impl Frames {
 
     /// Keeps what the layout of `ty` was before the rooms of the runs in it made it too large.
     pub fn note_too_large(self: &mut Self, ty: TyId, was: Filled) -> Result<(), OutOfMemory> {
-        self.too_large.push((ty:, was:))
+        self.too_large.push((ty:, was:))?
     }
 
     pub fn room(self: &Self, closure: TyId) -> Option<Layout> {
-        self.rooms.get(&closure).map(|room| *room)
+        return self.rooms.get(&closure).map(|room| *room)
     }
 
     pub fn insert_room(self: &mut Self, closure: TyId, room: Layout) -> Result<(), OutOfMemory> {
-        self.rooms.insert(closure, room)
+        self.rooms.insert(closure, room)?
     }
 }

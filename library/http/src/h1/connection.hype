@@ -71,18 +71,16 @@ impl<A: Alloc> Connection<A> {
             transport.move().close()
             fail error
         }
-        Ok(
-            Connection(
-                transport: transport.move(),
-                end:,
-                reading: reading.move(),
-                writing: writing.move(),
-                pace: end.pace(),
-                standing: Monitor.new(
-                    Standing(is_read: true, written: .Whole, is_last: false, waits: false),
-                ),
-                heard_at_ns: Atomic.new(0),
+        return Connection(
+            transport: transport.move(),
+            end:,
+            reading: reading.move(),
+            writing: writing.move(),
+            pace: end.pace(),
+            standing: Monitor.new(
+                Standing(is_read: true, written: .Whole, is_last: false, waits: false),
             ),
+            heard_at_ns: Atomic.new(0),
         )
     }
 
@@ -97,19 +95,19 @@ impl<A: Alloc> Connection<A> {
             standing.written = .Going
         })
         self.in_turn(async |reader| reader.await_answer(head.method)).await()?
-        self.write_by(async |writer| writer.ask(&self.transport, head, first).await()).await()
+        self.write_by(async |writer| writer.ask(&self.transport, head, first).await()).await()?
     }
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on, and from each that says that it is
     /// still to come, as long as for a piece of a body.
     pub async fn answer{Web}(self: &Self) -> Result<AnswerHead<A>, HttpError> {
-        self.read_by(async |reader| {
+        return self.read_by(async |reader| {
             loop {
                 if self.standing.look(|standing| standing.written) == .Going {
                     let heard = Tasks.race(
                         async || reader.hear(&self.transport).await(),
                         async || self.standing.wait(|standing| {
-                            if standing.written == .Going { None } else { Some(()) }
+                            return if standing.written == .Going { None } else { Some(()) }
                         }).await(),
                     ).await()
                     // It is stopped as the request ends, and the time that there is counts from then on.
@@ -122,9 +120,9 @@ impl<A: Alloc> Connection<A> {
                     0,
                     async || reader.answer(&self.transport).await(),
                 ).await()?
-                return Ok(head.move() else { continue })
+                return head.move() else { continue }
             }
-        }).await()
+        }).await()?
     }
 
     /// Whether a request starts to come, in the time there is for that, and before the server is to stop.
@@ -138,7 +136,7 @@ impl<A: Alloc> Connection<A> {
                     async || stop.wait().await(),
                 ).await().left,
             ).await()?
-            Ok(reader.has_more())
+            return reader.has_more()
         }).await()
         heard == Ok(true) && !stop.is_on()
     }
@@ -161,11 +159,8 @@ impl<A: Alloc> Connection<A> {
         }
         let waits = (&came) is .Ok(came) && came.asked.waits
         self.standing.lock(|standing| standing.waits = waits)
-        self.write_by(async |writer| {
-            writer.await_answer(method, version)
-            Ok(())
-        }).await()?
-        Ok(came.move()?.asked.move())
+        self.write_by(async |writer| { writer.await_answer(method, version) }).await()?
+        return came.move()?.asked.move()
     }
 
     /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most.
@@ -184,7 +179,7 @@ impl<A: Alloc> Connection<A> {
         let head = ReplyHead(status:, headers:, length:, now: Clock.time())
         self.write_by(
             async |writer| writer.answer(&self.transport, &head, first, is_last).await(),
-        ).await()
+        ).await()?
     }
 
     /// Says that no message comes behind the one that is answered.
@@ -226,9 +221,9 @@ impl<A: Alloc> Connection<A> {
                 async |reader| Tasks.timeout(limits.unread_time, async || {
                     self.transport.finish().await()?
                     if reader.is_at_end() {
-                        return Ok(())
+                        return
                     }
-                    reader.skip_all(&self.transport, limits.unread_bytes_max).await()
+                    reader.skip_all(&self.transport, limits.unread_bytes_max).await()?
                 }).await(),
             ).await()
             .drop()
@@ -238,10 +233,12 @@ impl<A: Alloc> Connection<A> {
     pub async fn read{Web}(self: &Self, into: &mut [u8]) -> Result<usize, HttpError> {
         if self.standing.lock(|standing| replace(&mut standing.waits, false)) {
             self.write_by(async |writer| {
-                if writer.awaits_answer() { writer.go_on(&self.transport).await() } else { Ok(()) }
+                if writer.awaits_answer() {
+                    writer.go_on(&self.transport).await()?
+                }
             }).await()?
         }
-        self.read_by(async |reader| {
+        return self.read_by(async |reader| {
             let start = reader.count
             let result = self.pace.wait(
                 0,
@@ -249,8 +246,8 @@ impl<A: Alloc> Connection<A> {
             ).await()
             // The lines of its chunks too.
             self.pace.count(usize.wrapping_from(reader.count - start))
-            result
-        }).await()
+            return result?
+        }).await()?
     }
 
     /// What `job` gives, which has the reader for so long.
@@ -261,7 +258,7 @@ impl<A: Alloc> Connection<A> {
         mut reader = self.reading.receive().await()?
         let result = job(&mut reader).await()
         self.reading.try_send(reader.move()).drop()
-        Ok(result.move())
+        return result.move()
     }
 
     /// What `job` gives, which has the turn to read what comes.
@@ -269,7 +266,7 @@ impl<A: Alloc> Connection<A> {
         self: &Self,
         job: &mut async fn(&mut Reader<A>) -> Result<T, HttpError>,
     ) -> Result<T, HttpError> {
-        self.in_turn(async |reader| {
+        return self.in_turn(async |reader| {
             let result = job(reader).await()
             self.standing.lock(|standing| {
                 standing.is_read = reader.is_at_end()
@@ -277,7 +274,7 @@ impl<A: Alloc> Connection<A> {
             })
             self.heard_at_ns.store(Clock.now().ns)
             result
-        }).await()?
+        }).await()??
     }
 
     /// What `job` gives, which has the turn to write. Where it fails the message is not gone on with.
@@ -292,12 +289,12 @@ impl<A: Alloc> Connection<A> {
             self.standing.lock(|standing| standing.written = .Failed)
         }
         self.writing.try_send(writer.move()).drop()
-        result
+        result?
     }
 
     /// How many bytes of the body are to be read yet, where that is known.
     pub async fn left(self: &Self) -> Result<Option<u64>, HttpError> {
-        self.in_turn(async |reader| reader.left()).await()
+        return self.in_turn(async |reader| reader.left()).await()?
     }
 
     /// The trailers of the body, which was read to its end.
@@ -308,12 +305,12 @@ impl<A: Alloc> Connection<A> {
             }
             reader.trailers.view().copied(alloc)
         }).await()?
-        Ok(trailers.move()?)
+        return trailers.move()?
     }
 
     /// Writes more of the body.
     pub async fn write{Clock, Net, Tasks}(self: &Self, bytes: &[u8]) -> Result<(), HttpError> {
-        self.write_by(async |writer| writer.write(&self.transport, bytes).await()).await()
+        self.write_by(async |writer| writer.write(&self.transport, bytes).await()).await()?
     }
 
     /// Writes the end of the message.
@@ -324,8 +321,7 @@ impl<A: Alloc> Connection<A> {
         self.write_by(async |writer| {
             writer.finish(&self.transport, trailers).await()?
             self.standing.lock(|standing| standing.written = .Whole)
-            Ok(())
-        }).await()
+        }).await()?
     }
 
     /// Whether it is good for one more message each way.
@@ -348,11 +344,11 @@ impl<A: Alloc> Connection<A> {
                 async || reader.hear(&self.transport).await(),
             ).await(),
         ).await()?
-        match heard {
-            Err(.Net(.TimedOut)) => Ok(true),
+        return match heard {
+            Err(.Net(.TimedOut)) => true,
             // Of the other end that says nothing.
             Err(.Net(.Stopped)) => fail .Net(.Stopped),
-            _ => Ok(false),
+            _ => false,
         }
     }
 
@@ -364,7 +360,7 @@ impl<A: Alloc> Connection<A> {
         self: &Self,
         alloc: B,
     ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
-        self.transport.peer_certificates(alloc)
+        return self.transport.peer_certificates(alloc)?
     }
 
     pub fn close{Net}(self: Self) {
@@ -382,5 +378,5 @@ fn turns<A: Alloc>(
     reading.try_send(Reader.new(alloc, end.message_limits())?).drop()
     let writing = Channel<Writer<A>>.new(alloc, 1)?
     writing.try_send(Writer.new(alloc, end.pace())).drop()
-    Ok((reading: reading.move(), writing: writing.move()))
+    return (reading: reading.move(), writing: writing.move())
 }

@@ -40,12 +40,10 @@ impl BuiltFiles {
 
     pub fn copy(self: &Self, heap: Heap) -> Result<BuiltFiles, OutOfMemory> {
         let debug_path = String.from(heap, self.debug_path.as_str())?
-        Ok(
-            BuiltFiles(
-                executable: self.executable,
-                debug_path: debug_path.move(),
-                debug: self.debug,
-            ),
+        return BuiltFiles(
+            executable: self.executable,
+            debug_path: debug_path.move(),
+            debug: self.debug,
         )
     }
 }
@@ -67,7 +65,7 @@ impl BuiltProgram {
     /// Whether both files are still those that were written.
     pub fn is_there{Fs}(self: &Self, heap: Heap) -> Result<bool, OutOfMemory> {
         let debug_path = join(heap, parent(self.path()) else "", &self.files.debug_path)?
-        Ok(is_at(self.path(), self.files.executable) && is_at(&debug_path, self.files.debug))
+        return is_at(self.path(), self.files.executable) && is_at(&debug_path, self.files.debug)
     }
 }
 

@@ -40,7 +40,6 @@ test "a list without memory for one more has those it had" fn(heap: Heap) {
         }
         let boxed = list.move().into_box()?
         assert(boxed.len() == 20)
-        Ok(())
     })
 }
 
@@ -59,7 +58,7 @@ test "a list of numbers without memory for more has those it had" fn(heap: Heap)
         // By its comment it is empty then.
         let filled = list.refill(5000, 6)
         assert(list.len() == if filled is Ok(_) { 5000 } else { 0 })
-        filled
+        filled?
     })
 }
 
@@ -84,7 +83,7 @@ test "a deque without memory for one more has those it had" fn(heap: Heap) {
             assert(**number == at)
         }
         assert(deque.len() == 25)
-        grown
+        grown?
     })
 }
 
@@ -127,7 +126,7 @@ test "a map without memory for one more has those it had" fn(heap: Heap) {
         let grown = map.reserve(1000)
         assert(map.len() == 76)
         assert(map.get(&99_usize).map(|number| **number) == Some(297))
-        grown
+        grown?
     })
 }
 
@@ -146,7 +145,6 @@ test "a set without memory for one more has those it had" fn(heap: Heap) {
             assert(set.iter().enumerate().all(|(at:, item: number)| **number == at))
             added?
         }
-        Ok(())
     })
 }
 
@@ -176,7 +174,6 @@ test "an ordered map without memory for one more has those it had" fn(heap: Heap
             }
             added?
         }
-        Ok(())
     })
 }
 
@@ -202,7 +199,6 @@ test "a slot map and what is said of its values have those they had" fn(heap: He
             }
             said.move()?.drop()
         }
-        Ok(())
     })
 }
 
@@ -227,6 +223,5 @@ test "a text without memory for more is what it was" fn(heap: Heap) {
         assert(squares.as_slice() == &[1, 4, 9, 16, 25])
         let text = text.move().into_box()?
         assert(text.starts_with("0 and"))
-        Ok(())
     })
 }

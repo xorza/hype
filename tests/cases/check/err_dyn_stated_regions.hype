@@ -11,7 +11,7 @@ fn ended(heap: Heap) -> Result<u8, OutOfMemory> {
         let items: &mut dyn Iterator<Item = &u8> = &mut it
         items.next()
     }
-    Ok(*(kept else &0_u8))
+    return *(kept else &0_u8)
 }
 fn living(heap: Heap) -> Result<u8, OutOfMemory> {
     let bytes = Vec.from(heap, [1_u8, 2])?
@@ -20,7 +20,7 @@ fn living(heap: Heap) -> Result<u8, OutOfMemory> {
         let items: &mut dyn Iterator<Item = &u8> = &mut it
         items.next()
     }
-    Ok(*(kept else &0_u8))
+    return *(kept else &0_u8)
 }
 fn ended_generic(heap: Heap) -> Result<u8, OutOfMemory> {
     let kept = {
@@ -28,7 +28,7 @@ fn ended_generic(heap: Heap) -> Result<u8, OutOfMemory> {
         mut it = bytes.iter()
         first_of(&mut it)
     }
-    Ok(*(kept else &0_u8))
+    return *(kept else &0_u8)
 }
 fn living_generic(heap: Heap) -> Result<u8, OutOfMemory> {
     let bytes = Vec.from(heap, [1_u8, 2])?
@@ -36,9 +36,9 @@ fn living_generic(heap: Heap) -> Result<u8, OutOfMemory> {
         mut it = bytes.iter()
         first_of(&mut it)
     }
-    Ok(*(kept else &0_u8))
+    return *(kept else &0_u8)
 }
-fn first_of<T>(it: &mut dyn Iterator<Item = T>) -> Option<T> { it.next() }
+fn first_of<T>(it: &mut dyn Iterator<Item = T>) -> Option<T> { return it.next() }
 
 trait Tagged { type Tag
     fn tag(self: &Self) -> Self.Tag }

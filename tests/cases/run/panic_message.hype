@@ -26,7 +26,7 @@ fn load(level: &Level) -> i64 {
 }
 
 fn half(n: i64) -> Option<i64> {
-    if n % 2 == 0 { Some(n / 2) } else { None }
+    return if n % 2 == 0 { Some(n / 2) } else { None }
 }
 
 fn half_or_panic(n: i64) -> i64 {

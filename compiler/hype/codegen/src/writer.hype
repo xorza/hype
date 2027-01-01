@@ -109,30 +109,28 @@ pub struct Job {
 
 impl<M: Machine> Writer<M> {
     pub fn new(heap: Heap) -> Result<Self, OutOfMemory> {
-        Ok(
-            Writer(
-                heap:,
-                asm: M.new(heap),
-                selected: Selected.new(heap),
-                allocator: Allocator.new(heap)?,
-                plan: Plan.new(heap),
-                frame: Frame.new(heap),
-                buffers: Buffers.new(heap),
-                scopes_of: Scopes.new(heap),
-                locator: Locator.new(heap),
-                names: Names.new(heap),
-                functions: Vec.new(heap),
-                code: Vec.new(heap),
-                links: Vec.new(heap),
-                lines: Vec.new(heap),
-                scopes: Vec.new(heap),
-                variables: Vec.new(heap),
-                spans: Vec.new(heap),
-                bases: Vec.new(heap),
-                saved: Vec.new(heap),
-                returns: Vec.new(heap),
-                symbols: String.new(heap),
-            ),
+        return Writer(
+            heap:,
+            asm: M.new(heap),
+            selected: Selected.new(heap),
+            allocator: Allocator.new(heap)?,
+            plan: Plan.new(heap),
+            frame: Frame.new(heap),
+            buffers: Buffers.new(heap),
+            scopes_of: Scopes.new(heap),
+            locator: Locator.new(heap),
+            names: Names.new(heap),
+            functions: Vec.new(heap),
+            code: Vec.new(heap),
+            links: Vec.new(heap),
+            lines: Vec.new(heap),
+            scopes: Vec.new(heap),
+            variables: Vec.new(heap),
+            spans: Vec.new(heap),
+            bases: Vec.new(heap),
+            saved: Vec.new(heap),
+            returns: Vec.new(heap),
+            symbols: String.new(heap),
         )
     }
 
@@ -150,7 +148,7 @@ impl<M: Machine> Writer<M> {
             },
             Err(error) => Some(error),
         }
-        self.keep(job, .Instance(instance), error)
+        self.keep(job, .Instance(instance), error)?
     }
 
     /// The function at `index` of those it wrote.
@@ -161,24 +159,22 @@ impl<M: Machine> Writer<M> {
         }
         let from = if index == 0 { NO_ENDS } else { self.functions[index - 1].ends }
         let to = written.ends
-        Ok(
-            WrittenFunction(
-                symbol: &self.symbols.as_str()[from.symbols..to.symbols],
-                caller: written.caller,
-                code: &self.code[from.code..to.code],
-                links: &self.links[from.links..to.links],
-                named: &self.names.list[from.names..to.names],
-                first_name: from.names,
-                names: &self.names,
-                lines: &self.lines[from.lines..to.lines],
-                scopes: &self.scopes[from.scopes..to.scopes],
-                variables: &self.variables[from.variables..to.variables],
-                spans: &self.spans[from.spans..to.spans],
-                bases: &self.bases[from.bases..to.bases],
-                first_span: from.spans,
-                saved: &self.saved[from.saved..to.saved],
-                returns: &self.returns[from.returns..to.returns],
-            ),
+        return WrittenFunction(
+            symbol: &self.symbols.as_str()[from.symbols..to.symbols],
+            caller: written.caller,
+            code: &self.code[from.code..to.code],
+            links: &self.links[from.links..to.links],
+            named: &self.names.list[from.names..to.names],
+            first_name: from.names,
+            names: &self.names,
+            lines: &self.lines[from.lines..to.lines],
+            scopes: &self.scopes[from.scopes..to.scopes],
+            variables: &self.variables[from.variables..to.variables],
+            spans: &self.spans[from.spans..to.spans],
+            bases: &self.bases[from.bases..to.bases],
+            first_span: from.spans,
+            saved: &self.saved[from.saved..to.saved],
+            returns: &self.returns[from.returns..to.returns],
         )
     }
 
@@ -222,7 +218,7 @@ impl<M: Machine> Writer<M> {
             returns: self.returns.len(),
             symbols: self.symbols.len(),
         )
-        self.functions.push(Written(item:, caller: caller(item, job.system), ends:, error:))
+        self.functions.push(Written(item:, caller: caller(item, job.system), ends:, error:))?
     }
 
     /// Adds what debug info tells of the function that the assembler holds.
@@ -278,7 +274,6 @@ impl<M: Machine> Writer<M> {
             let spans_end = first + located.spans_end
             self.variables.push(VariableAt(variable:, scope: located.scope, spans_end:))?
         }
-        Ok(())
     }
 
     /// Names what runs the program.
@@ -295,7 +290,7 @@ impl<M: Machine> Writer<M> {
             Some(runtime) => Some(self.names.function(.Instance(runtime))?),
             None => None,
         }
-        Ok(Main(runtime:, function:, status:))
+        return Main(runtime:, function:, status:)
     }
 
     /// Writes a function that no source file holds.
@@ -341,7 +336,7 @@ impl<M: Machine> Writer<M> {
             panic("the runtime is a few instructions")
         }
         assert(self.asm.code().rows.list.is_empty())
-        self.keep(job, item, None)
+        self.keep(job, item, None)?
     }
 
     /// Writes the code of a function into the assembler, in place of what it held.
@@ -386,7 +381,7 @@ impl<M: Machine> Writer<M> {
             emitter.emit()?
             if emitter.asm.finish()? {
                 self.buffers.spots.move_places(&self.asm.code().shifts)
-                return Ok(())
+                return
             }
         }
         fail .FunctionTooLarge(instance)
@@ -425,5 +420,4 @@ fn push_symbol(out: &mut String, program: &Program, item: Item) -> Result<(), Ou
         .SignalReturn => out.append("signal_return")?,
         .Instance(value) => out.append(instance_path(program, program.instances[value]))?,
     }
-    Ok(())
 }

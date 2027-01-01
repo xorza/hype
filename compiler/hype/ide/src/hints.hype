@@ -27,8 +27,8 @@ comptime LEN_MAX = 25_usize
 export fn hints(program: &Program, file: FileId, within: Span) -> Result<Vec<Hint>, OutOfMemory> {
     let heap = program.heap
     mut hints = Vec<Hint>.new(heap)
-    let names = names_of(program, file) else { return Ok(hints.move()) }
-    let editor = program.editor.as_ref() else { return Ok(hints.move()) }
+    let names = names_of(program, file) else { return hints.move() }
+    let editor = program.editor.as_ref() else { return hints.move() }
     let record = &editor.record
     let tokens = program.sources.ast(file).tokens()
     let text = program.sources.files()[file].text()
@@ -53,7 +53,7 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Result<Vec<Hin
         hints.push(hint(heap, tokens.span(text, token).end(), ty.move())?)?
     }
     hints.as_mut_slice().sort_by_key(|it| it.at)
-    Ok(hints.move())
+    return hints.move()
 }
 
 fn hint(heap: Heap, at: usize, ty: String) -> Result<Hint, OutOfMemory> {
@@ -69,9 +69,9 @@ fn hint(heap: Heap, at: usize, ty: String) -> Result<Hint, OutOfMemory> {
     }
     if text.len() > LEN_MAX && rest != "" {
         let text = String.from(heap, ": ${&text[..head_len]}${rest}")?
-        return Ok(Hint(at:, text: text.move(), ty: Some(ty.move())))
+        return Hint(at:, text: text.move(), ty: Some(ty.move()))
     }
-    Ok(Hint(at:, text: String.from(heap, ": ${text}")?, ty: None))
+    return Hint(at:, text: String.from(heap, ": ${text}")?, ty: None)
 }
 
 /// The names of a file whose types are written beside them.
@@ -91,5 +91,5 @@ fn typed_names(program: &Program, file: FileId) -> Result<Set<TokenId>, OutOfMem
             typed.insert(TokenId.new(token))?.drop()
         }
     }
-    Ok(typed.move())
+    return typed.move()
 }

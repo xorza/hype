@@ -17,5 +17,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     table.insert(first, 1)?.drop()
     Out.print(table[first])
     Out.print(table[second])
-    Ok(())
 }

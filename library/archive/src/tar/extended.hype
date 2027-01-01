@@ -38,7 +38,7 @@ impl<A: Alloc> Extended<A> {
                 fail .Unsupported(.SparseFile)
             }
         }
-        Ok(it.move())
+        return it.move()
     }
 
     /// Takes what `other` says, whatever was said before.
@@ -83,7 +83,7 @@ pub fn write_line<A: Alloc>(
     }
     out.push_all(String.from(alloc, "${len} ${key}=")?.as_str().as_bytes())?
     out.push_all(value.as_bytes())?
-    out.push(0x0a)
+    out.push(0x0a)?
 }
 
 fn digits(number: usize) -> usize {
@@ -108,7 +108,7 @@ fn line_of(bytes: &[u8]) -> Option<(key: &[u8], value: &[u8], len: usize)> {
     }
     let line = &bytes[space + 1..len - 1]
     let equals = line.position(&0x3d)?
-    Some((key: &line[..equals], value: &line[equals + 1..], len:))
+    return Some((key: &line[..equals], value: &line[equals + 1..], len:))
 }
 
 /// A number below 2^63 of nothing but digits.
@@ -123,7 +123,7 @@ fn digits_of(bytes: &[u8]) -> Option<u64> {
         }
         number = number * 10 + u64.from(*byte - 0x30)
     }
-    Some(number)
+    return Some(number)
 }
 
 /// Seconds since 1970, with a part of one behind a `.`, of which what is below a nanosecond is left out.
@@ -144,7 +144,7 @@ fn time_of(bytes: &[u8]) -> Option<Time> {
             ns = ns * 10 + if nth < part.len() { u32.from(part[nth] - 0x30) } else { 0 }
         }
     }
-    Some(
+    return Some(
         if !is_before {
             Time.from_unix(s, ns)
         } else if ns == 0 {

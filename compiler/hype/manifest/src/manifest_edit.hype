@@ -47,7 +47,7 @@ export fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> Result<String,
     }
     // On a line of its own, with none that is empty above it.
     edited.append("${text[from..end].trim_end()}\n${entry}\n${&text[end..]}")?
-    Ok(edited.move())
+    return edited.move()
 }
 
 fn is_before_comma(ast: &Ast, node: NodeId) -> bool {
@@ -85,7 +85,7 @@ fn field(ast: &Ast, text: &Str, fields: &[NodeId], wanted: &Str) -> Option<NodeI
             return Some(value)
         }
     }
-    None
+    return None
 }
 
 /// The text with other releases of some of its dependencies, `moved`, in the order they are written.
@@ -125,7 +125,7 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> Result<Strin
     }
     assert(next == moved.len())
     edited.append(&text[done..])?
-    Ok(edited.move())
+    return edited.move()
 }
 
 test "a dependency is added after the others" fn(heap: Heap) {

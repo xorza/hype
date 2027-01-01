@@ -10,7 +10,7 @@ pub struct UsedNames { pub module: Vec<TokenId>, pub names: Vec<TokenId> }
 
 /// What `item` names, where it is a `use`.
 pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Result<Option<UsedNames>, OutOfMemory> {
-    let .Use(path:, names: list) = ast.node(item) else { return Ok(None) }
+    let .Use(path:, names: list) = ast.node(item) else { return None }
     let tokens = ast.tokens()
     mut module = Vec<TokenId>.new(heap)
     for at in ast.first_token(path).index()..=ast.last_token(path).index() {
@@ -20,12 +20,12 @@ pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Result<Option<UsedName
     }
     mut names = Vec<TokenId>.new(heap)
     if list.is_empty() {
-        names.push((module.pop() else { return Ok(None) }))?
+        names.push((module.pop() else { return None }))?
     }
     for name in ast.list(list) {
         names.push(ast.first_token(*name))?
     }
-    Ok(Some(UsedNames(module: module.move(), names: names.move())))
+    return Some(UsedNames(module: module.move(), names: names.move()))
 }
 
 impl UsedNames {
@@ -40,7 +40,6 @@ impl UsedNames {
         for name in &self.names {
             into.push(self.path(heap, ast, text, *name)?)?
         }
-        Ok(())
     }
 
     pub fn path(
@@ -52,7 +51,7 @@ impl UsedNames {
     ) -> Result<String, OutOfMemory> {
         mut path = self.module_text(heap, ast, text)?
         path.append(token_text(ast.tokens(), text, name))?
-        Ok(path.move())
+        return path.move()
     }
 
     /// The names of the module, a dot after each.
@@ -67,6 +66,6 @@ impl UsedNames {
             module.append(token_text(ast.tokens(), text, *name))?
             module.append(".")?
         }
-        Ok(module.move())
+        return module.move()
     }
 }

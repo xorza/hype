@@ -158,7 +158,7 @@ local fn settle_body(checker: &mut Checker) -> Result<(), OutOfMemory> {
     settle_matched(checker)?
     settle_hidings(checker)?
     settle_crossings(checker)?
-    note_bindings(checker)
+    note_bindings(checker)?
 }
 
 /// The type `ty` stands for as the body ends. A variable in it is what nothing states, which is
@@ -167,9 +167,9 @@ local fn settled(checker: &mut Checker, ty: TyId) -> Result<TyId, OutOfMemory> {
     let ty = resolved(checker, ty)?
     if checker.names.program.types.facts(ty).holds_infer {
         checker.names.assert_reported().drop()
-        return Ok(checker.error)
+        return checker.error
     }
-    Ok(ty)
+    return ty
 }
 
 /// As [`settled`], for generic arguments: an error where one is.
@@ -178,7 +178,7 @@ fn settled_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Stopped> 
     if checker.names.program.types.args_facts(args).holds_infer {
         fail .Reported(checker.names.assert_reported())
     }
-    Ok(args)
+    return args
 }
 
 /// Notes that the name `binding`, which is declared here, is of a type not known yet, where it is. One that is made
@@ -188,7 +188,6 @@ local fn note_open(checker: &mut Checker, binding: BindingId) -> Result<(), OutO
     if checker.names.program.types.facts(ty).holds_infer && !is_noted(checker, ty)? {
         checker.body.pending.open_names.push(binding)?
     }
-    Ok(())
 }
 
 /// Whether each type that `ty` waits for is one that a name noted before waits for.
@@ -210,10 +209,10 @@ fn is_noted(checker: &mut Checker, ty: TyId) -> Result<bool, OutOfMemory> {
             }
         }
         if !is_noted {
-            return Ok(false)
+            return false
         }
     }
-    Ok(is_noted)
+    return is_noted
 }
 
 /// Tells of each name of the body whose type only a later line states. One that none does is told of where it is made.
@@ -229,7 +228,6 @@ fn tell_open_names(checker: &mut Checker) -> Result<(), OutOfMemory> {
         }
     }
     checker.body.pending.open_names.clear()
-    Ok(())
 }
 
 /// Whether `ty` is known where a value of it is used at `at`, which is reported where it is not. A name of no
@@ -240,14 +238,14 @@ local fn is_known_there(
     at: Location,
 ) -> Result<bool, OutOfMemory> {
     if !is_open(checker, ty)? {
-        return Ok(true)
+        return true
     }
     if checker.body.pending.open_names.is_empty() {
         checker.names.error(.Check(.TypeNotKnown(at)))?.drop()
         forget_ty(checker, ty)
-        return Ok(false)
+        return false
     }
-    Ok(true)
+    return true
 }
 
 /// Compares again the types put off, for as long as one tells more of another. One that
@@ -267,7 +265,7 @@ local fn settle_put_off(checker: &mut Checker) -> Result<(), OutOfMemory> {
         }
         // What is put off again is resolved, so each round but the last knows more of a type.
         if checker.body.pending.put_off.as_slice() == put_off.as_slice() {
-            return Ok(())
+            return
         }
     }
 }
@@ -296,7 +294,6 @@ local fn settle_wrong(checker: &mut Checker) -> Result<(), OutOfMemory> {
         }
     }
     checker.body.pending.put_off.truncate(count)
-    Ok(())
 }
 
 /// Makes a copy of each move of the body whose type is copied, as it is known now.
@@ -312,7 +309,6 @@ fn settle_moves(checker: &mut Checker) -> Result<(), OutOfMemory> {
         }
     }
     checker.body.pending.open_moves.clear()
-    Ok(())
 }
 
 /// The error of a value of `ty` that a statement at `at` would lose.
@@ -388,14 +384,13 @@ local fn settle_inferred(checker: &mut Checker) -> Result<(), OutOfMemory> {
         marked_arg(&mut checker.names, held)?
     }
     checker.body.pending.held.clear()
-    Ok(())
 }
 
 /// [`infer_stated`] of each call of the body, for as long as one tells of another. Each round makes a type
 /// known, of which there are as many as the body has.
 local fn settle_stated(checker: &mut Checker) -> Result<(), OutOfMemory> {
     if !checker.names.program.traits.has_stated {
-        return Ok(())
+        return
     }
     mut is_told = true
     while is_told {
@@ -406,7 +401,6 @@ local fn settle_stated(checker: &mut Checker) -> Result<(), OutOfMemory> {
             is_told = is_first && infer_stated(checker, callee, args, node)? || is_told
         }
     }
-    Ok(())
 }
 
 /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
@@ -426,7 +420,6 @@ local fn settle_obligations(checker: &mut Checker) -> Result<(), OutOfMemory> {
     }
     checker.body.pending.obligations = obligations.move()
     checker.body.pending.obligations.clear()
-    Ok(())
 }
 
 /// Takes the text pattern at `node`, where one stands there, for an error: nothing matches a value with it.
@@ -467,7 +460,6 @@ local fn settle_hidings(checker: &mut Checker) -> Result<(), OutOfMemory> {
         }
     }
     checker.body.pending.hidings.clear()
-    Ok(())
 }
 
 /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
@@ -480,7 +472,6 @@ local fn crosses(
     if threads != NO_THREADS {
         checker.body.pending.crossings.push(Crossing(ty:, threads:, node:))?
     }
-    Ok(())
 }
 
 /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
@@ -511,5 +502,4 @@ local fn settle_crossings(checker: &mut Checker) -> Result<(), OutOfMemory> {
         }
     }
     checker.body.pending.crossings.clear()
-    Ok(())
 }

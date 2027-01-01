@@ -81,7 +81,7 @@ impl<A: Alloc> TarReader<A> {
             self.doing = .Failed(why)
             fail why
         }
-        Ok(TarStep(read:, part: part.move()))
+        return TarStep(read:, part: part.move())
     }
 
     fn part(
@@ -96,7 +96,7 @@ impl<A: Alloc> TarReader<A> {
                         self.at = self.read
                     }
                     if !self.hold(input, read, BLOCK)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     let is_empty = is_zeros(&self.held)
                     if is_empty && self.next is Some(_) {
@@ -118,11 +118,11 @@ impl<A: Alloc> TarReader<A> {
                         self.doing = .Extended(more)
                         continue
                     }
-                    return Ok(.Entry(self.entry(head.move())?))
+                    return .Entry(self.entry(head.move())?)
                 },
                 .Extended(more) => {
                     if !self.hold(input, read, usize.from(self.left + self.filling))? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.extend(more)?
                     self.held.clear()
@@ -135,21 +135,21 @@ impl<A: Alloc> TarReader<A> {
                     }
                     let bytes = self.pass(input, read, self.left)
                     if bytes.is_empty() {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.left -= u64.from(bytes.len())
-                    return Ok(.Bytes(bytes))
+                    return .Bytes(bytes)
                 },
                 .Filling => {
                     self.filling -= u64.from(self.pass(input, read, self.filling).len())
                     if self.filling > 0 {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.doing = .Head
                 },
                 .HalfEnd => {
                     if !self.hold(input, read, BLOCK)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     if !is_zeros(&self.held) {
                         fail .Malformed(0)
@@ -164,7 +164,7 @@ impl<A: Alloc> TarReader<A> {
                         }
                         self.at += 1
                     }
-                    return Ok(.End)
+                    return .End
                 },
                 .Failed(why) => fail why,
             }
@@ -188,7 +188,7 @@ impl<A: Alloc> TarReader<A> {
     ) -> Result<bool, OutOfMemory> {
         let bytes = self.pass(input, read, u64.from(len - self.held.len()))
         self.held.push_all(bytes)?
-        Ok(self.held.len() == len)
+        return self.held.len() == len
     }
 
     /// Takes what is held for what is said of the next file, or of all.
@@ -199,7 +199,7 @@ impl<A: Alloc> TarReader<A> {
                 fail .Malformed(0)
             }
             self.all.replace(Extended.read(self.alloc, bytes)?)
-            return Ok(())
+            return
         }
         let said = if more is .Lines {
             Extended.read(self.alloc, bytes)?
@@ -227,7 +227,6 @@ impl<A: Alloc> TarReader<A> {
             },
             None => self.next = Some(said.move()),
         }
-        Ok(())
     }
 
     /// The file that a head is of, by all that was said of it. The one place that tells its name and how long it is.
@@ -281,14 +280,12 @@ impl<A: Alloc> TarReader<A> {
         self.left = size
         self.filling = filling_of(size)
         self.doing = .Bytes
-        Ok(
-            Entry(
-                name: name.move(),
-                is_program: head.is_program && kind is .File | .SameAs(_),
-                kind: kind.move(),
-                modified: modified else Time.from_unix(head.modified_s, 0),
-                size:,
-            ),
+        return Entry(
+            name: name.move(),
+            is_program: head.is_program && kind is .File | .SameAs(_),
+            kind: kind.move(),
+            modified: modified else Time.from_unix(head.modified_s, 0),
+            size:,
         )
     }
 }

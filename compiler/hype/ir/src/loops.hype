@@ -75,12 +75,11 @@ impl Loops {
                 }
             }
         }
-        Ok(())
     }
 
     /// The innermost loop a block is in.
     export fn of(self: &Self, block: BlockId) -> Option<Loop> {
-        self.of[block.index()].map(|nth| self.list[nth])
+        return self.of[block.index()].map(|nth| self.list[nth])
     }
 
     /// The outermost loop found so far that a block is in.
@@ -100,7 +99,7 @@ struct Ends { first: usize, last: usize }
 /// The loop a block is in.
 @when(test)
 fn around(loops: &Loops, block: usize) -> Option<Ends> {
-    loops
+    return loops
         .of(BlockId.new(block))
         .map(|found| Ends(first: found.header.index(), last: found.last.index()))
 }

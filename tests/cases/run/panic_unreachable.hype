@@ -32,7 +32,7 @@ fn half(n: i64) -> Option<f64> {
     if n % 2 != 0 {
         unreachable()
     }
-    Some(f64.from(n) / 2.0)
+    return Some(f64.from(n) / 2.0)
 }
 
 fn main{Out}() {

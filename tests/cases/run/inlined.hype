@@ -55,7 +55,7 @@ fn found(values: &Array<i64, 3>, wanted: i64) -> Option<usize> {
             return Some(at)
         }
     }
-    None
+    return None
 }
 
 fn less(a: u8, b: u8) -> u8 {

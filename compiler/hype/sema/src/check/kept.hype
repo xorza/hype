@@ -43,7 +43,6 @@ local fn note_asked(
     for closure in closures {
         program.type_ids.note_function(*closure)?
     }
-    Ok(())
 }
 
 /// Which package has the body of `def` among its own: that of its definition, or of an instance of a function that reflects
@@ -51,9 +50,9 @@ local fn note_asked(
 /// there is none.
 fn home_of(program: &Program, def: DefId) -> Result<Option<PackageId>, OutOfMemory> {
     if program.is_declared(def) {
-        return Ok(Some(program.package_of(def)))
+        return Some(program.package_of(def))
     }
-    let instance = specialized(program, def) else { return Ok(None) }
+    let instance = specialized(program, def) else { return None }
     mut named = Vec.from(program.heap, [program.package_of(instance.def)])?
     for arg in &program.types.args[instance.args] {
         push_packages(program, *arg, &mut named)?
@@ -66,7 +65,7 @@ fn home_of(program: &Program, def: DefId) -> Result<Option<PackageId>, OutOfMemo
         }
     }
     let knows_all = named.iter().try_all(|package| sources.knows(program.heap, home, *package))?
-    Ok(knows_all.then(|| home))
+    return knows_all.then(|| home)
 }
 
 /// Adds the package of each definition that `arg` names to `packages`.
@@ -77,7 +76,7 @@ fn push_packages(
 ) -> Result<(), OutOfMemory> {
     let ty = match arg {
         .Ty(ty) => ty,
-        .Value(_) => return Ok(()),
+        .Value(_) => return,
     }
     match program.types[ty] {
         .Adt(def:, ..) | .Closure(ClosureTy(def:, ..)) | .Dyn(DynTy(def:, ..)) =>
@@ -87,10 +86,9 @@ fn push_packages(
     program.types
         .any_part(ty, |part| {
             push_packages(program, part, packages)?
-            Ok(false)
+            return false
         })?
         .drop()
-    Ok(())
 }
 
 /// Leaves the body of the function `def`, which is right, with `closures` in it, where the program leaves those of its
@@ -101,16 +99,16 @@ local fn leave_body(
     closures: &[DefId],
 ) -> Result<(), OutOfMemory> {
     if program.bodies.left is None {
-        return Ok(())
+        return
     }
-    let package = home_of(program, def)? else { return Ok(()) }
+    let package = home_of(program, def)? else { return }
     if program.sources.packages[package].is_built() ||
             program.sources.core == Some(package) ||
             program.sources.packages[package].is_proven() {
-        return Ok(())
+        return
     }
     let heap = program.heap
-    mut left = replace(&mut program.bodies.left, None) else { return Ok(()) }
+    mut left = replace(&mut program.bodies.left, None) else { return }
     let rows = left.get_or_make(package, || BodyRows.new(heap))?
     let declared = program.sources.packages[package].declared
     let instance = specialized(program, def)
@@ -123,7 +121,6 @@ local fn leave_body(
         rows.push_body(place, &bytes)?
     }
     program.bodies.left = Some(left.move())
-    Ok(())
 }
 
 /// The body of the function `def` and those of `closures` in it, after the instance that it is of where it is one's, or `None`
@@ -155,7 +152,7 @@ fn body_bytes(
     }
     body_of(program, def).write(&mut to)?
     let BodyWriter(bytes:, is_shared:, ..) = to.move()
-    Ok(if is_shared { Some(bytes.move()) } else { None })
+    return if is_shared { Some(bytes.move()) } else { None }
 }
 
 /// The body of a function or a closure that is checked: with its parameters in it where it has any, and that of its one
@@ -180,17 +177,17 @@ fn instance_of(program: &Program, def: DefId) -> InstanceId {
 /// Takes the body of the function `def` from those that a program before this one left. Gives whether it is there.
 local fn take_body(program: &mut Program, def: DefId) -> Result<bool, OutOfMemory> {
     if program.bodies.taken.is_empty() {
-        return Ok(false)
+        return false
     }
-    let package = home_of(program, def)? else { return Ok(false) }
+    let package = home_of(program, def)? else { return false }
     let heap = program.heap
-    let kept = program.bodies.taken.get_mut(&package) else { return Ok(false) }
+    let kept = program.bodies.taken.get_mut(&package) else { return false }
     // What reads a body asks for no other.
     mut kept = replace(kept, KeptBodies.none(heap))
     if !kept.is_in_order {
         if !is_in_order(program, &mut kept)? {
             program.bodies.taken.remove(&package).drop()
-            return Ok(false)
+            return false
         }
         kept.is_in_order = true
     }
@@ -222,7 +219,7 @@ local fn take_body(program: &mut Program, def: DefId) -> Result<bool, OutOfMemor
         fill(program, *ty, &NO_BOUNDS)?
     }
     if bodies.is_empty() {
-        return Ok(false)
+        return false
     }
     let declared = match specialized(program, def) {
         Some(instance) => instance.def,
@@ -245,7 +242,7 @@ local fn take_body(program: &mut Program, def: DefId) -> Result<bool, OutOfMemor
         }
         program.defs.bodies[def] = .Done(Ok(.Kept))
     }
-    Ok(true)
+    return true
 }
 
 /// The instances whose bodies `kept` has, past those of the `declared_count` definitions of its package. `met` gets
@@ -262,7 +259,7 @@ fn instances_of(
         let instance = Instance.read(&mut from)?
         instances.insert(instance, Placed(place: body.place, start: from.at))?
     }
-    Ok(instances.move())
+    return instances.move()
 }
 
 /// Reads `body`, of the function `def`, after the bodies of the closures in it, which are declared. `met` gets what
@@ -301,7 +298,7 @@ fn read_bodies(
         bodies.push((def: closure, mir: Mir.read(&mut from)?))?
     }
     bodies.push((def:, mir: Mir.read(&mut from)?))?
-    Ok(bodies.move())
+    return bodies.move()
 }
 
 /// Whether the packages that `kept` names are declared in the order here that they were in where it was written. What
@@ -315,11 +312,11 @@ fn is_in_order(program: &mut Program, kept: &mut KeptBodies) -> Result<bool, Out
         let package = BodyReader.new(program, kept, &mut met, nowhere).package(*row)?
         let first = program.sources.packages[package].declared.start()
         if first < next {
-            return Ok(false)
+            return false
         }
         next = first
     }
-    Ok(true)
+    return true
 }
 
 /// A program of `main` that depends on `lib`, which depends on two packages that know nothing of each other, the second one's
@@ -372,14 +369,14 @@ fn four_packages(
         let path = String.from(heap, "${name}/src/${name}.hype")?
         program.add_module(package, &[name], file_of(heap, &path, text)?)?.drop()
     }
-    Ok((program: program.move(), lib: near))
+    return (program: program.move(), lib: near)
 }
 
 /// The names of the functions of `package` whose bodies `program` has from another, or has not.
 @when(test)
 fn names_of(program: &Program, package: PackageId, are_left: bool) -> Result<String, OutOfMemory> {
     mut names = String.new(program.heap)
-    let kept = program.bodies.taken.get(&package) else { return Ok(names.move()) }
+    let kept = program.bodies.taken.get(&package) else { return names.move() }
     let declared = program.sources.packages[package].declared
     for place in 0..declared.len() {
         let def = DefId.new(declared.start() + place)
@@ -387,7 +384,7 @@ fn names_of(program: &Program, package: PackageId, are_left: bool) -> Result<Str
             names.append("${&program.symbols[program.defs[def].name]} ")?
         }
     }
-    Ok(names.move())
+    return names.move()
 }
 
 /// The instances of functions that reflect whose bodies `program` has of `package` from another.
@@ -407,7 +404,7 @@ fn instances_left(program: &Program, package: PackageId) -> Result<String, OutOf
     for name in &names {
         all.append("${name} ")?
     }
-    Ok(all.move())
+    return all.move()
 }
 
 test "a body that another program checked is as one that is checked" fn(heap: Heap) {

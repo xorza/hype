@@ -29,5 +29,4 @@ fn main{Fs, Out}() -> Result<(), IoError> {
     defer file.move().close{Fs}()
     mut byte = [0_u8]
     Out.print(file.read{Fs}(&mut byte)?)
-    Ok(())
 }

@@ -29,7 +29,7 @@ fn kept(heap: Heap, bytes: &[u8], effort: Effort) -> Result<usize, OutOfMemory> 
         |part, whole| Ok(taken(unpacker.step(part)?, whole)?),
     ) catch _ { panic("it is not read back in parts") }
     assert(parts.as_slice() == bytes)
-    Ok(packed.len())
+    return packed.len()
 }
 
 test "what is packed is what is read, however long it is" fn(heap: Heap) {

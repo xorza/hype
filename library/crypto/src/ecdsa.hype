@@ -52,7 +52,7 @@ impl Signature {
 impl PublicKey {
     /// The key that the uncompressed encoding `q` is of, or `None` where it is none, as a compressed one.
     export fn from_bytes(curve: Curve, q: &[u8]) -> Option<PublicKey> {
-        Some(
+        return Some(
             PublicKey(curve:, q: match curve {
                 .P256 => encoded_point<P256Point>(q)?,
                 .P384 => encoded_point<P384Point>(q)?,
@@ -97,8 +97,8 @@ impl PrivateKey {
     /// The key of the fixed-length big-endian encoding `d` of the private scalar, or `None` where that is not of the curve's
     /// order's length, 0, or not below the order.
     export fn from_bytes(curve: Curve, d: &[u8]) -> Option<PrivateKey> {
-        even_timing(|| {
-            Some(
+        return even_timing(|| {
+            return Some(
                 PrivateKey(
                     public_key: PublicKey(curve:, q: match curve {
                         .P256 => public_point<P256Point>(d)?,
@@ -229,14 +229,14 @@ fn encoded_point<P: Point>(q: &[u8]) -> Option<KeyBytes> {
     if q.is_empty() || q[0] != 4 {
         return None
     }
-    Some(P.from_bytes(q)?.bytes())
+    return Some(P.from_bytes(q)?.bytes())
 }
 
 fn public_point<P: Order>(d: &[u8]) -> Option<KeyBytes> {
     if d.len() != P.element_len() || Nat.from_bytes(d, P.n())?.is_zero() == 1 {
         return None
     }
-    Some(P.scalar_base_mult(d).bytes())
+    return Some(P.scalar_base_mult(d).bytes())
 }
 
 fn generate<P: Order>{Random}(curve: Curve) -> PrivateKey {
@@ -264,7 +264,7 @@ fn random_point<P: Order>(b: &[u8]) -> Option<(k: Secret<Nat<LIMBS>>, p: P)> {
     if k.value.is_zero() == 1 {
         return None
     }
-    Some((k: k.move(), p: P.scalar_base_mult(b)))
+    return Some((k: k.move(), p: P.scalar_base_mult(b)))
 }
 
 fn secret_number<P: Order, H: Hash>(drbg: &mut HmacDrbg<H>) -> (k: Secret<Nat<LIMBS>>, p: P) {
@@ -356,7 +356,7 @@ fn verify<P: Order>(key: &PublicKey, digest: &[u8], signature: &[u8]) -> Option<
     let rx = p1.add(&p2).bytes_x()?
 
     let v = Nat.from_overflowing_bytes(rx.as_slice(), n)?
-    if v.equal(&r) == 1 { Some(()) } else { None }
+    return if v.equal(&r) == 1 { Some(()) } else { None }
 }
 
 fn encode_signature(r: &[u8], s: &[u8]) -> Signature {
@@ -382,7 +382,7 @@ fn parse_signature(sig: &[u8]) -> Option<(r: &[u8], s: &[u8])> {
     if !inner.is_empty() {
         return None
     }
-    Some((r:, s:))
+    return Some((r:, s:))
 }
 
 /// The key, the point and the signatures of RFC 6979, and one of a digest whose first number is above the order.

@@ -45,7 +45,7 @@ export fn write<T: Encode, A: Alloc>(
 ) -> Result<String<A>, WriteError> {
     mut out = String.new(alloc)
     write_to(alloc, value, layout, &mut out)?
-    Ok(out.move())
+    return out.move()
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was.
@@ -58,22 +58,22 @@ export fn write_to<T: Encode, A: Alloc>(
     let start = out.len()
     mut to = JsonSink.new(alloc, replace(out, String.new(alloc)), layout)
     value.encode(&mut to)
-    to.move().finish(out, start)
+    to.move().finish(out, start)?
 }
 
 /// The value that `text` is. A member of an object that no field has the name of is passed.
 export fn read<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
-    read_with(heap, text, .Passed)
+    return read_with(heap, text, .Passed)?
 }
 
 /// The value that `text` is, where every member of an object is a field.
 export fn read_strict<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
-    read_with(heap, text, .Refused)
+    return read_with(heap, text, .Refused)?
 }
 
 fn read_with<T: Decode>(heap: Heap, text: &Str, extra: Extra) -> Result<T, ReadError> {
     mut from = JsonSource.new(heap, text, extra)
     let value = T.decode(&mut from) catch error { fail error.move().in_text(text) }
     from.finish() catch error { fail error.move().in_text(text) }
-    Ok(value.move())
+    return value.move()
 }

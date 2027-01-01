@@ -105,7 +105,7 @@ impl Pools {
     /// Room for `size` bytes in a block that is there. None where one has to be added.
     pub fn find(self: &mut Self, kind: Kind, size: u64) -> Result<Option<Place>, OutOfMemory> {
         let units = units_of(size)
-        let at = self.pools.iter().position(|it| it.kind == kind) else { return Ok(None) }
+        let at = self.pools.iter().position(|it| it.kind == kind) else { return None }
         let blocks = &mut self.pools[at].blocks
         for block in 0..blocks.len() {
             let range = match &mut blocks[block] {
@@ -113,10 +113,10 @@ impl Pools {
                 _ => None,
             }
             if range is Some(_) {
-                return Ok(Some(Place(pool: at, block:, range:)))
+                return Some(Place(pool: at, block:, range:))
             }
         }
-        Ok(None)
+        return None
     }
 
     /// Has the driver's new block, which has room for `size` bytes, and gives its first part.
@@ -156,7 +156,7 @@ impl Pools {
                 blocks.len() - 1
             },
         }
-        Ok(Place(pool: at, block: place, range:))
+        return Place(pool: at, block: place, range:)
     }
 
     /// Takes back what the GPU is done with, and gives the block that is to be ended for it.
@@ -181,7 +181,7 @@ impl Pools {
             return None
         }
         let block = mem.replace(&mut blocks[place.block], None)?
-        Some(block.handles)
+        return Some(block.handles)
     }
 
     /// Lets go of a block that nothing is in, which is to be ended.
@@ -194,7 +194,7 @@ impl Pools {
                 }
             }
         }
-        None
+        return None
     }
 
     /// Lets go of any block, which is to be ended, as nothing is used any more.
@@ -206,7 +206,7 @@ impl Pools {
                 }
             }
         }
-        None
+        return None
     }
 
     pub fn handles(self: &Self, place: Place) -> BlockHandles {
@@ -235,7 +235,7 @@ impl BlockSize {
             Some(.Alone(_)) => return None,
             _ => return Some(.Alone(u64.from(units_of(size)) * UNIT)),
         }
-        Some(.Shared(shared))
+        return Some(.Shared(shared))
     }
 
     pub fn bytes(self: Self) -> u64 {
@@ -282,7 +282,7 @@ test "a block is asked for in smaller sizes, and then as large as what is needed
             sizes.push(next)?
             last = Some(next)
         }
-        Ok(sizes.move())
+        return sizes.move()
     }
     let shared = |mib: u64| BlockSize.Shared(mib * MIB)
     let small = sizes(1)?

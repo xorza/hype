@@ -27,11 +27,11 @@ fn sample(heap: Heap) -> Vec<u8> {
 fn fresh{Fs}(heap: Heap, name: &Str) -> Result<String, OutOfMemory> {
     let folder = path.join(heap, "build/extract", name)?
     Fs.remove_all(heap, &folder).drop()
-    Ok(folder.move())
+    return folder.move()
 }
 
 fn text{Fs}(heap: Heap, folder: &Str, name: &Str) -> Result<String, IoError> {
-    Fs.read_text(heap, &path.join(heap, folder, name)?)
+    return Fs.read_text(heap, &path.join(heap, folder, name)?)?
 }
 
 /// A line for each entry, by its kind and name: `d` for a folder, `f` for a file of `text`, `l` for a link and `s` for the same file, which
@@ -49,17 +49,17 @@ fn tar(heap: Heap, lines: &Str) -> Result<Vec<u8>, OutOfMemory> {
         }
         writer.add(&Entry(name: String.from(heap, before)?, kind: kind.move()), bytes.as_bytes())?
     }
-    writer.move().finish()
+    return writer.move().finish()?
 }
 
 /// What stands in the way, in a line.
 fn told(heap: Heap, done: &Result<(), ExtractError>) -> Result<String, OutOfMemory> {
-    match done {
-        Ok(_) => String.from(heap, "done"),
-        Err(.BadName(name)) => String.from(heap, "name ${*name}"),
-        Err(.BadLink(name:, to:)) => String.from(heap, "link ${*name}>${*to}"),
-        Err(.NameTaken(name)) => String.from(heap, "taken ${*name}"),
-        Err(why) => String.from(heap, "${*why}"),
+    return match done {
+        Ok(_) => String.from(heap, "done")?,
+        Err(.BadName(name)) => String.from(heap, "name ${*name}")?,
+        Err(.BadLink(name:, to:)) => String.from(heap, "link ${*name}>${*to}")?,
+        Err(.NameTaken(name)) => String.from(heap, "taken ${*name}")?,
+        Err(why) => String.from(heap, "${*why}")?,
     }
 }
 
@@ -67,12 +67,12 @@ fn told(heap: Heap, done: &Result<(), ExtractError>) -> Result<String, OutOfMemo
 fn may_link{Fs}(heap: Heap, name: &Str) -> Result<bool, OutOfMemory> {
     let folder = fresh(heap, name)?
     assert(Fs.make_folders(&folder) == Ok(()))
-    match Fs.make_link(&path.join(heap, &folder, "link")?, "none") {
-        Ok(_) => Ok(true),
+    return match Fs.make_link(&path.join(heap, &folder, "link")?, "none") {
+        Ok(_) => true,
         Err(why) => {
             assert(target.os == .Windows)
             assert(why == .NoPermission)
-            Ok(false)
+            false
         },
     }
 }
@@ -140,7 +140,7 @@ fn in_pieces{Fs}(heap: Heap, bytes: &[u8], len: usize, folder: &Str) -> Result<(
         extractor = extractor.move().add(&rest[..len])?
         rest = &rest[len..]
     }
-    extractor.move().finish()
+    extractor.move().finish()?
 }
 
 fn names{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
@@ -152,7 +152,7 @@ fn names{Fs}(heap: Heap, folder: &Str) -> Result<String, IoError> {
         }
         all.append(name.as_str())?
     }
-    Ok(all.move())
+    return all.move()
 }
 
 test "a zip is unpacked by each of its methods" fn{Fs}(heap: Heap) {
@@ -388,7 +388,7 @@ fn expect{Fs}(heap: Heap, name: &Str, lines: &Str, expected: &Str) -> Result<(),
     let done = extract(heap, &bytes, &folder, LIMITS)
     assert(told(heap, &done)?.as_str() == expected)
     assert(names(heap, above)?.as_str() == "in")
-    Fs.remove_all(heap, above)
+    Fs.remove_all(heap, above)?
 }
 
 test "of two names that a disk sees no difference between the second is taken" fn{Fs}(heap: Heap) {

@@ -27,16 +27,14 @@ pub fn anchor_from_trusted_cert(cert: &[u8]) -> Result<TrustAnchor, Error> {
     // a version 1 certificate if parsing a v3 one fails for its version.
     let cert = Cert.for_trust_anchor(cert) catch error {
         if error is .UnsupportedCertVersion {
-            return Ok(extract_trust_anchor_from_v1_cert_der(cert) catch _ { fail .BadDer })
+            return extract_trust_anchor_from_v1_cert_der(cert) catch _ { fail .BadDer }
         }
         fail error
     }
-    Ok(
-        TrustAnchor(
-            subject: cert.subject,
-            subject_public_key_info: cert.spki,
-            name_constraints: cert.name_constraints,
-        ),
+    return TrustAnchor(
+        subject: cert.subject,
+        subject_public_key_info: cert.spki,
+        name_constraints: cert.name_constraints,
     )
 }
 
@@ -70,10 +68,9 @@ fn extract_trust_anchor_from_v1_cert_der(cert_der: &[u8]) -> Result<TrustAnchor,
     skip(&mut signed, der.BIT_STRING)?
     signed.end(.TrailingData)?
     outer.end(.TrailingData)?
-    Ok(TrustAnchor(subject:, subject_public_key_info: spki, name_constraints: None))
+    return TrustAnchor(subject:, subject_public_key_info: spki, name_constraints: None)
 }
 
 fn skip(input: &mut Reader, tag: u8) -> Result<(), Error> {
     let _ = der.expect_tag(input, tag)?
-    Ok(())
 }

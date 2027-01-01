@@ -25,7 +25,7 @@ impl SyntaxError {
     /// The error as a reader sees it, in the file it is of.
     export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Result<Diagnostic, OutOfMemory> {
         let place = Place.Span(Location(file:, span: self.at))
-        Ok(Diagnostic.error(heap, place, self.kind.message(heap)?))
+        return Diagnostic.error(heap, place, self.kind.message(heap)?)
     }
 }
 
@@ -213,7 +213,7 @@ impl Expected {
 impl SyntaxErrorKind {
     /// The error as a reader sees it.
     export fn message(self: Self, heap: Heap) -> Result<String, OutOfMemory> {
-        String.from(heap, Message(kind: self))
+        return String.from(heap, Message(kind: self))?
     }
 }
 

@@ -42,7 +42,7 @@ export fn read<A: Alloc>(alloc: A, text: &Str) -> Result<Vec<u8, A>, TextError> 
     // Of an odd one the last digit has no byte, and the text is told to end too early.
     mut bytes = Vec.filled(alloc, text.len() / 2 + text.len() % 2, 0_u8)?
     read_into(text, &mut bytes)?
-    Ok(bytes.move())
+    return bytes.move()
 }
 
 /// As `read`, of a text that writes just as many bytes as `into` has. It may have written some where it fails.
@@ -64,7 +64,6 @@ export fn read_into(text: &Str, into: &mut [u8]) -> Result<(), TextError> {
         }
         into[at] = high << 4 | low
     }
-    Ok(())
 }
 
 /// What the digit at `at` stands for.
@@ -72,7 +71,7 @@ pub fn digit(digits: &[u8], at: usize) -> Result<u8, TextError> {
     if digits.get(at) is Some(byte) {
         let value = VALUES[usize.from(*byte)]
         if value != NONE {
-            return Ok(value)
+            return value
         }
     }
     fail .Wrong(min(at, digits.len()))

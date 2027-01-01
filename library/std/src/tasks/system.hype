@@ -116,7 +116,9 @@ impl Tasks for SystemTasks {
                 scheduler.put_new(task)
             }
             end_group(at).await()
-            if is_short { fail OutOfMemory() } else { Ok(()) }
+            if is_short {
+                fail OutOfMemory()
+            }
         }
     }
 
@@ -185,7 +187,7 @@ impl Tasks for SystemTasks {
                     fail .Stopped
                 }
                 if !scheduler.is_set(at) {
-                    return Ok(())
+                    return
                 }
                 end_turn().await()
             }
@@ -203,7 +205,7 @@ async fn job_at(
     if nth == tasks.len() {
         tasks.push(Box.new(heap, None)?)?
     }
-    next(nth).await()
+    return next(nth).await()?
 }
 
 /// Waits until each task of a group has ended, and closes it.
@@ -297,7 +299,7 @@ test "items that come one at a time are run at once" async fn{Clock, Tasks}(heap
             }
             Tasks.sleep(Duration.from_ms(1)).await().drop()
             left -= 1
-            Some(left)
+            return Some(left)
         },
         async |_| {
             running.add(1).drop()

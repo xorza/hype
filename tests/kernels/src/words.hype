@@ -19,7 +19,7 @@ pub fn words(heap: Heap, count: usize) -> Result<Vec<u64>, OutOfMemory> {
         state = mixed(state)
         words.push(state)?
     }
-    Ok(words.move())
+    return words.move()
 }
 
 test "a hash is made of each word in turn" fn() {

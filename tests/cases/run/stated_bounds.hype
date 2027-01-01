@@ -21,7 +21,7 @@ impl Iterator for Counted {
             return None
         }
         self.next += 1
-        Some(self.next)
+        return Some(self.next)
     }
 }
 fn of() -> Counted {
@@ -35,7 +35,7 @@ fn total<@unsized I: Iterator<Item = i32>>(it: &mut I) -> i32 {
     }
 }
 fn first<T, I: Iterator<Item = T>>(it: &mut I) -> Option<T> {
-    it.next()
+    return it.next()
 }
 fn summed<T, I: Iterator<Item = T>>(it: &mut I, of: &fn(T) -> i32) -> i32 {
     mut sum = 0_i32
@@ -48,7 +48,7 @@ fn collected<T: Copy, I: Iterator<Item = T>>(heap: Heap, mut it: I) -> Result<Ve
     loop {
         all.push(it.next() else { break })?
     }
-    Ok(all.move())
+    return all.move()
 }
 
 // A trait that builds on what states one has it so, as its `dyn` does with nothing stated there.
@@ -68,10 +68,10 @@ impl<T, I: Iterator<Item = T>> Gives<T> for I { }
 trait Passes<T>: Gives<T> { }
 impl<T, I: Gives<T>> Passes<T> for I { }
 fn given<T, I: Gives<T>>(it: &mut I) -> Option<T> {
-    it.next()
+    return it.next()
 }
 fn passed<T, I: Passes<T>>(it: &mut I) -> Option<T> {
-    it.next()
+    return it.next()
 }
 
 fn all<N: Numbers>(it: &mut N) -> i32 {
@@ -201,5 +201,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut nested = (1_u8..4).zip(5_u8..9).zip(7_u8..9)
     Out.print("${zipped(&mut flat)} ${twice(&mut nested)}")
     Out.print("${captured(0_u8..3)} ${captured(0_u8..0)} ${counted(0_u8..5)}")
-    Ok(())
 }

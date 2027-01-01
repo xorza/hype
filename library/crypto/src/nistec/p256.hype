@@ -210,7 +210,7 @@ impl Point for P256Point {
             return Some(P256Point(x:, y:, z: P256Element.one()))
         }
 
-        None
+        return None
     }
 
     fn bytes(self: &Self) -> KeyBytes {
@@ -236,7 +236,7 @@ impl Point for P256Point {
 
         mut out = KeyBytes.new()
         out.append(&self.x.mul(&self.z.invert()).bytes())
-        Some(out)
+        return Some(out)
     }
 
     fn add(self: &Self, other: &P256Point) -> P256Point {

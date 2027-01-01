@@ -61,7 +61,7 @@ impl Layout {
             return None
         }
         let align = max(self.align, field.align)
-        Some((layout: Layout(size: offset + field.size, align:), offset:))
+        return Some((layout: Layout(size: offset + field.size, align:), offset:))
     }
 
     /// These fields and one of the layout `field`, where those of a larger alignment lie before: each is a
@@ -70,7 +70,7 @@ impl Layout {
         if field.size > SIZE_MAX - self.size {
             return None
         }
-        Some(Layout(size: self.size + field.size, align: max(self.align, field.align)))
+        return Some(Layout(size: self.size + field.size, align: max(self.align, field.align)))
     }
 
     /// Of `count` values of this layout, one after another, as an array lays them out:
@@ -81,12 +81,12 @@ impl Layout {
         if count != 0 && stride > SIZE_MAX / count {
             return None
         }
-        Some(Layout(size: stride * count, align: self.align))
+        return Some(Layout(size: stride * count, align: self.align))
     }
 
     /// With the size rounded up to the alignment, so values stand one after another.
     pub fn pad_to_align(self: Self) -> Option<Layout> {
-        Some(Layout(size: rounded_up(self.size, self.align)?, align: self.align))
+        return Some(Layout(size: rounded_up(self.size, self.align)?, align: self.align))
     }
 }
 
@@ -94,7 +94,7 @@ impl Layout {
 /// `SIZE_MAX`.
 pub fn rounded_up(size: u64, align: u64) -> Option<u64> {
     let rounded = (size + align - 1) / align * align
-    (rounded <= SIZE_MAX).then(|| rounded)
+    return (rounded <= SIZE_MAX).then(|| rounded)
 }
 
 test "an integer is held in the bytes that hold its bits" fn() {

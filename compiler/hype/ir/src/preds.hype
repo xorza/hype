@@ -16,7 +16,7 @@ impl Preds {
                     give(to.index(), block)
                 }
             }
-        })
+        })?
     }
 
     export fn of(self: &Self, block: BlockId) -> &[BlockId] {

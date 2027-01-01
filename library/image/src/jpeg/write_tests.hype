@@ -45,14 +45,14 @@ fn slope(heap: Heap, channels: Channels, is_wide: bool) -> Result<Image, OutOfMe
         }
     }
     if !is_wide {
-        return Ok(Image.new(9, 5, channels, .Bits8(narrow.move())))
+        return Image.new(9, 5, channels, .Bits8(narrow.move()))
     }
     mut wide = Vec<u16>.new(heap)
     for sample in &narrow {
         // It is 128 at the most from the middle, which is the same number of 8 bits.
         wide.push(if *sample == 255 { 0xffff } else { u16.from(*sample) * 257 + 128 })?
     }
-    Ok(Image.new(9, 5, channels, .Bits16(wide.move())))
+    return Image.new(9, 5, channels, .Bits16(wide.move()))
 }
 
 test "an alpha that hides nothing and the lower bits are left out" fn(heap: Heap) {

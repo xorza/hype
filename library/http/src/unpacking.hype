@@ -25,16 +25,16 @@ enum Unpacker<A: Alloc = Heap> {
 
 impl<A: Alloc> Unpacker<A> {
     fn new(alloc: A, by: PackedBy) -> Result<Unpacker<A>, OutOfMemory> {
-        match by {
-            .Gzip => Ok(.Gzip(deflate.Unpacker.new(alloc, .Gzip)?)),
-            .Zstd => Ok(.Zstd(zstd.Unpacker.new(alloc, ZSTD_WINDOW_MAX)?)),
+        return match by {
+            .Gzip => .Gzip(deflate.Unpacker.new(alloc, .Gzip)?),
+            .Zstd => .Zstd(zstd.Unpacker.new(alloc, ZSTD_WINDOW_MAX)?),
         }
     }
 
     fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> {
-        match self {
-            .Gzip(unpacker) => unpacker.step(input),
-            .Zstd(unpacker) => unpacker.step(input),
+        return match self {
+            .Gzip(unpacker) => unpacker.step(input)?,
+            .Zstd(unpacker) => unpacker.step(input)?,
         }
     }
 }
@@ -77,7 +77,7 @@ impl<A: Alloc> Unpacking<A> {
                 ),
             )
             .drop()
-        Ok(Unpacking(turn: turn.move()))
+        return Unpacking(turn: turn.move())
     }
 
     /// Fills `into` from its start with the next of what `way` brings, unpacked, and gives how many bytes that is: 0 at its end.
@@ -85,7 +85,7 @@ impl<A: Alloc> Unpacking<A> {
         mut packed = self.turn.receive().await()?
         let result = packed.read(way, into).await()
         self.turn.try_send(packed.move()).drop()
-        result
+        return result?
     }
 }
 
@@ -103,7 +103,7 @@ impl<A: Alloc> Packed<A> {
                 let count = way.read(&mut self.came).await()?
                 if count == 0 {
                     if self.may_end {
-                        return Ok(0)
+                        return 0
                     }
                     fail BAD
                 }
@@ -115,7 +115,7 @@ impl<A: Alloc> Packed<A> {
         let count = min(given.len(), into.len())
         into[..count].copy_from(&given[..count])
         self.given_at += count
-        Ok(count)
+        return count
     }
 
     /// Unpacks the next of what came, and gives whether there was any.
@@ -130,7 +130,7 @@ impl<A: Alloc> Packed<A> {
         self.given_at = 0
         // Nothing of a packed file is not yet the end of one.
         self.may_end = step.is_done || self.may_end && step.read == 0
-        Ok(!step.bytes.is_empty() || self.came_at < self.came_end)
+        return !step.bytes.is_empty() || self.came_at < self.came_end
     }
 }
 

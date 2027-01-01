@@ -83,13 +83,13 @@ impl TextInput {
                 },
                 .Leave(_) => self.leave(events),
                 .PreeditString(text: composing, cursor_begin:, cursor_end:) => {
-                    let composing = composing else { return Ok(()) }
+                    let composing = composing else { return }
                     let composing = text(composing)
                     self.next.caret = caret_in(composing, cursor_begin, cursor_end)
                     self.next.composing = Some(String.from(self.heap, composing)?)
                 },
                 .CommitString(done) => {
-                    let done = done else { return Ok(()) }
+                    let done = done else { return }
                     self.next.text = Some(String.from(self.heap, text(done))?)
                 },
                 .DeleteSurroundingText(before_length:, after_length:) => {
@@ -99,7 +99,6 @@ impl TextInput {
                 .Done(_) => self.done(events),
             }
         }
-        Ok(())
     }
 
     /// Tells what the last events said, in the order that the protocol has for them.
@@ -213,12 +212,10 @@ impl KeptArea {
             },
             None => None,
         }
-        Ok(
-            KeptArea(
-                caret: Rectangle.of(area),
-                content: Content.of(area.purpose),
-                around: around.move(),
-            ),
+        return KeptArea(
+            caret: Rectangle.of(area),
+            content: Content.of(area.purpose),
+            around: around.move(),
         )
     }
 
@@ -283,9 +280,9 @@ fn caret_in(text: &Str, start: i32, end: i32) -> Option<Caret> {
     let start = usize.checked_from(start)?
     let end = usize.checked_from(end)?
     if is_boundary(text, start) && is_boundary(text, end) {
-        Some(Caret(start:, end:))
+        return Some(Caret(start:, end:))
     } else {
-        None
+        return None
     }
 }
 

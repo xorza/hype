@@ -71,7 +71,6 @@ pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
         },
         _ => panic("nothing wrong is `${name}`"),
     }
-    Ok(())
 }
 
 /// Has the device of `bench` use something of `other`.
@@ -106,13 +105,12 @@ fn use_elsewhere{Gpu}(bench: &Bench, other: &Device, name: &Str) -> Result<(), G
             clear(bench, ColorTarget(picture: texture.picture(0, 0), load: .Ignore))?
         },
     }
-    Ok(())
 }
 
 fn texture(bench: &Bench, change: fn(&mut TextureOptions)) -> Result<Texture, GpuError> from bench {
     mut options = TextureOptions(label: "wrong", format: .Rgba8, size: SIZE, is_drawn_to: true)
     change(&mut options)
-    Texture.new(bench.device, options)
+    return Texture.new(bench.device, options)?
 }
 
 fn pipeline(
@@ -130,9 +128,9 @@ fn pipeline(
         colors:,
     )
     change(&mut options)
-    DrawPipeline.new(bench.device, options)
+    return DrawPipeline.new(bench.device, options)?
 }
 
 fn clear{Gpu}(bench: &Bench, target: ColorTarget) -> Result<(), GpuError> {
-    bench.run(|commands| commands.draw_pass(&Targets(colors: &[target]), |_| { }))
+    bench.run(|commands| commands.draw_pass(&Targets(colors: &[target]), |_| { }))?
 }

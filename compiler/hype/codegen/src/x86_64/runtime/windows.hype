@@ -44,19 +44,19 @@ local fn write_error(
     asm.store(.X, RAX, OVERLAPPED)?
     asm.store(.X, RAX, WRITTEN)?
     asm.call_system(names.import("WriteFile", None)?)?
-    asm.load(.W, .Zero, RAX, WRITTEN)
+    asm.load(.W, .Zero, RAX, WRITTEN)?
 }
 
 /// The status is in `rax`, whose low half the system takes.
 local fn exit(asm: &mut X64Assembler, names: &mut Names) -> Result<(), OutOfMemory> {
     asm.mov(RCX, RAX)?
-    asm.call_system(names.import("ExitProcess", None)?)
+    asm.call_system(names.import("ExitProcess", None)?)?
 }
 
 /// Ends this thread alone.
 local fn exit_thread(asm: &mut X64Assembler, names: &mut Names) -> Result<(), OutOfMemory> {
     asm.mov_imm(RCX, 0)?
-    asm.call_system(names.import("ExitThread", None)?)
+    asm.call_system(names.import("ExitThread", None)?)?
 }
 
 /// Goes to `other` where the exception that `rcx` leads to is no `STATUS_STACK_OVERFLOW`. No register that
@@ -66,5 +66,5 @@ local fn if_no_overflow(asm: &mut X64Assembler, other: Label) -> Result<(), OutO
     asm.load(.W, .Zero, RAX, Mem(base: RAX, offset: 0))?
     asm.mov_imm(RDX, STACK_OVERFLOW)?
     asm.arith(.Cmp, RAX, RDX)?
-    asm.branch_if(.Ne, other)
+    asm.branch_if(.Ne, other)?
 }

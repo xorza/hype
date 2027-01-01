@@ -19,5 +19,5 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
         }
         output.append("\n")?
     }
-    Out.write(output.as_str().as_bytes())
+    Out.write(output.as_str().as_bytes())?
 }

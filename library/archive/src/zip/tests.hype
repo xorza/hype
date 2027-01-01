@@ -19,7 +19,7 @@ fn told(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
     mut out = String.new(heap)
     let zip = Zip.open(heap, bytes, 100_000) catch why {
         tell(&mut out, why)?
-        return Ok(out.move())
+        return out.move()
     }
     for nth in 0..zip.entries().len() {
         let entry = &zip.entries()[nth]
@@ -30,7 +30,7 @@ fn told(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
         hold_pieces(heap, &zip, nth, &held)?
         let held = held.move() catch why {
             tell(&mut out, why)?
-            return Ok(out.move())
+            return out.move()
         }
         // Where a link leads is a part of its line.
         let held = if entry.kind is .File { held.as_slice() } else { "".as_bytes() }
@@ -40,7 +40,7 @@ fn told(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
         out.append("${held.len()} ${sum.finish():08x}\n")?
     }
     out.append("end")?
-    Ok(out.move())
+    return out.move()
 }
 
 /// That the pieces of an entry are what `read` gave, or are fewer and give an error where it did, and again.
@@ -58,7 +58,7 @@ fn hold_pieces(
             Ok(None) => {
                 assert(whole is .Ok(whole) && *whole == given)
                 assert(file.next() is Ok(None))
-                return Ok(())
+                return
             },
             Err(why) => {
                 let expected = if whole is .Err(why) { *why } else { panic("${why}") }
@@ -74,7 +74,7 @@ fn hold_pieces(
                     _ => assert(why == expected),
                 }
                 assert(file.next() is Err(again) && again == why)
-                return Ok(())
+                return
             },
         }
     }
@@ -94,7 +94,6 @@ fn tell(out: &mut String, why: ArchiveError) -> Result<(), OutOfMemory> {
         .Unsupported(.SeveralDisks) => out.append("SeveralDisks")?,
         .OutOfMemory => fail OutOfMemory(),
     }
-    Ok(())
 }
 
 test "what other programs write is read" fn(heap: Heap) {
@@ -210,7 +209,7 @@ test "what a zip has no room for is an error, and leaves it as it was" fn(heap: 
         for _ in 0..len {
             text.append("n")?
         }
-        Ok(text.move())
+        return text.move()
     }
     let folder = |name: String| Entry(name: name.move(), kind: .Folder)
     let file = |name: String| Entry(name: name.move())

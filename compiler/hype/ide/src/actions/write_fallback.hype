@@ -11,16 +11,16 @@ pub fn write_fallback(
     of: Fallible,
     rewrite: &mut Rewrite,
 ) -> Result<Option<()>, OutOfMemory> {
-    let form = TestForm.new(asked, |node| node is .Match(..)) else { return Ok(None) }
-    let arms = two_arms(form.code, form.node)? else { return Ok(None) }
+    let form = TestForm.new(asked, |node| node is .Match(..)) else { return None }
+    let arms = two_arms(form.code, form.node)? else { return None }
     if arms.fallible != Some(of) {
-        return Ok(None)
+        return None
     }
     let ast = form.ast()
     let (value:, first:, second:) = match ast.node(form.node) {
         .Match(scrutinees:, arms:) =>
             (value: ast.list(scrutinees)[0], first: ast.list(arms)[0], second: ast.list(arms)[1]),
-        _ => return Ok(None),
+        _ => return None,
     }
     let is_present = |nth: usize, matched: Matched| { matched == .Variant(nth:, is_whole: true) }
     let (absent:, arm:, is_rest:) =
@@ -29,14 +29,14 @@ pub fn write_fallback(
         } else if arms.second.gives_bound && is_present(0, arms.second.test.matched) {
             (absent: first, arm: arms.first, is_rest: false)
         } else {
-            return Ok(None)
+            return None
         }
     if !is_rest && !is_present(1, arm.test.matched) {
-        return Ok(None)
+        return None
     }
     let (pattern:, last:) = match ast.node(absent) {
         .Arm(patterns:, value:, ..) => (pattern: ast.list(patterns)[0], last: value),
-        _ => return Ok(None),
+        _ => return None,
     }
     mut written = Rewritten.new(&form)
     written.value(value, .Tried)?
@@ -48,24 +48,24 @@ pub fn write_fallback(
             written.value(last, .Fallback)?
         }
         written.move().put(.Else(value:, otherwise: last), rewrite)?
-        return Ok(Some(()))
+        return Some(())
     }
     written.text(" catch ")?
     if arm.test.binds {
-        written.kept((error_of(&form, pattern) else { return Ok(None) }))?
+        written.kept((error_of(&form, pattern) else { return None }))?
     } else {
         written.text("_")?
     }
     written.text(" ")?
     written.block(last)?
     written.move().put(.Catch(value:, name: None, handler: last), rewrite)?
-    Ok(Some(()))
+    return Some(())
 }
 
 /// The name of the error in `Err(name)`. `None` where it is taken apart there.
 fn error_of(form: &TestForm, pattern: NodeId) -> Option<NodeId> {
     let ast = form.ast()
-    match ast.node(pattern) {
+    return match ast.node(pattern) {
         .Call(args:, ..) if args.len() == 1 && ast.node(ast.list(args)[0]) == .Name =>
             Some(ast.list(args)[0]),
         _ => None,

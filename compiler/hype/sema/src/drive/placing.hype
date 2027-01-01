@@ -51,33 +51,33 @@ impl Placing {
                 waits_of[local.index()].insert(Id.new(nth))
             }
         }
-        Ok(Placing(held:, apart:, stays:, waits_of: waits_of.move(), taken: Vec.new(heap)))
+        return Placing(held:, apart:, stays:, waits_of: waits_of.move(), taken: Vec.new(heap))
     }
 
     /// Gives a room the first bytes that none it is apart from has, or `None` past the most there are.
     local fn place(self: &mut Self, room: Room) -> Result<Option<u64>, OutOfMemory> {
         let Layout(size:, align:) = room.layout
         assert(size > 0)
-        mut start = rounded_up(STATE.size, align) else { return Ok(None) }
+        mut start = rounded_up(STATE.size, align) else { return None }
         for taken in &self.taken {
             if taken.start >= start + size {
                 break
             }
             if start < taken.end && self.are_apart(room.of, taken.of) {
-                start = (rounded_up(taken.end, align) else { return Ok(None) })
+                start = (rounded_up(taken.end, align) else { return None })
             }
         }
         let (layout: _, offset: _) = (Layout(size: start, align: 1).extend(room.layout) else {
-            return Ok(None)
+            return None
         })
         self.give(.Room(room.of), start, size)?
-        Ok(Some(start))
+        return Some(start)
     }
 
     /// Gives the bytes from `start` on away, as those are that the caller has a place for.
     local fn give(self: &mut Self, of: TakenBy, start: u64, size: u64) -> Result<(), OutOfMemory> {
         let at = self.taken.as_slice().count_before(|taken| taken.start <= start)
-        self.taken.insert(at, Taken(of:, start:, end: start + size))
+        self.taken.insert(at, Taken(of:, start:, end: start + size))?
     }
 
     fn are_apart(self: &Self, room: RoomOf, taken: TakenBy) -> bool {

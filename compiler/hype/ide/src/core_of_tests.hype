@@ -30,5 +30,4 @@ pub fn add_core(program: &mut Program) -> Result<(), OutOfMemory> {
         program.add_module(core, &names, file_of(heap, &path, files[at + 1])?)?.drop()
         at += 2
     }
-    Ok(())
 }

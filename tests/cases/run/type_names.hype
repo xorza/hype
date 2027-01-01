@@ -43,7 +43,6 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(run(|n| n + index))
     let kept = Kept(once: |n| n * 2)
     Out.print((kept.once)(5))
-    Ok(())
 }
 //- ids/package.hon
 Package(

@@ -80,5 +80,5 @@ pub struct Row { }
 
 impl Iterator for Row {
     type Item = Tile
-    fn next(self: &mut Self) -> Option<Tile> { None }
+    fn next(self: &mut Self) -> Option<Tile> { return None }
 }

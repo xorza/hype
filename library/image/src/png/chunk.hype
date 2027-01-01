@@ -67,13 +67,11 @@ impl Chunk {
         let end = at + 8 + usize.from(len)
         mut crc = Crc32.new()
         crc.add(&bytes[at + 4..end])
-        Ok(
-            Chunk(
-                at:,
-                kind: ChunkKind.of(&bytes[at + 4..at + 8]),
-                data: &bytes[at + 8..end],
-                is_whole: crc.finish() == u32.from_be(&bytes[end..]),
-            ),
+        return Chunk(
+            at:,
+            kind: ChunkKind.of(&bytes[at + 4..at + 8]),
+            data: &bytes[at + 8..end],
+            is_whole: crc.finish() == u32.from_be(&bytes[end..]),
         )
     }
 
@@ -96,12 +94,12 @@ pub fn put_chunk<A: Alloc>(
     crc.add(data)
     file.push_all(kind.as_bytes())?
     file.push_all(data)?
-    put_number(file, crc.finish())
+    put_number(file, crc.finish())?
 }
 
 /// The highest byte first, as every number of a file is.
 pub fn put_number<A: Alloc>(file: &mut Vec<u8, A>, number: u32) -> Result<(), OutOfMemory> {
     mut bytes = Array<u8, 4>.filled(0)
     number.put_be(&mut bytes)
-    file.push_all(&bytes)
+    file.push_all(&bytes)?
 }

@@ -14,15 +14,15 @@ struct SystemFs { }
 @default
 impl Fs for SystemFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
-        unsafe { files.open(path, mode) }
+        return unsafe { files.open(path, mode)? }
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
-        unsafe { files.read(file, into) }
+        return unsafe { files.read(file, into)? }
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
-        unsafe { files.write(file, bytes) }
+        unsafe { files.write(file, bytes)? }
     }
 
     fn close(self: &Self, file: i32) {
@@ -30,7 +30,7 @@ impl Fs for SystemFs {
     }
 
     fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
-        unsafe { files.flush(file, until) }
+        unsafe { files.flush(file, until)? }
     }
 
     fn size_of(self: &Self, file: i32) -> u64 {
@@ -38,33 +38,33 @@ impl Fs for SystemFs {
     }
 
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
-        unsafe { files.set_modified(file, time) }
+        unsafe { files.set_modified(file, time)? }
     }
 
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
-        unsafe { files.open_for(path, old) }
+        return unsafe { files.open_for(path, old)? }
     }
 
     fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        unsafe { folders.make_own_folder(path) }
+        unsafe { folders.make_own_folder(path)? }
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
         mut path = Vec<u8>.new(heap)
         unsafe { files.temp_folder(&mut path) }?
-        path_of(path.move())
+        return path_of(path.move())?
     }
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        unsafe { files.info(path) }
+        return unsafe { files.info(path)? }
     }
 
     fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        Ok(unsafe { files.itself(path) }?.info)
+        return unsafe { files.itself(path) }?.info
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
-        unsafe { files.is_program(path) }
+        return unsafe { files.is_program(path)? }
     }
 
     fn list(
@@ -95,29 +95,29 @@ impl Fs for SystemFs {
         }
         // Each system has an order of its own.
         held.as_mut_slice().sort()
-        Ok(held.move())
+        return held.move()
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        unsafe { folders.make_folder(path) }
+        unsafe { folders.make_folder(path)? }
     }
 
     fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
-        unsafe { files.make_link(path, to) }
+        unsafe { files.make_link(path, to)? }
     }
 
     fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         mut to = Vec<u8>.new(heap)
         unsafe { files.read_link(path, &mut to) }?
-        path_of(to.move())
+        return path_of(to.move())?
     }
 
     fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
-        unsafe { files.remove(path) }
+        unsafe { files.remove(path)? }
     }
 
     fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        unsafe { folders.remove_folder(path) }
+        unsafe { folders.remove_folder(path)? }
     }
 
     fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
@@ -125,21 +125,21 @@ impl Fs for SystemFs {
         unsafe {
             match files.remove(path) {
                 Err(.IsAFolder) => { },
-                removed => return removed,
+                removed => return removed?,
             }
             match folders.remove_folder(path) {
-                Err(.NotEmpty) => remove_tree(heap, path),
-                removed => removed,
+                Err(.NotEmpty) => remove_tree(heap, path)?,
+                removed => removed?,
             }
         }
     }
 
     fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
-        unsafe { files.rename(from, to) }
+        unsafe { files.rename(from, to)? }
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        real_path_of(heap, path)
+        return real_path_of(heap, path)?
     }
 }
 
@@ -147,13 +147,13 @@ impl Fs for SystemFs {
 pub fn real_path_of(heap: Heap, path: &Str) -> Result<String, IoError> {
     mut real = Vec<u8>.new(heap)
     unsafe { files.real_path(path, &mut real) }?
-    path_of(real.move())
+    return path_of(real.move())?
 }
 
 /// A path that the system gave.
 pub fn path_of(bytes: Vec<u8>) -> Result<String, IoError> {
-    match String.from_bytes(bytes.move()) {
-        Some(path) => Ok(path.move()),
+    return match String.from_bytes(bytes.move()) {
+        Some(path) => path.move(),
         None => fail .NotUtf8,
     }
 }

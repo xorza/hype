@@ -93,7 +93,7 @@ impl Point {
 
         // Select the negative square root if the sign bit is set.
         let xx = Element.select(&xx.negate(), &xx, u64.from(x[31] >> 7))
-        Some(Point(x: xx, y:, z: Element.one(), t: xx.multiply(&y)))
+        return Some(Point(x: xx, y:, z: Element.one(), t: xx.multiply(&y)))
     }
 
     // Conversions.

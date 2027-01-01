@@ -46,7 +46,7 @@ impl Offer {
             let theirs = File(number: ends[1])
             system.fcntl(pipe.number, system.F_SETFL, system.O_NONBLOCK).drop()
             self.object.receive(kind.as_bytes().as_ptr(), theirs.number)
-            Some(Reading.new(heap, pipe.move()))
+            return Some(Reading.new(heap, pipe.move()))
         }
     }
 
@@ -58,7 +58,7 @@ impl Offer {
 /// The better one of a kind that an offer has and one more, whose name has no zero at its end.
 fn better(has: Option<usize>, name: &Str) -> Option<usize> {
     let new = KINDS.iter().position(|it| it.strip_suffix("\0") == Some(name)) else { return has }
-    match has {
+    return match has {
         Some(old) => Some(min(old, new)),
         None => Some(new),
     }

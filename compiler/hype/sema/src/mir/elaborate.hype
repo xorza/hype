@@ -112,7 +112,7 @@ impl Elaborator {
             }
         }
         elaborator.rewrite(program.heap)?
-        Ok(elaborator.mir.move())
+        return elaborator.mir.move()
     }
 
     /// Decides every `Drop`: its steps, and the paths whose flags they read. And numbers the
@@ -137,7 +137,6 @@ impl Elaborator {
                 self.kept_count += 1
             }
         }
-        Ok(())
     }
 
     /// Decides the `Drop` of `place` that `block` ends in, where `state` holds.
@@ -158,7 +157,6 @@ impl Elaborator {
             self.steps.push(Step(place:, flag: None))?
         }
         self.runs[block.index()] = Run.new(start, self.steps.len())
-        Ok(())
     }
 
     /// The steps that end what a path holds, the place `place` of the type `ty`, by what
@@ -174,18 +172,18 @@ impl Elaborator {
         let flow = self.flow
         let paths = &flow.paths
         if !paths.with_inner(path).any(|inner| may_hold(state, inner)) {
-            return Ok(())
+            return
         }
         if !paths.with_inner(path).any(|inner| may_lack(state, inner)) {
             self.steps.push(Step(place:, flag: None))?
-            return Ok(())
+            return
         }
         // An enum is ended whole: what a pattern takes out of it, it takes apart before
         // anything ends, so its parts lack their values together.
         if paths.with_inner(path).count() == 1 || is_enum(self.program, ty) {
             self.flagged.insert(path)
             self.steps.push(Step(place:, flag: Some(path)))?
-            return Ok(())
+            return
         }
         // Some of its parts may hold a value and some none: each field for itself. One that
         // is no path holds what the path was last given or lost as a whole.
@@ -207,7 +205,6 @@ impl Elaborator {
                 self.steps.push(Step(place:, flag:))?
             }
         }
-        Ok(())
     }
 
     /// A field of a place.
@@ -215,11 +212,11 @@ impl Elaborator {
         self.projection.clear()
         self.projection.push_all(self.mir.projection(of))?
         self.projection.push(.Field(field))?
-        Ok(Place(local: of.local, projection: self.mir.projections.push(&self.projection)?))
+        return Place(local: of.local, projection: self.mir.projections.push(&self.projection)?)
     }
 
     fn flag(self: &Self, path: MovePathId) -> Option<LocalId> {
-        self.flags[path.index()]
+        return self.flags[path.index()]
     }
 
     /// Writes `value` to the flag of a path and of each path inside it that has one.
@@ -238,7 +235,6 @@ impl Elaborator {
                 self.nodes.push(node)?
             }
         }
-        Ok(())
     }
 
     /// Writes what an effect does to the flags.
@@ -258,14 +254,13 @@ impl Elaborator {
             // A drop's flags are `false` after every step of it.
             .Read(..) | .Drop(..) => { },
         }
-        Ok(())
     }
 
     /// A block the drops add: its number.
     fn add(self: &mut Self, added: Added) -> Result<BlockId, OutOfMemory> {
         let block = self.kept_count + self.added.len()
         self.added.push(added)?
-        Ok(BlockId.new(block))
+        return BlockId.new(block)
     }
 
     /// Writes the body again: each statement, then what it does to the flags, and each
@@ -358,7 +353,6 @@ impl Elaborator {
         self.mir.statements = replace(&mut self.statements, Vec.new(heap))
         self.mir.nodes = replace(&mut self.nodes, Vec.new(heap))
         self.mir.cases = replace(&mut self.cases, Slices.new(heap))
-        Ok(())
     }
 
     /// The end of a block whose `Drop` became `steps`, on the way to `next`: of the path
@@ -397,7 +391,7 @@ impl Elaborator {
                 },
             }
             if nth == steps.start() {
-                return Ok(terminator)
+                return terminator
             }
             after = self.add(Added(cleared: None, terminator:, node:))?
         }

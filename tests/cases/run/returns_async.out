@@ -1,0 +1,7 @@
+Err(Low) Err(Worse) Err(Low)
+Err(Low) None
+Ok(0) Ok(0) Ok(0)
+Ok(()) None
+Ok(1) Ok(1) Ok(1)
+Ok(()) Some(1)
+--- status 0

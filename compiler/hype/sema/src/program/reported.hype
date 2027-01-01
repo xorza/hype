@@ -42,9 +42,9 @@ impl From<OutOfMemory> for Stopped {
 
 /// `result` where it is there or an error is told in its place, for who goes on without it.
 pub fn or_reported<T>(result: Result<T, Stopped>) -> Result<Result<T, Reported>, OutOfMemory> {
-    match result.move() {
-        Ok(value) => Ok(Ok(value.move())),
-        Err(.Reported(reported)) => Ok(Err(reported)),
+    return match result.move() {
+        Ok(value) => Ok(value.move()),
+        Err(.Reported(reported)) => Err(reported),
         Err(.OutOfMemory) => fail OutOfMemory(),
     }
 }

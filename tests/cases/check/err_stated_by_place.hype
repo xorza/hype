@@ -5,7 +5,7 @@ Package(name: "corpus.err_stated_by_place")
 // itself, and not the whole value.
 struct Pair<T> { first: T, second: T }
 
-fn returned() -> Option<u8> { Some("a") }
+fn returned() -> Option<u8> { return Some("a") }
 
 fn of_both() {
     let pair: Pair<&[u8]> = Pair(first: &[1], second: "a")

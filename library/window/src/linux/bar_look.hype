@@ -54,7 +54,7 @@ impl Look {
 
     /// The button that is the `nth` from the right.
     fn button(self: &Self, nth: usize) -> Option<BarButton> {
-        match nth {
+        return match nth {
             0 => Some(.Close),
             1 if self.can.maximize => Some(.Maximize),
             1 if self.can.minimize => Some(.Minimize),
@@ -71,7 +71,7 @@ impl Look {
         if nth > 2.0 {
             return None
         }
-        self.button(usize.from(nth))
+        return self.button(usize.from(nth))
     }
 
     /// Paints a bar of `size`, whose rows follow each other, at `scale` pixels to a point.
@@ -267,7 +267,7 @@ fn painted(heap: Heap, look: Look, width: u32, scale: u32) -> Result<Vec<u32>, O
     let size = Pixels(width:, height: 36 * scale)
     mut pixels = Vec.filled(heap, usize.from(width * size.height), 0_u32)?
     look.paint(&mut pixels, size, f64.from(scale))
-    Ok(pixels.move())
+    return pixels.move()
 }
 
 test "a bar has its color, and its buttons' at their middles" fn(heap: Heap) {

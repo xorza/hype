@@ -67,16 +67,14 @@ impl MetalPresenter {
             let set = (set.residencySet.call)(layer, set.residencySet.name)
             (*of).show_to_queue(set)
         })
-        Ok(
-            MetalPresenter(
-                device:,
-                of:,
-                window: window.move(),
-                layer:,
-                format:,
-                size: Pixels(width: 0, height: 0),
-                shown: None,
-            ),
+        return MetalPresenter(
+            device:,
+            of:,
+            window: window.move(),
+            layer:,
+            format:,
+            size: Pixels(width: 0, height: 0),
+            shown: None,
         )
     }
 
@@ -125,7 +123,7 @@ impl Presenter for MetalPresenter {
         self.resize(size)
         let drawable = self.next_drawable()
         if drawable.number == 0 {
-            return Ok(false)
+            return false
         }
         let texture = unsafe {
             let asked = (*self.of).methods.layer.texture
@@ -140,11 +138,11 @@ impl Presenter for MetalPresenter {
             frame: Some(frame.number),
         )
         self.shown = Some(Shown(drawable:, picture: picture.move()))
-        Ok(true)
+        return true
     }
 
     fn picture(self: &Self) -> Option<&Picture> {
-        self.shown.as_ref().map(|shown| &shown.picture)
+        return self.shown.as_ref().map(|shown| &shown.picture)
     }
 
     fn sync(self: &Self) -> FrameSync {
@@ -162,12 +160,11 @@ impl Presenter for MetalPresenter {
         })
         self.let_go()
         self.window.presented()
-        Ok(())
     }
 
     fn give_back(self: &mut Self) -> Result<Option<u64>, GpuError> {
         self.let_go()
-        Ok(None)
+        return None
     }
 
     fn end(self: &mut Self) {

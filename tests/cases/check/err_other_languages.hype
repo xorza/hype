@@ -5,7 +5,7 @@ Package(name: "corpus.err_other_languages")
 
 enum Mode { Off, On(n: i32) }
 
-fn find(n: i32) -> Option<i32> { Some(n) }
+fn find(n: i32) -> Option<i32> { return Some(n) }
 
 // A name alone takes what an `Option` holds, or what an `Ok` does.
 fn lets() -> i32 {
@@ -15,8 +15,7 @@ fn lets() -> i32 {
 }
 
 fn save(n: i32) -> Result<(), Mode> {
-    if n == 0 { return }
-    if n == 1 { return Ok(()) }
+    if n == 0 { return Ok(()) }
     fail Mode.Off
 }
 
@@ -26,7 +25,6 @@ fn number() -> Result<i32, Mode> { return }
 
 fn deferred() -> Result<(), Mode> {
     defer save(2)?
-    Ok(())
 }
 
 fn takes_text(text: &Str) { }

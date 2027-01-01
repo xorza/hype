@@ -104,7 +104,7 @@ pub fn sections{Threads}(
     sections.push(DebugSection(name: "debug_line", bytes: lines.bytes.move()))?
     sections.push(DebugSection(name: "debug_loclists", bytes: places.bytes.move()))?
     sections.push(DebugSection(name: "debug_rnglists", bytes: ranges.bytes.move()))?
-    Ok(sections.move())
+    return sections.move()
 }
 
 /// Which code the one unit is of, as the unit says itself: LLDB
@@ -126,7 +126,7 @@ fn address_ranges(heap: Heap, object: &Object, text: usize) -> Result<Vec<u8>, L
     // The end of the ranges.
     file.pad_to(48)?
     file.end_counted(start)?
-    Ok(file.bytes.move())
+    return file.bytes.move()
 }
 
 /// What the entry of each kind holds, in what form.
@@ -154,7 +154,7 @@ fn abbreviations(heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
     types.put_abbreviations(&mut file)?
     variables.put_abbreviations(&mut file)?
     file.put_uleb(0)?
-    Ok(file.bytes.move())
+    return file.bytes.move()
 }
 
 /// The program's one unit, whose children are its functions, and the lists that its entries name.
@@ -210,7 +210,7 @@ fn unit{Threads}(heap: Heap, placed: Placed) -> Result<Written, LinkError> {
     for section in &mut [&mut written.entries, &mut written.ranges, &mut written.places] {
         section.end_counted(0)?
     }
-    Ok(written.move())
+    return written.move()
 }
 
 fn line_table(heap: Heap, object: &Object, text: usize) -> Result<File, LinkError> {
@@ -250,12 +250,12 @@ fn line_table(heap: Heap, object: &Object, text: usize) -> Result<File, LinkErro
     file.end_counted(header)?
     line_program(object, text, &mut file)?
     file.end_counted(start)?
-    Ok(file.move())
+    return file.move()
 }
 
 /// The opcode of a row `lines` on from the one before and `bytes` past it, where one says both.
 fn opcode(lines: i64, bytes: usize) -> Option<u8> {
-    u8.checked_from(i64.from(bytes) * LINE_RANGE + lines - LINE_BASE + OPCODE_BASE)
+    return u8.checked_from(i64.from(bytes) * LINE_RANGE + lines - LINE_BASE + OPCODE_BASE)
 }
 
 /// The rows as the instructions of the machine that makes them: one run of the whole code.
@@ -316,7 +316,7 @@ fn line_program(object: &Object, text: usize, file: &mut File) -> Result<(), Out
     file.put_uleb(object.code_len() - offset)?
     file.put_u8(0)?
     file.put_uleb(1)?
-    file.put_u8(DW_LNE_END_SEQUENCE)
+    file.put_u8(DW_LNE_END_SEQUENCE)?
 }
 
 test "a row is one opcode where its line and its address are near enough" fn(heap: Heap) {

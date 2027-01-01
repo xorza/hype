@@ -32,12 +32,11 @@ export fn tell_report{Out, Terminal}(heap: Heap, report: &Report) -> Result<(), 
     mut told = String.new(heap)
     report.render(page(), &mut told)?
     tell(&told)
-    Ok(())
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.
 export fn print_all{Out}(heap: Heap, text: &Str) -> Result<(), LoadError> {
-    of_path(heap, "<stdout>", Out.write(text.as_bytes()))
+    of_path(heap, "<stdout>", Out.write(text.as_bytes()))?
 }
 
 /// Keeps what is printed.
@@ -52,17 +51,17 @@ impl Printed {
 
     fn keep(self: &Self, bytes: &[u8]) -> Result<(), OutOfMemory> {
         let text = Str.from_bytes(bytes) else { panic("the compiler prints texts alone") }
-        self.text.lock(|all| all.append(text))
+        self.text.lock(|all| all.append(text))?
     }
 }
 
 impl Out for &Printed {
     fn write(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        Ok(self.keep(bytes)?)
+        self.keep(bytes)?
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        Ok(self.keep(bytes)?)
+        self.keep(bytes)?
     }
 }
 

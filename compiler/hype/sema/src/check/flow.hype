@@ -1,4 +1,5 @@
 use program.entry.Entry
+use program.error.check_error.FallibleKind
 use program.ty.TyId
 
 /// What a closure's body has of its own, apart from the body it is written in.
@@ -20,8 +21,9 @@ impl Flow {
 /// What `return`, `?` and `fail` leave.
 @derive(Copy)
 pub enum Leaving {
-    /// A function or a closure, which returns this.
-    Returned(ty: TyId),
+    /// A function or a closure, which returns a `ty`. Where that is known to be an `Option` or a `Result` before the
+    /// body is read, `of` is which, and it is given by a `return`.
+    Returned(ty: TyId, of: Option<FallibleKind>),
     /// A test or a bench that states no result: an error is told by the library's `test_failed`, and `return` has
     /// no value.
     Run(entry: Entry),

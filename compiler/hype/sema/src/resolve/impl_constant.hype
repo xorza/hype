@@ -25,11 +25,10 @@ use syntax.token.TokenId
 /// Reads the type that `def`, a constant of a block with parameters or a field's default, states, as
 /// what a function of none returns, where it states one.
 pub fn stated_constant(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
-    let signature = resolver.read_of(def, |resolver| { read_stated(resolver, def) })?
+    let signature = resolver.read_of(def, |resolver| { return read_stated(resolver, def)? })?
     if signature is Some(signature) {
         resolver.program.defs.signatures[def] = .Done(signature)
     }
-    Ok(())
 }
 
 fn read_stated(
@@ -37,27 +36,25 @@ fn read_stated(
     def: DefId,
 ) -> Result<Option<Result<Signature, Reported>>, OutOfMemory> {
     if resolver.scope.self_of is Some(Err(reported)) {
-        return Ok(Some(Err(reported)))
+        return Some(Err(reported))
     }
     let Def(node:, parent:, ..) = resolver.program.defs[def]
     if parent is .Struct(owner) {
-        return Ok(
-            Some(match or_reported(defaulted_ty(resolver, owner, def))? {
-                Ok(ty) => Ok(signature_of_constant(resolver.program, ty)?),
-                Err(reported) => Err(reported),
-            }),
-        )
+        return Some(match or_reported(defaulted_ty(resolver, owner, def))? {
+            Ok(ty) => Ok(signature_of_constant(resolver.program, ty)?),
+            Err(reported) => Err(reported),
+        })
     }
     let .ComptimeLet(ty: written, ..) = resolver.node(node) else {
         panic("a constant is a `comptime` binding")
     }
-    let written = written else { return Ok(None) }
+    let written = written else { return None }
     let audience = audience_of_member(resolver.program, def)?
     let ty = ty(resolver, written, audience)?
     if resolver.program.types[ty] == .Error {
-        return Ok(Some(Err(resolver.assert_reported())))
+        return Some(Err(resolver.assert_reported()))
     }
-    Ok(Some(Ok(signature_of_constant(resolver.program, ty)?)))
+    return Some(Ok(signature_of_constant(resolver.program, ty)?))
 }
 
 /// The type of the field of the struct `owner` whose default is `def`.
@@ -67,7 +64,7 @@ pub fn defaulted_ty(resolver: &mut Resolver, owner: DefId, def: DefId) -> Result
     let field = resolver.program.adts.field_indices.get(&MemberKey(def: owner, name:)) else {
         panic("a field's default has its name")
     }
-    Ok(adt.fields(resolver.program, fields)[*field].ty)
+    return adt.fields(resolver.program, fields)[*field].ty
 }
 
 /// The constant `name` of the type or the effect that stands at `base`, before the dot of `node`: `None`
@@ -80,14 +77,14 @@ local fn constant_before_dot(
 ) -> Result<Option<Result<DefId, Reported>>, OutOfMemory> {
     let is_effect = resolver.is_effect_named(base)?
     if !is_effect && !is_type_with_members(resolver, base)? {
-        return Ok(None)
+        return None
     }
     if resolver.scope.in_header || !resolver.program.has_read(.Members) {
         let at = resolver.at(node)
         resolver.too_early(.Value, .ValueInHeader(at))?.drop()
-        return Ok(Some(Err(resolver.assert_reported())))
+        return Some(Err(resolver.assert_reported()))
     }
-    Ok(Some(or_reported(constant_after(resolver, base, is_effect, name))?))
+    return Some(or_reported(constant_after(resolver, base, is_effect, name))?)
 }
 
 /// The constant `name` of what stands at `base`, an effect or else a type.
@@ -139,7 +136,7 @@ fn constant_after(
         )
         fail .Reported(resolver.error(.Check(error))?)
     }
-    Ok(def)
+    return def
 }
 
 /// Whether a type that may have an `impl` block stands at `node`: a name for one, or `Self` in a
@@ -153,17 +150,17 @@ fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> Result<bool, O
         let token = resolver.first_token(named)
         let name = resolver.symbol(token)?
         if resolver.is_self_name(token) {
-            return Ok(resolver.scope.self_of is Some(Ok(.Ty(_))))
+            return resolver.scope.self_of is Some(Ok(.Ty(_)))
         }
         if resolver.generic_named(name) is Some(_) {
-            return Ok(false)
+            return false
         }
         if Builtin.from_name(resolver.token_text(token)) is None {
-            let def = resolver.item_known(name) else { return Ok(false) }
+            let def = resolver.item_known(name) else { return false }
             if resolver.program.defs[def].kind == .Trait {
-                return Ok(false)
+                return false
             }
         }
     }
-    Ok(head(resolver, named)? is .Ty)
+    return head(resolver, named)? is .Ty
 }

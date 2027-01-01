@@ -37,7 +37,7 @@ pub fn told(heap: Heap, bytes: &[u8], len: usize) -> Result<String, OutOfMemory>
             for again in &[rest, "".as_bytes(), rest] {
                 assert(reader.step(*again) is Err(other) && other == why)
             }
-            return Ok(out.move())
+            return out.move()
         }
         rest = &rest[step.read..]
         match &step.part {
@@ -46,7 +46,7 @@ pub fn told(heap: Heap, bytes: &[u8], len: usize) -> Result<String, OutOfMemory>
                 if rest.is_empty() {
                     close(&mut out, &last)?
                     out.append("cut short")?
-                    return Ok(out.move())
+                    return out.move()
                 }
             },
             .Entry(entry) => {
@@ -64,7 +64,7 @@ pub fn told(heap: Heap, bytes: &[u8], len: usize) -> Result<String, OutOfMemory>
             .End => if rest.is_empty() {
                 close(&mut out, &last)?
                 out.append("end")?
-                return Ok(out.move())
+                return out.move()
             },
         }
     }
@@ -77,7 +77,6 @@ fn close(
     if last.as_ref() is Some(last) {
         out.append(" ${last.count} ${last.sum.finish():08x}\n")?
     }
-    Ok(())
 }
 
 fn hold(heap: Heap, suite: &[Case]) -> Result<(), OutOfMemory> {
@@ -94,7 +93,6 @@ fn hold(heap: Heap, suite: &[Case]) -> Result<(), OutOfMemory> {
             }
         }
     }
-    Ok(())
 }
 
 test "what other programs write is read, whole and in parts" fn(heap: Heap) {
@@ -131,15 +129,13 @@ test "a head of which a byte is another one is none" fn(heap: Heap) {
 test "a file is as long as its number of 64 bits says" fn(heap: Heap) {
     // What stands before the file `a`.
     let head = |kind: Kind, size: u64| -> Result<Head, OutOfMemory> {
-        Ok(
-            Head(
-                kind:,
-                name: Vec.from_slice(heap, "a".as_bytes())?,
-                link: Vec.new(heap),
-                size:,
-                modified_s: 0,
-                is_program: false,
-            ),
+        return Head(
+            kind:,
+            name: Vec.from_slice(heap, "a".as_bytes())?,
+            link: Vec.new(heap),
+            size:,
+            modified_s: 0,
+            is_program: false,
         )
     }
     let size = 5_u64 << 40
@@ -168,7 +164,7 @@ fn entries(heap: Heap, bytes: &[u8]) -> Result<Vec<(entry: Entry, bytes: Vec<u8>
             .Entry(entry) => out.push((entry: entry.move(), bytes: Vec.new(heap)))?,
             .Bytes(bytes) => if out.last_mut() is Some(last) { last.bytes.push_all(bytes)? },
             .MoreInput => panic("it has an end"),
-            .End => return Ok(out.move()),
+            .End => return out.move(),
         }
     }
 }
@@ -252,7 +248,6 @@ fn sum_again(heap: Heap, right: &[u8], bytes: &mut [u8]) -> Result<(), OutOfMemo
         bytes[at + 154] = 0
         bytes[at + 155] = 0x20
     }
-    Ok(())
 }
 
 @cases(1_000)

@@ -47,7 +47,7 @@ pub fn write_line(
             told = put(text.as_bytes())
         }
     })
-    told
+    told?
 }
 
 /// A record in its form, with the end of its line, and of the one before it where that may have none: they are one write, so a disk
@@ -103,7 +103,6 @@ test "a line after one that was torn stands on its own" fn(heap: Heap) {
             }
             room -= whole.len()
             disk.append(whole)?
-            Ok(())
         })
     }
     assert(disk.as_str() == "one\ntw\nfive\nsix\n")

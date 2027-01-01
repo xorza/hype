@@ -49,7 +49,7 @@ fn more_short(heap: Heap, words: Vec<&Str>) -> Result<(), OutOfMemory> {
         let short = String.from(heap, "a")?
         all.push(short.as_str())?
     }
-    all.push("b")
+    all.push("b")?
 }
 
 fn once<T>(f: fn() -> T) -> T { f() }

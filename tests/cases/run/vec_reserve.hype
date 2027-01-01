@@ -8,5 +8,5 @@ Package(
 
 fn main(heap: Heap) -> Result<(), OutOfMemory> {
     mut list: Vec<u8> = Vec.new(heap)
-    list.reserve(!0_usize - 10)
+    list.reserve(!0_usize - 10)?
 }

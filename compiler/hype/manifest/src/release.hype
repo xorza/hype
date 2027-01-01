@@ -49,7 +49,7 @@ impl CommitId {
     export fn new(text: &Str) -> Option<Self> {
         mut commit = CommitId(digest: Array.filled(0))
         read_digits(text, &mut commit.digest)?
-        Some(commit)
+        return Some(commit)
     }
 }
 
@@ -59,15 +59,15 @@ impl At {
         if Version.of_tag(text) is Some(version) {
             return Some(.Tag(version))
         }
-        Some(.Commit(CommitId.new(text)?))
+        return Some(.Commit(CommitId.new(text)?))
     }
 
     /// As the name of a file has it: a tag, or the first digits of a commit.
     export fn shown(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
         let whole = String.from(heap, *self)?
-        match self {
-            .Tag(_) => Ok(whole.move()),
-            .Commit(_) => String.from(heap, &whole.as_str()[..SHORT_LEN]),
+        return match self {
+            .Tag(_) => whole.move(),
+            .Commit(_) => String.from(heap, &whole.as_str()[..SHORT_LEN])?,
         }
     }
 }
@@ -127,24 +127,22 @@ impl Git {
 impl Written for At {
     fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         if reader.variant(value, "Tag") is Some(tag) {
-            return Ok(
-                Some(
-                    .Tag(
-                        (reader.read_text(tag, .Tag, |text| Ok(Version.of_tag(text)))? else {
-                            return Ok(None)
-                        }),
-                    ),
+            return Some(
+                .Tag(
+                    (reader.read_text(tag, .Tag, |text| Ok(Version.of_tag(text)))? else {
+                        return None
+                    }),
                 ),
             )
         }
         if reader.variant(value, "Commit") is Some(commit) {
             let commit = reader.read_text(commit, .Commit, |text| Ok(CommitId.new(text)))? else {
-                return Ok(None)
+                return None
             }
-            return Ok(Some(.Commit(commit)))
+            return Some(.Commit(commit))
         }
         reader.expected(.At, value)?
-        Ok(None)
+        return None
     }
 
     fn offer(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
@@ -152,45 +150,40 @@ impl Written for At {
             offers.add("Tag", .Fields, "The tag of a version, as `\"v1.4.0\"`.")?
             offers.add("Commit", .Fields, "A commit by its whole name, 40 digits.")?
         }
-        Ok(())
     }
 }
 
 impl Written for InwardPath {
     fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         let heap = reader.heap
-        reader.read_text(value, .Inward, |text| {
-            Ok(
-                if is_inward(text) {
-                    Some(InwardPath(path: String.from(heap, text)?))
-                } else {
-                    None
-                },
-            )
-        })
+        return reader.read_text(value, .Inward, |text| {
+            return if is_inward(text) {
+                Some(InwardPath(path: String.from(heap, text)?))
+            } else {
+                None
+            }
+        })?
     }
 }
 
 impl Release {
     pub fn copy(self: &Self, heap: Heap) -> Result<Release, OutOfMemory> {
-        Ok(Release(name: self.name.copy(heap)?, origin: self.origin.copy(heap)?))
+        return Release(name: self.name.copy(heap)?, origin: self.origin.copy(heap)?)
     }
 }
 
 impl Origin {
     export fn copy(self: &Self, heap: Heap) -> Result<Origin, OutOfMemory> {
-        self.neighbour(heap, String.from(heap, self.folder.as_str())?)
+        return self.neighbour(heap, String.from(heap, self.folder.as_str())?)?
     }
 
     /// The package in another folder of the same repository, at the same commit.
     export fn neighbour(self: &Self, heap: Heap, folder: String) -> Result<Origin, OutOfMemory> {
-        Ok(
-            Origin(
-                repository: self.repository.copy(heap)?,
-                folder: folder.move(),
-                at: self.at,
-                hash: self.hash,
-            ),
+        return Origin(
+            repository: self.repository.copy(heap)?,
+            folder: folder.move(),
+            at: self.at,
+            hash: self.hash,
         )
     }
 

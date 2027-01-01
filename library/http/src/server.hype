@@ -120,7 +120,7 @@ export async fn serve<A: Alloc>{Clock, Net, Random, Tasks}(
             Tasks.sleep(limits.grace_time).await().drop()
         },
     ).await()
-    both.left
+    both.left?
 }
 
 /// Answers one request after another of a connection of HTTP/1.1.
@@ -140,10 +140,10 @@ async fn attend<A: Alloc>{Web}(
                 return None
             }
             is_first = false
-            next(alloc, http, refused).await()
+            return next(alloc, http, refused).await()
         },
         handler,
-    ).await()
+    ).await()?
 }
 
 /// Answers the requests of a connection of HTTP/2, many at once.
@@ -192,7 +192,7 @@ async fn next<A: Alloc>{Web}(
     if !http.is_asked().await() {
         return None
     }
-    match http.request().await() {
+    return match http.request().await() {
         Ok(asked) => Some(Request.new(.One(http), asked.move(), Headers.new(alloc))),
         Err(error) => {
             if error != .Net(.Stopped) {

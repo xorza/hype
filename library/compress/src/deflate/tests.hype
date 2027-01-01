@@ -11,7 +11,7 @@ use unpack_error.UnpackError
 /// What an `Unpacker` gives that is given at most `len` bytes at once.
 fn by_parts(heap: Heap, format: Format, bytes: &[u8], len: usize) -> Result<Vec<u8>, UnpackError> {
     mut unpacker = Unpacker.new(heap, format)?
-    fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)?))
+    return fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)?))?
 }
 
 test "what other programs packed is what it was, whole and in parts" fn(heap: Heap) {
@@ -118,7 +118,7 @@ fn gzip(heap: Heap, flags: u8, more: &[u8], text: &Str) -> Result<Vec<u8>, OutOf
         file.push(u8.wrapping_from(crc.finish() >> at * 8))?
     }
     file.push_all(&[len, 0, 0, 0])?
-    Ok(file.move())
+    return file.move()
 }
 
 test "a gzip file has a head of many parts" fn(heap: Heap) {

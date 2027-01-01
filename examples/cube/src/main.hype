@@ -75,7 +75,7 @@ impl Show for Problem {
 fn main{Clock, Desktop, Gpu}(heap: Heap) -> Result<(), Problem> {
     let device = Gpu.open(heap)?
     defer device.move().close{Gpu}()
-    Desktop.run(heap, |session| turn(session, heap, &device))
+    Desktop.run(heap, |session| turn(session, heap, &device))?
 }
 
 /// Draws until the window is closed.
@@ -119,8 +119,7 @@ fn turn{Clock, Gpu}(session: &mut Session, heap: Heap, device: &Device) -> Resul
             .CloseAsked(_) => session.stop(),
             _ => { },
         }
-        Ok(())
-    })
+    })?
 }
 
 /// The corners of a cube of 2 about the origin, those of each side against the clock as it is seen from outside.
@@ -136,13 +135,13 @@ fn corners_of_a_cube(heap: Heap) -> Result<Vec<Corner>, OutOfMemory> {
             corners.push(Corner(at: *at, out_of:))?
         }
     }
-    Ok(corners.move())
+    return corners.move()
 }
 
 /// How far each pixel of a picture of `size` is.
 fn depths_of(device: &Device, size: Pixels) -> Result<Texture, GpuError> {
     let options = TextureOptions(label: "depths", format: .Depth32, size:, is_drawn_to: true)
-    Texture.new(device, options)
+    return Texture.new(device, options)?
 }
 
 /// What stays from one frame to the next.
@@ -187,6 +186,5 @@ impl Scene {
             }
         })
         swapchain.present{Gpu}(commands.move())?
-        Ok(())
     }
 }

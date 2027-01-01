@@ -27,7 +27,7 @@ impl Ord for Named {
 fn give(list: &mut Vec<i32>, value: i32, twice: &i32) -> Result<usize, OutOfMemory> {
     list.push(value)?
     list.push(*twice * 2)?
-    Ok(list.len())
+    return list.len()
 }
 
 fn holds(list: &Vec<i32>, values: &[i32]) {
@@ -65,7 +65,6 @@ fn changed_inside(heap: Heap) -> Result<(), OutOfMemory> {
     for nth in 0..40_usize {
         assert(names[nth] == String.from(heap, nth)?)
     }
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -127,5 +126,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
 
     changed_inside(heap)?
     Out.print("${float.f32_bits(1.5):x} ${float.f64_bits(-0.0):x}")
-    Ok(())
 }

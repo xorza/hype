@@ -60,12 +60,12 @@ fn agrees<K: Hash + Eq + Copy>(heap: Heap, key_of: &fn(u32) -> K) -> Result<bool
         }
         let old = if at < keys.len() { Some(values[at]) } else { None }
         if (map.get(&key) is Some(_)) != (old is Some(_)) {
-            return Ok(false)
+            return false
         }
         // As many go as come, so there are gaps to close.
         if (state >> 50) % 2 == 0 {
             if map.remove(&key) != old {
-                return Ok(false)
+                return false
             }
             if at < keys.len() {
                 for next in at..keys.len() - 1 {
@@ -79,7 +79,7 @@ fn agrees<K: Hash + Eq + Copy>(heap: Heap, key_of: &fn(u32) -> K) -> Result<bool
             }
         } else {
             if map.replace(key, step)? != old {
-                return Ok(false)
+                return false
             }
             if at < keys.len() {
                 values[at] = step
@@ -89,20 +89,20 @@ fn agrees<K: Hash + Eq + Copy>(heap: Heap, key_of: &fn(u32) -> K) -> Result<bool
             }
         }
         if map.len() != keys.len() {
-            return Ok(false)
+            return false
         }
         mut nth = 0_usize
         for (key:, value:) in &map {
             if *key != key_of(keys[nth]) || *value != values[nth] {
-                return Ok(false)
+                return false
             }
             nth += 1
         }
         if nth != keys.len() {
-            return Ok(false)
+            return false
         }
     }
-    Ok(true)
+    return true
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -199,5 +199,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         Out.print(ended.load())
     }
     Out.print(ended.load())
-    Ok(())
 }

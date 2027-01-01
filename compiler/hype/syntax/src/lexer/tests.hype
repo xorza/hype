@@ -10,7 +10,7 @@ use tokens.{Tokens, token_text}
 /// Holds `text` to the tokens `expected`, each its kind and its text, all but the closing `Eof`,
 /// and to nothing wrong.
 fn lexes(heap: Heap, text: &Str, expected: &[&Str]) -> Result<(), OutOfMemory> {
-    lexes_with(heap, text, expected, &[])
+    lexes_with(heap, text, expected, &[])?
 }
 
 /// As `lexes`, and to what is wrong.
@@ -40,7 +40,6 @@ fn lexes_with(
     for at in 0..wrong.len() {
         assert(errors[at] == wrong[at])
     }
-    Ok(())
 }
 
 /// Holds `text` to tokens of the kinds `expected`, which has a space between each two.
@@ -54,7 +53,6 @@ fn has_kinds(heap: Heap, text: &Str, expected: &Str) -> Result<(), OutOfMemory> 
         found.append("${tokens.kind_at(at)}")?
     }
     assert(found.as_str() == expected)
-    Ok(())
 }
 
 fn ends_before_the_next(tokens: &Tokens, text: &Str) {
@@ -69,7 +67,7 @@ fn lex_right(heap: Heap, text: &Str) -> Result<Tokens, OutOfMemory> {
     let tokens = Tokens.lex(heap, text, &mut errors)?
     ends_before_the_next(&tokens, text)
     assert(errors.is_empty())
-    Ok(tokens.move())
+    return tokens.move()
 }
 
 fn error(kind: SyntaxErrorKind, start: usize, end: usize) -> SyntaxError {
@@ -354,7 +352,6 @@ fn starts_at(heap: Heap, text: &Str, expected: &[usize]) -> Result<(), OutOfMemo
     for at in 0..expected.len() {
         assert(tokens.get(TokenId.new(at)).start == expected[at])
     }
-    Ok(())
 }
 
 test "a `Newline` token is the first line end after the statement" fn(heap: Heap) {

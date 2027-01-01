@@ -62,7 +62,6 @@ pub unsafe fn set(heap: Heap, methods: &AppKitMethods, application: Id) -> Resul
         objc_release(first)
         objc_release(whole)
     }
-    Ok(())
 }
 
 /// That menu, the first in the bar. What a program shows after it is of `menu_bar`.

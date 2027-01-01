@@ -85,7 +85,7 @@ impl Schema {
         out.number(u64.from(self.root))
         mut bytes = Vec<u8>.new(heap)
         out.move().finish(&mut bytes, 0)?
-        Ok(bytes.move())
+        return bytes.move()
     }
 
     fn add_members(self: &Self, start: usize, len: usize, out: &mut ByteBuffer) {

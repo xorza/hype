@@ -42,7 +42,7 @@ impl TestForm {
                 return Some(TestForm(program:, file:, node:, code: asked.code.as_ref()?, parents:))
             }
         }
-        None
+        return None
     }
 
     pub fn ast(self: &Self) -> &Ast from inner(self) {
@@ -74,24 +74,24 @@ impl Rewritten {
     }
 
     pub fn text(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
-        self.pieces.push(.Text(String.from(self.form.program.heap, text)?))
+        self.pieces.push(.Text(String.from(self.form.program.heap, text)?))?
     }
 
     pub fn piece(self: &mut Self, piece: Piece) -> Result<(), OutOfMemory> {
-        self.pieces.push(piece.move())
+        self.pieces.push(piece.move())?
     }
 
     /// `node` as it is written.
     pub fn kept(self: &mut Self, node: NodeId) -> Result<(), OutOfMemory> {
         let form = self.form
-        self.pieces.push(.Kept(file: form.file, at: form.ast().span(form.text(), node)))
+        self.pieces.push(.Kept(file: form.file, at: form.ast().span(form.text(), node)))?
     }
 
     /// A name as it is written.
     pub fn token(self: &mut Self, token: TokenId) -> Result<(), OutOfMemory> {
         let form = self.form
         let at = form.ast().tokens().span(form.text(), token)
-        self.pieces.push(.Kept(file: form.file, at:))
+        self.pieces.push(.Kept(file: form.file, at:))?
     }
 
     /// The value at `node`, in parentheses where it takes them in `slot`.
@@ -105,18 +105,17 @@ impl Rewritten {
         if is_apart {
             self.text(")")?
         }
-        Ok(())
     }
 
     /// The value at `node` as a block.
     pub fn block(self: &mut Self, node: NodeId) -> Result<(), OutOfMemory> {
         if self.form.ast().node(node) is .Block(_) {
             self.kept(node)?
-            return Ok(())
+            return
         }
         self.text("{\n")?
         self.kept(node)?
-        self.text("\n}")
+        self.text("\n}")?
     }
 
     /// Puts it where the form is, which `now` is once it is read again.
@@ -128,6 +127,6 @@ impl Rewritten {
             pieces.insert(0, .Text(String.from(heap, "(")?))?
             pieces.push(.Text(String.from(heap, ")")?))?
         }
-        rewrite.write(ast.span(form.text(), form.node), pieces.move())
+        rewrite.write(ast.span(form.text(), form.node), pieces.move())?
     }
 }

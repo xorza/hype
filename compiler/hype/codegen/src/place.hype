@@ -57,14 +57,14 @@ impl Address {
         mut address = self
         address.loads[count] = i32.checked_from(offset)?
         address.load_count += 1
-        Some(address)
+        return Some(address)
     }
 }
 
 impl Place {
     /// The place, so far from the start of memory that the word here is the address of.
     pub fn pointed(self: Self, offset: i64) -> Option<Address> {
-        match self {
+        return match self {
             .Reg(reg) if !reg.is_float() => Some(Address.new(.Reg(reg), offset)),
             .At(address) => address.loaded(offset),
             .Address(address) => {
@@ -78,7 +78,7 @@ impl Place {
 
     /// Where a variable is that is reached so, of which this is what is told.
     pub fn reached(self: Self, reach: Reach) -> Option<Self> {
-        match reach {
+        return match reach {
             .Own => Some(self),
             .Through(offset) => Some(.At(self.pointed(i64.wrapping_from(offset))?)),
             .Lent(offset) =>
@@ -108,7 +108,7 @@ impl Place {
 
     /// The register it needs, where it does.
     pub fn reg(self: Self) -> Option<AnyReg> {
-        match self {
+        return match self {
             .Reg(reg) |
             .At(Address(base: .Reg(reg), ..)) |
             .Address(Address(base: .Reg(reg), ..)) => Some(reg),

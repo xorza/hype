@@ -46,7 +46,7 @@ impl PublicKey {
             .P256 => is_point<P256Point>(key),
             .P384 => is_point<P384Point>(key),
         }
-        if valid { Some(PublicKey(curve:, key: KeyBytes.from_slice(key))) } else { None }
+        return if valid { Some(PublicKey(curve:, key: KeyBytes.from_slice(key))) } else { None }
     }
 
     export fn as_bytes(self: &Self) -> &[u8] {
@@ -79,7 +79,7 @@ impl PrivateKey {
     ///
     /// For X25519, this only checks the scalar length.
     export fn from_bytes(curve: Curve, key: &[u8]) -> Option<PrivateKey> {
-        even_timing(|| {
+        return even_timing(|| {
             if key.len() != scalar_len(curve) {
                 return None
             }
@@ -94,7 +94,7 @@ impl PrivateKey {
                 .P256 => public_key_of<P256Point>(key)?,
                 .P384 => public_key_of<P384Point>(key)?,
             }
-            Some(
+            return Some(
                 PrivateKey(
                     curve:,
                     key: Secret(value: KeyBytes.from_slice(key)),
@@ -115,7 +115,7 @@ impl PrivateKey {
     /// What this side shares with the one that has the private key of `remote`, or `None` where that is of another curve, or
     /// was made by an attacker so that the secret is known.
     export fn ecdh(self: &Self, remote: &PublicKey) -> Option<SharedSecret> {
-        even_timing(|| {
+        return even_timing(|| {
             if self.curve != remote.curve {
                 return None
             }
@@ -132,7 +132,7 @@ impl PrivateKey {
                 .P256 => shared_secret<P256Point>(self.as_bytes(), remote.as_bytes())?,
                 .P384 => shared_secret<P384Point>(self.as_bytes(), remote.as_bytes())?,
             }
-            Some(SharedSecret(bytes: bytes.move()))
+            return Some(SharedSecret(bytes: bytes.move()))
         })
     }
 }
@@ -169,7 +169,7 @@ fn public_key_of<P: Point>(key: &[u8]) -> Option<KeyBytes> {
     // The encoding of the identity is a single 0x00 byte. This is unreachable because the only scalar that generates the
     // identity is zero, which is rejected above.
     assert(public_key.as_slice().len() > 1)
-    Some(public_key)
+    return Some(public_key)
 }
 
 /// This applies the Shared Secret Computation of the Ephemeral Unified Model scheme specified in NIST SP 800-56A Rev. 3,
@@ -180,7 +180,7 @@ fn shared_secret<P: Point>(key: &[u8], peer: &[u8]) -> Option<Secret<KeyBytes>> 
     //
     // bytes_x checks that the result is not the identity element, and returns the x-coordinate of the result, performing
     // Steps 2-5 of Section 5.7.1.2.
-    Some(Secret(value: P.from_bytes(peer)?.scalar_mult(key).bytes_x()?))
+    return Some(Secret(value: P.from_bytes(peer)?.scalar_mult(key).bytes_x()?))
 }
 
 fn x25519_scalar_mult(scalar: &[u8], point: &Array<u8, 32>) -> Array<u8, 32> {

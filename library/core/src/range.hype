@@ -25,7 +25,7 @@ impl<T: Copy + Ord + Rem<T>> Iterator for Range<T> {
         }
         let value = self.start
         self.start = after(value)
-        Some(value)
+        return Some(value)
     }
 
     fn left_min(self: &Self) -> usize {
@@ -39,7 +39,7 @@ impl<T: Copy + Ord + Rem<T>> DoubleEndedIterator for Range<T> {
             return None
         }
         self.end = before(self.end)
-        Some(self.end)
+        return Some(self.end)
     }
 }
 
@@ -67,7 +67,7 @@ impl<T: Copy + Ord + Rem<T>> Iterator for RangeInclusive<T> {
         } else {
             self.start = after(value)
         }
-        Some(value)
+        return Some(value)
     }
 
     fn left_min(self: &Self) -> usize {
@@ -90,7 +90,7 @@ impl<T: Copy + Ord + Rem<T>> DoubleEndedIterator for RangeInclusive<T> {
         } else {
             self.end = before(value)
         }
-        Some(value)
+        return Some(value)
     }
 }
 

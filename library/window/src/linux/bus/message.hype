@@ -67,7 +67,7 @@ comptime SIGNATURE = 8_u8
 impl Body {
     /// None where it has other types, or more of them.
     pub fn read(self: Self, types: &Str) -> Option<Reader> {
-        if self.types == types { Some(Reader.new(self.bytes)) } else { None }
+        return if self.types == types { Some(Reader.new(self.bytes)) } else { None }
     }
 }
 
@@ -105,13 +105,13 @@ pub fn write_call(
     writer.end(fields)
     writer.align(8)?
     out.push_all(&writer.bytes)?
-    out.push_all(body)
+    out.push_all(body)?
 }
 
 /// How long the message is that starts `bytes`, or None where too little of it is there to say so.
 pub fn len_of(bytes: &[u8]) -> Result<Option<usize>, Broken> {
     if bytes.len() < START_SIZE {
-        return Ok(None)
+        return None
     }
     // Another machine's order of bytes is on no bus of this one.
     if bytes[0] != 108 || bytes[3] != 1 {
@@ -126,12 +126,12 @@ pub fn len_of(bytes: &[u8]) -> Result<Option<usize>, Broken> {
     if len > LEN_MAX {
         fail .Ended
     }
-    Ok(Some(len))
+    return Some(len)
 }
 
 /// Reads a whole message.
 pub fn read(bytes: &[u8]) -> Result<Message, Broken> {
-    Ok(read_whole(bytes) else { fail .Ended })
+    return read_whole(bytes) else { fail .Ended }
 }
 
 fn read_whole(bytes: &[u8]) -> Option<Message> {
@@ -177,7 +177,7 @@ fn read_whole(bytes: &[u8]) -> Option<Message> {
     } else {
         Message.Other
     }
-    Some(message.move())
+    return Some(message.move())
 }
 
 test "a call is written as the specification has it" fn(heap: Heap) {

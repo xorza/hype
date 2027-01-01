@@ -29,8 +29,8 @@ pub fn lang_def(
     by: LangUse,
     at: Location,
 ) -> Result<DefId, Stopped> {
-    match resolver.program.lang.get(item) {
-        Some(def) => Ok(def),
+    return match resolver.program.lang.get(item) {
+        Some(def) => def,
         None => fail .Reported(resolver.error(.Lang(.LangMissing(item:, by:, at:)))?),
     }
 }
@@ -88,7 +88,6 @@ pub fn drop_in_place(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         // An error in it is reported.
         let _ = or_reported(signature(resolver, def))?
     }
-    Ok(())
 }
 
 /// Reports each lang item of another shape than the compiler's, once its variants are
@@ -145,7 +144,6 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         }
     }
     resolver.program.lang.wrong = wrong
-    Ok(())
 }
 
 /// Whether the function `def`, of `signature`, is declared as `shape` says, within what it stands in.
@@ -187,41 +185,40 @@ fn agrees(
     item: LangItem,
     signature: Signature,
 ) -> Result<bool, OutOfMemory> {
-    match item {
+    return match item {
         // What the heap keeps.
         .RuntimeFree => match first_param(resolver, .RuntimeAlloc)? {
-            Some(state) =>
-                Ok(resolver.program.types.lists[signature.params].first() == Some(&state)),
-            None => Ok(true),
+            Some(state) => resolver.program.types.lists[signature.params].first() == Some(&state),
+            None => true,
         },
         .NextCase | .MadeValue => match resolver.program.lang.get(.TestCases) {
             Some(cases) => match or_reported(signatures.signature(resolver, cases))? {
                 Ok(cases) => {
                     let program = &*resolver.program
                     let params = &program.types.lists[signature.params]
-                    Ok(program.pointee(params[params.len() - 1]) == cases.ret)
+                    program.pointee(params[params.len() - 1]) == cases.ret
                 },
                 // It is reported.
-                Err(_) => Ok(true),
+                Err(_) => true,
             },
-            None => Ok(false),
+            None => false,
         },
         .BoxGet | .BoxGetMut =>
-            Ok(is_unsized(resolver.program, resolver.program.pointee(signature.ret))),
+            is_unsized(resolver.program, resolver.program.pointee(signature.ret)),
         // What `Hash.hash` adds to. That of a trait that takes something else is told of there.
         .HashNumber => match hashed_into(resolver)? {
-            Some(into) => Ok(resolver.program.types.lists[signature.params][1] == into),
-            None => Ok(true),
+            Some(into) => resolver.program.types.lists[signature.params][1] == into,
+            None => true,
         },
-        _ => Ok(true),
+        _ => true,
     }
 }
 
 /// The type that the lang function `item` takes first, where it is read without an error.
 fn first_param(resolver: &mut Resolver, item: LangItem) -> Result<Option<TyId>, OutOfMemory> {
-    let def = resolver.program.lang.get(item) else { return Ok(None) }
-    let signature = or_reported(signatures.signature(resolver, def))? catch _ { return Ok(None) }
-    Ok(resolver.program.types.lists[signature.params].first().map(|ty| *ty))
+    let def = resolver.program.lang.get(item) else { return None }
+    let signature = or_reported(signatures.signature(resolver, def))? catch _ { return None }
+    return resolver.program.types.lists[signature.params].first().map(|ty| *ty)
 }
 
 /// Whether the trait `def` holds what the compiler calls of `item`, each as it is called,
@@ -230,27 +227,27 @@ fn first_param(resolver: &mut Resolver, item: LangItem) -> Result<Option<TyId>, 
 fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<bool, Stopped> {
     let param_count = resolver.program.lang_shapes.params(item).len()
     if resolver.program.defs.generics[def].len() != 1 + param_count {
-        return Ok(false)
+        return false
     }
     let stated = Vec.from_slice(resolver.program.heap, resolver.program.lang_shapes.items(item))?
     if stated.is_empty() {
-        return Ok(resolver.program.members.items_of(def).is_empty())
+        return resolver.program.members.items_of(def).is_empty()
     }
     for declared in &stated {
         let name = resolver.program.lang_shapes.text(declared.name)
-        let name = resolver.program.symbols.find(name) else { return Ok(false) }
-        let found = resolver.program.members.item(def, name) else { return Ok(false) }
+        let name = resolver.program.symbols.find(name) else { return false }
+        let found = resolver.program.members.item(def, name) else { return false }
         if resolver.program.defs[found].kind != declared.kind() {
-            return Ok(false)
+            return false
         }
         let shape = declared.function else { continue }
         let signature = signature(resolver, found)?
         if !is_declared(resolver.program, found, signature, &shape, .Trait) {
-            return Ok(false)
+            return false
         }
     }
     if !LangOperator.is_trait(item) {
-        return Ok(true)
+        return true
     }
     // A number has an operator's trait with no impl, which would state any other item.
     let program = &*resolver.program
@@ -258,28 +255,28 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<
         if !program.has_default(*found) {
             let name = program.name(*found)
             if !stated.iter().any(|known| program.lang_shapes.text(known.name) == name) {
-                return Ok(false)
+                return false
             }
         }
     }
-    Ok(true)
+    return true
 }
 
 /// The `&mut Hasher` that `Hash.hash` of the library takes. That of a trait that takes something else is told of there.
 fn hashed_into(resolver: &mut Resolver) -> Result<Option<TyId>, OutOfMemory> {
-    let def = resolver.program.lang.get(.Hash) else { return Ok(None) }
-    let name = resolver.program.symbols.find("hash") else { return Ok(None) }
-    let hash = resolver.program.members.item(def, name) else { return Ok(None) }
-    let signature = or_reported(signature(resolver, hash))? catch _ { return Ok(None) }
+    let def = resolver.program.lang.get(.Hash) else { return None }
+    let name = resolver.program.symbols.find("hash") else { return None }
+    let hash = resolver.program.members.item(def, name) else { return None }
+    let signature = or_reported(signature(resolver, hash))? catch _ { return None }
     let params = &resolver.program.types.lists[signature.params]
     if params.len() != 2 {
-        return Ok(None)
+        return None
     }
     // As the function the compiler calls is given.
     let program = &*resolver.program
     let shapes = &program.lang_shapes
     let into = shapes.fields_at(shapes.function(.HashNumber).params)[1]
-    Ok(is_shape(program, .Item, params[1], shapes.ty(into.ty)).then(|| params[1]))
+    return is_shape(program, .Item, params[1], shapes.ty(into.ty)).then(|| params[1])
 }
 
 /// Whether the enum `def`, whose variants are read, has the shape of the lang item
@@ -316,10 +313,8 @@ local fn is_read_enum(
     item: LangItem,
     ty: TyId,
 ) -> Result<bool, OutOfMemory> {
-    let def = resolver.program.lang.get(item) else { return Ok(false) }
-    Ok(
-        resolver.program.types[ty] == .Adt(def:, args: NO_ARGS) &&
-            or_reported(enum_variants(resolver, def))? is Ok(_) &&
-            is_lang_enum(resolver, item, def),
-    )
+    let def = resolver.program.lang.get(item) else { return false }
+    return resolver.program.types[ty] == .Adt(def:, args: NO_ARGS) &&
+        or_reported(enum_variants(resolver, def))? is Ok(_) &&
+        is_lang_enum(resolver, item, def)
 }

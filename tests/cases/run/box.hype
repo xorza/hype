@@ -22,7 +22,7 @@ unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         (self.say)(i64.from(size) * 100 + i64.from(align))
         self.held.add(i64.from(size)).drop()
-        self.heap.alloc(size, align)
+        return self.heap.alloc(size, align)?
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
@@ -72,16 +72,16 @@ fn click(button: &Button) -> i64 {
 }
 
 fn make_adder(heap: Heap, n: i64) -> Result<Box<fn(i64) -> i64>, OutOfMemory> {
-    Ok(Box.new(heap, move |x| x + n)?)
+    return Box.new(heap, move |x| x + n)?
 }
 
 fn area_later(heap: Heap, square: Square) -> Result<Box<fn() -> i64>, OutOfMemory> {
-    Ok(Box.new(heap, move || square.area())?)
+    return Box.new(heap, move || square.area())?
 }
 
 // Hides a type that is known where it is called alone.
 fn hidden<T: Shape>(heap: Heap, shape: T) -> Result<Box<dyn Shape>, OutOfMemory> {
-    Ok(Box.new(heap, shape.move())?)
+    return Box.new(heap, shape.move())?
 }
 
 fn twice(x: i64) -> i64 {
@@ -107,7 +107,6 @@ fn values{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
     shape.grow(2)
     Out.print(shape.area())
     Out.print(hidden(heap, Square(side: 9, say:))?.area())
-    Ok(())
 }
 
 fn shapes{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
@@ -121,7 +120,6 @@ fn shapes{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
     Out.print(all[0].area() * 100 + all[1].area())
     let within = Box.new(heap, all.pop())?
     Out.print(all[0].area())
-    Ok(())
 }
 
 fn n_is_odd(n: i64) -> bool {
@@ -145,14 +143,13 @@ fn closures{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
             let more = 1_i64
             move |x| x - more
         } else {
-            return Ok(())
+            return
         },
     )?
     Out.print(last(43))
     let area = area_later(heap, Square(side: 6, say:))?
     Out.print(area())
     Out.print(area())
-    Ok(())
 }
 
 fn slices{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
@@ -168,7 +165,6 @@ fn slices{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
         sum += *number
     }
     Out.print(sum)
-    Ok(())
 }
 
 // Each `Box` gives back the bytes and the alignment it asked for, whatever hides its type.
@@ -187,7 +183,6 @@ fn sizes{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
         Out.print(counted.held.load())
     }
     Out.print(counted.held.load())
-    Ok(())
 }
 
 // What is leaked or forgotten does not end, and its bytes are not given back. A list and a text give their
@@ -212,7 +207,6 @@ fn leaked{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
         Out.print(i64.from(none.move().into_box()?.leak().len()))
     }
     Out.print(counted.held.load())
-    Ok(())
 }
 
 // The values move to the array, which ends them, and the list gives its memory back. One of another length ends its own.
@@ -223,7 +217,7 @@ fn arrays{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
         for side in 1_i64..4 {
             list.push(Square(side:, say:))?
         }
-        let squares: Array<Square, 3> = list.move().into_array() else { return Ok(()) }
+        let squares: Array<Square, 3> = list.move().into_array() else { return }
         Out.print(counted.held.load())
         Out.print(squares[0].area() + squares[2].area())
         mut short = Vec<Square, &Counted>.new(&counted)
@@ -235,7 +229,6 @@ fn arrays{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
         Out.print(if nothing is Some(_) { 1_i64 } else { 0 })
     }
     Out.print(counted.held.load())
-    Ok(())
 }
 
 // The value comes out of its box, which gives its memory back and does not end it: that is its new place's.
@@ -250,11 +243,10 @@ fn taken_out{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
     let inner = next.move().into_value()
     Out.print(*inner + counted.held.load())
     Out.print(Box.new(&counted, ())?.into_value() == ())
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
-    all(heap, |x| Out.print(x))
+    all(heap, |x| Out.print(x))?
 }
 
 fn all{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
@@ -265,5 +257,5 @@ fn all{Out}(heap: Heap, say: &fn(i64) + Sync) -> Result<(), OutOfMemory> {
     sizes(heap, say)?
     leaked(heap, say)?
     arrays(heap, say)?
-    taken_out(heap, say)
+    taken_out(heap, say)?
 }

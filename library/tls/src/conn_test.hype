@@ -39,7 +39,7 @@ fn records(heap: Heap, bytes: &[u8], size: usize) -> Result<Vec<u8>, OutOfMemory
         all.push_all(&bytes[done..done + count])?
         done += count
     }
-    Ok(all.move())
+    return all.move()
 }
 
 /// A message of a handshake.
@@ -50,7 +50,7 @@ fn message(heap: Heap, typ: u8, body: &[u8]) -> Result<Vec<u8>, OutOfMemory> {
         &[typ, u8.wrapping_from(len >> 16), u8.wrapping_from(len >> 8), u8.wrapping_from(len)],
     )?
     all.push_all(body)?
-    Ok(all.move())
+    return all.move()
 }
 
 /// Where `what` starts in `bytes` first.
@@ -60,7 +60,7 @@ fn place_of(bytes: &[u8], what: &[u8]) -> Option<usize> {
             return Some(at)
         }
     }
-    None
+    return None
 }
 
 /// The extension of the hello of a server that says that the version is 1.3.
@@ -126,10 +126,9 @@ fn lacking{Random}(
                 // It leaves a session, which is good for one more.
                 agree(heap, heap, &by_client, &by_server, .Full)?
             }
-            agree(heap, alloc, &by_client, &by_server, kind)
+            agree(heap, alloc, &by_client, &by_server, kind)?
         })
     }
-    Ok(())
 }
 
 /// Gives the error of a connection that had no memory, and holds it to that error from there on.
@@ -139,7 +138,7 @@ fn whole<A: Alloc>{Clock, Random}(
     server: &mut Connection<A>,
 ) -> Result<(), OutOfMemory> {
     if ends.client is Ok(_) && ends.server is Ok(_) {
-        return Ok(())
+        return
     }
     assert(ends.client == Err(.OutOfMemory) || ends.server == Err(.OutOfMemory))
     keeps(&ends.client, client)
@@ -171,7 +170,6 @@ fn is_written(written: Result<usize, Error>) -> Result<(), OutOfMemory> {
         fail OutOfMemory()
     }
     assert(written == Ok(1))
-    Ok(())
 }
 
 /// Holds two ends whose memory is `alloc`'s to a handshake of `kind`, and to what each writes after it.
@@ -204,7 +202,6 @@ fn agree<A: Alloc>{Clock, Random}(
     assert(room[0] == 7)
     assert(client.read(&mut room) == 1)
     assert(room[0] == 8)
-    Ok(())
 }
 
 test "a client that somebody keeps from 1.3 goes on by no older version" fn{Random}(heap: Heap) {
@@ -258,7 +255,7 @@ fn hello_of(heap: Heap, bytes: &[u8]) -> Result<ClientHelloPayload, OutOfMemory>
         done = end
     }
     mut reader = Reader.init(heap, &hello[4..])
-    Ok(ClientHelloPayload.read(&mut reader) catch why { panic("${why}") })
+    return ClientHelloPayload.read(&mut reader) catch why { panic("${why}") }
 }
 
 test "a cookie of a retry is sent back beside a session, both as long as they may be"
@@ -327,12 +324,10 @@ fn kept{Random}(heap: Heap, change: &mut fn(&mut Vec<u8>)) -> Result<Kept, OutOf
             }
         })?
         let sessions = &by_client.sessions
-        Ok(
-            Kept(
-                group: sessions.kx_hint(name),
-                has_old_session: sessions.tls12_session(name)? is Some(_),
-                ends: ends.move(),
-            ),
+        return Kept(
+            group: sessions.kx_hint(name),
+            has_old_session: sessions.tls12_session(name)? is Some(_),
+            ends: ends.move(),
         )
     }
 }
@@ -368,7 +363,6 @@ fn carry{Clock, Random}(
     let ends = joined(heap, client, server, &mut |_: &mut Vec<u8>| ())?
     assert(ends.client == Ok(()))
     assert(ends.server == Ok(()))
-    Ok(())
 }
 
 test "a new key for sending waits for nothing that is received" fn{Random}(heap: Heap) {
@@ -388,7 +382,7 @@ test "a new key for sending waits for nothing that is received" fn{Random}(heap:
             let payload = Vec.from_slice(heap, part)?
             server.core.common_state.send_msg(
                 &PlainMessage(typ: .Handshake, version: .Tls12, payload: payload.move()),
-            )
+            )?
         }
         send_part(&mut server, &ticket[..7])?
         carry(heap, &mut client, &mut server)?
@@ -469,7 +463,7 @@ fn hold_to_error{Clock, Random}(
         let room = connection.room()? else {
             // One that goes on has room for more, once what came for the program was read.
             assert(first is Some(_))
-            return Ok(())
+            return
         }
         let count = min(room.len(), bytes.len() - done)
         (&mut room[..count]).copy_from(&bytes[done..done + count])
@@ -484,10 +478,9 @@ fn hold_to_error{Clock, Random}(
         mut read = Array<u8, 16384>.filled(0)
         while connection.read(&mut read) > 0 { }
         if connection.is_finished() {
-            return Ok(())
+            return
         }
     }
-    Ok(())
 }
 
 /// A record of `typ` that says `text`, sealed by `server`. By 1.3 the type stands behind the text, and `padding` zeros behind that: all of
@@ -507,7 +500,7 @@ fn seal(
         inner.resize(text.len() + padding, 0)?
         outer_typ = .Unknown(0)
     }
-    server.core.common_state.record_layer.encrypt_outgoing(outer_typ, .Tls12, &inner, out)
+    server.core.common_state.record_layer.encrypt_outgoing(outer_typ, .Tls12, &inner, out)?
 }
 
 comptime SEALED_TYPES: Array<ContentType, 4> = [

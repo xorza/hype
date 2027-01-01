@@ -14,5 +14,4 @@ fn main{Threads, Out}() -> Result<(), OutOfMemory> {
     Out.print("before")
     Threads.each(&mut items, |item| panic("item ${*item}"))?
     Out.print("after")
-    Ok(())
 }

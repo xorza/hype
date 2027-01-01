@@ -24,7 +24,7 @@ comptime THE_STRUCT: Found = Found(place: 0, tag_at: None, is_wrapped: false)
 /// its own. A field that is not there is what its default is, `None` where it is an `Option`, and an error else.
 export trait Decode {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        Self.decode_fields(from)
+        return Self.decode_fields(from)?
     }
 
     /// Reads what the type is made of, for a `decode` that then holds it to a rule.
@@ -59,24 +59,22 @@ export trait Decode {
                     } else {
                         from.fields_end()?
                     }
-                    return Ok(value.move())
+                    return value.move()
                 }
                 let slots = found_fields<Self, AT, S>(from, found.tag_at, has_fields)?
                 comptime if Self.is_enum {
                     from.variant_end(&found)?
                 }
-                return Ok(
-                    v(comptime for f in v.fields {
-                        f.name: match slots.field<f.name>().move() {
-                            Some(value) => value.move(),
-                            None => comptime if f.default is Some(default) {
-                                default
-                            } else {
-                                of_nothing(from, start, FIELDS.field<f.name>().by(S.names()))?
-                            },
+                return v(comptime for f in v.fields {
+                    f.name: match slots.field<f.name>().move() {
+                        Some(value) => value.move(),
+                        None => comptime if f.default is Some(default) {
+                            default
+                        } else {
+                            of_nothing(from, start, FIELDS.field<f.name>().by(S.names()))?
                         },
-                    }),
-                )
+                    },
+                })
             }
         }
         panic("a source gives the place of a variant")
@@ -84,7 +82,7 @@ export trait Decode {
 
     /// The items of a list that says it has `len`.
     fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
-        each_item(from, len)
+        return each_item(from, len)?
     }
 
     /// The items of an array of `N`, which starts at `at`.
@@ -92,12 +90,12 @@ export trait Decode {
         from: &mut S,
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
-        each_of_array(from, at)
+        return each_of_array(from, at)?
     }
 
     /// What a field of it is of which nothing was written, where it has no default: `None` of an `Option`.
     fn where_missing(_heap: Heap) -> Result<Option<Self>, OutOfMemory> {
-        Ok(None)
+        return None
     }
 
     /// Whether a value of it may stand as `None` does, so that no `Option` holds one.
@@ -136,7 +134,7 @@ fn found_fields<T, N: usize, S: Source>(
                         }
                         place += 1
                     }
-                    None
+                    return None
                 })?
                 let place = place else { break }
                 mut at = 0_usize
@@ -151,19 +149,19 @@ fn found_fields<T, N: usize, S: Source>(
                     at += 1
                 }
             }
-            return Ok(slots.move())
+            return slots.move()
         }
     }
     panic("a type has the variant that is read")
 }
 
 fn field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
-    Ok(T.decode(from) catch error { fail error.move().in_field(from.heap(), name) })
+    return T.decode(from) catch error { fail error.move().in_field(from.heap(), name) }
 }
 
 fn next_field<T: Decode, S: Source>(from: &mut S, name: &Str) -> Result<T, ReadError> {
     from.field()?
-    field(from, name)
+    return field(from, name)?
 }
 
 /// Reads the field `name` to `slot`, where nothing is yet.
@@ -177,14 +175,13 @@ fn fill<T: Decode, S: Source>(
         fail error.move().in_field(from.heap(), name)
     }
     *slot = Some(field(from, name)?)
-    Ok(())
 }
 
 /// What the field `name` of a value that starts at `start` is where nothing was written of it.
 fn of_nothing<T: Decode, S: Source>(from: &S, start: usize, name: &Str) -> Result<T, ReadError> {
-    Ok(T.where_missing(from.heap())? else {
+    return T.where_missing(from.heap())? else {
         fail ReadError.new(from.heap(), .Missing, start).in_field(from.heap(), name)
-    })
+    }
 }
 
 fn variant_named<T>(name: &Str, names: Names) -> Option<usize> {
@@ -194,38 +191,38 @@ fn variant_named<T>(name: &Str, names: Names) -> Option<usize> {
             return Some(v.index)
         }
     }
-    None
+    return None
 }
 
 impl Decode for bool {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.boolean()
+        return from.boolean()?
     }
 }
 
 impl Decode for char {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.character()
+        return from.character()?
     }
 }
 
 impl Decode for String {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.text()
+        return from.text()?
     }
 }
 
 impl Decode for f32 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.float32()
+        return from.float32()?
     }
 
     fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
-        let bytes = from.run(.Floats32, len)? else { return each_item(from, len) }
+        let bytes = from.run(.Floats32, len)? else { return each_item(from, len)? }
         mut list = Vec.filled(heap, len, 0.0_f32)?
         set_floats32(&mut list, bytes)
-        Ok(list.move())
+        return list.move()
     }
 
     fn decode_array<S: Source, N: usize>(
@@ -233,23 +230,23 @@ impl Decode for f32 {
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
         mut items = Array<Self, N>.filled(0.0)
-        let bytes = from.run(.Floats32, N)? else { return each_of_array(from, at) }
+        let bytes = from.run(.Floats32, N)? else { return each_of_array(from, at)? }
         set_floats32(&mut items, bytes)
-        Ok(items)
+        return items
     }
 }
 
 impl Decode for f64 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.float64()
+        return from.float64()?
     }
 
     fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
-        let bytes = from.run(.Floats64, len)? else { return each_item(from, len) }
+        let bytes = from.run(.Floats64, len)? else { return each_item(from, len)? }
         mut list = Vec.filled(heap, len, 0.0_f64)?
         set_floats64(&mut list, bytes)
-        Ok(list.move())
+        return list.move()
     }
 
     fn decode_array<S: Source, N: usize>(
@@ -257,21 +254,21 @@ impl Decode for f64 {
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
         mut items = Array<Self, N>.filled(0.0)
-        let bytes = from.run(.Floats64, N)? else { return each_of_array(from, at) }
+        let bytes = from.run(.Floats64, N)? else { return each_of_array(from, at)? }
         set_floats64(&mut items, bytes)
-        Ok(items)
+        return items
     }
 }
 
 impl Decode for u8 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.byte()
+        return from.byte()?
     }
 
     fn decode_items<S: Source>(from: &mut S, len: usize) -> Result<Vec<Self>, ReadError> {
         let heap = from.heap()
-        let bytes = from.run(.Bytes, len)? else { return each_item(from, len) }
-        Ok(Vec.from_slice(heap, bytes)?)
+        let bytes = from.run(.Bytes, len)? else { return each_item(from, len)? }
+        return Vec.from_slice(heap, bytes)?
     }
 
     fn decode_array<S: Source, N: usize>(
@@ -279,9 +276,9 @@ impl Decode for u8 {
         at: usize,
     ) -> Result<Array<Self, N>, ReadError> {
         mut items = Array<Self, N>.filled(0)
-        let bytes = from.run(.Bytes, N)? else { return each_of_array(from, at) }
+        let bytes = from.run(.Bytes, N)? else { return each_of_array(from, at)? }
         items.as_mut_slice().copy_from(bytes)
-        Ok(items)
+        return items
     }
 }
 
@@ -289,7 +286,7 @@ impl Decode for u16 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
-        Ok(u16.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
+        return u16.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) }
     }
 }
 
@@ -297,13 +294,13 @@ impl Decode for u32 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
-        Ok(u32.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
+        return u32.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) }
     }
 }
 
 impl Decode for u64 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.unsigned()
+        return from.unsigned()?
     }
 }
 
@@ -311,13 +308,13 @@ impl Decode for usize {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.unsigned()?
-        Ok(usize.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
+        return usize.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) }
     }
 }
 
 impl Decode for i8 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.signed_byte()
+        return from.signed_byte()?
     }
 }
 
@@ -325,7 +322,7 @@ impl Decode for i16 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
-        Ok(i16.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
+        return i16.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) }
     }
 }
 
@@ -333,13 +330,13 @@ impl Decode for i32 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
-        Ok(i32.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
+        return i32.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) }
     }
 }
 
 impl Decode for i64 {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        from.signed()
+        return from.signed()?
     }
 }
 
@@ -347,7 +344,7 @@ impl Decode for isize {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let value = from.signed()?
-        Ok(isize.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) })
+        return isize.checked_from(value) else { fail ReadError.new(from.heap(), .OutOfRange, at) }
     }
 }
 
@@ -358,7 +355,6 @@ impl Decode for () {
             // One that holds a name is of another type, and what the format does with it is its own.
             from.next_field(None, |_| None)?.drop()
         }
-        Ok(())
     }
 }
 
@@ -366,11 +362,11 @@ impl<T: Decode, E: Decode> Decode for Result<T, E> { }
 
 impl<T: Decode> Decode for Box<T> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        Ok(Box.new(from.heap(), T.decode(from)?)?)
+        return Box.new(from.heap(), T.decode(from)?)?
     }
 
     fn where_missing(heap: Heap) -> Result<Option<Self>, OutOfMemory> {
-        Ok(Some(Box.new(heap, (T.where_missing(heap)? else { return Ok(None) }))?))
+        return Some(Box.new(heap, (T.where_missing(heap)? else { return None }))?)
     }
 
     fn is_like_none() -> bool {
@@ -382,15 +378,15 @@ impl<T: Decode> Decode for Option<T> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         comptime _ = hold_option(T.is_like_none())
         if !from.is_some()? {
-            return Ok(None)
+            return None
         }
         let value = T.decode(from)?
         from.some_end()?
-        Ok(Some(value.move()))
+        return Some(value.move())
     }
 
     fn where_missing(_heap: Heap) -> Result<Option<Self>, OutOfMemory> {
-        Ok(Some(None))
+        return Some(None)
     }
 
     fn is_like_none() -> bool {
@@ -401,7 +397,7 @@ impl<T: Decode> Decode for Option<T> {
 impl<T: Decode> Decode for Vec<T> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let len = from.list()?
-        T.decode_items(from, len)
+        return T.decode_items(from, len)?
     }
 }
 
@@ -413,7 +409,7 @@ impl<T: Decode> Decode for Deque<T> {
             let nth = list.len()
             list.push_back(item(from, nth)?)?
         }
-        Ok(list.move())
+        return list.move()
     }
 }
 
@@ -421,7 +417,7 @@ impl<T: Decode, N: usize> Decode for Array<T, N> {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         from.array(N)?
-        T.decode_array(from, at)
+        return T.decode_array(from, at)?
     }
 }
 
@@ -436,7 +432,7 @@ impl<T: Decode + Hash + Eq> Decode for Set<T> {
                 fail ReadError.new(from.heap(), .Twice, at).in_item(from.heap(), nth)
             }
         }
-        Ok(values.move())
+        return values.move()
     }
 }
 
@@ -456,7 +452,7 @@ impl<K: Decode + Shaped + Hash + Eq, V: Decode> Decode for Map<K, V> {
             let value = V.decode(from) catch error { fail place.wrong(from, end, error.move()) }
             map.insert(key.move(), value.move())?
         }
-        Ok(map.move())
+        return map.move()
     }
 }
 
@@ -476,7 +472,7 @@ impl<K: Decode + Shaped + Ord, V: Decode> Decode for OrderedMap<K, V> {
             let value = V.decode(from) catch error { fail place.wrong(from, end, error.move()) }
             map.insert(key.move(), value.move())?
         }
-        Ok(map.move())
+        return map.move()
     }
 }
 
@@ -487,7 +483,7 @@ fn each_item<T: Decode, S: Source>(from: &mut S, len: usize) -> Result<Vec<T>, R
         let nth = list.len()
         list.push(item(from, nth)?)?
     }
-    Ok(list.move())
+    return list.move()
 }
 
 fn each_of_array<T: Decode, S: Source, N: usize>(
@@ -495,11 +491,11 @@ fn each_of_array<T: Decode, S: Source, N: usize>(
     at: usize,
 ) -> Result<Array<T, N>, ReadError> {
     let items: Vec<T> = each_item(from, N)?
-    Ok(items.move().into_array() else { fail ReadError.new(from.heap(), .OtherLen(N), at) })
+    return items.move().into_array() else { fail ReadError.new(from.heap(), .OtherLen(N), at) }
 }
 
 fn item<T: Decode, S: Source>(from: &mut S, nth: usize) -> Result<T, ReadError> {
-    Ok(T.decode(from) catch error { fail error.move().in_item(from.heap(), nth) })
+    return T.decode(from) catch error { fail error.move().in_item(from.heap(), nth) }
 }
 
 /// An entry of a map, whose key starts at `start`.

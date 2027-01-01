@@ -82,12 +82,10 @@ pub struct CheckedMoves {
 impl CheckedMoves {
     /// Of a body of `block_count` blocks that neither moves nor ends a value.
     pub fn new(heap: Heap, block_count: usize) -> Result<CheckedMoves, OutOfMemory> {
-        Ok(
-            CheckedMoves(
-                moved_uses: Vec.new(heap),
-                unclosed: Vec.new(heap),
-                destroying: BitSet.new(heap, block_count)?,
-            ),
+        return CheckedMoves(
+            moved_uses: Vec.new(heap),
+            unclosed: Vec.new(heap),
+            destroying: BitSet.new(heap, block_count)?,
         )
     }
 }
@@ -122,7 +120,6 @@ fn apply(
         .Move(place) | .Drop(place) | .Deinit(place) => give(paths, mir, place, .Nothing, state)?,
         .Write(place) => give(paths, mir, place, .Value, state)?,
     }
-    Ok(())
 }
 
 /// Makes what holds after the effects of a point, in `state`, what holds before the next: a local whose
@@ -152,7 +149,6 @@ fn pass(
         }
         leave(paths, mir, at, state)
     }
-    Ok(())
 }
 
 /// Makes a place, and what is inside it, hold `holding`, where it is a path: a field nothing moves,
@@ -170,7 +166,6 @@ fn give(
             state.insert(path, holding)?
         }
     }
-    Ok(())
 }
 
 impl Dataflow {
@@ -183,9 +178,9 @@ impl Dataflow {
         }
         mut effects = Vec<Effect>.new(heap)
         let entry = EntryStates.run(heap, mir, paths.len(), &mut state, join, |block, state| {
-            pass(&paths, mir, block, &mut effects, state)
+            pass(&paths, mir, block, &mut effects, state)?
         })?
-        Ok(Dataflow(paths: paths.move(), entry: entry.move()))
+        return Dataflow(paths: paths.move(), entry: entry.move())
     }
 
     /// A walk over the body, block by block.
@@ -199,7 +194,7 @@ impl Dataflow {
         )
         self.entry.enter(ENTRY, &mut walk.state)?
         effects_at(mir, walk.at, &mut walk.effects)?
-        Ok(walk.move())
+        return walk.move()
     }
 
     /// What is wrong with the moves of the body, and what its borrows are checked by, to `found`, which holds
@@ -240,7 +235,6 @@ impl Dataflow {
                 }
             }
         }
-        Ok(())
     }
 
     /// The path that keeps a statement or a block's end from what it does with a place, where
@@ -268,7 +262,7 @@ impl Dataflow {
             // The pattern has already moved the parts it binds. The enclosing place must exist.
             .Deinit(place) => self.paths.find(mir, place).path,
         }
-        may_lack(state, path).then(|| path)
+        return may_lack(state, path).then(|| path)
     }
 
     /// Whether a place of the type `ty`, at `at`, may hold a must-close value where `state`
@@ -336,7 +330,7 @@ impl Walk {
             } else {
                 let next = self.at.block.index() + 1
                 if next == mir.blocks.len() {
-                    return Ok(None)
+                    return None
                 }
                 self.at = Point(block: BlockId.new(next), statement: 0)
                 self.flow.entry.enter(self.at.block, &mut self.state)?
@@ -345,7 +339,7 @@ impl Walk {
             self.count = 0
         }
         self.count += 1
-        Ok(Some(self.effects[self.count - 1]))
+        return Some(self.effects[self.count - 1])
     }
 
     /// The effects of the point before the one that came last.
@@ -357,7 +351,7 @@ impl Walk {
 /// Where what a statement or a block's end does with a place is written, after what it does `before`.
 fn written(lowered: &Lowered, at: Point, before: &[Effect], effect_def: Effect) -> Option<NodeId> {
     let mir = &lowered.mir
-    match effect_def {
+    return match effect_def {
         // Only a place the body names is read where it may hold no value.
         .Read(place) | .Move(place) =>
             Some(read_after(lowered, at, before, place) else mir.node_of(at)),
@@ -390,7 +384,7 @@ fn starts(
         starts.push(state.get(path))?
         pass(&flow.paths, &mir, block, &mut effects, &mut state)?
     }
-    Ok(starts.move())
+    return starts.move()
 }
 
 test "a local holds a value where every way to a block gave it one and took none" fn(heap: Heap) {

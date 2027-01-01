@@ -15,11 +15,11 @@ fn say_bool{Out}(x: bool) {
 }
 
 fn half(n: i64) -> Option<i64> {
-    if n % 2 == 0 { Some(n / 2) } else { None }
+    return if n % 2 == 0 { Some(n / 2) } else { None }
 }
 
 fn checked(n: i64) -> Result<i64, bool> {
-    if n > 0 { Ok(n) } else { fail n == 0 }
+    return if n > 0 { n } else { fail n == 0 }
 }
 
 struct ParseError { at: i64 }
@@ -44,12 +44,12 @@ fn parse(n: i64) -> Result<i64, ParseError> {
     if n > 100 {
         fail ParseError(at: n)
     }
-    Ok(n)
+    return n
 }
 
 // `?` on both, the error converted through `From`.
 fn quarter(n: i64) -> Option<i64> {
-    half(half(n)?)
+    return half(half(n)?)
 }
 
 fn checked_parse(n: i64) -> Result<i64, Error> {
@@ -57,7 +57,7 @@ fn checked_parse(n: i64) -> Result<i64, Error> {
         fail Error.Negative
     }
     let parsed = parse(n)?
-    Ok(parsed * 2)
+    return parsed * 2
 }
 
 fn outcome(n: i64) -> i64 {
@@ -76,7 +76,7 @@ impl File {
 }
 
 fn at(xs: &[i64], n: usize) -> Option<&i64> {
-    (n < xs.len()).then(move || &xs[n])
+    return (n < xs.len()).then(move || &xs[n])
 }
 
 // A must-close value is tested through a reference, which takes none of it.
@@ -162,5 +162,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         Some(file) => say(file.move().close()),
         None => say(0),
     }
-    Ok(())
 }

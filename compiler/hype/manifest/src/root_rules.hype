@@ -27,7 +27,7 @@ pub fn each_is_named(
     has_std: bool,
 ) -> Result<(), OutOfMemory> {
     if reader.is_wrong {
-        return Ok(())
+        return
     }
     for one in all {
         let is_std = Library.labelled(reader.text_at(one.at)) == Some(.Std)
@@ -37,5 +37,4 @@ pub fn each_is_named(
             reader.error(.NoDependency(one.at))?
         }
     }
-    Ok(())
 }

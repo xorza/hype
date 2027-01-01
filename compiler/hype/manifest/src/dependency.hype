@@ -64,14 +64,14 @@ impl Entry for Dependency {
         name: Id<Str>,
         field: &NamedField,
     ) -> Result<Option<Self>, OutOfMemory> {
-        (not_library(reader, field)? else { return Ok(None) })
-        let source = Source.read(reader, field.value)? else { return Ok(None) }
+        (not_library(reader, field)? else { return None })
+        let source = Source.read(reader, field.value)? else { return None }
         let at = field.name_at
-        Ok(Some(Dependency(name:, source: source.move(), stated_by: .Itself, at:)))
+        return Some(Dependency(name:, source: source.move(), stated_by: .Itself, at:))
     }
 
     fn offer_entry(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
-        Source.offer(cursor, offers)
+        Source.offer(cursor, offers)?
     }
 
     fn form() -> Form {
@@ -90,18 +90,18 @@ impl Entry for Asked {
         let from = if reader.is_name(field.value, "Compiler") {
             if !is_std {
                 reader.error(.OfCompiler(value_at))?
-                return Ok(None)
+                return None
             }
             AskedOf.Compiler
         } else {
-            (not_library(reader, field)? else { return Ok(None) })
+            (not_library(reader, field)? else { return None })
             if reader.is_name(field.value, "Workspace") {
                 AskedOf.Workspace
             } else {
-                AskedOf.Source((Source.read(reader, field.value)? else { return Ok(None) }))
+                AskedOf.Source((Source.read(reader, field.value)? else { return None }))
             }
         }
-        Ok(Some(Asked(name:, at: field.name_at, value_at:, from: from.move())))
+        return Some(Asked(name:, at: field.name_at, value_at:, from: from.move()))
     }
 
     fn offer_entry(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
@@ -111,7 +111,6 @@ impl Entry for Asked {
             offers.add("Workspace", .Variant, about)?
             offers.add("Compiler", .Variant, "What comes with the compiler, as `std` does.")?
         }
-        Ok(())
     }
 
     fn form() -> Form {
@@ -123,9 +122,9 @@ impl Entry for Asked {
 fn not_library(reader: &mut Reader, field: &NamedField) -> Result<Option<()>, OutOfMemory> {
     if Library.labelled(reader.text_at(field.name_at)) is Some(_) {
         reader.error(.LibraryDependency(field.name_at))?
-        return Ok(None)
+        return None
     }
-    Ok(Some(()))
+    return Some(())
 }
 
 impl Asked {
@@ -142,18 +141,14 @@ impl Asked {
                 workspace.dependencies().iter().find(|one| one.name == name),
             _ => None,
         }
-        match from.move() {
-            .Compiler => Ok(Some(.Std(at))),
+        return match from.move() {
+            .Compiler => Some(.Std(at)),
             .Source(source) => {
                 if shared is Some(_) {
                     reader.error(.Restated(value_at))?
-                    return Ok(None)
+                    return None
                 }
-                Ok(
-                    Some(
-                        .Package(Dependency(name:, source: source.move(), stated_by: .Itself, at:)),
-                    ),
-                )
+                Some(.Package(Dependency(name:, source: source.move(), stated_by: .Itself, at:)))
             },
             .Workspace => {
                 match standing {
@@ -162,14 +157,8 @@ impl Asked {
                     // What the workspace shares is not known, as its file has errors.
                     .Member(None) => { },
                 }
-                let source = (shared else { return Ok(None) }).source.copy(reader.heap)?
-                Ok(
-                    Some(
-                        .Package(
-                            Dependency(name:, source: source.move(), stated_by: .Workspace, at:),
-                        ),
-                    ),
-                )
+                let source = (shared else { return None }).source.copy(reader.heap)?
+                Some(.Package(Dependency(name:, source: source.move(), stated_by: .Workspace, at:)))
             },
         }
     }
@@ -179,39 +168,35 @@ impl Asked {
 impl Written for Source {
     fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         if reader.variant(value, "Path") is Some(folder) {
-            return Ok(Some(.Folder((reader.string(folder)? else { return Ok(None) }))))
+            return Some(.Folder((reader.string(folder)? else { return None })))
         }
         let is_git = reader.named(value) is Some(named) &&
             named.args is Some(_) &&
             reader.text_at(named.name_at) == "Git"
         if is_git {
-            return Ok(
-                Some(
-                    .Repository(
-                        (Git.read_fields(reader, value)? else { return Ok(None) }).release(
-                            reader.heap,
-                        ),
-                    ),
+            return Some(
+                .Repository(
+                    (Git.read_fields(reader, value)? else { return None }).release(reader.heap),
                 ),
             )
         }
         reader.expected(.Source, value)?
-        Ok(None)
+        return None
     }
 
     fn offer(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
         if cursor.is_here() {
             offers.add("Path", .Fields, "A folder, from that of this file.")?
         }
-        Git.offer_fields(cursor, offers)
+        Git.offer_fields(cursor, offers)?
     }
 }
 
 impl Source {
     fn copy(self: &Self, heap: Heap) -> Result<Source, OutOfMemory> {
-        match self {
-            .Folder(path) => Ok(.Folder(String.from(heap, path.as_str())?)),
-            .Repository(release) => Ok(.Repository(release.copy(heap)?)),
+        return match self {
+            .Folder(path) => .Folder(String.from(heap, path.as_str())?),
+            .Repository(release) => .Repository(release.copy(heap)?),
         }
     }
 }

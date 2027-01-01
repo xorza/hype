@@ -8,12 +8,12 @@ use core.number.Parse
 comptime MIB = 1_048_576_usize
 
 fn letters(heap: Heap, len: usize) -> Result<Vec<u8>, OutOfMemory> {
-    Vec.filled(heap, len, 0x61)
+    return Vec.filled(heap, len, 0x61)?
 }
 
 fn text_of(heap: Heap, len: usize) -> Result<String, OutOfMemory> {
     let bytes = letters(heap, len)?
-    String.from(heap, Str.from_bytes(&bytes) else "")
+    return String.from(heap, Str.from_bytes(&bytes) else "")?
 }
 
 bench "two texts of 24 bytes are equal" fn(heap: Heap, bench: Bench) {
@@ -56,7 +56,7 @@ bench "a number of 20 digits is written" fn(heap: Heap, bench: Bench) {
     bench.move().run<Result<usize, OutOfMemory>>(|| {
         text.clear()
         text.append("${hidden(18_446_744_073_709_551_615_u64)}")?
-        Ok(text.len())
+        return text.len()
     })?
 }
 
@@ -69,7 +69,7 @@ bench "a float of 17 digits is written" fn(heap: Heap, bench: Bench) {
     bench.move().run<Result<usize, OutOfMemory>>(|| {
         text.clear()
         text.append("${hidden(0.30000000000000004_f64)}")?
-        Ok(text.len())
+        return text.len()
     })?
 }
 
@@ -82,7 +82,7 @@ bench "a map of 100,000 loses every other key" fn(heap: Heap, bench: Bench) {
                 for nth in 0..100_000_u64 {
                     map.insert(nth, nth)?
                 }
-                Ok(map.move())
+                return map.move()
             },
             |map| {
                 for nth in 0..50_010_u64 {

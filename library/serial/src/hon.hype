@@ -34,7 +34,7 @@ export fn write<T: Encode, A: Alloc>(
 ) -> Result<String<A>, OutOfMemory> {
     mut out = String.new(alloc)
     write_to(alloc, value, layout, &mut out)?
-    Ok(out.move())
+    return out.move()
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was.
@@ -47,7 +47,7 @@ export fn write_to<T: Encode, A: Alloc>(
     let start = out.len()
     mut to = HonSink.new(alloc, replace(out, String.new(alloc)), layout)
     value.encode(&mut to)
-    to.move().finish(out, start)
+    to.move().finish(out, start)?
 }
 
 /// The value that `text` is.
@@ -56,5 +56,5 @@ export fn read<T: Decode>(heap: Heap, text: &Str) -> Result<T, ReadError> {
     from.hold_seen() catch error { fail error.move().in_text(text) }
     let value = T.decode(&mut from) catch error { fail error.move().in_text(text) }
     from.finish() catch error { fail error.move().in_text(text) }
-    Ok(value.move())
+    return value.move()
 }

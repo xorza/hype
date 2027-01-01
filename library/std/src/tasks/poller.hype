@@ -81,9 +81,9 @@ impl Poller {
         self.start_use()
         unsafe {
             comptime match target.os {
-                .Linux => linux.attach(self.system.queue, source),
-                .Macos => macos.attach(self.system.queue, source),
-                .Windows => windows.attach(self.system.queue, source),
+                .Linux => linux.attach(self.system.queue, source)?,
+                .Macos => macos.attach(self.system.queue, source)?,
+                .Windows => windows.attach(self.system.queue, source)?,
             }
         }
     }

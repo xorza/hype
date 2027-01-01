@@ -52,7 +52,7 @@ impl Operation {
         unsafe {
             wait_outside(task, || unsafe {
                 Source.locked((*at).source, || unsafe { (*at).bell.look(task) })
-            }).await()
+            }).await()?
         }
     }
 

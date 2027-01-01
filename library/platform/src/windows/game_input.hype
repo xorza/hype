@@ -167,24 +167,24 @@ export struct IGameInputDeviceVtbl {
 /// [loader](https://www.nuget.org/packages/Microsoft.GameInput): the newest of what Windows has, what the installer brought, and what lies
 /// beside the program, which wins against one as new. The library stays open.
 export unsafe fn create<A: Alloc>(alloc: A) -> Result<Option<*mut IGameInput>, OutOfMemory> {
-    Ok(unsafe {
-        let library = LoadLibraryW((newest(alloc)? else { return Ok(None) }).as_slice().as_ptr())
+    return unsafe {
+        let library = LoadLibraryW((newest(alloc)? else { return None }).as_slice().as_ptr())
         if library == 0 {
-            return Ok(None)
+            return None
         }
         let start = GetProcAddress(library, "GameInputInitialize\0".as_bytes().as_ptr()) else {
-            return Ok(None)
+            return None
         }
         mut input: Option<*mut IGameInput> = None
         if start(&IID_IGameInput, &mut input) < 0 {
-            return Ok(None)
+            return None
         }
         input
-    })
+    }
 }
 
 unsafe fn newest<A: Alloc>(alloc: A) -> Result<Option<Vec<u16, A>>, OutOfMemory> {
-    Ok(unsafe {
+    return unsafe {
         let system = folder_of_system(alloc)?
         mut paths = Vec.from(alloc, [String.from(alloc, "${system}\\GameInput.dll")?])?
         let installed = String.from(alloc, "${system}\\GameInputRedist.dll")?
@@ -202,32 +202,32 @@ unsafe fn newest<A: Alloc>(alloc: A) -> Result<Option<Vec<u16, A>>, OutOfMemory>
                 version = own
             }
         }
-        let found = found.move() else { return Ok(None) }
+        let found = found.move() else { return None }
         Some(wide(alloc, &found)?)
-    })
+    }
 }
 
 /// None where there is no such file.
 unsafe fn version_of<A: Alloc>(alloc: A, path: &Str) -> Result<Option<u64>, OutOfMemory> {
     let path = wide(alloc, path)?
     let path = path.as_slice().as_ptr()
-    Ok(unsafe {
+    return unsafe {
         let len = GetFileVersionInfoSizeW(path, 0)
         if len == 0 {
-            return Ok(None)
+            return None
         }
         mut block = Vec.filled(alloc, usize.from(len), 0_u8)?
         if GetFileVersionInfoW(path, 0, len, block.as_mut_slice().as_mut_ptr()) == 0 {
-            return Ok(None)
+            return None
         }
         mut about: Option<*VS_FIXEDFILEINFO> = None
         mut about_len = 0_u32
         let all = [0x5c_u16, 0]
         let start = block.as_slice().as_ptr()
         VerQueryValueW(start, all.as_slice().as_ptr(), &mut about, &mut about_len).drop()
-        let about = about else { return Ok(None) }
+        let about = about else { return None }
         Some(u64.from((*about).dwFileVersionMS) << 32 | u64.from((*about).dwFileVersionLS))
-    })
+    }
 }
 
 /// The longest path that Windows has.
@@ -236,7 +236,7 @@ comptime PATH_LEN_MAX = 32_768_usize
 unsafe fn folder_of_system<A: Alloc>(alloc: A) -> Result<String<A>, OutOfMemory> {
     mut path = Vec.filled(alloc, PATH_LEN_MAX, 0_u16)?
     unsafe { GetSystemDirectoryW(path.as_mut_slice().as_mut_ptr(), u32.from(PATH_LEN_MAX)).drop() }
-    narrow(alloc, &path)
+    return narrow(alloc, &path)?
 }
 
 unsafe fn folder_of_program<A: Alloc>(alloc: A) -> Result<String<A>, OutOfMemory> {
@@ -248,7 +248,7 @@ unsafe fn folder_of_program<A: Alloc>(alloc: A) -> Result<String<A>, OutOfMemory
     while end > 0 && path[end] != 0x5c {
         end -= 1
     }
-    narrow(alloc, &path.as_slice()[..end])
+    return narrow(alloc, &path.as_slice()[..end])?
 }
 
 /// Where the installer says that it put it. None where it says nothing: a path of an empty folder is one of the drive that the program
@@ -270,8 +270,8 @@ unsafe fn folder_of_installer<A: Alloc>(alloc: A) -> Result<Option<String<A>>, O
         )
     }
     if result != 0 {
-        return Ok(None)
+        return None
     }
     let folder = narrow(alloc, &path)?
-    Ok(if folder.is_empty() { None } else { Some(folder.move()) })
+    return if folder.is_empty() { None } else { Some(folder.move()) }
 }

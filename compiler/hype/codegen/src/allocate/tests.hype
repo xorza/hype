@@ -111,7 +111,7 @@ fn crowded(heap: Heap, class: Class, arch: Arch) -> Result<Function, OutOfMemory
     draft.block(&[])?.drop()
     let values = draft.function.push_list(&[a, b, x, y])?
     draft.end(.Return(values))
-    Ok(draft.function.move())
+    return draft.function.move()
 }
 
 fn product(
@@ -121,9 +121,9 @@ fn product(
     rhs: ValueId,
 ) -> Result<ValueId, OutOfMemory> {
     if class.is_vector() {
-        return draft.give(class, .Vector(op: .And, lanes: .U8, lhs:, rhs:))
+        return draft.give(class, .Vector(op: .And, lanes: .U8, lhs:, rhs:))?
     }
-    draft.float(.Mul, lhs, rhs)
+    return draft.float(.Mul, lhs, rhs)?
 }
 
 /// Whose registers a function gives back, and with how many of each kind it is planned.
@@ -155,7 +155,7 @@ fn planned<M: Machine>(
     if check(heap, function, &selected, &registers, &plan) is Err(fault) {
         panic("with ${by.count} registers: ${fault}")
     }
-    Ok(Planned(registers: registers.move(), selected: selected.move(), plan: plan.move()))
+    return Planned(registers: registers.move(), selected: selected.move(), plan: plan.move())
 }
 
 /// Holds besides that the checker sees each step that brings something else.
@@ -225,7 +225,6 @@ fn is_planned<M: Machine>(heap: Heap, function: &Function, by: Setting) -> Resul
     assert(check(heap, function, &selected, &registers, &plan) == fault)
     plan.came_on_stack.remove(0).drop()
     assert(check(heap, function, &selected, &registers, &plan) == fault)
-    Ok(())
 }
 
 test "a plan has each value where it is read" fn(heap: Heap) {
@@ -254,7 +253,6 @@ fn is_planned_crowded<M: Machine>(
             }
         }
     }
-    Ok(())
 }
 
 /// Which step of a plan an instruction is.
@@ -410,7 +408,6 @@ fn enters(heap: Heap, has_call: bool, count: usize, expected: &[usize]) -> Resul
         assert(held[nth].value.index() == expected[nth])
         assert(!has_call || registers.kept.has(held[nth].reg))
     }
-    Ok(())
 }
 
 test "a loop begins with what it reads in a register that its calls keep" fn(heap: Heap) {

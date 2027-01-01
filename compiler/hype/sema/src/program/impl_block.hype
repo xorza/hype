@@ -78,17 +78,17 @@ impl OwnerRef {
             .StrTy => (owner: .StrTy, args: NO_ARGS),
             .Ptr(mutability:, pointee:) =>
                 (owner: .Ptr(mutability), args: types.args.intern(&[.Ty(pointee)])?),
-            _ => return Ok(None),
+            _ => return None,
         }
-        Ok(Some(OwnerRef(owner:, args:)))
+        return Some(OwnerRef(owner:, args:))
     }
 
     pub fn ty(self: Self, types: &mut Types) -> Result<TyId, OutOfMemory> {
         let OwnerRef(owner:, args:) = self
         let kind = match owner {
             .Adt(def) => TyKind.Adt(def:, args:),
-            .Builtin(ty) => return Ok(ty),
-            .Integer => return Ok(first_ty(types, args)),
+            .Builtin(ty) => return ty,
+            .Integer => return first_ty(types, args),
             .StrTy => .StrTy,
             .Slice => .Slice(first_ty(types, args)),
             .ArrayTy => {
@@ -101,7 +101,7 @@ impl OwnerRef {
             .Ptr(mutability) => .Ptr(mutability:, pointee: first_ty(types, args)),
             .Effect(..) => panic("an effect is no type"),
         }
-        types.intern(kind)
+        return types.intern(kind)?
     }
 }
 
@@ -136,7 +136,7 @@ export enum Owner {
 impl ImplBlock {
     /// The header of an impl of a trait, read and without an error.
     pub fn header(self: &Self) -> Option<TraitRef> {
-        match self.of {
+        return match self.of {
             .Trait(header: .Done(Ok(header)), ..) => Some(header),
             _ => None,
         }

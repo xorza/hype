@@ -78,7 +78,7 @@ impl DropTarget {
                 release((*target).as_object()).drop()
                 fail .Refused(result)
             }
-            Ok(target)
+            return target
         }
     }
 
@@ -232,13 +232,13 @@ unsafe fn paths_of(heap: Heap, data: *mut IDataObject) -> Result<Vec<String>, Ou
     mut medium = STGMEDIUM()
     unsafe {
         if ((*(*data).lpVtbl).GetData)(data, &FILES, &mut medium) != ole32.S_OK {
-            return Ok(paths.move())
+            return paths.move()
         }
         let done = add_paths(heap, medium.hGlobal, &mut paths)
         ReleaseStgMedium(&mut medium)
         done?
     }
-    Ok(paths.move())
+    return paths.move()
 }
 
 unsafe fn add_paths(heap: Heap, files: isize, paths: &mut Vec<String>) -> Result<(), OutOfMemory> {
@@ -255,5 +255,4 @@ unsafe fn add_paths(heap: Heap, files: isize, paths: &mut Vec<String>) -> Result
             }
         }
     }
-    Ok(())
 }

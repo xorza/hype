@@ -119,13 +119,11 @@ impl Git {
             Err(_) => fail .Variable(String.from(heap, "PATH")?),
         }
         let program = program.move() else { fail .NoGit }
-        Ok(
-            Git(
-                heap:,
-                program: program.move(),
-                is_protocol_free: !is_set("GIT_ALLOW_PROTOCOL"),
-                is_ssh_free: !is_set("GIT_SSH_COMMAND") && !is_set("GIT_SSH"),
-            ),
+        return Git(
+            heap:,
+            program: program.move(),
+            is_protocol_free: !is_set("GIT_ALLOW_PROTOCOL"),
+            is_ssh_free: !is_set("GIT_SSH_COMMAND") && !is_set("GIT_SSH"),
         )
     }
 
@@ -156,7 +154,7 @@ impl Git {
             self.read(scratch, &listed[start..end], &mut files)?
             start = end
         }
-        Ok(CommitFiles(commit:, files: files.move()))
+        return CommitFiles(commit:, files: files.move())
     }
 
     /// The commit that a tag which was fetched names.
@@ -164,9 +162,9 @@ impl Git {
         let revision = String.from(self.heap, "refs/tags/${tag}^{commit}")?
         let given = self.asked(scratch, &["rev-parse", "--verify", "--quiet", &revision])?
         let id = Str.from_bytes(&given) else ""
-        Ok(CommitId.new(id.trim()) else {
+        return CommitId.new(id.trim()) else {
             fail .Git(String.from(self.heap, "`git rev-parse` prints no commit")?)
-        })
+        }
     }
 
     /// Whether `commit` of a repository has `other` in its history, by way of a new repository at
@@ -183,16 +181,15 @@ impl Git {
         let other = String.from(self.heap, other)?
         let commit = String.from(self.heap, commit)?
         let given = self.run(scratch, &["merge-base", "--is-ancestor", &other, &commit])?
-        match given.ended {
-            .Exited(0) => Ok(true),
-            .Exited(1) => Ok(false),
+        return match given.ended {
+            .Exited(0) => true,
+            .Exited(1) => false,
             _ => fail .Git(given.error.move()),
         }
     }
 
     fn make{Processes}(self: &Self, scratch: &Str) -> Result<(), ReleaseError> {
         self.asked(scratch, &["init", "--quiet", "--bare", "--template=", scratch])?.drop()
-        Ok(())
     }
 
     /// The versions that a repository has a tag of, in no order: any other tag is passed over.
@@ -221,7 +218,7 @@ impl Git {
                 versions.push(version)?
             }
         }
-        Ok(versions.move())
+        return versions.move()
     }
 
     /// The options, before the command, by which a server is reached.
@@ -233,7 +230,7 @@ impl Git {
                 !self.run(scratch, &["config", "--get", "core.sshCommand"])?.is_well() {
             options.push_all(&["-c", SSH])?
         }
-        Ok(options.move())
+        return options.move()
     }
 
     /// Fetches commits, a tag's by the name of the tag.
@@ -265,7 +262,7 @@ impl Git {
         }
         let given = self.run(scratch, &args)?
         if given.is_well() {
-            return Ok(())
+            return
         }
         if !is_refused(heap, &given.error, commits)? {
             fail .Git(given.error.move())
@@ -278,7 +275,6 @@ impl Git {
         args.push(repository.as_str())?
         args.push_all(ALL)?
         self.asked(scratch, &args)?.drop()
-        Ok(())
     }
 
     /// Reads the files `listed`.
@@ -301,7 +297,7 @@ impl Git {
         if !given.is_well() {
             fail .Git(given.error.move())
         }
-        push_contents(self.heap, &given.output, listed, files)
+        push_contents(self.heap, &given.output, listed, files)?
     }
 
     /// What a command prints. One that fails is an error.
@@ -314,12 +310,12 @@ impl Git {
         if !given.is_well() {
             fail .Git(given.error.move())
         }
-        Ok(given.output.move())
+        return given.output.move()
     }
 
     /// Runs a command over the repository at `scratch` to its end.
     fn run{Processes}(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Given, ReleaseError> {
-        self.run_with(scratch, args, &[], BYTES_MAX)
+        return self.run_with(scratch, args, &[], BYTES_MAX)?
     }
 
     /// Runs a command that reads `input` and prints `len_max` bytes at most.
@@ -358,7 +354,7 @@ impl Git {
             vars: &vars,
             streams: .Read(input),
         )
-        output_of(heap, &command, len_max)
+        return output_of(heap, &command, len_max)?
     }
 }
 
@@ -377,7 +373,7 @@ fn output_of{Processes}(
         }
     }
     let error = lossy.shown(heap, last_lines(&error, ERROR_LEN_MAX))?
-    Ok(Given(ended:, output: output.move(), error: error.move()))
+    return Given(ended:, output: output.move(), error: error.move())
 }
 
 /// The end of `text`, `len_max` bytes at most, from the start of a line where that is among them.
@@ -436,7 +432,7 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
         let object = words.next() else ""
         files.push(Listed(object: String.from(heap, object)?, path: String.from(heap, path)?))?
     }
-    Ok(files.move())
+    return files.move()
 }
 
 /// Appends the files `listed` with their bytes, which `cat-file` prints in turn, each after a line `0a1b… blob 12` and
@@ -474,17 +470,16 @@ fn push_contents(
         )?
         left = &left[start + size + 1..]
     }
-    Ok(())
 }
 
 /// Whether what `git` says is of one of the commits: each server
 /// [refuses one](https://git-scm.com/docs/git-config#Documentation/git-config.txt-uploadpackallowReachableSHA1InWant) in words of
 /// its own, which all name it.
 fn is_refused(heap: Heap, error: &Str, commits: &[At]) -> Result<bool, OutOfMemory> {
-    commits.iter().try_any(|at| match *at {
+    return commits.iter().try_any(|at| match *at {
         .Tag(_) => Ok(false),
         .Commit(commit) => Ok(error.contains(String.from(heap, commit)?.as_str())),
-    })
+    })?
 }
 
 fn is_set{Env}(name: &Str) -> bool {
@@ -534,7 +529,7 @@ fn paths_in(heap: Heap, lines: &[(mode: &Str, path: &Str)]) -> Result<String, Re
         assert(file.object.as_str() == object)
         paths.append("${file.path} ")?
     }
-    Ok(paths.move())
+    return paths.move()
 }
 
 test "the files of a list are those of code whose names every system can have" fn(heap: Heap) {
@@ -564,7 +559,7 @@ fn two_listed(heap: Heap) -> Result<Vec<Listed>, OutOfMemory> {
     for (object:, path:) in &[(object: "0a", path: "a.hype"), (object: "0b", path: "b.hype")] {
         listed.push(Listed(object: String.from(heap, *object)?, path: String.from(heap, *path)?))?
     }
-    Ok(listed.move())
+    return listed.move()
 }
 
 test "the bytes of files are parted by their sizes" fn(heap: Heap) {

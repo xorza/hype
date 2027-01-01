@@ -40,7 +40,7 @@ export comptime CHAR_NUMBER = U32
 
 /// The character whose number the bits are, or `None` where there is none.
 pub fn char_of(bits: u64) -> Option<char> {
-    char.checked_from(bits)
+    return char.checked_from(bits)
 }
 
 impl Scalar {
@@ -69,7 +69,7 @@ impl Scalar {
             },
             .Float(..) | .Pointer | .Unit => raw,
         }
-        Some(bits)
+        return Some(bits)
     }
 
     /// Whether each number that its bytes hold is a value of it.

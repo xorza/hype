@@ -40,14 +40,14 @@ impl Show for Peer {
 impl Listener {
     /// Where it listens, with the port the system chose where it was asked for any, or `None` where that is a path.
     export fn address(self: &Self) -> Option<Address> {
-        self.address
+        return self.address
     }
 
     /// The next connection, once one is made. One that is gone before it is taken is passed over. After `TooManyOpen` and `OutOfMemory`
     /// a server waits a little and asks again, as some of the connections it has will end. Any other error is the listener's own.
     export async fn accept{Net}(self: &Self) -> Result<Stream, NetError> {
         let Accepted(socket:, peer:) = self.net.accept(self.number).await()?
-        Ok(Stream(number: socket, peer:, net: self.net))
+        return Stream(number: socket, peer:, net: self.net)
     }
 
     /// The file of a path stays.
@@ -66,32 +66,32 @@ impl Stream {
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that
     /// is: 0 once the other end has said that it writes no more.
     export async fn read{Net}(self: &Self, into: &mut [u8]) -> Result<usize, NetError> {
-        self.net.read(self.number, into).await()
+        return self.net.read(self.number, into).await()?
     }
 
     /// Writes every byte: each is on its way, and none is known to have come. After an error some may have
     /// been written, so the stream is of use to nothing but `close`.
     export async fn write{Net}(self: &Self, bytes: &[u8]) -> Result<(), NetError> {
-        self.net.write(self.number, bytes).await()
+        self.net.write(self.number, bytes).await()?
     }
 
     /// Writes the first of `bytes`, as many as the system takes once it takes any, and gives how many: 0 where
     /// there are none. Where it was stopped, or failed, it has written nothing, so what is left is known, and who
     /// writes after goes on from there.
     export async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, NetError> {
-        self.net.write_some(self.number, bytes).await()
+        return self.net.write_some(self.number, bytes).await()?
     }
 
     /// Writes the first of `bytes`, as many as the system takes now, and gives how many: 0 where it takes none, or where another
     /// task writes. It waits for nothing, so a task that was stopped may call it.
     export fn try_write{Net}(self: &Self, bytes: &[u8]) -> Result<usize, NetError> {
-        self.net.try_write(self.number, bytes)
+        return self.net.try_write(self.number, bytes)?
     }
 
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
     /// Where the other end is gone there is none to be told, which is no error.
     export fn finish{Net}(self: &Self) -> Result<(), NetError> {
-        self.net.finish(self.number)
+        self.net.finish(self.number)?
     }
 
     /// Has it ask by itself whether the other end is there, so that what waits for one that is gone ends, with
@@ -100,9 +100,9 @@ impl Stream {
     /// Over a path it does nothing, as the system tells there at once that the other end is gone.
     export fn keep_alive{Net}(self: &Self, keep: Option<KeepAlive>) -> Result<(), NetError> {
         if self.peer == .Unix {
-            return Ok(())
+            return
         }
-        self.net.keep_alive(self.number, keep)
+        self.net.keep_alive(self.number, keep)?
     }
 
     /// Ends it. It neither waits nor tells whether what was written has come.

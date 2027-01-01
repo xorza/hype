@@ -34,7 +34,7 @@ local fn lower_call(
     if intrinsic == Some(.Assert) {
         lower_assert(lowerer, heap, args[0], expr)?
         lowerer.write_unit(dest, expr)?
-        return Ok(())
+        return
     }
     let mark = lowerer.operand_stack.len()
     if intrinsic is Some(intrinsic) &&
@@ -84,7 +84,6 @@ local fn lower_call(
             lowerer.stop_after_never(expr)?
         }
     }
-    Ok(())
 }
 
 /// Lowers a call of an intrinsic that gives `()` by no statement of its own, whose operands lie from `mark`
@@ -118,10 +117,10 @@ fn lower_unit_call(
             let ended = behind(lowerer, lowerer.operand_stack[mark], node)?
             lowerer.builder.drop_place(ended, node)?
         },
-        _ => return Ok(false),
+        _ => return false,
     }
     lowerer.operand_stack.truncate(mark)
-    Ok(true)
+    return true
 }
 
 /// A call of what `callee` holds or refers to.
@@ -151,7 +150,7 @@ local fn lower_call_fn(
     }
     lowerer.builder.call(callee, &lowerer.operand_stack[mark..], dest, node)?
     lowerer.operand_stack.truncate(mark)
-    lowerer.stop_after_never(expr)
+    lowerer.stop_after_never(expr)?
 }
 
 /// The call of the item `def` with the generic arguments `args` on the operands on the stack
@@ -166,5 +165,4 @@ local fn call_item(
 ) -> Result<(), OutOfMemory> {
     lowerer.builder.call(.Item(def:, args:), &lowerer.operand_stack[mark..], dest, node)?
     lowerer.operand_stack.truncate(mark)
-    Ok(())
 }

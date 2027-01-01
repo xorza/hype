@@ -53,7 +53,7 @@ impl Number {
         if self.size > U64_MAX - other.size {
             return None
         }
-        Some(Number.new(self.is_negative, self.size + other.size))
+        return Some(Number.new(self.is_negative, self.size + other.size))
     }
 
     /// The product, or `None` where no type holds it.
@@ -61,7 +61,7 @@ impl Number {
         if other.size != 0 && self.size > U64_MAX / other.size {
             return None
         }
-        Some(Number.new(self.is_negative != other.is_negative, self.size * other.size))
+        return Some(Number.new(self.is_negative != other.is_negative, self.size * other.size))
     }
 
     /// The quotient toward zero, of a number that is not zero.
@@ -111,7 +111,7 @@ export fn bits(ty: IntType, value: Number) -> Option<u64> {
     if value < min || value > max {
         return None
     }
-    Some(if value.is_negative { 0_u64.wrapping_sub(value.size) } else { value.size })
+    return Some(if value.is_negative { 0_u64.wrapping_sub(value.size) } else { value.size })
 }
 
 /// The low bits of `raw` that the type has, extended to 64 again: what is left of a result

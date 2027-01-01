@@ -104,7 +104,7 @@ impl MarkerError {
                 )
             },
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 
@@ -134,7 +134,7 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> Result<String
         .Unknown => return String.from(
             program.heap,
             "the compiler has no marker `${text_at(program, at)}`, and one of the program's own is a struct, named with a capital",
-        ),
+        )?,
     }
-    String.from(program.heap, place)
+    return String.from(program.heap, place)?
 }

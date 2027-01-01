@@ -1,0 +1,105 @@
+src/main.hype:10:40: error: a `return` makes the `Ok` itself: write `return x`
+fn whole(x: i32) -> Result<i32, Bad> { Ok(x) }
+                                       ^^^^^
+src/main.hype:11:39: error: a `Result` is given by a `return`: write `return x`
+fn bare(x: i32) -> Result<i32, Bad> { x }
+                                      ^
+src/main.hype:12:41: error: a `return` takes the value of a `Result`: write `return found(x)?`
+fn called(x: i32) -> Result<i32, Bad> { found(x) }
+                                        ^^^^^^^^
+src/main.hype:13:40: error: a `Result` is given by a `return`: write `return found(x)?`
+fn tried(x: i32) -> Result<i32, Bad> { found(x)? }
+                                       ^^^^^^^^^
+src/main.hype:14:40: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+fn error(x: i32) -> Result<i32, Bad> { Err(.Low) }
+                                       ^^^^^^^^^
+src/main.hype:15:34: error: an `Option` is given by a `return`: write `return None`
+fn none(x: i32) -> Option<i32> { None }
+                                 ^^^^
+src/main.hype:16:34: error: an `Option` is given by a `return`: write `return Some(x)`
+fn some(x: i32) -> Option<i32> { Some(x) }
+                                 ^^^^^^^
+src/main.hype:17:34: error: an `Option` is given by a `return`: write `return Some(x)`
+fn held(x: i32) -> Option<i32> { x }
+                                 ^
+src/main.hype:18:36: error: an `Option` is given by a `return`: write `return first(x)`
+fn handed(x: i32) -> Option<i32> { first(x) }
+                                   ^^^^^^^^
+src/main.hype:19:40: error: expected `Result<i32, Bad>`, found `()`
+fn nothing(x: i32) -> Result<i32, Bad> { let y = x }
+                                       ^^^^^^^^^^^^^
+src/main.hype:24:14: error: a `return` makes the `Ok` itself: write `return 1`
+        0 => Ok(1),
+             ^^^^^
+src/main.hype:26:23: error: a `return` takes the value of a `Result`: write `return found(3)?`
+        2 => unsafe { found(3) },
+                      ^^^^^^^^
+src/main.hype:27:26: error: a `Result` is given by a `return`: write `return x`
+        3 => if x > 0 { (x) } else { fail .High },
+                         ^
+src/main.hype:33:46: error: a `return` makes the `Ok` itself: write `return x`
+fn made(x: i32) -> Result<i32, Bad> { return Ok(x) }
+                                             ^^^^^
+src/main.hype:34:47: error: a `return` takes the value of a `Result`: write `return found(x)?`
+fn taken(x: i32) -> Result<i32, Bad> { return found(x) }
+                                              ^^^^^^^^
+src/main.hype:35:48: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+fn failed(x: i32) -> Result<i32, Bad> { return Err(.Low) }
+                                               ^^^^^^^^^
+src/main.hype:36:49: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+fn in_full(x: i32) -> Result<i32, Bad> { return Result.Err(.Low) }
+                                                ^^^^^^^^^^^^^^^^
+src/main.hype:37:50: error: a `return` makes the `Ok` itself: write `return x`
+fn in_short(x: i32) -> Result<i32, Bad> { return .Ok(x) }
+                                                 ^^^^^^
+src/main.hype:38:50: error: expected `i32`, found `&Str`
+fn mistyped(x: i32) -> Result<i32, Bad> { return "a" }
+                                                 ^^^
+src/main.hype:39:40: error: expected `Result<i32, Bad>`, found `()`
+fn empty(x: i32) -> Result<i32, Bad> { return }
+                                       ^^^^^^
+src/main.hype:40:43: error: expected `Option<i32>`, found `i32`: write `Some(x)`
+fn absent(x: i32) -> Option<i32> { return x }
+                                          ^
+src/main.hype:41:59: error: a `return` makes the `Ok` itself: write `return x`
+fn chosen(x: i32) -> Result<i32, Bad> { return if x > 0 { Ok(x) } else { found(x) } }
+                                                          ^^^^^
+src/main.hype:41:74: error: a `return` takes the value of a `Result`: write `return found(x)?`
+fn chosen(x: i32) -> Result<i32, Bad> { return if x > 0 { Ok(x) } else { found(x) } }
+                                                                         ^^^^^^^^
+src/main.hype:43:12: error: a `return` makes the `Ok` itself: write `return x`
+    return Ok(
+           ^^^
+src/main.hype:49:39: error: the end of the body gives `Ok(())` by itself: leave it out
+fn ended(x: i32) -> Result<(), Bad> { Ok(()) }
+                                      ^^^^^^
+src/main.hype:50:45: error: a `return` makes the `Ok` itself: write `return`
+fn left(x: i32) -> Result<(), Bad> { return Ok(()) }
+                                            ^^^^^^
+src/main.hype:51:40: error: the error of a `Result` is returned by a `?`: write `saved(x)?`
+fn passed(x: i32) -> Result<(), Bad> { saved(x) }
+                                       ^^^^^^^^
+src/main.hype:52:40: error: this value is not used: `.drop()` discards it
+fn unused(x: i32) -> Result<(), Bad> { x + 1 }
+                                       ^^^^^
+src/main.hype:53:42: error: `Other` does not implement `From<Bad>`
+fn unlike(x: i32) -> Result<(), Other> { saved(x)? }
+                                         ^^^^^^^^^
+src/main.hype:56:66: error: expected `i32`, found `Result<i32, _>`
+fn nested(x: i32) -> Result<Result<i32, Other>, Bad> { return Ok(Ok(x)) }
+                                                                 ^^^^^
+src/main.hype:62:16: error: a `return` makes the `Ok` itself: write `return x`
+    take(|x| { Ok(x) })
+               ^^^^^
+src/main.hype:63:16: error: a `return` takes the value of a `Result`: write `return found(x)?`
+    take(|x| { found(x) })
+               ^^^^^^^^
+src/main.hype:64:23: error: a `return` makes the `Ok` itself: write `return x`
+    take(|x| { return Ok(x) })
+                      ^^^^^
+src/main.hype:65:44: error: an `Option` is given by a `return`: write `return Some(x)`
+    let stated = |x: i32| -> Option<i32> { Some(x) }
+                                           ^^^^^^^
+src/main.hype:66:21: error: a `return` takes the value of a `Result`: write `return found(1)?`
+    return run(|| { found(1) })?
+                    ^^^^^^^^

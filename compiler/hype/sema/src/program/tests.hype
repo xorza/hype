@@ -13,7 +13,7 @@ use target.platform.Target
 
 /// A program of one package with no file but its manifest.
 pub fn empty_program(heap: Heap) -> Result<(program: Program, package: PackageId), OutOfMemory> {
-    program_with(heap, "")
+    return program_with(heap, "")?
 }
 
 /// As [`empty_program`], of a package that may have the `unsafe` code of `text`.
@@ -29,7 +29,7 @@ pub fn program_with(
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)?
     let package = add_package(&mut program, manifest, .Built)?
-    Ok((program: program.move(), package:))
+    return (program: program.move(), package:)
 }
 
 /// A program of the module `main`, which depends on a package of the module `lib`, and that package.
@@ -44,7 +44,7 @@ pub fn dependent_program(
     program.add_dependency(root, name, package)?
     program.add_module(root, &["main"], file_of(heap, "src/main.hype", main)?)?.drop()
     program.add_module(package, &["lib"], file_of(heap, "lib/src/lib.hype", lib)?)?.drop()
-    Ok((program: program.move(), package:))
+    return (program: program.move(), package:)
 }
 
 pub fn add_package(
@@ -59,7 +59,7 @@ pub fn add_package(
         chooser: .Root,
         release: None,
     )
-    program.add_package(file_of(program.heap, "package.hon", manifest)?, place)
+    return program.add_package(file_of(program.heap, "package.hon", manifest)?, place)?
 }
 
 /// Every error of a program, as a reader sees them.
@@ -68,7 +68,7 @@ pub fn rendered(program: &Program) -> Result<String, OutOfMemory> {
     for diagnostic in &diagnostics(program)? {
         diagnostic.render(program.sources.files(), Page(), &mut errors)?
     }
-    Ok(errors.move())
+    return errors.move()
 }
 
 /// Holds a program of one module, checked within `limits`, to its errors.
@@ -82,7 +82,6 @@ fn checks_within(
     program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)?)?.drop()
     check_into(&mut program, limits)?
     assert(rendered(&program)?.as_str() == expected)
-    Ok(())
 }
 
 test "an error is told, be it one of the syntax or one that the check finds" fn(heap: Heap) {
@@ -225,7 +224,7 @@ fn told_in_an_editor(
             told.append('\n')?
         }
     }
-    Ok(told.move())
+    return told.move()
 }
 
 test "an item with a syntax error has no other and the rest has its own" fn(heap: Heap) {

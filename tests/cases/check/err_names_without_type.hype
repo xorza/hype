@@ -52,7 +52,7 @@ fn of_two(heap: Heap) {
 
 fn applied<A, B, C>(f: fn(A, B) -> C, a: A, b: B) -> C { f(a.move(), b.move()) }
 
-fn made_later<T>(f: fn(T) -> T) -> Option<T> { None }
+fn made_later<T>(f: fn(T) -> T) -> Option<T> { return None }
 
 // What stands beside a closure states the types of its parameters, but not for what needs one in its body.
 fn a_parameter_of_a_closure() {
@@ -79,9 +79,8 @@ fn an_error() -> Result<(), u8> {
     let failed = Err(None)
     failed catch why {
         let stated: Option<u8> = why
-        return Ok(())
+        return
     }
-    Ok(())
 }
 
 // What stands before the name, its own statement's value among it, states it.

@@ -108,7 +108,7 @@ impl<A: Alloc> CompleteClientHelloHandling<A> {
             if self.is_retry {
                 fail common.misbehaved(illegal, .RefusedToFollowHelloRetryRequest)
             }
-            return Ok(self.move().ask_again(common, client_hello, encoded, early_data_requested)?)
+            return self.move().ask_again(common, client_hello, encoded, early_data_requested)?
         }
 
         mut resuming = self.find_session(common, client_hello, parsed, encoded)?
@@ -199,9 +199,9 @@ impl<A: Alloc> CompleteClientHelloHandling<A> {
             sends_tickets:,
         )
         if is_asked {
-            Ok(.ExpectCertificate(ExpectCertificate(hs: hs.move())))
+            return .ExpectCertificate(ExpectCertificate(hs: hs.move()))
         } else {
-            Ok(.ExpectFinished(ExpectFinished(hs: hs.move())))
+            return .ExpectFinished(ExpectFinished(hs: hs.move()))
         }
     }
 
@@ -242,16 +242,14 @@ impl<A: Alloc> CompleteClientHelloHandling<A> {
             previous_hello: Some(PreviousClientHello(suite:, sni: sni.move())),
         )
         if early_data_requested {
-            Ok(
-                ServerState.ExpectAndSkipRejectedEarlyData(
-                    ExpectAndSkipRejectedEarlyData(
-                        skip_data_left: SKIPPED_EARLY_DATA_MAX,
-                        next: next.move(),
-                    ),
+            return ServerState.ExpectAndSkipRejectedEarlyData(
+                ExpectAndSkipRejectedEarlyData(
+                    skip_data_left: SKIPPED_EARLY_DATA_MAX,
+                    next: next.move(),
                 ),
             )
         } else {
-            Ok(ServerState.ExpectClientHello(next.move()))
+            return ServerState.ExpectClientHello(next.move())
         }
     }
 
@@ -264,7 +262,7 @@ impl<A: Alloc> CompleteClientHelloHandling<A> {
         encoded: &[u8],
     ) -> Result<Option<Resuming<A>>, Error> {
         let exts = &client_hello.extensions
-        let psk_offer = exts.preshared_key_offer.as_ref() else { return Ok(None) }
+        let psk_offer = exts.preshared_key_offer.as_ref() else { return None }
 
         // "A client MUST provide a "psk_key_exchange_modes" extension if it offers a "pre_shared_key" extension. If clients offer
         // "pre_shared_key" without a "psk_key_exchange_modes" extension, servers MUST abort the handshake." - RFC8446 4.2.9
@@ -297,11 +295,11 @@ impl<A: Alloc> CompleteClientHelloHandling<A> {
                 fail common.misbehaved(.DecryptError, .IncorrectBinder)
             }
             if !self.config.may_resume(common.alloc, &session) {
-                return Ok(None)
+                return None
             }
-            return Ok(Some(Resuming(index: u16.from(i), session: session.move())))
+            return Some(Resuming(index: u16.from(i), session: session.move()))
         }
-        Ok(None)
+        return None
     }
 }
 
@@ -343,16 +341,14 @@ fn emit_server_hello<A: Alloc>{Random}(
         },
         None => KeySchedulePreHandshake.new(suite),
     }
-    Ok(
-        pre_handshake
-            .move()
-            .into_handshake(shared_secret)
-            .derive_server_handshake_secrets(&transcript.current_hash(), common),
-    )
+    return pre_handshake
+        .move()
+        .into_handshake(shared_secret)
+        .derive_server_handshake_secrets(&transcript.current_hash(), common)
 }
 
 fn emit_fake_ccs<A: Alloc>(common: &mut CommonState<A>) -> Result<(), OutOfMemory> {
-    common.send_msg(&PlainMessage.build_change_cipher_spec(common.alloc)?)
+    common.send_msg(&PlainMessage.build_change_cipher_spec(common.alloc)?)?
 }
 
 fn emit_encrypted_extensions<A: Alloc>(
@@ -365,7 +361,7 @@ fn emit_encrypted_extensions<A: Alloc>(
 ) -> Result<(), Error> {
     let extensions = process_extensions(common, hello, is_resumed)?
     flight.add(transcript, &.EncryptedExtensions(extensions.move()))?
-    return Ok(())
+    return
 }
 
 fn emit_certificate_req<A: Alloc>(
@@ -382,7 +378,7 @@ fn emit_certificate_req<A: Alloc>(
             authority_names: if names.is_empty() { None } else { Some(names.move()) },
         ),
     )
-    flight.add(transcript, &.CertificateRequestTls13(request.move()))
+    flight.add(transcript, &.CertificateRequestTls13(request.move()))?
 }
 
 /// Shows the certificate of the server, and that its key is this server's.
@@ -409,7 +405,7 @@ fn emit_certificate_and_verify<A: Alloc>{Random}(
         scheme,
         &message,
     ) catch error { fail common.send_fatal_alert(.InternalError, error) }
-    return Ok(())
+    return
 }
 
 fn emit_finished<A: Alloc>(
@@ -426,7 +422,9 @@ fn emit_finished<A: Alloc>(
     flight.move().finish(common)?
 
     // Now move to application data keys.  Read key change is deferred until the Finish message is received & validated.
-    Ok(key_schedule.move().into_traffic_with_client_finished_pending(&hash_at_server_fin, common))
+    return key_schedule
+        .move()
+        .into_traffic_with_client_finished_pending(&hash_at_server_fin, common)
 }
 
 /// Passes over the data that a client sent after its first hello, as it hoped that this would take it.
@@ -446,16 +444,14 @@ impl<A: Alloc> ExpectAndSkipRejectedEarlyData<A> {
         // "The server then ignores early data by skipping all records with an external content type of "application_data" (indicating
         // that they are encrypted), up to the configured max_early_data_size." (RFC8446, 4.2.10)
         if &m.payload is .ApplicationData(skip_data) && skip_data.len() <= skip_data_left {
-            return Ok(
-                .ExpectAndSkipRejectedEarlyData(
-                    ExpectAndSkipRejectedEarlyData(
-                        skip_data_left: skip_data_left - skip_data.len(),
-                        next: next.move(),
-                    ),
+            return .ExpectAndSkipRejectedEarlyData(
+                ExpectAndSkipRejectedEarlyData(
+                    skip_data_left: skip_data_left - skip_data.len(),
+                    next: next.move(),
                 ),
             )
         }
-        next.move().handle(config, common, m)
+        return next.move().handle(config, common, m)?
     }
 }
 
@@ -492,17 +488,15 @@ impl<A: Alloc> ExpectCertificate<A> {
         let (chain:, ..) = certp.move().into_certificate_chain(common.alloc)?
         if chain.is_empty() {
             if client_auth.need == .Optional {
-                return Ok(.ExpectFinished(ExpectFinished(hs: hs.move())))
+                return .ExpectFinished(ExpectFinished(hs: hs.move()))
             }
             fail common.send_fatal_alert(.CertificateRequired, .NoCertificatesPresented)
         }
         client_auth.authorities.verify_client(common.alloc, &chain, Clock.time()) catch error {
             fail common.send_cert_verify_error_alert(Error.from(error))
         }
-        Ok(
-            .ExpectCertificateVerify(
-                ExpectCertificateVerify(hs: hs.move(), client_cert: chain.move()),
-            ),
+        return .ExpectCertificateVerify(
+            ExpectCertificateVerify(hs: hs.move(), client_cert: chain.move()),
         )
     }
 }
@@ -530,7 +524,7 @@ impl<A: Alloc> ExpectCertificateVerify<A> {
         }
         common.peer_certificates = Some(client_cert.move())
         hs.transcript.add(encoded)?
-        Ok(.ExpectFinished(ExpectFinished(hs: hs.move())))
+        return .ExpectFinished(ExpectFinished(hs: hs.move()))
     }
 }
 
@@ -570,7 +564,7 @@ impl<A: Alloc> ExpectFinished<A> {
 
         // Application data may now flow, even if we have client auth enabled.
         common.start_traffic()
-        Ok(.ExpectTraffic(.Tls13(Traffic(key_schedule: key_schedule.move(), tickets: None))))
+        return .ExpectTraffic(.Tls13(Traffic(key_schedule: key_schedule.move(), tickets: None)))
     }
 }
 
@@ -611,5 +605,4 @@ fn emit_tickets<A: Alloc>{Clock, Random}(
     if !flight.is_empty() {
         common.send_msg(&PlainMessage(typ: .Handshake, version: .Tls13, payload: flight.move()))?
     }
-    Ok(())
 }

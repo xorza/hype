@@ -42,7 +42,7 @@ fn with_segments(
         made.push_all(segment.data)?
     }
     made.push_all(&file[2..])?
-    Ok(made.move())
+    return made.move()
 }
 
 /// Where the first segment of a kind starts.

@@ -73,7 +73,7 @@ impl Iterator for Letters {
             return Some(c.to_ascii_lower())
         }
         self.held = Some(c.to_ascii_lower())
-        Some('-')
+        return Some('-')
     }
 }
 
@@ -92,7 +92,7 @@ pub fn nearest(text: &Str, names: &[&Str]) -> Option<&Str> from inner(names) {
         }
         best = Some((name: candidate, steps:))
     }
-    Some(best?.name)
+    return Some(best?.name)
 }
 
 comptime STEPS_MAX = 2_usize

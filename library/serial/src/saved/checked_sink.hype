@@ -57,7 +57,7 @@ impl<A: Alloc> CheckedSink<A> {
         if shape.move() is Some(shape) {
             shape.finish()
         }
-        bytes.move().finish(into, len)
+        bytes.move().finish(into, len)?
     }
 
     /// Goes on where a value may have started, or knows no more what comes.
@@ -106,7 +106,7 @@ impl<A: Alloc> Checked<A> {
     }
 
     fn start(self: &mut Self, node: usize, len: usize) -> Result<(), OutOfMemory> {
-        self.open.push(Open(node:, len:, count: 0))
+        self.open.push(Open(node:, len:, count: 0))?
     }
 
     /// Of what is open last `count` parts come now. Gives it as it was before them.
@@ -179,7 +179,7 @@ impl<A: Alloc> Checked<A> {
         if !(self.schema.nodes[node] is .List(_)) {
             self.wrong(node, .List)
         }
-        self.start(node, len)
+        self.start(node, len)?
     }
 
     fn array(self: &mut Self, len: usize) -> Result<(), OutOfMemory> {
@@ -187,7 +187,7 @@ impl<A: Alloc> Checked<A> {
         if self.schema.nodes[node].form() != .Row(len) {
             self.wrong(node, .Row(len))
         }
-        self.start(node, len)
+        self.start(node, len)?
     }
 
     fn item(self: &mut Self) {
@@ -205,7 +205,7 @@ impl<A: Alloc> Checked<A> {
         if !(self.schema.nodes[node] is .Map(..)) {
             self.wrong(node, .Map)
         }
-        self.start(node, 2 * len)
+        self.start(node, 2 * len)?
     }
 
     fn key(self: &mut Self) {
@@ -222,7 +222,7 @@ impl<A: Alloc> Checked<A> {
             .Fields(len:, ..) if len == count => { },
             _ => self.wrong(node, .Struct),
         }
-        self.start(node, count)
+        self.start(node, count)?
     }
 
     fn field(self: &mut Self, name: &Name) {
@@ -237,7 +237,7 @@ impl<A: Alloc> Checked<A> {
     fn variant(self: &mut Self, head: &VariantHead) -> Result<(), OutOfMemory> {
         let node = self.next()
         if self.schema.nodes[node] is .Variants(start:, len:) && head.index < len {
-            self.start(self.schema.members[start + head.index].of.at, head.count)
+            self.start(self.schema.members[start + head.index].of.at, head.count)?
         } else {
             self.wrong(node, .Enum)
         }

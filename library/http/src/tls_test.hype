@@ -48,7 +48,7 @@ async fn got{Web}(heap: Heap, client: &Client, address: &Str) -> Result<String, 
     let answer = client.send(.Get, &url, &Headers.new(heap), "".as_bytes()).await()?
     let body = answer.body.read_all(heap, 1000).await()
     answer.move().close()
-    Ok(String.from_bytes(body.move()?) else { panic("an answer is a text") })
+    return String.from_bytes(body.move()?) else { panic("an answer is a text") }
 }
 
 test "https goes over one connection as http does, and each end knows the other"
@@ -87,11 +87,9 @@ fn{Random, Tasks}(heap: Heap) {
                     assert(first == second)
                     assert(first != third)
                     client.move().close()
-                    Ok(())
                 },
             ).await()?
         }
-        Ok(())
     })?
 }
 
@@ -136,7 +134,6 @@ test "a server lies on one arena, and a client on another" fn{Random, Tasks}(hea
             },
         ).await()
         assert(both.left == Ok(()))
-        Ok(())
     })?
 }
 
@@ -169,9 +166,8 @@ test "a server that nobody trusts, or that is no name, is not asked" fn{Random, 
                 let client = Client.new(heap, heap, &config, ClientLimits())
                 assert(got(heap, &client, "https://-a/").await() == Err(.Net(.NameNotFound)))
                 client.move().close()
-                Ok(())
             },
-        ).await()
+        ).await()?
     })?
     // The second never connects.
     assert(
@@ -199,9 +195,8 @@ fn{Random, Tasks}(heap: Heap) {
                 let waited = Clock.now() - since
                 assert(waited >= ServerLimits().handshake_time)
                 assert(waited < ServerLimits().handshake_time + Duration.from_s(1))
-                Ok(())
             },
-        ).await()
+        ).await()?
     })?
     assert(told.lock(|told| String.from(heap, &*told))?.as_str() == "the time is up;")
 }
@@ -239,7 +234,6 @@ fn{Random, Tasks}(heap: Heap) {
             ).await()
                 .drop()
         }
-        Ok(())
     })?
 }
 
@@ -301,9 +295,8 @@ test "a server says that an answer has ended only where it has" fn{Random, Tasks
                     assert(last == *end)
                     assert(text.as_slice().ends_with("so far".as_bytes()))
                 }
-                Ok(())
             },
-        ).await()
+        ).await()?
     })?
 }
 
@@ -316,7 +309,7 @@ async fn to_the_end{Clock, Net, Random}(
     loop {
         let count = tls.read{Clock, Net, Random}(&mut room).await()?
         if count == 0 {
-            return Ok(())
+            return
         }
         text.push_all(&room[..count])?
     }
@@ -373,7 +366,6 @@ test "what a write that was stopped has left goes out by a flush" fn{Random, Tas
             },
         ).await()
             .drop()
-        Ok(())
     })?
 }
 
@@ -426,8 +418,7 @@ fn{Random, Tasks}(heap: Heap) {
                 }
                 assert(count == COUNT)
                 assert(Clock.now() - since < Duration.from_s(1))
-                Ok(())
             },
-        ).await()
+        ).await()?
     })?
 }

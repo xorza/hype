@@ -119,7 +119,7 @@ impl Presenter for VulkanSwapchain {
         mut has_chain = self.fits(size) || self.replace_chain(size)?
         for _ in 0..ATTEMPTS_MAX {
             if !has_chain || self.acquire()? {
-                return Ok(has_chain)
+                return has_chain
             }
             self.end_retired(RETIRED_MAX)?
             has_chain = self.replace_chain(size)?
@@ -128,7 +128,7 @@ impl Presenter for VulkanSwapchain {
     }
 
     fn picture(self: &Self) -> Option<&Picture> {
-        Some(&self.current().images[self.acquired?].picture)
+        return Some(&self.current().images[self.acquired?].picture)
     }
 
     fn sync(self: &Self) -> FrameSync {
@@ -176,21 +176,21 @@ impl Presenter for VulkanSwapchain {
         }
         self.window.presented()
         if code == vulkan.VK_ERROR_OUT_OF_DATE_KHR {
-            return Ok(())
+            return
         }
-        check(code)
+        check(code)?
     }
 
     /// The GPU waits for the picture, so that what tells of it is free again.
     fn give_back(self: &mut Self) -> Result<Option<u64>, GpuError> {
         if self.acquired is None {
-            return Ok(None)
+            return None
         }
         self.acquired = None
         let sync = FrameSync(available: self.slots[self.frame.nth].available.handle)
         let submitted = self.device.submit(None, &sync)?
         self.current_mut().done_at = submitted
-        Ok(Some(submitted))
+        return Some(submitted)
     }
 
     fn end(self: &mut Self) {
@@ -222,23 +222,21 @@ impl VulkanSwapchain {
     ) -> Result<VulkanSwapchain, GpuError> {
         let presenting = of.presenting else { fail .CannotPresent(.Swapchain) }
         let slot = Slot(available: VkSemaphore(), releases: 0)
-        Ok(
-            VulkanSwapchain(
-                device:,
-                of:,
-                presenting:,
-                window: window.move(),
-                surface: VkSurfaceKHR(),
-                format: .Bgra8Srgb,
-                pace: .Screen,
-                chain: None,
-                retired: Vec.new(device.heap),
-                slots: [slot, slot],
-                frame: Frame(number: 0, nth: 0),
-                released: 0,
-                acquired: None,
-                is_stale: false,
-            ),
+        return VulkanSwapchain(
+            device:,
+            of:,
+            presenting:,
+            window: window.move(),
+            surface: VkSurfaceKHR(),
+            format: .Bgra8Srgb,
+            pace: .Screen,
+            chain: None,
+            retired: Vec.new(device.heap),
+            slots: [slot, slot],
+            frame: Frame(number: 0, nth: 0),
+            released: 0,
+            acquired: None,
+            is_stale: false,
         )
     }
 
@@ -253,7 +251,6 @@ impl VulkanSwapchain {
                 slot.available = self.of.new_semaphore()?
             }
         }
-        Ok(())
     }
 
     fn present_mode(self: &Self) -> i32 {
@@ -295,7 +292,7 @@ impl VulkanSwapchain {
                 &mut index,
             )
             if code == vulkan.VK_ERROR_OUT_OF_DATE_KHR {
-                return Ok(false)
+                return false
             }
             check(code)?
             // The picture is there, and the next chain fits better.
@@ -314,7 +311,7 @@ impl VulkanSwapchain {
             image.is_presented = false
             self.slots[nth].releases = releases
         }
-        Ok(true)
+        return true
     }
 
     /// Puts a chain of `size` in the place of the one that is there, which ends once nothing uses it. Whether there is one to be drawn to now:
@@ -334,7 +331,7 @@ impl VulkanSwapchain {
             height: max(min(size.height, can.maxImageExtent.height), can.minImageExtent.height),
         )
         if extent.width == 0 || extent.height == 0 {
-            return Ok(false)
+            return false
         }
         self.retired.reserve(1)?
         mut old = VkSwapchainKHR()
@@ -344,7 +341,7 @@ impl VulkanSwapchain {
         }
         self.chain = Some(unsafe { self.new_chain(size, &can, extent, old) }?)
         self.is_stale = false
-        Ok(true)
+        return true
     }
 
     unsafe fn new_chain(
@@ -396,8 +393,8 @@ impl VulkanSwapchain {
                 done_at: 0,
                 presented: 0,
             )
-            match self.fill(&mut chain, extent) {
-                Ok(_) => Ok(chain.move()),
+            return match self.fill(&mut chain, extent) {
+                Ok(_) => chain.move(),
                 Err(error) => {
                     self.end_chain(chain.move())
                     fail error
@@ -482,7 +479,6 @@ impl VulkanSwapchain {
                 )?
             }
         }
-        Ok(())
     }
 
     /// Ends each earlier chain that nothing uses any more, and waits for the oldest while there are `count_max` or more.
@@ -490,7 +486,7 @@ impl VulkanSwapchain {
         while !self.retired.is_empty() {
             let must_wait = self.retired.len() >= count_max
             if !self.is_released(&self.retired[0], must_wait)? {
-                return Ok(())
+                return
             }
             let chain = self.retired.remove(0)
             if must_wait && !self.presenting.has_fences && self.released < chain.presented {
@@ -499,7 +495,6 @@ impl VulkanSwapchain {
             }
             unsafe { self.end_chain(chain.move()) }
         }
-        Ok(())
     }
 
     /// Of one whose pictures are neither drawn to nor shown.
@@ -528,17 +523,17 @@ impl VulkanSwapchain {
         if must_wait {
             device.driver.wait(chain.done_at)?
         } else if device.driver.done()? < chain.done_at {
-            return Ok(false)
+            return false
         }
         if !self.presenting.has_fences {
             if self.released >= chain.presented {
-                return Ok(true)
+                return true
             }
             if must_wait {
                 // Nothing is promised to say it of a picture that is not given again, and no driver is known to need more.
                 device.wait_idle()?
             }
-            return Ok(must_wait)
+            return must_wait
         }
         for image in chain.images.iter() {
             if !image.is_presented {
@@ -553,10 +548,10 @@ impl VulkanSwapchain {
             }
             check(code)?
             if code == vulkan.VK_NOT_READY {
-                return Ok(false)
+                return false
             }
         }
-        Ok(true)
+        return true
     }
 }
 
@@ -578,7 +573,7 @@ unsafe fn new_surface(
         _ => fail .CannotPresent(.Surface),
     }
     check(code)?
-    Ok(surface)
+    return surface
 }
 
 /// Nothing is seen through a picture.
@@ -628,7 +623,7 @@ unsafe fn of_surface(
         if can.supportedCompositeAlpha & ALPHA == 0 {
             fail .CannotPresent(.Opaque)
         }
-        Ok(OfSurface(format:, pace:))
+        return OfSurface(format:, pace:)
     }
 }
 
@@ -645,7 +640,7 @@ fn format_of(formats: &[vulkan.VkSurfaceFormatKHR], range: ColorRange) -> Option
             return Some(*format)
         }
     }
-    None
+    return None
 }
 
 fn color_space(range: ColorRange) -> i32 {
@@ -705,6 +700,6 @@ unsafe fn record_change(
     unsafe {
         check((commands.vkBeginCommandBuffer)(buffer, &vulkan.VkCommandBufferBeginInfo()))?
         (commands.vkCmdPipelineBarrier2)(buffer, &info)
-        check((commands.vkEndCommandBuffer)(buffer))
+        check((commands.vkEndCommandBuffer)(buffer))?
     }
 }

@@ -65,7 +65,7 @@ impl Window {
         session: &mut Session,
         title: &Str,
     ) -> Result<(), OutOfMemory> {
-        session.windows.set_title(self.id, title)
+        session.windows.set_title(self.id, title)?
     }
 
     export fn state(self: &Self, session: &Session) -> WindowState {
@@ -74,7 +74,7 @@ impl Window {
 
     /// The monitor that it came to last of those it is on, or None where it is on none.
     export fn monitor(self: &Self, session: &Session) -> Option<MonitorId> {
-        session.windows.monitor(self.id)
+        return session.windows.monitor(self.id)
     }
 
     /// Asks that the window fill what a monitor has for windows, or be as large as it was. The desktop may leave it as it is,
@@ -89,7 +89,7 @@ impl Window {
         session: &mut Session,
         monitor: Option<MonitorId>,
     ) -> Result<(), OutOfMemory> {
-        session.windows.enter_fullscreen(self.id, monitor)
+        session.windows.enter_fullscreen(self.id, monitor)?
     }
 
     export fn leave_fullscreen(self: &Self, session: &mut Session) {
@@ -118,7 +118,7 @@ impl Window {
         session: &mut Session,
         area: Option<&TextArea>,
     ) -> Result<(), OutOfMemory> {
-        session.windows.set_text_area(self.id, area)
+        session.windows.set_text_area(self.id, area)?
     }
 
     /// Opens the system's dialog for files, which the person has to be done with before the window hears of them again. The program
@@ -129,7 +129,7 @@ impl Window {
         dialog: &FileDialog,
     ) -> Result<(), OutOfMemory> {
         dialog.check()
-        session.windows.ask_files(self.id, dialog)
+        session.windows.ask_files(self.id, dialog)?
     }
 
     /// Has the program told to draw it, by one `Event.Redraw`, when the system next wants a picture. A program that

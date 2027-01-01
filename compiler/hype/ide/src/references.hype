@@ -16,8 +16,8 @@ use syntax.token.TokenId
 pub fn with_its_kin(program: &Program, meaning: Meaning) -> Result<Set<Meaning>, OutOfMemory> {
     mut kin = Set<Meaning>.new(program.heap)
     kin.insert(meaning)?.drop()
-    let .Declared(node) = meaning else { return Ok(kin.move()) }
-    let item = trait_item(program, node) else { return Ok(kin.move()) }
+    let .Declared(node) = meaning else { return kin.move() }
+    let item = trait_item(program, node) else { return kin.move() }
     push_node(program, item, &mut kin)?
     for def in program.defs.ids() {
         let of = program.defs[def]
@@ -26,14 +26,13 @@ pub fn with_its_kin(program: &Program, meaning: Meaning) -> Result<Set<Meaning>,
             push_node(program, def, &mut kin)?
         }
     }
-    Ok(kin.move())
+    return kin.move()
 }
 
 /// Instances of one function are of one node.
 fn push_node(program: &Program, def: DefId, kin: &mut Set<Meaning>) -> Result<(), OutOfMemory> {
     let node = NodeKey(file: program.def_file(def), node: program.defs[def].node)
     kin.insert(.Declared(node))?.drop()
-    Ok(())
 }
 
 /// The item of a trait that a node declares, there or in an impl.
@@ -48,18 +47,18 @@ fn trait_item(program: &Program, node: NodeKey) -> Option<DefId> {
             return Some(item)
         }
     }
-    None
+    return None
 }
 
 /// The trait that `def` is an item of, there or in an impl. A `comptime` in the body of one has its parent, and is none.
 fn item_trait(program: &Program, def: DefId) -> Option<DefId> {
     let of = program.defs[def]
-    if of.kind == .Comptime { None } else { trait_of(program, of.parent) }
+    return if of.kind == .Comptime { None } else { trait_of(program, of.parent) }
 }
 
 /// The trait whose item is declared in `parent`.
 pub fn trait_of(program: &Program, parent: Parent) -> Option<DefId> {
-    match parent {
+    return match parent {
         .Trait(def) => Some(def),
         .Impl(block) => match program.defs.impls[block].of {
             .Trait(header: .Done(Ok(header)), ..) => Some(header.def),
@@ -77,14 +76,14 @@ export fn unseen(
     offset: usize,
 ) -> Result<Vec<PackageId>, OutOfMemory> {
     mut unseen = Vec<PackageId>.new(program.heap)
-    let named = named(program, file, offset)? else { return Ok(unseen.move()) }
+    let named = named(program, file, offset)? else { return unseen.move() }
     for meaning in &named.meanings {
         for one in &with_its_kin(program, *meaning)? {
             let place = declared_at(program, *one) else { continue }
             push_unseen(program, place.file, &mut unseen)?
         }
     }
-    Ok(unseen.move())
+    return unseen.move()
 }
 
 /// The packages whose bodies may make an instance of what `file` declares and are not checked, as [`unseen`] has them: a
@@ -92,7 +91,7 @@ export fn unseen(
 export fn unseen_of_file(program: &Program, file: FileId) -> Result<Vec<PackageId>, OutOfMemory> {
     mut unseen = Vec<PackageId>.new(program.heap)
     push_unseen(program, file, &mut unseen)?
-    Ok(unseen.move())
+    return unseen.move()
 }
 
 /// Pushes those not there yet of the packages that are not checked and that see what `file` declares.
@@ -101,7 +100,7 @@ fn push_unseen(
     file: FileId,
     unseen: &mut Vec<PackageId>,
 ) -> Result<(), OutOfMemory> {
-    let declares = package_of_file(program, file) else { return Ok(()) }
+    let declares = package_of_file(program, file) else { return }
     for package in program.sources.packages.ids() {
         if program.is_taken(package) &&
                 !unseen.contains(&package) &&
@@ -109,7 +108,6 @@ fn push_unseen(
             unseen.push(package)?
         }
     }
-    Ok(())
 }
 
 /// The places in all files that mean one of what is meant at `offset`, in the order they are in. The program
@@ -121,7 +119,7 @@ export fn references(
     has_declaration: bool,
 ) -> Result<Vec<Location>, OutOfMemory> {
     mut places = Vec<Location>.new(program.heap)
-    let named = named(program, file, offset)? else { return Ok(places.move()) }
+    let named = named(program, file, offset)? else { return places.move() }
     mut meant = Set<Meaning>.new(program.heap)
     for meaning in &named.meanings {
         for one in &with_its_kin(program, *meaning)? {
@@ -144,5 +142,5 @@ export fn references(
             }
         }
     }
-    Ok(places.move())
+    return places.move()
 }

@@ -43,7 +43,7 @@ impl<A: Alloc> Arena<A> {
     /// A block of the current run, where there is one with room.
     fn cut(self: &Self, size: usize, align: usize) -> Option<*mut u8> {
         let run = self.current.load()?
-        unsafe { cut(run, size, align) }
+        return unsafe { cut(run, size, align) }
     }
 
     /// The block at the start of a run made for it.
@@ -68,7 +68,7 @@ impl<A: Alloc> Arena<A> {
         }
         // Also after one of its own, so blocks that are all a little larger than a run come to share them.
         runs.size_next = min(runs.size_next * 2, RUN_MAX)
-        Ok(unsafe { bytes.add(start) })
+        return unsafe { bytes.add(start) }
     }
 }
 
@@ -79,15 +79,15 @@ unsafe impl Send for Runs { }
 unsafe impl<A: Alloc> Alloc for &Arena<A> {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         if self.cut(size, align) is Some(block) {
-            return Ok(block)
+            return block
         }
-        self.runs.lock(|runs| {
+        return self.runs.lock(|runs| {
             // Another thread may have added one while this one waited.
             if self.cut(size, align) is Some(block) {
-                return Ok(block)
+                return block
             }
-            self.add_run(runs, size, align)
-        })
+            return self.add_run(runs, size, align)?
+        })?
     }
 
     /// Its bytes go back with the arena's.

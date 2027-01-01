@@ -69,7 +69,7 @@ impl Sources {
         assert(row == id)
         let row = self.of_files.push(module)?
         assert(row == id)
-        Ok(id)
+        return id
     }
 
     /// Adds `file`, whose tree is `ast`, as the module at `path` of `package`, below that at `parent`.
@@ -84,7 +84,7 @@ impl Sources {
     ) -> Result<ModuleId, OutOfMemory> {
         let next = ModuleId.new(self.modules.len())
         let file = self.add(file.move(), ast.move(), Some(next))?
-        self.modules.push(Module.new(heap, package, path, parent, file))
+        return self.modules.push(Module.new(heap, package, path, parent, file))?
     }
 
     /// What `name` stands for in the file of `module`, where no body and no parameter declares it: an item, what a `use`
@@ -101,11 +101,11 @@ impl Sources {
         if module.imports.get(&name) is Some(import) {
             return Some(import.target)
         }
-        self.prelude.get(&name).map(|def| Ok(Entity.Def(*def)))
+        return self.prelude.get(&name).map(|def| Ok(Entity.Def(*def)))
     }
 
     export fn library(self: &Self, library: Library) -> Option<PackageId> {
-        match library {
+        return match library {
             .Core => self.core,
             .Std => self.std,
         }
@@ -114,11 +114,11 @@ impl Sources {
     /// Which of the library `package` is.
     export fn library_of(self: &Self, package: PackageId) -> Option<Library> {
         if self.core == Some(package) {
-            Some(.Core)
+            return Some(.Core)
         } else if self.std == Some(package) {
-            Some(.Std)
+            return Some(.Std)
         } else {
-            None
+            return None
         }
     }
 
@@ -129,7 +129,7 @@ impl Sources {
             Some(.Std) => library == .Core,
             None => true,
         }
-        if is_seen { self.library(library) } else { None }
+        return if is_seen { self.library(library) } else { None }
     }
 
     /// Whether `package` is of the library and not asked for, so an error in a body of it would be of the compiler and not
@@ -161,12 +161,12 @@ impl Sources {
         other: PackageId,
     ) -> Result<bool, OutOfMemory> {
         if package == other {
-            return Ok(true)
+            return true
         }
         if self.library_of(other) is Some(library) {
-            return Ok(self.library_seen(package, library) is Some(_))
+            return self.library_seen(package, library) is Some(_)
         }
-        Ok(self.needed(heap, package)?.as_slice().contains(&other))
+        return self.needed(heap, package)?.as_slice().contains(&other)
     }
 
     /// Whether a program of `package` has `std`: its manifest asks for it, or that of one that it depends on by itself or by
@@ -174,18 +174,18 @@ impl Sources {
     /// serves of a program.
     pub fn holds_std(self: &Self, heap: Heap, package: PackageId) -> Result<bool, OutOfMemory> {
         if self.std is None {
-            return Ok(match self.core {
+            return match self.core {
                 Some(core) => !self.is_held(core),
                 None => true,
-            })
+            }
         }
         let needed = self.needed(heap, package)?
-        Ok(
-            needed.iter().any(|one| self.std == Some(*one) || match self.packages[*one].manifest() {
+        return needed
+            .iter()
+            .any(|one| self.std == Some(*one) || match self.packages[*one].manifest() {
                 Ok(manifest) => manifest.std_at() is Some(_),
                 Err(_) => true,
-            }),
-        )
+            })
     }
 
     /// `package`, and what it depends on by itself or by another, the library aside.
@@ -200,7 +200,7 @@ impl Sources {
             }
             next += 1
         }
-        Ok(met.move())
+        return met.move()
     }
 
     /// The first package that declares `name`, where one does.
@@ -211,7 +211,7 @@ impl Sources {
                 return Some(id)
             }
         }
-        None
+        return None
     }
 
     export fn files(self: &Self) -> &Table<SourceFile> {
@@ -224,7 +224,7 @@ impl Sources {
 
     /// The module that `file` is the text of: none for a manifest.
     export fn module_of(self: &Self, file: FileId) -> Option<ModuleId> {
-        self.of_files[file]
+        return self.of_files[file]
     }
 
     /// Whether the syntax of some file is wrong.
@@ -246,6 +246,6 @@ impl Sources {
                 trees.push(heap, file.move(), ast.move())?
             }
         }
-        Ok(trees.move())
+        return trees.move()
     }
 }

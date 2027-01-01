@@ -17,7 +17,7 @@ export enum ConvertTy {
 
 impl ConvertTy {
     export fn of(scalar: Scalar) -> Option<Self> {
-        match scalar {
+        return match scalar {
             .Int(ty) => Some(.Number(.Int(ty))),
             .Float(ty) => Some(.Number(.Float(ty))),
             .Char => Some(.Char),
@@ -81,18 +81,18 @@ impl Conversion {
                 // A number below zero is held as one past every character's.
                 let is_char = char_of(bits) is Some(_)
                 return match self {
-                    .Exact => if is_char { Ok(bits) } else { fail .NotChar },
-                    .Fits => Ok(bit(is_char)),
+                    .Exact => if is_char { bits } else { fail .NotChar },
+                    .Fits => bit(is_char),
                     .Wrapping => panic("a `char` has no `wrapping_from`"),
                 }
             },
         }
-        match self {
-            .Exact => exact(from, to, bits),
-            .Fits => Ok(bit(exact(from, to, bits) is Ok(_))),
+        return match self {
+            .Exact => exact(from, to, bits)?,
+            .Fits => bit(exact(from, to, bits) is Ok(_)),
             .Wrapping => match from, to {
                 // The bits are extended as `from` says, so its low bits are the number's.
-                .Int(..), .Int(to) => Ok(int.extend(to, bits)),
+                .Int(..), .Int(to) => int.extend(to, bits),
                 _, _ => panic("`wrapping_from` takes integers alone, as it is checked"),
             },
         }
@@ -100,33 +100,33 @@ impl Conversion {
 }
 
 fn exact(from: NumberType, to: NumberType, bits: u64) -> Result<u64, PanicKind> {
-    match from, to {
-        .Int(from), .Int(to) => Ok(int.bits(to, int.value(from, bits)) else { fail .Overflow }),
-        .Int(from), .Float(to) => int_to_float(int.value(from, bits), to),
-        .Float(from), .Int(to) => float_to_int(float_of(from, bits), to),
+    return match from, to {
+        .Int(from), .Int(to) => int.bits(to, int.value(from, bits)) else { fail .Overflow },
+        .Int(from), .Float(to) => int_to_float(int.value(from, bits), to)?,
+        .Float(from), .Int(to) => float_to_int(float_of(from, bits), to)?,
         .Float(from), .Float(to) => if from == to {
-            Ok(bits)
+            bits
         } else {
-            float_to_float(float_of(from, bits), to)
+            float_to_float(float_of(from, bits), to)?
         },
     }
 }
 
 /// The float nearest the number, or a panic where that is infinite, as an `f16` may be.
 fn int_to_float(value: Number, to: FloatType) -> Result<u64, PanicKind> {
-    match to {
+    return match to {
         // Each of those that fit is an `f64` exactly.
         .F16 => {
             let size = f64.from(value.size())
-            float_to_float(if value.is_negative() { -size } else { size }, to)
+            float_to_float(if value.is_negative() { -size } else { size }, to)?
         },
         .F32 => {
             let size = f32.from(value.size())
-            Ok(u64.from(f32_bits(if value.is_negative() { -size } else { size })))
+            u64.from(f32_bits(if value.is_negative() { -size } else { size }))
         },
         .F64 => {
             let size = f64.from(value.size())
-            Ok(f64_bits(if value.is_negative() { -size } else { size }))
+            f64_bits(if value.is_negative() { -size } else { size })
         },
     }
 }
@@ -148,14 +148,14 @@ fn float_to_float(value: f64, to: FloatType) -> Result<u64, PanicKind> {
         },
         .F64 => f64_bits(value),
     }
-    Ok(one_nan(to, bits))
+    return one_nan(to, bits)
 }
 
 /// The integer of the type `to` that `value` is with its fraction dropped, or a panic on a
 /// NaN and on a number the type does not hold.
 fn float_to_int(value: f64, to: IntType) -> Result<u64, PanicKind> {
     let size = u64.checked_from(value.abs()) else { fail .Overflow }
-    Ok(int.bits(to, Number.new(value < 0.0, size)) else { fail .Overflow })
+    return int.bits(to, Number.new(value < 0.0, size)) else { fail .Overflow }
 }
 
 @when(test)
@@ -218,12 +218,12 @@ test "an exact conversion panics where the type does not hold the number" fn() {
 
 @when(test)
 fn exact_f32(from: &Str, bits: u64) -> Result<u64, PanicKind> {
-    Conversion.Exact.eval(number(from), number("f32"), bits)
+    return Conversion.Exact.eval(number(from), number("f32"), bits)?
 }
 
 @when(test)
 fn narrow(value: f32) -> Result<u64, PanicKind> {
-    Ok(u64.from(f32_bits(value)))
+    return u64.from(f32_bits(value))
 }
 
 test "a number becomes the nearest float" fn() {
@@ -256,7 +256,7 @@ test "a number becomes the nearest float" fn() {
 
 @when(test)
 fn wrap(from: &Str, value: i64, to: &Str) -> Result<u64, PanicKind> {
-    Conversion.Wrapping.eval(number(from), number(to), u64.wrapping_from(value))
+    return Conversion.Wrapping.eval(number(from), number(to), u64.wrapping_from(value))?
 }
 
 test "a wrapping conversion keeps the low bits" fn() {

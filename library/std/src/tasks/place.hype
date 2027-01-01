@@ -47,14 +47,14 @@ impl Original {
 
 impl Copied {
     unsafe fn new(heap: Heap, original: Original) -> Result<Copied, OutOfMemory> {
-        Ok(unsafe {
+        return unsafe {
             // Its size is asked alike by any type.
             let at: *mut async fn() = original.closure.get()
             let size = at.size_of_value()
             let copy = heap.alloc(size, at.align_of_value())?
             from_parts_mut(copy, size).copy_from(from_parts(original.closure.at(), size))
             Copied(closure: original.closure.moved(copy), heap:)
-        })
+        }
     }
 }
 
@@ -83,7 +83,7 @@ impl<@must_close T> Begun<T> {
 impl<@must_close T: Send> Place<T> {
     /// One for runs of `job`, which `call` calls, an `&async fn(Handed<T>) + Sync`: it knows the type of `job`.
     pub unsafe fn new(heap: Heap, job: Original, call: Original) -> Result<Place<T>, OutOfMemory> {
-        Ok(unsafe {
+        return unsafe {
             let job = Copied.new(heap, job)?
             let call = Copied.new(heap, call)?
             let item: *mut T = heap.alloc(size_of<T>(), align_of<T>())?.cast()
@@ -96,7 +96,7 @@ impl<@must_close T: Send> Place<T> {
                 fail why
             }
             Place(item:, run: run.move(), job: job.move(), call: call.move(), heap:)
-        })
+        }
     }
 
     /// The closure that runs the job with `item`, an `&mut async fn()`.

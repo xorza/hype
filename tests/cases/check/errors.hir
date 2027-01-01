@@ -4,41 +4,43 @@ main.<Error as From<ParseError>>.from(e: ParseError) -> Error
       cause: Move: ParseError
         Binding e: ParseError
 main.Player.weapon(self: &Player) -> Option<Weapon>
-  Block: Option<Weapon>
-    value: If: Option<Weapon>
-      cond: Gt: bool
-        Field hp: i32
-          Deref: Player
-            Binding self: &Player
-        Literal 0: i32
-      then: Block: Option<Weapon>
-        value: Variant Some: Option<Weapon>
-          value: Struct: Weapon
-            damage: Field hp: i32
-              Deref: Player
-                Binding self: &Player
-      else: Block: Option<Weapon>
-        value: Variant None: Option<Weapon>
+  Block: Never
+    value: Return: Never
+      If: Option<Weapon>
+        cond: Gt: bool
+          Field hp: i32
+            Deref: Player
+              Binding self: &Player
+          Literal 0: i32
+        then: Block: Option<Weapon>
+          value: Variant Some: Option<Weapon>
+            value: Struct: Weapon
+              damage: Field hp: i32
+                Deref: Player
+                  Binding self: &Player
+        else: Block: Option<Weapon>
+          value: Variant None: Option<Weapon>
 main.World.find(self: &World, id: u32) -> Option<Player>
-  Block: Option<Player>
-    value: If: Option<Player>
-      cond: Eq: bool
-        Binding id: u32
-        Literal 0: u32
-      then: Block: Option<Player>
-        value: Variant None: Option<Player>
-      else: Block: Option<Player>
-        value: Variant Some: Option<Player>
-          value: Struct: Player
-            hp: Field hp: i32
-              Deref: World
-                Binding self: &World
+  Block: Never
+    value: Return: Never
+      If: Option<Player>
+        cond: Eq: bool
+          Binding id: u32
+          Literal 0: u32
+        then: Block: Option<Player>
+          value: Variant None: Option<Player>
+        else: Block: Option<Player>
+          value: Variant Some: Option<Player>
+            value: Struct: Player
+              hp: Field hp: i32
+                Deref: World
+                  Binding self: &World
 main.cast(p: *T) -> *U
   Block: *U
     value: Call cast<T, U>: *U
       Binding p: *T
 main.converted(text: u32) -> Result<i32, Error>
-  Block: Result<i32, Error>
+  Block: Never
     Let n: i32
       Match: i32
         Arm: i32
@@ -55,10 +57,11 @@ main.converted(text: u32) -> Result<i32, Error>
                   Binding ?#1: ParseError
         Call parse_int: Result<i32, ParseError>
           Binding text: u32
-    value: Variant Ok: Result<i32, Error>
-      value: Binding n: i32
+    value: Return: Never
+      Variant Ok: Result<i32, Error>
+        value: Binding n: i32
 main.damage(world: &World, id: u32) -> Option<i32>
-  Block: Option<i32>
+  Block: Never
     Let dmg: i32
       Field damage: i32
         Match: Weapon
@@ -86,10 +89,11 @@ main.damage(world: &World, id: u32) -> Option<i32>
                 Call World.find: Option<Player>
                   Binding world: &World
                   Binding id: u32
-    value: Variant Some: Option<i32>
-      value: Binding dmg: i32
+    value: Return: Never
+      Variant Some: Option<i32>
+        value: Binding dmg: i32
 main.defaults(world: &World, player: &Player, id: u32) -> Result<i32, Error>
-  Block: Result<i32, Error>
+  Block: Never
     Let w: Weapon
       Match: Weapon
         Arm: Weapon
@@ -119,12 +123,13 @@ main.defaults(world: &World, player: &Player, id: u32) -> Result<i32, Error>
         Call World.find: Option<Player>
           Binding world: &World
           Binding id: u32
-    value: Variant Ok: Result<i32, Error>
-      value: Add: i32
-        Field damage: i32
-          Binding w: Weapon
-        Field hp: i32
-          Binding p: Player
+    value: Return: Never
+      Variant Ok: Result<i32, Error>
+        value: Add: i32
+          Field damage: i32
+            Binding w: Weapon
+          Field hp: i32
+            Binding p: Player
 main.deferred() -> Result<(), Error>
   Block: Result<(), Error>
     Defer: ()
@@ -137,20 +142,23 @@ main.empty() -> Result<(), Error>
     value: Variant Ok: Result<(), Error>
       value: Literal (): ()
 main.first(s: &S) -> Option<S.Item>
-  Block: Option<S.Item>
-    value: Variant Some: Option<S.Item>
-      value: Call Source.first<S>: S.Item
-        Binding s: &S
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<S.Item>
+        value: Call Source.first<S>: S.Item
+          Binding s: &S
 main.held() -> Option<&fn(i32) -> i32>
-  Block: Option<&fn(i32) -> i32>
-    value: Variant Some: Option<&fn(i32) -> i32>
-      value: Call none_of<i32>: &fn(i32) -> i32
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<&fn(i32) -> i32>
+        value: Call none_of<i32>: &fn(i32) -> i32
 main.lent(x: &mut i32) -> Option<&i32>
-  Block: Option<&i32>
-    value: Variant Some: Option<&i32>
-      value: Ref: &i32
-        Deref: i32
-          Binding x: &mut i32
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<&i32>
+        value: Ref: &i32
+          Deref: i32
+            Binding x: &mut i32
 main.lets(o: Option<(a: i32, b: i32)>, r: Result<i32, bool>, empty: bool) -> i32
   Block: i32
     Let parsed: i32
@@ -212,42 +220,47 @@ main.loads(path: bool) -> ()
     value: Call report_n: ()
       Binding cfg: i32
 main.nested(n: i32, o: Option<i32>) -> Option<Option<i32>>
-  Block: Option<Option<i32>>
-    value: If: Option<Option<i32>>
+  Block: Never
+    value: If: Never
       cond: Eq: bool
         Binding n: i32
         Literal 0: i32
-      then: Block: Option<Option<i32>>
-        value: Variant None: Option<Option<i32>>
-      else: If: Option<Option<i32>>
+      then: Block: Never
+        value: Return: Never
+          Variant None: Option<Option<i32>>
+      else: If: Never
         cond: Eq: bool
           Binding n: i32
           Literal 1: i32
-        then: Block: Option<Option<i32>>
-          value: Variant Some: Option<Option<i32>>
-            value: Variant None: Option<i32>
-        else: If: Option<Option<i32>>
+        then: Block: Never
+          value: Return: Never
+            Variant Some: Option<Option<i32>>
+              value: Variant None: Option<i32>
+        else: If: Never
           cond: Eq: bool
             Binding n: i32
             Literal 2: i32
-          then: Block: Option<Option<i32>>
-            value: Variant Some: Option<Option<i32>>
-              value: Variant Some: Option<i32>
-                value: Literal 1: i32
-          else: Block: Option<Option<i32>>
-            value: Variant Some: Option<Option<i32>>
-              value: Move: Option<i32>
-                Binding o: Option<i32>
+          then: Block: Never
+            value: Return: Never
+              Variant Some: Option<Option<i32>>
+                value: Variant Some: Option<i32>
+                  value: Literal 1: i32
+          else: Block: Never
+            value: Return: Never
+              Variant Some: Option<Option<i32>>
+                value: Move: Option<i32>
+                  Binding o: Option<i32>
 main.none_of() -> &fn(T) -> T
   Block: &fn(T) -> T
     value: Call none_of<T>: &fn(T) -> T
 main.outer(r: Result<Never, bool>) -> Result<Result<Never, bool>, bool>
-  Block: Result<Result<Never, bool>, bool>
-    value: Variant Ok: Result<Result<Never, bool>, bool>
-      value: Move: Result<Never, bool>
-        Binding r: Result<Never, bool>
+  Block: Never
+    value: Return: Never
+      Variant Ok: Result<Result<Never, bool>, bool>
+        value: Move: Result<Never, bool>
+          Binding r: Result<Never, bool>
 main.owned(p: Option<Player>) -> Option<i32>
-  Block: Option<i32>
+  Block: Never
     Let x: Player
       Match: Player
         Arm: Player
@@ -261,21 +274,23 @@ main.owned(p: Option<Player>) -> Option<i32>
             Variant None: Option<i32>
         Move: Option<Player>
           Binding p: Option<Player>
-    value: Variant Some: Option<i32>
-      value: Field hp: i32
-        Binding x: Player
+    value: Return: Never
+      Variant Some: Option<i32>
+        value: Field hp: i32
+          Binding x: Player
 main.parse(empty: bool) -> Result<i32, Error>
-  Block: Result<i32, Error>
+  Block: Never
     If: ()
       cond: Binding empty: bool
       then: Block: Never
         value: Return: Never
           Variant Err: Result<i32, Error>
             error: Variant Empty: Error
-    value: Variant Ok: Result<i32, Error>
-      value: Literal 42: i32
+    value: Return: Never
+      Variant Ok: Result<i32, Error>
+        value: Literal 42: i32
 main.parse_int(text: u32) -> Result<i32, ParseError>
-  Block: Result<i32, ParseError>
+  Block: Never
     If: ()
       cond: Eq: bool
         Binding text: u32
@@ -285,47 +300,53 @@ main.parse_int(text: u32) -> Result<i32, ParseError>
           Variant Err: Result<i32, ParseError>
             error: Struct: ParseError
               at: Literal 0: u32
-    value: Variant Ok: Result<i32, ParseError>
-      value: Literal 7: i32
+    value: Return: Never
+      Variant Ok: Result<i32, ParseError>
+        value: Literal 7: i32
 main.part(p: *u8) -> Option<*i32>
-  Block: Option<*i32>
-    value: Variant Some: Option<*i32>
-      value: Call cast<u8, i32>: *i32
-        Binding p: *u8
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<*i32>
+        value: Call cast<u8, i32>: *i32
+          Binding p: *u8
 main.pointed(x: &mut i32) -> Option<*mut i32>
-  Block: Option<*mut i32>
-    value: Variant Some: Option<*mut i32>
-      value: Pointer: *mut i32
-        Ref mut: &mut i32
-          Deref: i32
-            Binding x: &mut i32
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<*mut i32>
+        value: Pointer: *mut i32
+          Ref mut: &mut i32
+            Deref: i32
+              Binding x: &mut i32
 main.report(e: &Error) -> ()
   Block: ()
 main.report_n(n: i32) -> ()
   Block: ()
 main.results(n: i32, e: bool) -> Result<Result<i32, bool>, bool>
-  Block: Result<Result<i32, bool>, bool>
-    value: If: Result<Result<i32, bool>, bool>
-      cond: Eq: bool
-        Binding n: i32
-        Literal 0: i32
-      then: Block: Never
-        value: Return: Never
-          Variant Err: Result<Result<i32, bool>, bool>
-            error: Binding e: bool
-      else: Block: Result<Result<i32, bool>, bool>
-        value: Variant Ok: Result<Result<i32, bool>, bool>
-          value: Variant Ok: Result<i32, bool>
-            value: Binding n: i32
+  Block: Never
+    value: Return: Never
+      If: Result<Result<i32, bool>, bool>
+        cond: Eq: bool
+          Binding n: i32
+          Literal 0: i32
+        then: Block: Never
+          value: Return: Never
+            Variant Err: Result<Result<i32, bool>, bool>
+              error: Binding e: bool
+        else: Block: Result<Result<i32, bool>, bool>
+          value: Variant Ok: Result<Result<i32, bool>, bool>
+            value: Variant Ok: Result<i32, bool>
+              value: Binding n: i32
 main.same(o: Option<i32>) -> Option<i32>
-  Block: Option<i32>
-    value: Move: Option<i32>
-      Binding o: Option<i32>
+  Block: Never
+    value: Return: Never
+      Move: Option<i32>
+        Binding o: Option<i32>
 main.shown(x: &T) -> Result<&dyn Shape, i32>
-  Block: Result<&dyn Shape, i32>
-    value: Variant Ok: Result<&dyn Shape, i32>
-      value: Unsize: &dyn Shape
-        Binding x: &T
+  Block: Never
+    value: Return: Never
+      Variant Ok: Result<&dyn Shape, i32>
+        value: Unsize: &dyn Shape
+          Binding x: &T
 main.shows(world: &World, id: u32) -> ()
   Block: ()
     value: If: ()
@@ -340,17 +361,20 @@ main.shows(world: &World, id: u32) -> ()
           Field hp: i32
             Binding p: Player
 main.some(x: T) -> Option<T>
-  Block: Option<T>
-    value: Variant Some: Option<T>
-      value: Move: T
-        Binding x: T
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<T>
+        value: Move: T
+          Binding x: T
 main.unmarked(x: &dyn Shape + Sync) -> Option<&dyn Shape>
-  Block: Option<&dyn Shape>
-    value: Variant Some: Option<&dyn Shape>
-      value: Unmark: &dyn Shape
-        Binding x: &dyn Shape + Sync
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<&dyn Shape>
+        value: Unmark: &dyn Shape
+          Binding x: &dyn Shape + Sync
 main.view(b: &Array<u8, 4>) -> Option<&[u8]>
-  Block: Option<&[u8]>
-    value: Variant Some: Option<&[u8]>
-      value: Unsize: &[u8]
-        Binding b: &Array<u8, 4>
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<&[u8]>
+        value: Unsize: &[u8]
+          Binding b: &Array<u8, 4>

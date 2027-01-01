@@ -294,11 +294,11 @@ impl State {
     }
 
     pub fn position(self: &Self, view: Id) -> Option<usize> {
-        self.windows.iter().position(|it| it.view.number == view.number)
+        return self.windows.iter().position(|it| it.view.number == view.number)
     }
 
     pub fn find(self: &mut Self, id: WindowId) -> Option<&mut Frame> {
-        self.windows.iter_mut().find(|it| it.id == id)
+        return self.windows.iter_mut().find(|it| it.id == id)
     }
 
     pub fn window(self: &Self, id: WindowId) -> &Frame {

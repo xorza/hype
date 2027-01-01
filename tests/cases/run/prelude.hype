@@ -22,7 +22,7 @@ impl Iterator for Down {
             return None
         }
         self.left -= 1
-        Some(self.left)
+        return Some(self.left)
     }
 }
 
@@ -35,7 +35,7 @@ impl From<Place> for Failure {
 }
 
 fn failing(place: Place) -> Result<u8, Failure> {
-    Err(place)?
+    return Err(place)?
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -59,7 +59,6 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     if sizes.len() == 4 {
         panic("it has three")
     }
-    Ok(())
 }
 //- src/own.hype
 //! A name that a file declares itself stands for that in it, and in no other.
@@ -86,13 +85,12 @@ fn assert(holds: bool) -> bool {
 pub fn go{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let vec = Vec(len: 3)
     Out.print("${vec.len} ${vec.hash()} ${assert(false)} ${Set(heap:).len()?}")
-    Ok(())
 }
 //- src/own/brought.hype
 pub struct Set { pub heap: Heap }
 
 impl Set {
     pub fn len(self: &Self) -> Result<usize, OutOfMemory> {
-        Ok(Vec.filled(self.heap, 7, 0_u8)?.len())
+        return Vec.filled(self.heap, 7, 0_u8)?.len()
     }
 }

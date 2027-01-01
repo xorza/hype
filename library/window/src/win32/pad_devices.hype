@@ -54,18 +54,18 @@ struct Device {
 
 /// Whether there is a GameInput that this knows.
 pub fn are_there(heap: Heap) -> Result<bool, OutOfMemory> {
-    Ok(unsafe {
-        let input = game_input.create(heap)? else { return Ok(false) }
+    return unsafe {
+        let input = game_input.create(heap)? else { return false }
         ((*(*input).lpVtbl).Release)(input).drop()
         true
-    })
+    }
 }
 
 impl PadDevices {
     /// `window` is told by `WM_PADS` that there is news.
     pub unsafe fn new(heap: Heap, window: isize) -> Result<Option<PadDevices>, OutOfMemory> {
-        Ok(unsafe {
-            let input = game_input.create(heap)? else { return Ok(None) }
+        return unsafe {
+            let input = game_input.create(heap)? else { return None }
             let alarm = message_alarm.open(heap, window, message_alarm.WM_PADS) catch _ {
                 ((*(*input).lpVtbl).Release)(input).drop()
                 fail OutOfMemory()
@@ -97,7 +97,7 @@ impl PadDevices {
                 &mut of_readings,
             ).drop()
             Some(PadDevices(heap:, input:, shared:, of_devices:, of_readings:, open: Vec.new(heap)))
-        })
+        }
     }
 
     pub unsafe fn end(self: Self) {
@@ -164,7 +164,7 @@ impl PadDevices {
             unsafe { release_device(device.address()) }
             fail OutOfMemory()
         }
-        self.open.push(unsafe { Device.new(self.heap, self.input, device, pads, events) }?)
+        self.open.push(unsafe { Device.new(self.heap, self.input, device, pads, events) }?)?
     }
 
     /// Where each stands now. While the program was not at the front it was told nothing.
@@ -177,7 +177,7 @@ impl PadDevices {
             unsafe { device.take_current(self.input).drop() }
             readings.push((pad: device.id, reading: device.reading))?
         }
-        Ok(readings.move())
+        return readings.move()
     }
 }
 
@@ -236,7 +236,7 @@ impl Device {
                 fail OutOfMemory()
             }
         }
-        Ok(made.move())
+        return made.move()
     }
 
     unsafe fn end(self: Self) {
@@ -309,7 +309,7 @@ impl Device {
             if found is Some(unused) {
                 ((*(*unused).lpVtbl).Release)(unused).drop()
             }
-            oldest
+            return oldest
         }
     }
 
@@ -381,7 +381,7 @@ unsafe fn name_of(heap: Heap, device: *mut IGameInputDevice) -> Result<String, O
         ((*(*device).lpVtbl).GetDisplayName)(device, u32.from(NAME_LEN), at).drop()
     }
     let len = name.as_slice().iter().position(|it| *it == 0) else NAME_LEN
-    String.from(heap, Str.from_bytes(&name.as_slice()[..len]) else "")
+    return String.from(heap, Str.from_bytes(&name.as_slice()[..len]) else "")?
 }
 
 test "a state of GameInput is told by what is where" fn() {

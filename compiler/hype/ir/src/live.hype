@@ -91,7 +91,6 @@ impl Live {
                 },
             }
         }
-        Ok(())
     }
 
     pub fn has(self: &Self, function: &Function, value: ValueId) -> bool {
@@ -111,14 +110,12 @@ impl Live {
             self.are[value.index()] = true
             self.waiting.push(value)?
         }
-        Ok(())
     }
 
     fn mark_all(self: &mut Self, values: &[ValueId]) -> Result<(), OutOfMemory> {
         for value in values {
             self.mark(*value)?
         }
-        Ok(())
     }
 }
 

@@ -67,7 +67,7 @@ impl RayMesh {
             device.forget()
             fail error
         }
-        Ok(RayMesh(device:, handle:, place:, options:))
+        return RayMesh(device:, handle:, place:, options:)
     }
 }
 

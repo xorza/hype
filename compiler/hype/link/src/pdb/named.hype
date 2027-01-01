@@ -59,7 +59,7 @@ local fn info_stream(heap: Heap) -> Result<File, OutOfMemory> {
     file.put_u32(0)?
     // `VC140`: there is a stream of ids beside the one of types.
     file.put_u32(20_140_508)?
-    Ok(file.move())
+    return file.move()
 }
 
 /// A name by its offset among the names, and the number of the stream it is.
@@ -95,7 +95,7 @@ local fn added_files(heap: Heap, bytes: &[u8], name: usize) -> Result<File, OutO
     file.put_u32(name)?
     // As it is, and no part of it made.
     file.pad_to(128)?
-    Ok(file.move())
+    return file.move()
 }
 
 comptime ADDED_FILES_VERSION: usize = 19_980_827

@@ -32,7 +32,7 @@ impl Counter {
         if by % 2 != 0 {
             fail by
         }
-        Ok(self.bump(by))
+        return self.bump(by)
     }
     fn peek(self: &Counter) -> i64 {
         self.n
@@ -53,7 +53,6 @@ fn bump_twice(counter: &mut Counter) {
 fn bump_evens(counter: &mut Counter, by: i64) -> Result<(), i64> {
     counter.bump_even(2)?
     counter.bump_even(by)?
-    Ok(())
 }
 
 fn main{Out}() {

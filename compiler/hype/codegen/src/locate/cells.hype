@@ -97,7 +97,7 @@ impl Cells {
             }
             self.of_variable.push(Run.new(first, self.list.len()))?
         }
-        self.find_shared()
+        self.find_shared()?
     }
 
     /// Finds which cells and marks have bytes in common.
@@ -134,7 +134,7 @@ impl Cells {
                     }
                 }
             }
-        })
+        })?
     }
 
     /// Those of a variable, by their bytes, and none for one of no code.

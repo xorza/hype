@@ -20,7 +20,7 @@ struct Differing { first: TyId, second: TyId }
 pub fn ty_pair(program: &Program, first: TyId, second: TyId) -> Result<TyPair, OutOfMemory> {
     let whole = Differing(first:, second:)
     if told_apart(program, whole)? is Some(names) {
-        return Ok(TyPair(first: names.first.move(), second: names.second.move(), note: None))
+        return TyPair(first: names.first.move(), second: names.second.move(), note: None)
     }
     // A part that both leave out differs, or what is not written of a `fn`: whose the regions of its result and of its
     // parameters are.
@@ -37,12 +37,10 @@ pub fn ty_pair(program: &Program, first: TyId, second: TyId) -> Result<TyPair, O
         )?,
     }
     let (first: first_name, second: second_name) = paths(program, whole)?
-    Ok(
-        TyPair(
-            first: first_name.move(),
-            second: second_name.move(),
-            note: Some(Note(message: message.move(), location: None)),
-        ),
+    return TyPair(
+        first: first_name.move(),
+        second: second_name.move(),
+        note: Some(Note(message: message.move(), location: None)),
     )
 }
 
@@ -55,25 +53,23 @@ fn told_apart(
     let first = ty_phrase(program, of.first)?
     let second = ty_phrase(program, of.second)?
     if first != second {
-        return Ok(Some((first: first.move(), second: second.move())))
+        return Some((first: first.move(), second: second.move()))
     }
     let (first:, second:) = paths(program, of)?
-    Ok(if first == second { None } else { Some((first: first.move(), second: second.move())) })
+    return if first == second { None } else { Some((first: first.move(), second: second.move())) }
 }
 
 fn paths(program: &Program, of: Differing) -> Result<(first: String, second: String), OutOfMemory> {
-    Ok(
-        (
-            first: String.from(program.heap, "`${ty_path(program, of.first)}`")?,
-            second: String.from(program.heap, "`${ty_path(program, of.second)}`")?,
-        ),
+    return (
+        first: String.from(program.heap, "`${ty_path(program, of.first)}`")?,
+        second: String.from(program.heap, "`${ty_path(program, of.second)}`")?,
     )
 }
 
 /// The first parts of two types of one form that differ. `None` where the types themselves do, and no part.
 fn part_apart(program: &Program, of: Differing) -> Option<Differing> {
     let types = &program.types
-    match types[of.first], types[of.second] {
+    return match types[of.first], types[of.second] {
         .ArrayTy(elem: a, ..), .ArrayTy(elem: b, ..) => differing(a, b),
         .Slice(a), .Slice(b) => differing(a, b),
         .Ptr(pointee: a, ..), .Ptr(pointee: b, ..) => differing(a, b),
@@ -104,7 +100,7 @@ fn part_apart(program: &Program, of: Differing) -> Option<Differing> {
 }
 
 fn differing(first: TyId, second: TyId) -> Option<Differing> {
-    (first != second).then(|| Differing(first:, second:))
+    return (first != second).then(|| Differing(first:, second:))
 }
 
 fn signature_apart(
@@ -123,7 +119,7 @@ fn signature_apart(
             return Some(part)
         }
     }
-    differing(a_ret, b_ret)
+    return differing(a_ret, b_ret)
 }
 
 /// The first type that two lists of arguments of one definition differ in.
@@ -135,5 +131,5 @@ fn arg_apart(program: &Program, a: ArgsId, b: ArgsId) -> Option<Differing> {
             _, _ => { },
         }
     }
-    None
+    return None
 }

@@ -93,7 +93,7 @@ impl Question {
                 push(&mut bytes, *word)?
             }
         }
-        Ok(Question(bytes: bytes.move(), asked_end:, record:, has_size:))
+        return Question(bytes: bytes.move(), asked_end:, record:, has_size:)
     }
 
     @when(test)
@@ -108,14 +108,14 @@ impl Question {
             name.append(Str.from_bytes(&self.bytes.as_slice()[at + 1..end]) else "?")?
             at = end
         }
-        Ok(name.move())
+        return name.move()
     }
 }
 
 fn push(bytes: &mut Vec<u8>, word: u16) -> Result<(), OutOfMemory> {
     mut both = [0_u8, 0]
     word.put_be(&mut both)
-    bytes.push_all(&both)
+    bytes.push_all(&both)?
 }
 
 /// What `answer` says to `question`, whose addresses go to `into`.
@@ -203,7 +203,7 @@ fn read_records(answer: &[u8], question: &Question, into: &mut Addresses) -> Opt
         }
         into.add(ip)
     }
-    Some(())
+    return Some(())
 }
 
 /// Where a name that starts at `at` has ended: after an empty label, or after where the rest of it is.
@@ -222,14 +222,14 @@ fn past_name(answer: &[u8], at: usize) -> Option<usize> {
             return Some(at)
         }
     }
-    None
+    return None
 }
 
 fn word(bytes: &[u8], at: usize) -> Option<u16> {
     if at + 2 > bytes.len() {
         return None
     }
-    Some(u16.from_be(&bytes[at..]))
+    return Some(u16.from_be(&bytes[at..]))
 }
 
 /// An answer to a question as it was sent, with these flags in its third and fourth byte and records.
@@ -250,7 +250,7 @@ local fn answer_of(
     for record in records {
         answer.push_all(*record)?
     }
-    Ok(answer.move())
+    return answer.move()
 }
 
 test "a question is written as RFC 1035 has it" fn(heap: Heap) {

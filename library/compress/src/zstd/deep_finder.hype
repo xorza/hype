@@ -32,14 +32,12 @@ comptime LEN_ENOUGH = 256_usize
 impl<A: Alloc> DeepFinder<A> {
     /// For `len` bytes.
     pub fn new(alloc: A, len: usize, window_bits: u32) -> Result<DeepFinder<A>, OutOfMemory> {
-        Ok(
-            DeepFinder(chains: Chains.new(alloc, len, HASH_BITS, window_bits)?, past: if len <=
-                    FEW {
-                32
-            } else {
-                24
-            }),
-        )
+        return DeepFinder(chains: Chains.new(alloc, len, HASH_BITS, window_bits)?, past: if len <=
+                FEW {
+            32
+        } else {
+            24
+        })
     }
 
     /// Gives `steps` what `bytes[start..end]` is made of.
@@ -105,7 +103,6 @@ impl<A: Alloc> DeepFinder<A> {
             }
         }
         steps.push_literals(bytes, from, end)
-        Ok(())
     }
 
     /// What is worth more than `best` from `at` on, or `best`.

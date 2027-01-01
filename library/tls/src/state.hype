@@ -48,8 +48,8 @@ impl<A: Alloc> Handler<A> for Traffic {
         m: Message<A>,
     ) -> Result<(), Error> {
         match self {
-            .Tls12(_) => receive_traffic(common, &m),
-            .Tls13(traffic) => traffic.handle(common, &m),
+            .Tls12(_) => receive_traffic(common, &m)?,
+            .Tls13(traffic) => traffic.handle(common, &m)?,
         }
     }
 
@@ -58,7 +58,7 @@ impl<A: Alloc> Handler<A> for Traffic {
     }
 
     fn traffic(self: &mut Self) -> Option<&mut Traffic> {
-        Some(self)
+        return Some(self)
     }
 
     fn handle_decrypt_error(self: &Self) { }
@@ -77,7 +77,7 @@ impl<A: Alloc> State<A> {
     /// The certificate that waits for a verdict. A server asks no system about one, which might wait for the network, so it looks at
     /// it as it comes.
     pub fn awaited_verdict(self: &Self) -> Option<AwaitedVerdict<A>> {
-        match self {
+        return match self {
             .Client(config:, state:) => state.awaited_verdict(*config),
             .Server(..) => None,
         }
@@ -89,7 +89,7 @@ impl<A: Alloc> State<A> {
         verdict: Result<(), CertificateError>,
     ) -> Result<(), Error> {
         match self {
-            .Client(config:, state:) => state.handle_verdict(*config, common, verdict),
+            .Client(config:, state:) => state.handle_verdict(*config, common, verdict)?,
             .Server(..) => unreachable(),
         }
     }
@@ -118,8 +118,8 @@ impl<A: Alloc> Handler<A> for State<A> {
         m: Message<A>,
     ) -> Result<(), Error> {
         match self {
-            .Client(config:, state:) => state.handle(*config, common, m.move()),
-            .Server(config:, state:) => state.handle(*config, common, m.move()),
+            .Client(config:, state:) => state.handle(*config, common, m.move())?,
+            .Server(config:, state:) => state.handle(*config, common, m.move())?,
         }
     }
 
@@ -128,7 +128,7 @@ impl<A: Alloc> Handler<A> for State<A> {
     }
 
     fn traffic(self: &mut Self) -> Option<&mut Traffic> {
-        match self {
+        return match self {
             .Client(state:, ..) => state.traffic(),
             .Server(state:, ..) => state.traffic(),
         }

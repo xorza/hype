@@ -92,5 +92,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(!"Content-Length".eq_ignoring_ascii_case("Content-Lengt"))
     assert(!"é".eq_ignoring_ascii_case("É"))
     Out.print(UNICODE_VERSION)
-    Ok(())
 }

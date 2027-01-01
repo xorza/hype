@@ -94,7 +94,7 @@ local fn live_runs(
         }
     }
     assert(is_done)
-    liveness.into_runs(heap)
+    return liveness.into_runs(heap)?
 }
 
 impl Liveness {
@@ -123,7 +123,6 @@ impl Liveness {
                 self.start_run(one.id, self.start)?
             }
         }
-        Ok(())
     }
 
     /// Ends the runs of the locals that are not live before the point the walk came from last, all
@@ -135,8 +134,8 @@ impl Liveness {
             if !is_kept {
                 found.push((local:, run: Run.new(start, ends[local.index()])))?
             }
-            Ok(is_kept)
-        })
+            return is_kept
+        })?
     }
 
     /// The local is live before `end`, if not after it.
@@ -145,7 +144,6 @@ impl Liveness {
             self.ends[local.index()] = end
             self.state.insert(local, ())?
         }
-        Ok(())
     }
 
     /// The local is live before the point the walk is at.
@@ -153,7 +151,6 @@ impl Liveness {
         if self.regions.has_live_regions(self.mir, local) {
             self.start_run(local, self.start + 1)?
         }
-        Ok(())
     }
 
     /// The local is not live before the point the walk is at.
@@ -164,7 +161,6 @@ impl Liveness {
                 self.found.push((local:, run:))?
             }
         }
-        Ok(())
     }
 
     fn into_runs(self: &mut Self, heap: Heap) -> Result<LiveRuns, OutOfMemory> {
@@ -192,7 +188,7 @@ impl Liveness {
             }
             live.of_locals.push(Run.new(start, live.runs.len()))?
         }
-        Ok(live.move())
+        return live.move()
     }
 
     /// The locals live before a point, from those live after it.
@@ -200,7 +196,7 @@ impl Liveness {
         let mir = self.mir
         if at.statement < mir.statements(at.block).len() {
             self.pass_statement(mir.statements(at.block)[at.statement])?
-            return Ok(())
+            return
         }
         match mir.blocks[at.block].terminator {
             .Switch(value:, ..) | .Assert(cond: value, ..) => self.read(value)?,
@@ -216,7 +212,6 @@ impl Liveness {
             // The result's regions hold every point.
             .Return | .Goto(..) => { },
         }
-        Ok(())
     }
 
     fn pass_statement(self: &mut Self, statement: Statement) -> Result<(), OutOfMemory> {
@@ -224,10 +219,10 @@ impl Liveness {
             .Assign(place:, value:) => (place:, value:),
             .StorageLive(local) | .StorageDead(local) => {
                 self.end_use(local)?
-                return Ok(())
+                return
             },
             // Ends what the local holds, as a drop does, and reads nothing.
-            .Deinit(..) => return Ok(()),
+            .Deinit(..) => return,
         }
         self.write(place)?
         for operand in self.mir.value_operands(value) {
@@ -236,7 +231,6 @@ impl Liveness {
         if value.asked_place() is Some(asked) {
             self.use_place(asked)?
         }
-        Ok(())
     }
 
     /// A place assigned whole gives its local a value; one assigned through a reference uses the
@@ -252,7 +246,6 @@ impl Liveness {
         for local in mir.index_locals(place) {
             self.start_use(local)?
         }
-        Ok(())
     }
 
     /// Uses the local of a place, and those that hold the positions of its indexes.
@@ -261,13 +254,11 @@ impl Liveness {
         for local in self.mir.index_locals(place) {
             self.start_use(local)?
         }
-        Ok(())
     }
 
     fn read(self: &mut Self, operand: Operand) -> Result<(), OutOfMemory> {
         if operand.place() is Some(place) {
             self.use_place(place)?
         }
-        Ok(())
     }
 }

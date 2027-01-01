@@ -71,7 +71,7 @@ impl PackageKeys {
             roots.push(keying.root(place_of(texts, *root))?)?
         }
         let asked = keying.asked()?
-        Ok(PackageKeys(dependencies: dependencies.move(), roots: roots.move(), asked:))
+        return PackageKeys(dependencies: dependencies.move(), roots: roots.move(), asked:)
     }
 }
 
@@ -124,7 +124,7 @@ impl Keying {
                 keying.library.push(key)?
             }
         }
-        Ok(keying.move())
+        return keying.move()
     }
 }
 
@@ -155,8 +155,7 @@ fn hash{Threads}(heap: Heap, files: &[&SourceFile]) -> Result<(), OutOfMemory> {
         for file in *part {
             file.digest().drop()
         }
-        Ok(())
-    })
+    })?
 }
 
 /// An option that a file sets of the package of a name, as it is written there.
@@ -175,7 +174,6 @@ fn add_options(
         let written = &text[option.written.start()..option.written.end()]
         options.push(SetOption(package: package.move(), written: String.from(heap, written)?))?
     }
-    Ok(())
 }
 
 /// What the files that may do so set of the options of the packages: the manifest of one that is asked for, and the file of
@@ -245,7 +243,7 @@ fn set_options{Fs}(
             )?
         }
     }
-    Ok(options.move())
+    return options.move()
 }
 
 /// The keys as they are made.
@@ -271,14 +269,14 @@ impl Keying {
             let is_root = self.graph.roots.iter().any(|root| Some(*root) == node)
             keys.push(if is_root { None } else { Some(self.key(nth)?) })?
         }
-        Ok(keys.move())
+        return keys.move()
     }
 
     /// The key of the `nth` package, after those of what it depends on: these are in no circle, so it is asked for no
     /// deeper than there are packages.
     fn key(self: &mut Self, nth: usize) -> Result<Key, OutOfMemory> {
         if self.keys[nth] is Some(key) {
-            return Ok(key)
+            return key
         }
         let package = &self.texts.packages[nth]
         mut writer = self.writer("package")?
@@ -316,7 +314,7 @@ impl Keying {
         }
         let key = writer.key()
         self.keys[nth] = Some(key)
-        Ok(key)
+        return key
     }
 
     /// Adds what is set of the options of the package `name`.
@@ -329,7 +327,6 @@ impl Keying {
         for option in &set {
             writer.put_text(&option.written)?
         }
-        Ok(())
     }
 
     /// Those of the package at `place`, which is asked for. Beside its files, its workspace says which others are, and one
@@ -348,7 +345,7 @@ impl Keying {
         if graph.nodes[node].workspace is Some(workspace) {
             writer.put(graph.workspaces[workspace].source.digest())?
         }
-        Ok(RootKeys(place:, needed:, asked: writer.key()))
+        return RootKeys(place:, needed:, asked: writer.key())
     }
 
     /// The key of all that is asked for: beside the packages, what the files that list them say, and how each
@@ -376,7 +373,7 @@ impl Keying {
                 .Others => "others",
             })?
         }
-        Ok(writer.key())
+        return writer.key()
     }
 
     /// What each key begins with.
@@ -389,7 +386,7 @@ impl Keying {
             Some(kind) => kind.word(),
             None => "",
         })?
-        Ok(writer.move())
+        return writer.move()
     }
 }
 
@@ -478,7 +475,7 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
         }
         found.insert(String.from(heap, "asked")?, keys.asked)?
     }
-    Ok(found.move())
+    return found.move()
 }
 
 test "a key is another where anything that a check of its package reads is"

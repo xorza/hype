@@ -29,7 +29,7 @@ pub comptime BITS_MAX = 64_u64
 
 impl BitWidth {
     export fn new(bits: u64) -> Option<BitWidth> {
-        (bits >= 1 && bits <= BITS_MAX).then(|| BitWidth(bits:))
+        return (bits >= 1 && bits <= BITS_MAX).then(|| BitWidth(bits:))
     }
 
     pub fn bits(self: Self) -> u64 {
@@ -128,14 +128,14 @@ impl NumberType {
         }
         let bits = u64.parse(digits) catch _ { return None }
         let width = BitWidth.new(bits)?
-        Some(.Int(.Bits(signedness:, width:)))
+        return Some(.Int(.Bits(signedness:, width:)))
     }
 }
 
 @when(test)
 fn bits_of(signedness: Signedness, bits: u64) -> Option<NumberType> {
     let width = BitWidth.new(bits)?
-    Some(.Int(.Bits(signedness:, width:)))
+    return Some(.Int(.Bits(signedness:, width:)))
 }
 
 test "every number type has one name" fn() {

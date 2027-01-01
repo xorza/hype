@@ -133,7 +133,6 @@ impl Selected {
                 self.inst(machine, target, function, block, ValueId.new(insts.end() - from_last))?
             }
         }
-        Ok(())
     }
 
     fn count_before(self: &mut Self, function: &Function) -> Result<(), OutOfMemory> {
@@ -159,7 +158,6 @@ impl Selected {
         for value in &function.values {
             self.counts_before[value.index()] += 1
         }
-        Ok(())
     }
 
     fn take_params(
@@ -185,7 +183,6 @@ impl Selected {
                 self.incoming.push_all(&self.to_c)?
             },
         }
-        Ok(())
     }
 
     fn end<M: Machine>(
@@ -210,13 +207,12 @@ impl Selected {
                 for value in function.list(args) {
                     self.counts[value.index()] += 1
                 }
-                return Ok(())
+                return
             },
-            .Stop => return Ok(()),
+            .Stop => return,
         }
         self.ends[block.index()] = needs
         self.read(self.of_end(function, block).own(), needs)
-        Ok(())
     }
 
     /// What passes the values from `start` on of those passed, which it counts.
@@ -255,7 +251,7 @@ impl Selected {
         value: ValueId,
     ) -> Result<(), OutOfMemory> {
         if !self.is_needed(function, value) {
-            return Ok(())
+            return
         }
         let registers = target.registers
         match function.insts[value].op {
@@ -271,12 +267,12 @@ impl Selected {
         }
         let op = self.insts[value.index()].op
         let needs = match op {
-            .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Param => return Ok(()),
+            .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Param => return,
             .Given(call:, nth:) => {
                 mut needs = Needs.any()
                 needs.result = Some(result(registers, function, call, nth))
                 self.needs[value.index()] = needs
-                return Ok(())
+                return
             },
             .Call(callee:, args:) => {
                 let start = self.passes.len()
@@ -315,7 +311,6 @@ impl Selected {
         let inputs = self.own(self.insts[value.index()].inputs, needs)
         self.insts[value.index()].inputs = inputs
         self.read(inputs.own(), needs)
-        Ok(())
     }
 
     /// Only a load used once in the block can move, and no write may intervene.
@@ -387,7 +382,6 @@ impl Selected {
             }
             self.passes.push(Pass(value: *value, to: .Reg(to)))?
         }
-        Ok(())
     }
 
     /// Finds where each value travels that a function called as C's are is given, in the order the form has them,
@@ -423,7 +417,7 @@ impl Selected {
                 },
             }
         }
-        Ok(arguments.move())
+        return arguments.move()
     }
 
     /// Where the arguments of a call travel.
@@ -470,7 +464,6 @@ impl Selected {
             },
         }
         self.passed_size = max(self.passed_size, size)
-        Ok(())
     }
 
     /// An address with the sums it is of taken in, as far as the machine reaches: a constant always,
@@ -529,7 +522,7 @@ fn may_write(function: &Function, op: Op) -> bool {
 fn offset_from(offset: i32, more: u64) -> Option<i32> {
     let sum = i64.from(offset).wrapping_add(i64.wrapping_from(more))
     let is_offset = sum >= -0x8000_0000 && sum <= 0x7fff_ffff
-    is_offset.then(|| i32.from(sum))
+    return is_offset.then(|| i32.from(sum))
 }
 
 /// What a word is by a scale of an address: 2, 4 or 8.
@@ -541,7 +534,7 @@ pub fn scaled(function: &Function, value: ValueId) -> Option<Scaled> {
         Some(3) => 8,
         _ => return None,
     }
-    (ty.bits() == 64).then(|| Scaled(value: lhs, by:))
+    return (ty.bits() == 64).then(|| Scaled(value: lhs, by:))
 }
 
 /// The register that holds what a call gives, by its position among its results.

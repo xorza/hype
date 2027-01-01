@@ -94,7 +94,7 @@ fn length() -> usize {
     }
 }
 fn first<T>() -> Option<&Str> {
-    comptime if T.is_number { Some(T.name) } else { None }
+    return comptime if T.is_number { Some(T.name) } else { None }
 }
 // A body that reflects checks the chosen branch alone.
 fn name<T>() -> &Str {

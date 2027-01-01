@@ -38,15 +38,13 @@ impl MoveSearch {
         paths: &MovePaths,
         lowered: &Lowered,
     ) -> Result<MoveSearch, OutOfMemory> from (paths, lowered) {
-        Ok(
-            MoveSearch(
-                paths:,
-                lowered:,
-                preds: Groups.new(heap),
-                queue: Vec.new(heap),
-                is_queued: BitSet.new(heap, lowered.mir.blocks.len())?,
-                effects: Vec.new(heap),
-            ),
+        return MoveSearch(
+            paths:,
+            lowered:,
+            preds: Groups.new(heap),
+            queue: Vec.new(heap),
+            is_queued: BitSet.new(heap, lowered.mir.blocks.len())?,
+            effects: Vec.new(heap),
         )
     }
 
@@ -58,7 +56,7 @@ impl MoveSearch {
                     give(next.index(), block)
                 }
             }
-        })
+        })?
     }
 
     /// Where the place is written whose move left `path` without a value at the point `at`, after its
@@ -85,7 +83,7 @@ impl MoveSearch {
         loop {
             match self.last_end(from, path)? {
                 .Moved(node:, at: moved_at) =>
-                    return Ok((moved: node, is_of_earlier_turn: next > 0 && moved_at >= at)),
+                    return (moved: node, is_of_earlier_turn: next > 0 && moved_at >= at),
                 .Given => { },
                 .Start => for block in self.preds.of(from.block.index()) {
                     if !self.is_queued.contains(*block) {
@@ -124,18 +122,18 @@ impl MoveSearch {
                 return match effect_def {
                     .Move(..) | .Deinit(..) => {
                         let node = read_after(lowered, at, &self.effects[..nth], place)
-                        Ok(Before.Moved(node: node else mir.node_of(at), at:))
+                        Before.Moved(node: node else mir.node_of(at), at:)
                     },
                     // The end of what a pattern leaves of a value is of the value it took.
                     .Drop(place) => match lowered.find_read(at, place) {
-                        Some(node) => Ok(.Moved(node:, at:)),
-                        None => Ok(.Given),
+                        Some(node) => .Moved(node:, at:),
+                        None => .Given,
                     },
-                    .Write(..) | .Read(..) => Ok(.Given),
+                    .Write(..) | .Read(..) => .Given,
                 }
             }
             if at.statement == 0 {
-                return Ok(.Start)
+                return .Start
             }
             at.statement -= 1
             effects_at(mir, at, &mut self.effects)?
@@ -154,5 +152,5 @@ local fn read_after(
         .iter()
         .filter(|effect_def| **effect_def is .Read(other) | .Move(other) && other == place)
         .count()
-    lowered.nth_read(at, place, earlier)
+    return lowered.nth_read(at, place, earlier)
 }

@@ -76,7 +76,6 @@ fn grown(mut v: Vec<u8>) -> Result<(), OutOfMemory> {
     let seen: &[u8] = &v
     v.push(1)?
     bytes(seen)
-    Ok(())
 }
 
 fn main() { }

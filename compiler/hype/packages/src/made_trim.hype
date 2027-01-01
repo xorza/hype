@@ -43,7 +43,7 @@ fn left(heap: Heap, given: &[(size: u64, used: i64)], limit: u64) -> Result<Stri
     for entry in &entries.as_slice()[..count] {
         told.append("${entry.path} ")?
     }
-    Ok(told.move())
+    return told.move()
 }
 
 test "what was used longest ago leaves until four fifths of the limit are left" fn(heap: Heap) {

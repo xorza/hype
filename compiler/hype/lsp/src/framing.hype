@@ -26,7 +26,7 @@ impl Frames {
     }
 
     export fn push(self: &mut Self, bytes: &[u8]) -> Result<(), OutOfMemory> {
-        self.bytes.push_all(bytes)
+        self.bytes.push_all(bytes)?
     }
 
     /// Takes the bytes of the next message, where all of it is there.
@@ -37,15 +37,15 @@ impl Frames {
         if (end else bytes.len()) > HEADER_BYTES_MAX {
             fail .NoLength
         }
-        let start = end else { return Ok(None) }
+        let start = end else { return None }
         let len = length(&bytes[..start])?
         if bytes.len() - start < len {
-            return Ok(None)
+            return None
         }
         let message = Vec<u8>.from_slice(self.heap, &bytes[start..start + len])?
         let rest = Vec<u8>.from_slice(self.heap, &bytes[start + len..])?
         self.bytes = rest.move()
-        Ok(Some(message.move()))
+        return Some(message.move())
     }
 }
 
@@ -59,7 +59,7 @@ fn header_end(bytes: &[u8]) -> Option<usize> {
         }
         at += 1
     }
-    None
+    return None
 }
 
 fn length(header: &[u8]) -> Result<usize, FrameError> {
@@ -73,7 +73,7 @@ fn length(header: &[u8]) -> Result<usize, FrameError> {
         if len > MESSAGE_BYTES_MAX {
             fail .TooLong
         }
-        return Ok(len)
+        return len
     }
     fail .NoLength
 }
@@ -85,7 +85,7 @@ fn is_length(name: &Str) -> bool {
 
 /// Appends a message with the lines before it.
 pub fn write_message(message: &Str, out: &mut String) -> Result<(), OutOfMemory> {
-    out.append("Content-Length: ${message.len()}\r\n\r\n${message}")
+    out.append("Content-Length: ${message.len()}\r\n\r\n${message}")?
 }
 
 test "messages come in pieces" fn(heap: Heap) {

@@ -45,7 +45,6 @@ pub unsafe fn attach(queue: usize, source: *mut Source) -> Result<(), i32> {
         if kernel32.CreateIoCompletionPort(socket, port, 0, 0) == 0 {
             fail i32.wrapping_from(kernel32.GetLastError())
         }
-        Ok(())
     }
 }
 

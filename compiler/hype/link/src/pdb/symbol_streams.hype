@@ -74,7 +74,11 @@ impl SymbolStreams {
             stream.put_u32(*offset)?
         }
         let globals = symbol_table(heap, &globals)?
-        Ok(SymbolStreams(records: records.move(), globals: globals.move(), publics: stream.move()))
+        return SymbolStreams(
+            records: records.move(),
+            globals: globals.move(),
+            publics: stream.move(),
+        )
     }
 }
 
@@ -146,7 +150,7 @@ local fn symbol_table(heap: Heap, records: &[SymbolRecord]) -> Result<File, OutO
         file.put_u32(*word)?
     }
     file.put_bytes(&starts.bytes)?
-    Ok(file.move())
+    return file.move()
 }
 
 /// The order of the names in a bucket: a shorter one first, then by their letters with no

@@ -10,14 +10,14 @@ comptime FORM: &Str = "h2:"
 
 impl ContentHash {
     pub fn new(text: &Str) -> Option<Self> {
-        ContentHash.of_digits(text.strip_prefix(FORM)?)
+        return ContentHash.of_digits(text.strip_prefix(FORM)?)
     }
 
     /// The one whose `digits` these are.
     pub fn of_digits(digits: &Str) -> Option<Self> {
         mut hash = ContentHash(digest: Array.filled(0))
         read_digits(digits, &mut hash.digest)?
-        Some(hash)
+        return Some(hash)
     }
 
     pub fn of_bytes(bytes: &[u8]) -> Self {
@@ -26,7 +26,7 @@ impl ContentHash {
 
     /// Its digits alone, which name a folder on every system.
     export fn digits(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
-        String.from(heap, hex.of(&self.digest))
+        return String.from(heap, hex.of(&self.digest))?
     }
 }
 
@@ -36,7 +36,7 @@ pub fn read_digits(digits: &Str, into: &mut [u8]) -> Option<()> {
         return None
     }
     hex.read_into(digits, into) catch _ { return None }
-    Some(())
+    return Some(())
 }
 
 impl Show for ContentHash {

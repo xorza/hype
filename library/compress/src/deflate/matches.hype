@@ -40,7 +40,7 @@ pub struct Search {
 impl<A: Alloc> Matches<A> {
     /// For `len` bytes.
     pub fn new(alloc: A, len: usize) -> Result<Matches<A>, OutOfMemory> {
-        Ok(Matches(chains: Chains.new(alloc, len, HASH_BITS, HISTORY_BITS)?))
+        return Matches(chains: Chains.new(alloc, len, HASH_BITS, HISTORY_BITS)?)
     }
 
     /// Knows each place before `at`.
@@ -112,7 +112,7 @@ impl<A: Alloc> Matches<A> {
                 }
             }
         }
-        if best.distance > 0 { Some(best) } else { None }
+        return if best.distance > 0 { Some(best) } else { None }
     }
 }
 

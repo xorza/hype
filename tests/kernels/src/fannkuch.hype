@@ -48,7 +48,7 @@ pub fn flips_of(heap: Heap, n: usize) -> Result<Flips, OutOfMemory> {
         // The next order.
         loop {
             if r == n {
-                return Ok(flips)
+                return flips
             }
             let first = order[0]
             for i in 0..r {

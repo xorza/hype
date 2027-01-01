@@ -55,7 +55,6 @@ fn selects<M: Machine>(
     // A sum that every address took in is written no more.
     assert(selected.is_needed(&draft.function, at) == (expected.base == at))
     assert(selected.is_needed(&draft.function, sum) == (expected.base != base || is_shared))
-    Ok(())
 }
 
 test "an address takes in the sums it is of" fn(heap: Heap) {
@@ -91,7 +90,6 @@ fn calls_lose<M: Machine>(heap: Heap, is_stopped: bool) -> Result<(), OutOfMemor
     assert(selected.needs[first.index()].lost == registers.lost)
     let lost = if is_stopped { NO_REGS } else { registers.lost }
     assert(selected.needs[last.index()].lost == lost)
-    Ok(())
 }
 
 test "a call loses registers unless it does not return" fn(heap: Heap) {
@@ -156,7 +154,7 @@ fn loads<M: Machine>(
         assert(own.own() == &[lhs, if is_loaded { base } else { load }])
     }
     assert(selected.is_needed(&draft.function, load) != is_loaded)
-    Ok(is_loaded)
+    return is_loaded
 }
 
 test "an instruction does the load that it alone reads" fn(heap: Heap) {

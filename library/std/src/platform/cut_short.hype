@@ -72,7 +72,6 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result<(), IoError> {
         }
         threads.join_thread(&mut thread[0])
         assert(len == bytes.len())
-        Ok(())
     }
 }
 

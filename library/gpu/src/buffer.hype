@@ -44,7 +44,7 @@ impl<T: GpuData> Buffer<T> {
             device.forget()
             fail error
         }
-        Ok(Buffer(device:, place:, memory:, label:, len:))
+        return Buffer(device:, place:, memory:, label:, len:)
     }
 
     export fn len(self: &Self) -> usize {

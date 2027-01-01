@@ -189,7 +189,7 @@ impl TokenKind {
                 words.push(&quoted[1..quoted.len() - 1])?
             }
         }
-        Ok(words.move())
+        return words.move()
     }
 
     /// The token as an error message names it.

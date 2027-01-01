@@ -16,7 +16,7 @@ impl<T: Copy> Slices<T> {
         self.items.push_all(slice)?
         let id = Id<[T]>.new(self.runs.len())
         self.runs.push(Run.new(start, self.items.len()))?
-        Ok(id)
+        return id
     }
 
     /// How many slices there are.
@@ -31,11 +31,9 @@ impl<T: Copy> Slices<T> {
 
     /// Others under the same ids, in room for those alone.
     export fn copied(self: &Self, heap: Heap) -> Result<Slices<T>, OutOfMemory> {
-        Ok(
-            Slices(
-                items: Vec.from_slice(heap, &self.items)?,
-                runs: Vec.from_slice(heap, &self.runs)?,
-            ),
+        return Slices(
+            items: Vec.from_slice(heap, &self.items)?,
+            runs: Vec.from_slice(heap, &self.runs)?,
         )
     }
 }

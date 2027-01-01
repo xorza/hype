@@ -40,12 +40,12 @@ impl Spare {
             },
             .Float(..) | .Pointer | .Unit => return None,
         }
-        Some(Spare(scalar:, first:, count: mask(scalar) - held + 1))
+        return Some(Spare(scalar:, first:, count: mask(scalar) - held + 1))
     }
 
     /// What an integer that numbers `count` variants never is.
     pub fn of_position(scalar: Scalar, count: u64) -> Option<Spare> {
-        Spare(scalar:, first: 0, count: mask(scalar) + 1).past(count)
+        return Spare(scalar:, first: 0, count: mask(scalar) + 1).past(count)
     }
 
     /// In a value that has this one's at `offset`.
@@ -63,13 +63,13 @@ impl Spare {
         mut rest = self
         rest.first += count
         rest.count -= count
-        Some(rest)
+        return Some(rest)
     }
 }
 
 /// The one with the most numbers, and of two with as many the first.
 pub fn most(first: Option<Spare>, second: Option<Spare>) -> Option<Spare> {
-    match first, second {
+    return match first, second {
         Some(one), Some(other) if other.count > one.count => second,
         None, _ => second,
         _, _ => first,

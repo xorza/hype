@@ -42,16 +42,16 @@ export fn parameters(
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
     let tokens = ast.tokens()
-    let written = written_around(ast, offset) else { return Ok(None) }
+    let written = written_around(ast, offset) else { return None }
     let at = tokens.get(written.name).start
-    let node = match (named(program, file, at)? else { return Ok(None) }).meanings.as_slice()[0] {
+    let node = match (named(program, file, at)? else { return None }).meanings.as_slice()[0] {
         .Declared(node) => node,
-        .Binding(_) | .Module(_) | .Undeclared => return Ok(None),
+        .Binding(_) | .Module(_) | .Undeclared => return None,
     }
     // Where it is declared, nothing calls it.
     let place = definitions(program, file, at)?[0]
     if place.file == file && place.span.start() == at {
-        return Ok(None)
+        return None
     }
     let of = program.sources.ast(node.file)
     let source = &program.sources.files()[node.file]
@@ -62,7 +62,7 @@ export fn parameters(
             (params: members, ret: None, from: NO_NODES, used_effects: NO_NODES),
         .Variant(fields:, ..) =>
             (params: fields, ret: None, from: NO_NODES, used_effects: NO_NODES),
-        _ => return Ok(None),
+        _ => return None,
     }
     let heap = program.heap
     mut head = String.from(heap, token_text(tokens, text, written.name))?
@@ -125,7 +125,7 @@ export fn parameters(
         head.append(if is_one { "" } else { ")" })?
     }
     let docs = docs_text(program, node.file, docs_of(of.node(node.node)))?
-    Ok(Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move())))
+    return Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move()))
 }
 
 fn written_around(ast: &Ast, offset: usize) -> Option<Written> {
@@ -176,7 +176,7 @@ fn written_around(ast: &Ast, offset: usize) -> Option<Written> {
             _ => { },
         }
     }
-    None
+    return None
 }
 
 /// Whether the `|` at `at` starts the parameters of a closure, and stands after no value.
@@ -198,7 +198,7 @@ fn closure_before(tokens: &Tokens, at: usize) -> Option<usize> {
             _ => { },
         }
     }
-    None
+    return None
 }
 
 /// Where the `<` of the types is that the token at `at` closes, if it closes some.
@@ -208,7 +208,7 @@ fn types_before(ast: &Ast, at: usize) -> Option<usize> {
             return Some(ast.last_token(base).index() + 1)
         }
     }
-    None
+    return None
 }
 
 /// The name that ends before the token at `at`, with types after it or not.
@@ -218,7 +218,7 @@ fn name_before(ast: &Ast, at: usize) -> Option<TokenId> {
         return None
     }
     let at = types_before(ast, at - 1) else at
-    (at > 0 && tokens.kind_at(at - 1) == .Ident).then(|| TokenId.new(at - 1))
+    return (at > 0 && tokens.kind_at(at - 1) == .Ident).then(|| TokenId.new(at - 1))
 }
 
 /// Whether the function at `name` is written after a type, `Point.sum`, and so takes its `self` in the
@@ -231,21 +231,21 @@ fn is_named_through_type(
     let ast = program.sources.ast(file)
     let tokens = ast.tokens()
     if name.index() == 0 || tokens.kind_at(name.index() - 1) != .Dot {
-        return Ok(false)
+        return false
     }
-    let base = name_before(ast, name.index() - 1) else { return Ok(false) }
+    let base = name_before(ast, name.index() - 1) else { return false }
     let named = named(program, file, tokens.get(base).start)? else {
         let text = token_text(tokens, program.sources.files()[file].text(), base)
-        return Ok(Builtin.from_name(text) is Some(_))
+        return Builtin.from_name(text) is Some(_)
     }
-    match named.meanings.as_slice()[0] {
-        .Binding(_) | .Module(_) | .Undeclared => Ok(false),
+    return match named.meanings.as_slice()[0] {
+        .Binding(_) | .Module(_) | .Undeclared => false,
         .Declared(node) => match program.sources.ast(node.file).node(node.node) {
-            .TypeParam(..) => Ok(true),
+            .TypeParam(..) => true,
             _ => match def_of(program, node) {
                 Some(def) =>
-                    Ok(program.defs[def].kind is .Struct | .Enum | .Trait | .TypeName | .AssocType),
-                None => Ok(false),
+                    program.defs[def].kind is .Struct | .Enum | .Trait | .TypeName | .AssocType,
+                None => false,
             },
         },
     }

@@ -38,6 +38,9 @@ pub enum CheckError {
     Mismatch(expected: TyId, found: TyId, at: Location),
     /// A value where an `Option` or a `Result` that holds such a one is `expected`.
     Unwrapped(expected: TyId, found: TyId, of: FallibleKind, value: ToWrap, at: Location),
+    /// What a function gives that returns an `Option` or a `Result`, by another form than its `return`. `value` is what
+    /// that takes, in what is at `at` or all of it.
+    GivenOtherwise(of: FallibleKind, how: ToGive, value: Location, at: Location),
     /// A call of a destructor by its name. `at` is the call.
     DestroyCalled(at: Location),
     /// Fewer arguments than a variadic function's parameters.
@@ -252,7 +255,7 @@ impl CheckError {
                         program.heap,
                         "this closure is not the one the other values are, and each is of a type of its own: a place of the type `&fn` holds any",
                     )?
-                    return Ok(told(text.move(), at, Vec.new(program.heap)))
+                    return told(text.move(), at, Vec.new(program.heap))
                 }
                 let is_text = is_fmt(program, found)
                 let TyPair(first:, second:, note: apart) = ty_pair(program, expected, found)?
@@ -264,18 +267,47 @@ impl CheckError {
                 (message: text.move(), location: at)
             },
             .Unwrapped(expected:, found:, of:, value:, at:) => {
-                let written = text_at(program, at)
-                let written = if written.contains('\n') { "…" } else { written }
-                let shown = match value {
-                    .Unit => "()",
-                    .Value | .Place => written,
-                }
-                let given = if value == .Place { ".move()" } else { "" }
+                let shown = value.shown(shown_at(program, at))
+                let given = value.given()
                 let text = String.from(
                     program.heap,
                     "expected ${ty_phrase(program, expected)?}, found ${ty_phrase(program, found)?}: write `${of.present()}(${shown}${given})`",
                 )?
                 (message: text.move(), location: at)
+            },
+            .GivenOtherwise(of:, how:, value:, at:) => {
+                let shown = shown_at(program, value)
+                let message = match how {
+                    .Nothing => String.from(
+                        program.heap,
+                        "the end of the body gives `Ok(())` by itself: leave it out",
+                    )?,
+                    .Value if shown == "()" => String.from(
+                        program.heap,
+                        "a `return` makes the `Ok` itself: write `return`",
+                    )?,
+                    .Value => String.from(
+                        program.heap,
+                        "a `return` makes the `Ok` itself: write `return ${shown}`",
+                    )?,
+                    .Taken => String.from(
+                        program.heap,
+                        "a `return` takes the value of a `Result`: write `return ${shown}?`",
+                    )?,
+                    .Tried => String.from(
+                        program.heap,
+                        "the error of a `Result` is returned by a `?`: write `${shown}?`",
+                    )?,
+                    .Whole => String.from(
+                        program.heap,
+                        "${of.a()} is given by a `return`: write `return ${shown}`",
+                    )?,
+                    .Present(value) => String.from(
+                        program.heap,
+                        "${of.a()} is given by a `return`: write `return Some(${value.shown(shown)}${value.given()})`",
+                    )?,
+                }
+                (message: message.move(), location: at)
             },
             .DestroyCalled(at) => (
                 message: String.from(
@@ -709,7 +741,7 @@ impl CheckError {
                 location: at,
             ),
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 
@@ -746,7 +778,7 @@ pub enum NumberFunction { From, WrappingFrom, CheckedFrom }
 impl NumberFunction {
     /// The function of a type of the kind `of` that `name` names, where it names one.
     pub fn of(of: TyKind, name: &Str) -> Option<Self> {
-        match of, name {
+        return match of, name {
             .Int(..) | .Float(..) | .Char, "from" => Some(.From),
             .Int(..) | .Float(..) | .Char, "checked_from" => Some(.CheckedFrom),
             .Int(..) | .Float(..), "wrapping_from" => Some(.WrappingFrom),
@@ -779,6 +811,30 @@ impl FallibleKind {
             .ResultTy => "Ok",
         }
     }
+
+    fn a(self: Self) -> &Str {
+        match self {
+            .OptionTy => "an `Option`",
+            .ResultTy => "a `Result`",
+        }
+    }
+}
+
+/// How a function that returns an `Option` or a `Result` gives what an expression is.
+@derive(Copy, Eq)
+pub enum ToGive {
+    /// By its end alone, which is `Ok(())`.
+    Nothing,
+    /// By a `return` of what its `Ok` holds.
+    Value,
+    /// By a `return` of what a `?` takes out of it.
+    Taken,
+    /// By a `?` after it, where that is nothing.
+    Tried,
+    /// By a `return` of it as it is.
+    Whole,
+    /// By a `return` of `Some` of it.
+    Present(value: ToWrap),
 }
 
 /// What a value that is not wrapped is.
@@ -788,6 +844,23 @@ pub enum ToWrap {
     Value,
     /// A variable or a part of one, which `.move()` gives away.
     Place,
+}
+
+impl ToWrap {
+    fn shown(self: Self, written: &Str) -> &Str from written {
+        if self == .Unit { "()" } else { written }
+    }
+
+    /// What gives it away.
+    fn given(self: Self) -> &Str {
+        if self == .Place { ".move()" } else { "" }
+    }
+}
+
+/// What is written at `at`, where that is one line.
+fn shown_at(program: &Program, at: Location) -> &Str {
+    let text = text_at(program, at)
+    if text.contains('\n') { "…" } else { text }
 }
 
 impl FallibleForm {
@@ -801,7 +874,7 @@ impl FallibleForm {
 
     /// The one type it takes apart; `None` where it takes either.
     pub fn takes(self: Self) -> Option<FallibleKind> {
-        match self {
+        return match self {
             .Try => None,
             .Else => Some(.OptionTy),
             .Catch => Some(.ResultTy),
@@ -811,12 +884,15 @@ impl FallibleForm {
 
 /// What an error of a call that may wait names it.
 fn await_callee(program: &Program, callee: AwaitCallee) -> Result<String, OutOfMemory> {
-    match callee {
-        .Function(def) => String.from(program.heap, "`${item_name(program, def)}`"),
-        .Fn => String.from(program.heap, "this `fn`"),
+    return match callee {
+        .Function(def) => String.from(program.heap, "`${item_name(program, def)}`")?,
+        .Fn => String.from(program.heap, "this `fn`")?,
     }
 }
 
 fn no_method(program: &Program, of: FieldsOwner, at: Location) -> Result<String, OutOfMemory> {
-    String.from(program.heap, "${of.phrase(program)?} has no method `${text_at(program, at)}`")
+    return String.from(
+        program.heap,
+        "${of.phrase(program)?} has no method `${text_at(program, at)}`",
+    )?
 }

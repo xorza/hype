@@ -13,9 +13,9 @@ pub unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux => linux.make_folder(path),
-            .Macos => macos.make_folder(path),
-            .Windows => windows.make_folder(path),
+            .Linux => linux.make_folder(path)?,
+            .Macos => macos.make_folder(path)?,
+            .Windows => windows.make_folder(path)?,
         }
     }
 }
@@ -25,9 +25,9 @@ pub unsafe fn make_own_folder(path: &Str) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux => linux.make_own_folder(path),
-            .Macos => macos.make_own_folder(path),
-            .Windows => windows.make_own_folder(path),
+            .Linux => linux.make_own_folder(path)?,
+            .Macos => macos.make_own_folder(path)?,
+            .Windows => windows.make_own_folder(path)?,
         }
     }
 }
@@ -36,8 +36,8 @@ pub unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), .Folder),
-            .Windows => windows.remove_folder(path),
+            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), .Folder)?,
+            .Windows => windows.remove_folder(path)?,
         }
     }
 }
@@ -56,7 +56,7 @@ impl OpenFolder {
                 .Windows => windows_folder.open_folder(path, links),
             }
         }?
-        Ok(OpenFolder(place:))
+        return OpenFolder(place:)
     }
 
     /// Opens the folder that has a name in this one. A link is `NotAFolder`.
@@ -68,7 +68,7 @@ impl OpenFolder {
                 .Windows => windows_folder.open_below(self.place, name),
             }
         }?
-        Ok(OpenFolder(place:))
+        return OpenFolder(place:)
     }
 
     /// Takes what has a name in this one out of it. A folder is `IsAFolder` where a file is wanted, and the other way
@@ -77,8 +77,8 @@ impl OpenFolder {
         unsafe {
             comptime match target.os {
                 .Linux | .Macos =>
-                    posix_files.remove_at(posix_files.file_of(self.place), name, what),
-                .Windows => windows_folder.remove_below(self.place, name, what),
+                    posix_files.remove_at(posix_files.file_of(self.place), name, what)?,
+                .Windows => windows_folder.remove_below(self.place, name, what)?,
             }
         }
     }
@@ -86,13 +86,13 @@ impl OpenFolder {
     /// What an entry of this one is, a link and not what it leads to.
     pub unsafe fn look(self: &Self, entry: &Entry) -> Result<Seen, IoError> {
         if entry.told is Some(seen) {
-            return Ok(seen)
+            return seen
         }
-        unsafe {
+        return unsafe {
             comptime match target.os {
                 .Linux | .Macos =>
-                    posix_files.look_below(posix_files.file_of(self.place), entry.name),
-                .Windows => windows_folder.look_below(self.place, entry.name),
+                    posix_files.look_below(posix_files.file_of(self.place), entry.name)?,
+                .Windows => windows_folder.look_below(self.place, entry.name)?,
             }
         }
     }
@@ -151,13 +151,13 @@ impl Names {
         while &found is Some(entry) && is_around(self.name_of(entry)) {
             found = unsafe { self.step() }?
         }
-        let entry = found.move() else { return Ok(None) }
+        let entry = found.move() else { return None }
         let name = self.name_of(&entry)
         // What another machine's disk says is its own.
         if !is_one_name(name) {
             fail .InvalidPath
         }
-        Ok(Some(Entry(name:, kind: entry.kind, told: entry.told)))
+        return Some(Entry(name:, kind: entry.kind, told: entry.told))
     }
 
     fn name_of(self: &Self, entry: &RawEntry) -> &[u8] {
@@ -172,7 +172,7 @@ impl Names {
             self.len = unsafe { self.read() }?
             self.is_first = false
             if self.len == 0 {
-                return Ok(None)
+                return None
             }
         }
         let entries = &self.entries.as_slice()[self.at..self.len]
@@ -187,21 +187,21 @@ impl Names {
             entry.name_at += self.at
         }
         self.at += entry.len
-        Ok(Some(entry.move()))
+        return Some(entry.move())
     }
 
     unsafe fn read(self: &mut Self) -> Result<usize, IoError> {
         let into = self.entries.as_mut_slice()
-        unsafe {
+        return unsafe {
             comptime match target.os {
-                .Linux => linux.read_entries(self.folder.place, into, self.is_first),
-                .Macos => macos.read_entries(self.folder.place, into, self.is_first),
+                .Linux => linux.read_entries(self.folder.place, into, self.is_first)?,
+                .Macos => macos.read_entries(self.folder.place, into, self.is_first)?,
                 .Windows => windows_folder.read_entries(
                     self.folder.place,
                     into,
                     self.is_first,
                     &mut self.told,
-                ),
+                )?,
             }
         }
     }
@@ -227,9 +227,9 @@ fn is_one_name(name: &[u8]) -> bool {
 pub unsafe fn make_folder_link(path: &Str, to: &Str) -> Result<(), IoError> {
     unsafe {
         comptime if target.os == .Windows {
-            windows_folder.make_junction(path, to)
+            windows_folder.make_junction(path, to)?
         } else {
-            make_link(path, to)
+            make_link(path, to)?
         }
     }
 }

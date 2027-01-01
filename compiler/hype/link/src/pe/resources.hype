@@ -37,5 +37,5 @@ local fn resources(heap: Heap, addr: usize, manifest: &Str) -> Result<File, OutO
     file.put_u32(0)?
     file.put_u32(0)?
     file.put_bytes(manifest.as_bytes())?
-    Ok(file.move())
+    return file.move()
 }

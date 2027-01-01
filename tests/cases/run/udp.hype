@@ -104,18 +104,17 @@ async fn all{Net, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     sent?
     let (a:, b:) = (a: readers.left?, b: readers.right?)
     tell("two readers: ${a + b}")
-    Ok(())
 }
 
 async fn one_byte{Net}(socket: &UdpSocket) -> Result<u32, NetError> {
     mut byte = [0_u8]
     socket.receive{Net}(&mut byte).await()?.drop()
-    Ok(u32.from(byte[0]))
+    return u32.from(byte[0])
 }
 
 async fn two{Net}(socket: &UdpSocket, to: Address) -> Result<(), NetError> {
     socket.send{Net}(&[30], to).await()?
-    socket.send{Net}(&[4], to).await()
+    socket.send{Net}(&[4], to).await()?
 }
 
 async fn main{Net, Tasks, Out}(heap: Heap) {

@@ -65,14 +65,13 @@ pub fn bounds(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             assume_copied(resolver, .Def(def))?
         }
     }
-    Ok(())
 }
 
 /// Has each type that an unread bound is of, or that is an associated type of one a trait with such
 /// a bound of its own is of, be copied inside `of`: what is wrong with the bound is told, and that
 /// its type is not copied would be told for it again.
 fn assume_copied(resolver: &mut Resolver, of: BoundsOf) -> Result<(), OutOfMemory> {
-    let copy = resolver.program.lang.get(.Copy) else { return Ok(()) }
+    let copy = resolver.program.lang.get(.Copy) else { return }
     resolver.scope = match of {
         .Def(def) => Scope.of_def(resolver.program, def)?,
         .Impl(block) => Scope.of_impl(resolver.program, block),
@@ -99,7 +98,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) -> Result<(), OutOfMemor
         }
     }
     if copied.is_empty() {
-        return Ok(())
+        return
     }
     let stated = resolver.scope.env
     mut bounds = Vec.from_slice(
@@ -113,7 +112,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) -> Result<(), OutOfMemor
         bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))?
     }
     let run = resolver.program.defs.keep_bounds(&bounds)?
-    resolver.program.traits.assumed_bounds.insert(of, run)
+    resolver.program.traits.assumed_bounds.insert(of, run)?
 }
 
 fn block_bounds(
@@ -127,7 +126,7 @@ fn block_bounds(
         // A derived impl has the bounds of its type, whose parameters it has, and bounds each
         // type parameter by its trait.
         .Trait(derived: Some(def), header:, ..) => {
-            let .Done(Ok(header)) = header else { return Ok(()) }
+            let .Done(Ok(header)) = header else { return }
             bounds.push_all(resolver.program.defs.bounds_of(def))?
             for nth in 0..resolver.scope.generic_scope.len() {
                 match or_reported(resolver.param_arg(nth))? {
@@ -146,13 +145,12 @@ fn block_bounds(
             param_bounds(resolver, generics, 0, .Module, bounds)?
         },
     }
-    Ok(())
 }
 
 /// `Self` of the trait whose scope, or whose item's, is entered.
 fn trait_self(resolver: &mut Resolver) -> Result<TyId, OutOfMemory> {
-    match or_reported(resolver.param_arg(0))? {
-        Ok(.Ty(ty)) => Ok(ty),
+    return match or_reported(resolver.param_arg(0))? {
+        Ok(.Ty(ty)) => ty,
         _ => panic("a trait's first parameter is its type, `Self`"),
     }
 }
@@ -164,7 +162,6 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
     resolver.away(scope.move(), |resolver| { read_bounds(resolver, def, &mut bounds) })?
     let run = resolver.program.defs.keep_bounds(&bounds)?
     resolver.program.defs.bounds[def] = run
-    Ok(())
 }
 
 fn read_bounds(
@@ -221,7 +218,6 @@ fn read_bounds(
             param_bounds(resolver, generics, 0, audience, bounds)?,
         _ => { },
     }
-    Ok(())
 }
 
 /// Reads the bounds of the parameters `list`, the first of which is at `first` of the
@@ -243,7 +239,6 @@ fn param_bounds(
         }
         bounds_of(resolver, bound, ty, audience, bounds)?
     }
-    Ok(())
 }
 
 /// Reads the bound written at `node`, traits joined by `+`, which what is being read states of
@@ -265,7 +260,6 @@ fn bounds_of(
             Err(_) => resolver.program.traits.unread_bounds.push(UnreadBound(of:, ty:))?,
         }
     }
-    Ok(())
 }
 
 /// What the bound at `node`, which `of` states of the type `ty`, asks of it.
@@ -276,7 +270,7 @@ fn asked(
     audience: Audience,
     of: BoundsOf,
 ) -> Result<StatedBound, Stopped> {
-    resolver.in_header(|resolver| asked_in_bound(resolver, node, ty, audience, of))
+    return resolver.in_header(|resolver| asked_in_bound(resolver, node, ty, audience, of))?
 }
 
 fn asked_in_bound(
@@ -289,13 +283,13 @@ fn asked_in_bound(
     let trait_ref = trait_ref_with(resolver, node, ty, audience, .Trait, .Allowed)?
     let StatedTypes(items:, tys:, at:) = stated_types(resolver, trait_ref.def, node, audience)?
     if items == NO_ITEMS {
-        return Ok(StatedBound(trait_ref:, stated: NO_STATED))
+        return StatedBound(trait_ref:, stated: NO_STATED)
     }
     let tys = resolver.program.types.lists.intern(&tys)?
     let asked = StatedBound(trait_ref:, stated: Stated(items:, tys:))
     resolver.program.traits.has_stated = true
     resolver.program.traits.stated_written.push(StatedWritten(of:, asked:, at: at.move()))?
-    Ok(asked)
+    return asked
 }
 
 /// Reports each trait that its own bounds lead back to, and each with more than [`SUPERTRAITS_MAX`]
@@ -342,7 +336,7 @@ fn settle_supertraits(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             }
         }
         if over.is_empty() {
-            return Ok(())
+            return
         }
         for def in &over {
             let bounds = own_supertraits(resolver.program, *def)?
@@ -362,13 +356,11 @@ fn settle_supertraits(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
 /// Whether the trait `def` builds on more than [`SUPERTRAITS_MAX`] others.
 fn has_too_many_supertraits(program: &mut Program, def: DefId) -> Result<bool, OutOfMemory> {
     // One with an error in its parameters is no bound.
-    let args = own_args(program, def)? else { return Ok(false) }
+    let args = own_args(program, def)? else { return false }
     let held = Vec.from(program.heap, [program.trait_ref(def, args)])?
     // Itself is among them.
-    Ok(
-        supertraits_past(program, held.move(), Some(SUPERTRAITS_MAX + 1))?.len() >
-            SUPERTRAITS_MAX + 1,
-    )
+    return supertraits_past(program, held.move(), Some(SUPERTRAITS_MAX + 1))?.len() >
+        SUPERTRAITS_MAX + 1
 }
 
 /// The bounds of the trait `def` that say what it builds on, by their places in the program's.
@@ -379,7 +371,7 @@ pub fn own_supertraits(program: &Program, def: DefId) -> Result<Vec<usize>, OutO
             found.push(nth)?
         }
     }
-    Ok(found.move())
+    return found.move()
 }
 
 /// Whether the trait `from` is `to`, or builds on it, by whatever way.
@@ -388,7 +380,7 @@ fn leads_to(program: &Program, from: DefId, to: DefId) -> Result<bool, OutOfMemo
     mut next = 0_usize
     while next < reached.len() {
         if reached[next] == to {
-            return Ok(true)
+            return true
         }
         for nth in own_supertraits(program, reached[next])? {
             let def = program.defs.predicates[nth].trait_ref.def
@@ -398,7 +390,7 @@ fn leads_to(program: &Program, from: DefId, to: DefId) -> Result<bool, OutOfMemo
         }
         next += 1
     }
-    Ok(false)
+    return false
 }
 
 /// Takes the bounds at `cut` from the trait `def`, and keeps that it has some that are not read.
@@ -415,5 +407,4 @@ fn cut_supertraits(resolver: &mut Resolver, def: DefId, cut: &[usize]) -> Result
         Ok(.Ty(ty)) => resolver.program.traits.unread_bounds.push(UnreadBound(of: .Def(def), ty:))?,
         _ => panic("a trait's first parameter is its type, `Self`"),
     }
-    Ok(())
 }

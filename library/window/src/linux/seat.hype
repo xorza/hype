@@ -133,7 +133,6 @@ impl Seat {
                 _ => { },
             }
         }
-        Ok(())
     }
 
     unsafe fn tell_data(
@@ -145,7 +144,6 @@ impl Seat {
         if &mut self.data is Some(data) {
             unsafe { data.take(event, windows, &mut inbox.events)? }
         }
-        Ok(())
     }
 
     /// Takes what was plugged in and gives up what is gone. What the seat has besides is there from the first call on, as all
@@ -188,7 +186,6 @@ impl Seat {
                 self.data = Some(DataDevice.new(self.heap, self.listener, manager, device))
             }
         }
-        Ok(())
     }
 
     /// The window is closed.
@@ -209,12 +206,11 @@ impl Seat {
         if &mut self.keyboard is Some(keyboard) {
             keyboard.repeat(now_ns, inbox)?
         }
-        Ok(())
     }
 
     /// How long until `repeat` has something to tell.
     pub fn left_ns(self: &Self, now_ns: u64) -> Option<u64> {
-        match &self.keyboard {
+        return match &self.keyboard {
             Some(keyboard) => keyboard.left_ns(now_ns),
             None => None,
         }
@@ -237,7 +233,6 @@ impl Seat {
         if &mut self.data is Some(data) {
             unsafe { data.give(text, self.serial)? }
         }
-        Ok(())
     }
 
     pub unsafe fn warp_pointer(self: &Self, globals: &Globals, window: &Toplevel, to: Place) {

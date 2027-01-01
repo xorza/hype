@@ -703,7 +703,7 @@ impl TraitError {
                 (message: String.from(program.heap, message)?, location: at)
             },
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 
@@ -755,14 +755,14 @@ fn stated_other(
         return String.from(
             program.heap,
             "nothing says what `${program.name(item)}` of ${ty} is, and ${ty_phrase(program, stated)?} is stated",
-        )
+        )?
     }
     let TyPair(first:, second:, note:) = ty_pair(program, stated, found)?
     if note.move() is Some(note) {
         notes.push(note.move())?
     }
-    String.from(
+    return String.from(
         program.heap,
         "`${program.name(item)}` of ${ty} is ${second}, and ${first} is stated",
-    )
+    )?
 }

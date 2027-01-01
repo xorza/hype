@@ -75,11 +75,11 @@ impl Scheme {
 
     pub fn of(name: &Str) -> Option<Scheme> {
         if name.eq_ignoring_ascii_case("http") {
-            Some(.Http)
+            return Some(.Http)
         } else if name.eq_ignoring_ascii_case("https") {
-            Some(.Https)
+            return Some(.Https)
         } else {
-            None
+            return None
         }
     }
 }
@@ -91,13 +91,13 @@ impl<A: Alloc> Url<A> {
         let scheme = Scheme.of(scheme) else { fail .UnknownScheme }
         let origin = parse_origin(alloc, scheme, parts.authority else { fail .BadHost })?
         let target = target_of(alloc, parts.path, parts.query, parts.fragment)?
-        Ok(Url(origin: origin.move(), target: target.move()))
+        return Url(origin: origin.move(), target: target.move())
     }
 
     /// The `Url` that `reference` is in a document at this one, `../a`, `/a?b` or a whole one, with each `.` and `..` of its path
     /// followed.
     export fn join<B: Alloc>(self: &Self, alloc: B, reference: &Str) -> Result<Url<B>, UrlError> {
-        self.view().join(alloc, reference)
+        return self.view().join(alloc, reference)?
     }
 
     pub fn view(self: &Self) -> UrlView {
@@ -156,7 +156,7 @@ impl UrlView {
         path.append(parts.path)?
         let path = if parts.path.is_empty() { path.move() } else { without_dots(alloc, &path)? }
         let target = target_of(alloc, &path, query, parts.fragment)?
-        Ok(Url(origin: origin.move(), target: target.move()))
+        return Url(origin: origin.move(), target: target.move())
     }
 }
 
@@ -176,7 +176,7 @@ impl<A: Alloc> Origin<A> {
 impl OriginView {
     /// The same, in memory of its own.
     pub fn copied<A: Alloc>(self: Self, alloc: A) -> Result<Origin<A>, OutOfMemory> {
-        Ok(Origin(scheme: self.scheme, host: String.from(alloc, self.host)?, port: self.port))
+        return Origin(scheme: self.scheme, host: String.from(alloc, self.host)?, port: self.port)
     }
 }
 
@@ -262,7 +262,7 @@ fn parse_origin<A: Alloc>(
         .Address(ip) => String.from(alloc, ip)?,
         .Name(name) => name.to_ascii_lower(alloc)?,
     }
-    Ok(Origin(scheme:, host: host.move(), port: parse_port(scheme, machine.port)?))
+    return Origin(scheme:, host: host.move(), port: parse_port(scheme, machine.port)?)
 }
 
 /// A machine as it stands in a `Url`, and in the header `host`.
@@ -291,13 +291,13 @@ impl Machine {
             } else {
                 Some(after.strip_prefix(":") else { fail .BadHost })
             }
-            return Ok(Machine(host: .Address(ip), port:))
+            return Machine(host: .Address(ip), port:)
         }
         let (before:, after:) = split_at_first(authority, ":")
         if before.is_empty() || before.len() > HOST_LENGTH_MAX || !HOST.has_all(before.as_bytes()) {
             fail .BadHost
         }
-        Ok(Machine(host: .Name(before), port: after))
+        return Machine(host: .Name(before), port: after)
     }
 
     /// Whether the port is one, or there is none.
@@ -308,15 +308,15 @@ impl Machine {
 
 /// The port that a text names, or the scheme's own where there is none, or an empty one, as the RFC lets it be.
 fn parse_port(scheme: Scheme, text: Option<&Str>) -> Result<u16, UrlError> {
-    let text = text else { return Ok(scheme.port()) }
+    let text = text else { return scheme.port() }
     if text.is_empty() {
-        return Ok(scheme.port())
+        return scheme.port()
     }
     let port = decimal(text.as_bytes()) else { fail .BadPort }
     if port == 0 {
         fail .BadPort
     }
-    Ok(u16.checked_from(port) else { fail .BadPort })
+    return u16.checked_from(port) else { fail .BadPort }
 }
 
 /// What a request asks a server for, once each part has only what may stand there.
@@ -337,14 +337,13 @@ fn target_of<A: Alloc>(
     if query is Some(query) {
         target.append("?${query}")?
     }
-    Ok(target.move())
+    return target.move()
 }
 
 fn check(text: &Str, may_have: &ByteSet) -> Result<(), UrlError> {
     if !may_have.has_all(text.as_bytes()) || !is_escaped(text.as_bytes()) {
         fail .BadCharacter
     }
-    Ok(())
 }
 
 /// A path that starts with a `/`, each `.` left out and each `..` with the part before it, by
@@ -366,7 +365,7 @@ fn without_dots<A: Alloc>(alloc: A, path: &Str) -> Result<String<A>, OutOfMemory
     if ends_in_folder || kept.is_empty() {
         text.append("/")?
     }
-    Ok(text.move())
+    return text.move()
 }
 
 impl Show for UrlError {

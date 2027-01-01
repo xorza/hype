@@ -57,7 +57,9 @@ pub unsafe fn new() -> System {
 pub unsafe fn attach(queue: usize, source: *mut Source) -> Result<(), i32> {
     let what = IN | OUT | RDHUP | ET
     let given = unsafe { add(queue, (*source).number, what, u64.from(source.address())) }
-    if given < 0 { fail i32.from(-given) } else { Ok(()) }
+    if given < 0 {
+        fail i32.from(-given)
+    }
 }
 
 unsafe fn add(queue: usize, file: usize, what: u32, data: u64) -> isize {

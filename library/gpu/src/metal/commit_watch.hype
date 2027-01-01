@@ -20,13 +20,11 @@ pub struct CommitWatch {
 
 impl CommitWatch {
     pub fn new(heap: Heap, queue: QueueMethods) -> Result<&CommitWatch, OutOfMemory> {
-        Ok(
-            Box.new(
-                heap,
-                CommitWatch(heap:, queue:, pending: Atomic.new(0), has_failed: Atomic.new(false)),
-            )?
-                .leak(),
-        )
+        return Box.new(
+            heap,
+            CommitWatch(heap:, queue:, pending: Atomic.new(0), has_failed: Atomic.new(false)),
+        )?
+            .leak()
     }
 
     /// What Metal is to call, for as long as this is there.

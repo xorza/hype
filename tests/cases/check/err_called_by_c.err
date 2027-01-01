@@ -52,9 +52,9 @@ src/main.hype:35:14: error: no `Out` is in force in a function that C calls, for
 src/main.hype:39:17: error: no `Out` is in force in a function that C calls, for this closure to hold
         let f = says
                 ^^^^
-src/main.hype:44:5: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
-    Ok(Box.new(heap, |m| {
-    ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:44:12: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+    return Box.new(heap, |m| {
+           ^^^^^^^^^^^^^^^^^^^
 src/main.hype:50:42: error: an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer, an `extern fn` or an `Option` of one, not `Point`
 fn past(point: Point) { unsafe { tell(1, point.move()) } }
                                          ^^^^^

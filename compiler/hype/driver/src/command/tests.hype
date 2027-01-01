@@ -29,7 +29,7 @@ fn refused(heap: Heap, args: &[&Str], command: &Str, expected: &Str) -> Result<(
             },
             _ => panic("no help is asked for"),
         }
-        return Ok(())
+        return
     }
     match &given {
         .Format(format) => match format.formatted(heap) {
@@ -41,7 +41,6 @@ fn refused(heap: Heap, args: &[&Str], command: &Str, expected: &Str) -> Result<(
         },
         _ => panic("`${args[0]}` is a command"),
     }
-    Ok(())
 }
 
 test "a check is of a package for a target" fn(heap: Heap) {
@@ -209,7 +208,7 @@ test "a package is formatted or held to be, or a text of the input" fn(heap: Hea
 comptime ADDRESS: &Str = "https://example.org/mona/json"
 
 fn address(heap: Heap) -> Result<Repository, OutOfMemory> {
-    Ok(Repository.new(heap, ADDRESS)? else { panic("an address") })
+    return Repository.new(heap, ADDRESS)? else { panic("an address") }
 }
 
 test "a package is added from an address" fn(heap: Heap) {

@@ -91,7 +91,7 @@ export fn read<A: Alloc>(
 ) -> Result<Vec<u8, A>, TextError> {
     let all = text.as_bytes()
     let bytes = read_letters(alloc, all, alphabet)? else { fail .Wrong(first_wrong(all, alphabet)) }
-    Ok(bytes.move())
+    return bytes.move()
 }
 
 fn read_letters<A: Alloc>(
@@ -102,7 +102,7 @@ fn read_letters<A: Alloc>(
     let letters = match alphabet {
         .Url => all,
         .Standard => if all.len() % 4 != 0 {
-            return Ok(None)
+            return None
         } else if all.ends_with(&[FILL, FILL]) {
             &all[..all.len() - 2]
         } else if all.ends_with(&[FILL]) {
@@ -119,7 +119,7 @@ fn read_letters<A: Alloc>(
     let whole = letters.len() / 4
     let left = letters.len() % 4
     if left == 1 {
-        return Ok(None)
+        return None
     }
     mut bytes = Vec.filled(alloc, letters.len() * 3 / 4, 0_u8)?
     let into = bytes.as_mut_slice()
@@ -131,7 +131,7 @@ fn read_letters<A: Alloc>(
             d: value(nth * 4 + 3),
         )
         if (a | b | c | d) & NONE != 0 {
-            return Ok(None)
+            return None
         }
         into[nth * 3] = a << 2 | b >> 4
         into[nth * 3 + 1] = (b & 0xf) << 4 | c >> 2
@@ -143,14 +143,14 @@ fn read_letters<A: Alloc>(
         let (a:, b:) = (a: value(last), b: value(last + 1))
         // The bits that no byte has are those of the last letter.
         if (a | b | c) & NONE != 0 || (if left == 3 { c & 3 } else { b & 0xf }) != 0 {
-            return Ok(None)
+            return None
         }
         into[whole * 3] = a << 2 | b >> 4
         if left == 3 {
             into[whole * 3 + 1] = (b & 0xf) << 4 | c >> 2
         }
     }
-    Ok(Some(bytes.move()))
+    return Some(bytes.move())
 }
 
 /// Where a text goes wrong that `read_letters` does not read.

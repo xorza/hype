@@ -12,10 +12,10 @@ pub unsafe fn read_input(into: &mut [u8]) -> Result<usize, IoError> {
     unsafe {
         comptime if target.os == .Windows {
             if windows.console(0) is Some(console) {
-                return windows.read_console(console, into)
+                return windows.read_console(console, into)?
             }
         }
-        read(0, into)
+        return read(0, into)?
     }
 }
 
@@ -26,17 +26,17 @@ pub unsafe fn print(stream: i32, bytes: &[u8]) -> Result<(), IoError> {
         comptime if target.os == .Windows {
             if windows.console(stream) is Some(console) {
                 windows.turn_on_sequences(console).drop()
-                return windows.print(console, bytes)
+                return windows.print(console, bytes)?
             }
         }
-        write(stream, bytes)
+        write(stream, bytes)?
     }
 }
 
 /// The size of the terminal that a stream is, or `None` where it is none, and where it is one that nobody gave a size.
 pub unsafe fn terminal_size(stream: i32) -> Option<Size> {
     let size = unsafe { told_size(stream) }?
-    (size.columns > 0 && size.rows > 0).then(|| size)
+    return (size.columns > 0 && size.rows > 0).then(|| size)
 }
 
 pub unsafe fn is_terminal(stream: i32) -> bool {
@@ -44,7 +44,7 @@ pub unsafe fn is_terminal(stream: i32) -> bool {
 }
 
 unsafe fn told_size(stream: i32) -> Option<Size> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
             .Linux => linux.terminal_size(stream),
             .Macos => macos.terminal_size(stream),
@@ -69,7 +69,9 @@ pub unsafe fn has_sequences(stream: i32) -> bool {
 
 @when(target.os != .Windows)
 pub unsafe fn mode_of(file: i32) -> Result<Mode, IoError> {
-    unsafe { comptime if target.os == .Linux { linux.mode_of(file) } else { macos.mode_of(file) } }
+    return unsafe {
+        comptime if target.os == .Linux { linux.mode_of(file)? } else { macos.mode_of(file)? }
+    }
 }
 
 /// It holds at once: what is left to show does not wait for a terminal that a person has stopped.
@@ -77,9 +79,9 @@ pub unsafe fn mode_of(file: i32) -> Result<Mode, IoError> {
 pub unsafe fn set_mode(file: i32, mode: &Mode) -> Result<(), IoError> {
     unsafe {
         comptime if target.os == .Linux {
-            linux.set_mode(file, mode)
+            linux.set_mode(file, mode)?
         } else {
-            macos.set_mode(file, mode)
+            macos.set_mode(file, mode)?
         }
     }
 }

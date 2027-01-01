@@ -27,7 +27,7 @@ pub struct CaseArgs {
 impl CaseArgs {
     /// The type of a reference to it.
     pub fn lent(self: &Self, program: &mut Program) -> Result<TyId, OutOfMemory> {
-        program.types.intern(.Ref(mutability: .Shared, pointee: self.cases))
+        return program.types.intern(.Ref(mutability: .Shared, pointee: self.cases))?
     }
 }
 
@@ -86,7 +86,7 @@ pub fn of_start(
         let value = if result_ty == u8_ty { Operand.Move(result) } else { zero }
         builder.push(status, .Use(value), node)?
         builder.end(.Return, node)?
-        return finished(program, builder.move(), param_count)
+        return finished(program, builder.move(), param_count)?
     })
     let (value:, failed:) = opened(program, &mut builder, result, result_ty, node)?
     let (first: ok, ..) = result_variants(program)
@@ -103,7 +103,7 @@ pub fn of_start(
     builder.drop_place(held, node)?
     builder.push(status, .Use(status_of(program, 1)?), node)?
     builder.end(.Return, node)?
-    finished(program, builder.move(), param_count)
+    return finished(program, builder.move(), param_count)?
 }
 
 /// Goes on where `result`, of the type `ty`, is an `Ok`: the place of its value, and the block that an `Err`
@@ -120,7 +120,7 @@ fn opened(
     let failed = builder.block()?
     builder.push(tag, .Discriminant(result), node)?
     builder.switch_to(.Copy(tag), u64.from(ok), failed, node)?
-    Ok((value: builder.part(result, .VariantField(variant: ok, field: 0))?, failed:))
+    return (value: builder.part(result, .VariantField(variant: ok, field: 0))?, failed:)
 }
 
 /// Gives the error of `result`, an `Err`, to the library's `main_failed`: the place of the error.
@@ -141,7 +141,7 @@ fn tell(
     builder.push(error, .Ref(borrow: .Shared, place:), node)?
     builder.push(shown, .Erase(operand: .Copy(error), ty: shown_ty), node)?
     builder.call(lang_callee(program, .MainFailed, NO_ARGS), &[.Copy(shown)], told, node)?
-    Ok(place)
+    return place
 }
 
 /// What a start gives the parameters of what it calls, which are of the types `tys`. What has to be
@@ -191,7 +191,7 @@ fn start_args(
     for (to:, place:) in &lent {
         builder.push(*to, .Ref(borrow: .Shared, place: *place), node)?
     }
-    Ok(args.move())
+    return args.move()
 }
 
 /// Where a start is given what makes a test's values: its one parameter, or the second capture of a
@@ -199,10 +199,10 @@ fn start_args(
 fn given_cases(builder: &mut BodyBuilder, env: Option<TyId>) -> Result<Place, OutOfMemory> {
     let param = Place.whole(Mir.param(0))
     if env is None {
-        return Ok(param)
+        return param
     }
     let captured = builder.part(param, .Deref)?
-    builder.part(captured, .Field(1))
+    return builder.part(captured, .Field(1))?
 }
 
 /// The body of what a run starts at whose `main` or test may wait: the library's `runtime_run` is
@@ -241,7 +241,7 @@ pub fn of_async_start(
     let runtime_run = lang_callee(program, .RuntimeRun, NO_ARGS)
     builder.call(runtime_run, &[.Move(job)], unit, node)?
     builder.end(.Return, node)?
-    finished(program, builder.move(), if cases is Some(_) { 1 } else { 0 })
+    return finished(program, builder.move(), if cases is Some(_) { 1 } else { 0 })?
 }
 
 /// The body of what an executable of `tests` starts at, each by its name and what runs it:
@@ -268,7 +268,7 @@ pub fn of_tests(
     builder.call_then(no_test, &[], status, ended, node)?
     builder.enter(ended)?
     builder.end(.Return, node)?
-    finished(program, builder.move(), 0)
+    return finished(program, builder.move(), 0)?
 }
 
 /// The body of what an executable of tests starts at for one of `count` cases, the test `name`: `case` is given the
@@ -313,7 +313,7 @@ pub fn of_cases(
     builder.enter(ended)?
     builder.drop_place(held, node)?
     builder.end(.Return, node)?
-    finished(program, builder.move(), 0)
+    return finished(program, builder.move(), 0)?
 }
 
 /// The body of a start, which has no bounds and captures nothing by a name.
@@ -325,22 +325,22 @@ fn finished(
     let (mir:, ..) = builder
         .move()
         .finish(program.heap, param_count, Vec.new(program.heap), NO_BOUNDS)?
-    Ok(mir.move())
+    return mir.move()
 }
 
 fn heap_ty(program: &mut Program) -> Result<TyId, OutOfMemory> {
     let def = program.lang.get(.Heap) else { panic("what makes a value takes the heap") }
-    program.types.intern(.Adt(def:, args: NO_ARGS))
+    return program.types.intern(.Adt(def:, args: NO_ARGS))?
 }
 
 fn mut_ref(program: &mut Program, pointee: TyId) -> Result<TyId, OutOfMemory> {
-    program.types.intern(.Ref(mutability: .Mutable, pointee:))
+    return program.types.intern(.Ref(mutability: .Mutable, pointee:))?
 }
 
 /// A status a run ends with.
 fn status_of(program: &mut Program, bits: u64) -> Result<Operand, OutOfMemory> {
     let ty = U8
-    Ok(Operand.Const(program.types.values.intern(.Int(ty:, bits:))?))
+    return Operand.Const(program.types.values.intern(.Int(ty:, bits:))?)
 }
 
 /// The library's function `item` with the arguments `generics`.

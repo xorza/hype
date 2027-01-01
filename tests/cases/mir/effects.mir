@@ -226,13 +226,8 @@ main.start
     _11: u8
     _12: ()
     _13: OutOfMemory ?
-    _14: Result<(), OutOfMemory>
-    _15: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>
-    _16: &main.start.{closure#0}
-    _17: () ?
-    _18: u8
-    _19: ()
-    _20: OutOfMemory ?
+    _14: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>
+    _15: &main.start.{closure#0}
 bb0:
     StorageLive(_1)
     _1 = Quiet()
@@ -269,7 +264,7 @@ bb5:
     _12 = _10
     StorageDead(_12)
     StorageDead(_10)
-    goto bb10
+    goto bb11
 bb6:
     StorageLive(_13)
     _13 = move (_7 as Err).error
@@ -289,72 +284,38 @@ bb9:
     StorageDead(_5)
     StorageDead(_4)
     StorageDead(_3)
-    goto bb23
+    drop _2 -> bb10
 bb10:
+    StorageDead(_2)
+    StorageDead(_1)
+    return
+bb11:
     StorageDead(_9)
     StorageDead(_8)
     StorageDead(_7)
     StorageDead(_6)
-    drop _5 -> bb11
-bb11:
-    StorageDead(_5)
-    goto bb12
+    drop _5 -> bb12
 bb12:
+    StorageDead(_5)
+    goto bb13
+bb13:
     StorageDead(_4)
     StorageLive(_14)
     StorageLive(_15)
-    StorageLive(_16)
-    _16 = &const () ""
-    _15 = Erase(_16 as fn{dyn Out}(i64) -> Result<(), OutOfMemory>)
-    _14 = call main.call<main.Quiet>(_15, _3) -> bb13
-bb13:
-    _18 = discriminant(_14)
-    switch _18 [0: bb14, else: bb16]
+    _15 = &const () ""
+    _14 = Erase(_15 as fn{dyn Out}(i64) -> Result<(), OutOfMemory>)
+    _0 = call main.call<main.Quiet>(_14, _3) -> bb14
 bb14:
-    StorageLive(_17)
-    _17 = move (_14 as Ok).value
-    Deinit(_14)
-    goto bb15
+    StorageDead(_15)
+    StorageDead(_14)
+    StorageDead(_3)
+    drop _2 -> bb15
 bb15:
-    StorageLive(_19)
-    _19 = _17
-    StorageDead(_19)
-    StorageDead(_17)
-    goto bb20
+    StorageDead(_2)
+    goto bb16
 bb16:
-    StorageLive(_20)
-    _20 = move (_14 as Err).error
-    Deinit(_14)
-    goto bb17
-bb17:
-    _0 = Result<(), OutOfMemory>.Err(error: _20)
-    drop _20 -> bb18
-bb18:
-    StorageDead(_20)
-    StorageDead(_16)
-    StorageDead(_15)
-    StorageDead(_14)
-    StorageDead(_3)
-    goto bb23
-bb19:
-    StorageDead(_2)
     StorageDead(_1)
     return
-bb20:
-    StorageDead(_16)
-    StorageDead(_15)
-    StorageDead(_14)
-    StorageDead(_3)
-    drop _2 -> bb21
-bb21:
-    StorageDead(_2)
-    goto bb22
-bb22:
-    StorageDead(_1)
-    _0 = Result<(), OutOfMemory>.Ok(value: ())
-    return
-bb23:
-    drop _2 -> bb19
 main.start.{closure#0}
     _0: Result<(), OutOfMemory>
     _1: &main.start.{closure#0} captures

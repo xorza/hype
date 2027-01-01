@@ -59,7 +59,7 @@ impl<A: Alloc> Client<A> {
         self: &Self,
         url: &Url<B>,
     ) -> Result<Answer<A>, HttpError> {
-        self.follow(.Get, url.view(), HeaderView.NONE, "".as_bytes()).await()
+        return self.follow(.Get, url.view(), HeaderView.NONE, "".as_bytes()).await()?
     }
 
     /// Sends a request with the whole of its body, which may be empty, and gives the answer once it starts to come.
@@ -79,7 +79,7 @@ impl<A: Alloc> Client<A> {
         headers: &Headers<C>,
         body: &[u8],
     ) -> Result<Answer<A>, HttpError> {
-        self.follow(method, url.view(), headers.view(), body).await()
+        return self.follow(method, url.view(), headers.view(), body).await()?
     }
 
     async fn follow{Web}(
@@ -101,9 +101,11 @@ impl<A: Alloc> Client<A> {
             }
             let answer = self.send_once(method, url, headers, unpacks, body).await()?
             let next = match moved_to(self.alloc, url, answer.status, answer.headers.view()) {
-                Ok(None) => return Ok(
-                    if unpacks { answer.move().unpacked(self.alloc)? } else { answer.move() },
-                ),
+                Ok(None) => return if unpacks {
+                    answer.move().unpacked(self.alloc)?
+                } else {
+                    answer.move()
+                },
                 Ok(Some(next)) => next.move(),
                 Err(error) => {
                     answer.move().close()
@@ -156,7 +158,7 @@ impl<A: Alloc> Client<A> {
             stream.move().close()
             fail error
         }
-        Ok(Exchange(body: stream.move()))
+        return Exchange(body: stream.move())
     }
 
     /// Closes the connections it keeps.
@@ -185,9 +187,7 @@ impl<A: Alloc> Client<A> {
             let error = match ask(self.alloc, stream.way(), &head, body).await() {
                 Ok(head) => {
                     let AnswerHead(status:, headers:, length:) = head.move()
-                    return Ok(
-                        Answer(status:, headers: headers.move(), length:, body: stream.move()),
-                    )
+                    return Answer(status:, headers: headers.move(), length:, body: stream.move())
                 },
                 Err(error) => error,
             }
@@ -216,17 +216,15 @@ impl<A: Alloc> Answer<A> {
     /// What it was before the server packed it, where it did, and as it is where it is in another coding, or in several. It is closed
     /// where there is no memory for that.
     fn unpacked{Net}(self: Self, alloc: A) -> Result<Answer<A>, OutOfMemory> {
-        let packing = packing_of(self.headers.view()) else { return Ok(self.move()) }
+        let packing = packing_of(self.headers.view()) else { return self.move() }
         let Answer(status:, headers:, body:, ..) = self.move()
         mut headers = headers.move()
         headers.remove("content-encoding")
-        Ok(
-            Answer(
-                status:,
-                headers: headers.move(),
-                length: None,
-                body: body.move().unpacked(alloc, packing)?,
-            ),
+        return Answer(
+            status:,
+            headers: headers.move(),
+            length: None,
+            body: body.move().unpacked(alloc, packing)?,
         )
     }
 
@@ -256,12 +254,12 @@ impl<A: Alloc> Exchange<A> {
         self: &Self,
         bytes: &[u8],
     ) -> Result<(), HttpError> {
-        self.body.way().write(bytes).await()
+        self.body.way().write(bytes).await()?
     }
 
     /// Says that the body is over. `BodyLength` where that is not where it was said to be.
     export async fn finish{Clock, Net, Tasks}(self: &Self) -> Result<(), HttpError> {
-        self.body.way().finish(None).await()
+        self.body.way().finish(None).await()?
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
@@ -269,7 +267,7 @@ impl<A: Alloc> Exchange<A> {
         self: &Self,
         trailers: &Headers<B>,
     ) -> Result<(), HttpError> {
-        self.body.way().finish(Some(trailers.view())).await()
+        self.body.way().finish(Some(trailers.view())).await()?
     }
 
     /// The start of the answer, once it comes, which may be before the request is over. It is asked for once, and before
@@ -277,7 +275,7 @@ impl<A: Alloc> Exchange<A> {
     export async fn answer{Clock, Net, Random, Tasks}(
         self: &Self,
     ) -> Result<AnswerHead<A>, HttpError> {
-        self.body.way().answer().await()
+        return self.body.way().answer().await()?
     }
 
     /// Ends it, read or not. It neither waits nor fails.
@@ -300,10 +298,10 @@ async fn ask<A: Alloc>{Web}(
             Err(error) => Err(error),
         }
         // Why a server closed the connection is told by what it said before that.
-        return Ok(way.answer().await() catch error {
+        return way.answer().await() catch error {
             written?
             fail error
-        })
+        }
     }
     way.ask(head, "".as_bytes()).await()?
     let refused = Channel<()>.new(alloc, 0)?
@@ -321,16 +319,16 @@ async fn ask<A: Alloc>{Web}(
             answer
         },
     ).await()
-    Ok(answer.move() catch error {
+    return answer.move() catch error {
         // It was stopped as there is no answer, unless it failed by itself.
         fail if written is .Err(why) && !why.is_of_wait() { why } else { error }
-    })
+    }
 }
 
 /// Writes what is left of a body, and its end.
 async fn write_rest<A: Alloc>{Web}(way: Way<A>, rest: &[u8]) -> Result<(), HttpError> {
     way.write(rest).await()?
-    way.finish(None).await()
+    way.finish(None).await()?
 }
 
 /// Whether an answer that comes packed is what the program asked for. A `Head` tells of what a `Get` as the program's own gives, and the
@@ -350,7 +348,7 @@ fn packing_of(headers: HeaderView) -> Option<PackedBy> {
     if first.eq_ignoring_ascii_case("gzip") || first.eq_ignoring_ascii_case("x-gzip") {
         return Some(.Gzip)
     }
-    if first.eq_ignoring_ascii_case("zstd") { Some(.Zstd) } else { None }
+    return if first.eq_ignoring_ascii_case("zstd") { Some(.Zstd) } else { None }
 }
 
 /// Whether what a redirect leads to is asked for by `Get`, by

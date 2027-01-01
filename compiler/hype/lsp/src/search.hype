@@ -40,5 +40,5 @@ pub fn answer_symbols(
             ),
         )?
     }
-    answer(heap, id, all.move(), out)
+    answer(heap, id, all.move(), out)?
 }

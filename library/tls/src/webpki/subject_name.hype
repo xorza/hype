@@ -30,7 +30,7 @@ pub fn check_name_constraints(
 
         check_presented_id_conforms_to_constraints(.DirectoryName, subtrees, budget)?
     }
-    constraints.end(.BadDer)
+    constraints.end(.BadDer)?
 }
 
 fn parse_subtrees(
@@ -38,9 +38,9 @@ fn parse_subtrees(
     subtrees_tag: u8,
 ) -> Result<Option<&[u8]>, Error> from inner(inner) {
     if !inner.peek(subtrees_tag) {
-        return Ok(None)
+        return None
     }
-    Ok(Some(der.expect_tag(inner, subtrees_tag)?))
+    return Some(der.expect_tag(inner, subtrees_tag)?)
 }
 
 @derive(Copy)
@@ -132,7 +132,6 @@ fn check_presented_id_conforms_to_constraints(
             fail .NameConstraintViolation
         }
     }
-    Ok(())
 }
 
 @derive(Copy, Eq)
@@ -166,7 +165,7 @@ impl Iterator for NameIterator {
         if name is Ok(_) {
             self.subject_alt_name = Some(names.rest())
         }
-        Some(name)
+        return Some(name)
     }
 }
 
@@ -199,13 +198,13 @@ impl GeneralName {
     fn from_der(reader: &mut Reader) -> Result<GeneralName, Error> from inner(reader) {
         let der.Tagged(tag:, value:) = der.read_tag_and_get_value(reader)?
         if tag == DNS_NAME_TAG {
-            Ok(.DnsName(value))
+            return .DnsName(value)
         } else if tag == DIRECTORY_NAME_TAG {
-            Ok(.DirectoryName)
+            return .DirectoryName
         } else if tag == IP_ADDRESS_TAG {
-            Ok(.IpAddress(value))
+            return .IpAddress(value)
         } else if tag == UNIFORM_RESOURCE_IDENTIFIER_TAG {
-            Ok(.UniformResourceIdentifier)
+            return .UniformResourceIdentifier
         } else if [
             OTHER_NAME_TAG,
             RFC822_NAME_TAG,
@@ -215,7 +214,7 @@ impl GeneralName {
         ]
             .as_slice()
             .contains(&tag) {
-            Ok(.Unsupported(tag & !(der.CONTEXT_SPECIFIC | der.CONSTRUCTED)))
+            return .Unsupported(tag & !(der.CONTEXT_SPECIFIC | der.CONSTRUCTED))
         } else {
             fail .BadDer
         }

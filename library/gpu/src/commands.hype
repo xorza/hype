@@ -116,16 +116,14 @@ impl Commands {
             device.give_up(ticket)
             fail error
         }
-        Ok(
-            Commands(
-                device:,
-                recording: Recording.new(recorder.move(), commands),
-                ticket:,
-                is_submitted: false,
-                frame: None,
-                order: .InTurn,
-                parts: Vec.new(device.heap),
-            ),
+        return Commands(
+            device:,
+            recording: Recording.new(recorder.move(), commands),
+            ticket:,
+            is_submitted: false,
+            frame: None,
+            order: .InTurn,
+            parts: Vec.new(device.heap),
         )
     }
 
@@ -303,7 +301,7 @@ impl Commands {
             self.recording.fail_by(.OutOfMemory)
             return None
         }
-        match self.device.take_buffer(size, .Gpu) {
+        return match self.device.take_buffer(size, .Gpu) {
             Ok(scratch) => {
                 // These commands were begun before, so it is there as long as they are.
                 self.device.retire(.Buffer(scratch.place))
@@ -517,7 +515,7 @@ impl Commands {
     }
 
     pub fn frame(self: &Self) -> Option<u64> {
-        self.frame
+        return self.frame
     }
 
     /// Ends the recording and has the device run it, and gives the number of the submission.
@@ -539,7 +537,7 @@ impl Commands {
         while commands.parts.pop() is Some(part) {
             device.retire(.Recorder(part.move()))
         }
-        Ok(number)
+        return number
     }
 }
 

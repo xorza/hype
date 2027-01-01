@@ -18,8 +18,8 @@ use types.ownership.is_unsized
 
 /// The place an operand reads: a local of its own holds a constant, a literal's `&Str`.
 fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Result<Place, OutOfMemory> {
-    match operand {
-        .Copy(place) | .Move(place) => Ok(place),
+    return match operand {
+        .Copy(place) | .Move(place) => place,
         .Const(value) => {
             match lowerer.program.types.values[value] {
                 .Text(..) | .Param(ty: .Text, ..) => { },
@@ -29,7 +29,7 @@ fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Result<Pla
             let ty = lowerer.lent_ty(pointee)?
             let place = temp(lowerer, ty, node)?
             lowerer.builder.push(place, .Use(operand), node)?
-            Ok(place)
+            place
         },
     }
 }
@@ -41,7 +41,7 @@ local fn behind(
     node: NodeId,
 ) -> Result<Place, OutOfMemory> {
     let reference = in_place(lowerer, operand, node)?
-    lowerer.builder.part(reference, .Deref)
+    return lowerer.builder.part(reference, .Deref)?
 }
 
 /// What the first argument of the intrinsic that `call` is refers to, the operand on the stack at
@@ -53,7 +53,7 @@ fn behind_first(lowerer: &mut Lowerer, mark: usize, call: ExprId) -> Result<Plac
     }
     let place = behind(lowerer, lowerer.operand_stack[mark], lowerer.hir.tables.nodes[call])?
     lowerer.builder.note_read(place, lowerer.hir.tables.nodes[first])?
-    Ok(place)
+    return place
 }
 
 /// What a call of `intrinsic` with the generic arguments `generics` makes of its
@@ -66,7 +66,7 @@ local fn lower_intrinsic(
     call: ExprId,
 ) -> Result<Rvalue, OutOfMemory> {
     if intrinsic is .TargetOs | .TargetArch {
-        return target_of(lowerer, intrinsic, lowerer.ty(call))
+        return target_of(lowerer, intrinsic, lowerer.ty(call))?
     }
     if intrinsic == .LibraryFiles {
         let files = library_files(lowerer.program)?
@@ -80,20 +80,20 @@ local fn lower_intrinsic(
             &files,
         )?
         let data = data_place(lowerer, .Lend(files), ty, lowerer.hir.tables.nodes[call])?
-        return Ok(.Use(.Copy(data)))
+        return .Use(.Copy(data))
     }
     // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
     // `ptr::read`.
     if intrinsic == .Read {
         let from = behind_first(lowerer, mark, call)?
-        return Ok(.Use(.Copy(from)))
+        return .Use(.Copy(from))
     }
     if intrinsic == .Len {
         let of = behind_first(lowerer, mark, call)?
-        return Ok(.Len(of))
+        return .Len(of)
     }
     let args = &lowerer.operand_stack[mark..]
-    match intrinsic {
+    return match intrinsic {
         .SizeOf | .AlignOf | .SizeOfValue | .AlignOfValue => {
             let ty = ty_arg(lowerer.program.types.args[generics][0])
             let measure = match intrinsic {
@@ -102,32 +102,30 @@ local fn lower_intrinsic(
             }
             // A value whose type states its size is as large as any other of it.
             if args.len() == 0 || !is_unsized(lowerer.program, ty) {
-                Ok(Rvalue.Measure(measure:, ty:))
+                Rvalue.Measure(measure:, ty:)
             } else {
-                Ok(Rvalue.MeasureOf(measure:, pointer: args[0], ty:))
+                Rvalue.MeasureOf(measure:, pointer: args[0], ty:)
             }
         },
-        .Add | .Sub => Ok(
-            .Offset(
-                step: match intrinsic {
-                    .Add => .Forward,
-                    _ => .Back,
-                },
-                pointer: args[0],
-                count: args[1],
-            ),
+        .Add | .Sub => .Offset(
+            step: match intrinsic {
+                .Add => .Forward,
+                _ => .Back,
+            },
+            pointer: args[0],
+            count: args[1],
         ),
-        .Cast | .CastMut => Ok(.Cast(args[0])),
+        .Cast | .CastMut => .Cast(args[0]),
         .AsPtr | .AsMutPtr | .AsBytes | .FromBytes => {
             let reference = lowerer.operand_stack[mark]
             let reference = in_place(lowerer, reference, lowerer.hir.tables.nodes[call])?
-            Ok(Rvalue.Cast(.Copy(reference)))
+            Rvalue.Cast(.Copy(reference))
         },
-        .FromParts | .FromPartsMut => Ok(.Parts(pointer: args[0], len: args[1])),
-        .OffsetFrom => Ok(.Distance(pointer: args[0], origin: args[1])),
-        .Address => Ok(.Address(args[0])),
-        .FromAddress => Ok(.FromAddress(args[0])),
-        .Filled => Ok(.Repeat(ty: lowerer.ty(call), value: args[0])),
+        .FromParts | .FromPartsMut => .Parts(pointer: args[0], len: args[1]),
+        .OffsetFrom => .Distance(pointer: args[0], origin: args[1]),
+        .Address => .Address(args[0]),
+        .FromAddress => .FromAddress(args[0]),
+        .Filled => .Repeat(ty: lowerer.ty(call), value: args[0]),
         .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .LibraryFiles => unreachable(),
         .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd =>
             panic("what may panic ends its block"),
@@ -166,7 +164,7 @@ fn target_of(lowerer: &mut Lowerer, asked: Intrinsic, ty: TyId) -> Result<Rvalue
     let Target(arch:, os:, ..) = lowerer.program.target
     let is_os = asked == .TargetOs
     let variant = if is_os { os.variant_index() } else { arch.variant_index() }
-    Ok(Rvalue.Variant(ty:, variant:, fields: lowerer.builder.operands.push(&[])?))
+    return Rvalue.Variant(ty:, variant:, fields: lowerer.builder.operands.push(&[])?)
 }
 
 /// The type an argument is, where it is no value.
@@ -202,5 +200,5 @@ fn library_files(program: &Program) -> Result<Vec<String>, OutOfMemory> {
             files.push(String.from(heap, program.sources.files()[file].text())?)?
         }
     }
-    Ok(files.move())
+    return files.move()
 }

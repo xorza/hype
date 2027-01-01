@@ -20,7 +20,7 @@ impl Iterator for Countdown {
             return None
         }
         self.left -= 1
-        Some(self.left)
+        return Some(self.left)
     }
 }
 

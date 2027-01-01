@@ -32,7 +32,7 @@ impl Iterator for CaseChars {
             return None
         }
         self.at += 1
-        Some(self.chars[self.at - 1])
+        return Some(self.chars[self.at - 1])
     }
 }
 
@@ -135,7 +135,7 @@ pub fn text_of<A: Alloc>(
         push(&mut into, other(c))?
     }
     // Each is a character.
-    Ok(unsafe { String.from_bytes_unchecked(into.move()) })
+    return unsafe { String.from_bytes_unchecked(into.move()) }
 }
 
 pub fn text_to_lower<A: Alloc>(alloc: A, text: &Str) -> Result<String<A>, OutOfMemory> {
@@ -151,7 +151,7 @@ pub fn text_to_lower<A: Alloc>(alloc: A, text: &Str) -> Result<String<A>, OutOfM
             push(&mut into, lower(c))?
         }
     }
-    Ok(unsafe { String.from_bytes_unchecked(into.move()) })
+    return unsafe { String.from_bytes_unchecked(into.move()) }
 }
 
 /// `text` with each byte of ASCII as `other` has it, which gives one of ASCII.
@@ -165,7 +165,7 @@ pub fn text_of_ascii<A: Alloc>(
     for byte in text.as_bytes() {
         into.push(if *byte < 0x80 { u8.from(u32.from(other(char.from(*byte)))) } else { *byte })?
     }
-    Ok(unsafe { String.from_bytes_unchecked(into.move()) })
+    return unsafe { String.from_bytes_unchecked(into.move()) }
 }
 
 fn push<A: Alloc>(into: &mut Vec<u8, A>, chars: CaseChars) -> Result<(), OutOfMemory> {
@@ -176,7 +176,6 @@ fn push<A: Alloc>(into: &mut Vec<u8, A>, chars: CaseChars) -> Result<(), OutOfMe
             into.push_all(encode(c, &mut [0_u8, 0, 0, 0]).as_bytes())?
         }
     }
-    Ok(())
 }
 
 /// Whether a sigma between the two ends a word, by the
@@ -216,7 +215,7 @@ impl Iterator for Folded {
         if self.now.at == self.now.len {
             self.now = folded(self.chars.next()?)
         }
-        self.now.next()
+        return self.now.next()
     }
 }
 

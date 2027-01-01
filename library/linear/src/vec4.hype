@@ -67,7 +67,7 @@ impl<T: FloatPart> Vec4<T> {
 
     /// It with a length of 1: `None` where it is zero or a part is not finite, which has no direction.
     export fn normalized(self: Self) -> Option<Self> {
-        self.direction()
+        return self.direction()
     }
 
     /// The place on the way to `to`: `self` at 0 and `to` at 1, both exactly.

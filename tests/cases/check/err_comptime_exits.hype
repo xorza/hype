@@ -27,8 +27,8 @@ fn main() {
 @derive(Show)
 enum Wrong { Missing, Bad(size: i32) }
 struct Unshown { }
-fn given(is_right: bool) -> Result<i32, Wrong> { if is_right { Ok(1) } else { fail .Missing } }
-fn unshown() -> Result<i32, Unshown> { Ok(1) }
+fn given(is_right: bool) -> Result<i32, Wrong> { return if is_right { 1 } else { fail .Missing } }
+fn unshown() -> Result<i32, Unshown> { return 1 }
 comptime LEFT = given(true)? + given(false)?
 comptime FAILS: i32 = { fail Wrong.Bad(3) }
 comptime BY_DOT: i32 = { fail .Missing }
@@ -41,7 +41,7 @@ comptime IN_CLOSURE = {
     f()
 }
 comptime STATED_CLOSURE = {
-    let f = || -> Result<i32, Wrong> { Ok(given(false)? + 1) }
+    let f = || -> Result<i32, Wrong> { return given(false)? + 1 }
     f() catch _ { 5 }
 }
 comptime _ = assert(given(false)? == 1)
@@ -62,7 +62,7 @@ fn body() -> Result<i32, Wrong> {
         defer given(false)?.drop()
         1_i32
     }
-    Ok(given(true)?)
+    return given(true)?
 }
 
 // What is wrong with the borrows of a closure is wrong with the value it stands in.

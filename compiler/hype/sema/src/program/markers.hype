@@ -29,7 +29,6 @@ impl Markers {
         } else {
             self.runs.insert(of, Run.new(start, start + 1))?
         }
-        Ok(())
     }
 
     /// The run of the program's own that `of` has.

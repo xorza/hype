@@ -16,7 +16,7 @@ fn copies<SIZE: usize>(heap: Heap, bench: Bench, distance: usize) -> Result<(), 
             items[to + nth] = value
         }
         hidden(items.as_slice()).drop()
-    })
+    })?
 }
 
 bench "64 chained copies of 12 bytes" fn(heap: Heap, bench: Bench) {
@@ -94,7 +94,7 @@ fn select(bench: Bench, at: usize) -> Result<(), OutOfMemory> {
     bench.move().run(|| {
         select_row(&mut rows, hidden(at))
         hidden(&rows).drop()
-    })
+    })?
 }
 
 bench "keep a row of 10 bytes" fn(bench: Bench) {

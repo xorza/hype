@@ -61,5 +61,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let told: Box<dyn Told> = Box.new(heap, Held(value: wide))?
     let _: Option<u16> = wide
     Out.print("${told.told()}")
-    Ok(())
 }

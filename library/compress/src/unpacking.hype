@@ -81,10 +81,10 @@ impl<S: Stages, A: Alloc> Unpacking<S, A> {
         let from = *read
         let stop = self.stages.run(input, read, &mut self.room, &mut self.place)
         self.read += u64.from(*read - from)
-        match stop.move() {
+        return match stop.move() {
             Ok(stop) => {
                 self.state = if stop is .End { State.AtEnd } else { State.Reading }
-                Ok(stop)
+                stop
             },
             Err(why) => {
                 let why = if why is .Malformed(_) { UnpackError.Malformed(self.read) } else { why }
@@ -130,7 +130,7 @@ impl<S: Stages, A: Alloc> Unpacking<S, A> {
                 .End => {
                     if read == bytes.len() {
                         it.room.truncate(it.place.at)
-                        return Ok(it.room.move())
+                        return it.room.move()
                     }
                     if read == from {
                         fail .Malformed(it.read)
@@ -157,12 +157,10 @@ impl<S: Stages, A: Alloc> Unpacking<S, A> {
                 }
                 continue
             }
-            return Ok(
-                Step(
-                    read:,
-                    bytes: &self.room.as_slice()[from..self.place.at],
-                    is_done: self.state is .AtEnd,
-                ),
+            return Step(
+                read:,
+                bytes: &self.room.as_slice()[from..self.place.at],
+                is_done: self.state is .AtEnd,
             )
         }
     }
@@ -187,6 +185,5 @@ impl<S: Stages, A: Alloc> Unpacking<S, A> {
             self.place.begin = 0
             self.place.at = 0
         }
-        Ok(())
     }
 }

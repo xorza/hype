@@ -34,7 +34,7 @@ impl EffectHolds {
         mut found = Vec<EffectHold>.new(self.program.heap)
         let count = self.walk(ty, 0, &mut found)?
         assert(count == region_count(self.program, ty)?)
-        Ok(found.move())
+        return found.move()
     }
 
     /// Adds those of `ty`, whose regions start at `first`, and gives the position after its last.
@@ -46,45 +46,45 @@ impl EffectHolds {
     ) -> Result<usize, OutOfMemory> {
         let program = self.program
         if effect_of_pair(program, ty) is Some(_) {
-            return Ok(first + region_count(program, ty)?)
+            return first + region_count(program, ty)?
         }
         let start = found.len()
-        match program.types[ty] {
+        return match program.types[ty] {
             .Param(param) => {
                 if param.index < self.written {
                     found.push(PARAM)?
                 }
-                Ok(first)
+                first
             },
             .Assoc(..) => {
                 found.push(PARAM)?
-                Ok(first)
+                first
             },
             .Ref(pointee:, ..) => {
                 let next = self.walk(pointee, first + 1, found)?
                 enclose(first, start, found)?
-                Ok(next)
+                next
             },
             .Ptr(pointee: inner, ..) | .ArrayTy(elem: inner, ..) | .Slice(inner) =>
-                self.walk(inner, first, found),
+                self.walk(inner, first, found)?,
             .Tuple(fields) => {
                 mut next = first
                 for field in &program.types.tuples[fields] {
                     next = self.walk(field.ty, next, found)?
                 }
-                Ok(next)
+                next
             },
-            .Closure(..) => self.walk(captures(program, ty), first, found),
+            .Closure(..) => self.walk(captures(program, ty), first, found)?,
             .Adt(def:, args:) => {
                 if !program.adts.facts().regions.contains(&def) {
-                    return self.walk_args(args, first, found)
+                    return self.walk_args(args, first, found)?
                 }
                 if fields_may_ask(program, def, self.effect_def, &mut Vec.new(program.heap))? {
                     found.push(own(first))?
                 }
                 let next = self.walk_args(args, first + 1, found)?
                 enclose(first, start, found)?
-                Ok(next)
+                next
             },
             .Dyn(DynTy(def:, args:, ..)) => {
                 if trait_may_ask(program, def, self.effect_def, &mut Vec.new(program.heap))? {
@@ -92,14 +92,14 @@ impl EffectHolds {
                 }
                 let next = self.walk_args(args, first + 1, found)?
                 enclose(first, start, found)?
-                Ok(next)
+                next
             },
             .Fn(fn_ty) => {
                 self.walk_fn(fn_ty, first, found)?
                 enclose(first, start, found)?
-                Ok(first + region_count(program, ty)?)
+                first + region_count(program, ty)?
             },
-            _ => Ok(first),
+            _ => first,
         }
     }
 
@@ -116,7 +116,7 @@ impl EffectHolds {
                 .Value(..) => { },
             }
         }
-        Ok(next)
+        return next
     }
 
     /// A `fn` whose own region is at `first` gives what its closure holds: a region of its result is one
@@ -141,7 +141,6 @@ impl EffectHolds {
             let of = of.map(|of| of_type(of))
             found.push(EffectHold(region:, of:))?
         }
-        Ok(())
     }
 }
 
@@ -153,7 +152,6 @@ fn enclose(outer: usize, start: usize, found: &mut Vec<EffectHold>) -> Result<()
             found.push(hold)?
         }
     }
-    Ok(())
 }
 
 /// A value of a type parameter's type.
@@ -180,10 +178,10 @@ fn trait_may_ask(
     seen: &mut Vec<DefId>,
 ) -> Result<bool, OutOfMemory> {
     if is_effect(program, def) {
-        return Ok(def == effect_def)
+        return def == effect_def
     }
     if seen.contains(&def) {
-        return Ok(false)
+        return false
     }
     seen.push(def)?
     for item in program.members.items_of(def) {
@@ -194,17 +192,17 @@ fn trait_may_ask(
         let effects = &program.types.effects[signature.effects]
         if effects.iter().any(|used| used.def == effect_def) ||
                 may_ask(program, signature.ret, effect_def, seen)? {
-            return Ok(true)
+            return true
         }
     }
     for bound in program.defs.bounds_of(def) {
         let bound = bound.trait_ref
         if args_may_ask(program, bound.args, effect_def, seen)? ||
                 trait_may_ask(program, bound.def, effect_def, seen)? {
-            return Ok(true)
+            return true
         }
     }
-    Ok(false)
+    return false
 }
 
 fn args_may_ask(
@@ -215,11 +213,11 @@ fn args_may_ask(
 ) -> Result<bool, OutOfMemory> {
     for arg in &program.types.args[args] {
         match *arg {
-            .Ty(ty) => if may_ask(program, ty, effect_def, seen)? { return Ok(true) },
+            .Ty(ty) => if may_ask(program, ty, effect_def, seen)? { return true },
             .Value(..) => { },
         }
     }
-    Ok(false)
+    return false
 }
 
 /// Whether what the fields of a struct or an enum hold as declared, a parameter's argument aside,
@@ -230,7 +228,12 @@ fn fields_may_ask(
     effect_def: DefId,
     seen: &mut Vec<DefId>,
 ) -> Result<bool, OutOfMemory> {
-    any_field_held(program, def, seen, |kind, seen| kind_may_ask(program, kind, effect_def, seen))
+    return any_field_held(
+        program,
+        def,
+        seen,
+        |kind, seen| kind_may_ask(program, kind, effect_def, seen),
+    )?
 }
 
 /// Whether a value of a type as a declaration writes it, a parameter's argument aside, may ask an
@@ -241,7 +244,13 @@ fn may_ask(
     effect_def: DefId,
     seen: &mut Vec<DefId>,
 ) -> Result<bool, OutOfMemory> {
-    any_held(program, ty, false, seen, |kind, seen| kind_may_ask(program, kind, effect_def, seen))
+    return any_held(
+        program,
+        ty,
+        false,
+        seen,
+        |kind, seen| kind_may_ask(program, kind, effect_def, seen),
+    )?
 }
 
 fn kind_may_ask(
@@ -250,14 +259,12 @@ fn kind_may_ask(
     effect_def: DefId,
     seen: &mut Vec<DefId>,
 ) -> Result<bool, OutOfMemory> {
-    match kind {
-        .Assoc(..) => Ok(true),
-        .Dyn(DynTy(def:, args:, ..)) => Ok(
-            trait_may_ask(program, def, effect_def, seen)? ||
-                args_may_ask(program, args, effect_def, seen)?,
-        ),
-        .Fn(fn_ty) => may_ask(program, fn_ty.ret, effect_def, seen),
-        _ => Ok(false),
+    return match kind {
+        .Assoc(..) => true,
+        .Dyn(DynTy(def:, args:, ..)) => trait_may_ask(program, def, effect_def, seen)? ||
+            args_may_ask(program, args, effect_def, seen)?,
+        .Fn(fn_ty) => may_ask(program, fn_ty.ret, effect_def, seen)?,
+        _ => false,
     }
 }
 
@@ -273,40 +280,38 @@ pub fn any_held(
 ) -> Result<bool, OutOfMemory> {
     let kind = program.types[ty]
     match kind {
-        .Param(..) => if !is_arg { return Ok(false) },
+        .Param(..) => if !is_arg { return false },
         _ => { },
     }
     if is_one(kind, seen)? {
-        return Ok(true)
+        return true
     }
-    match kind {
+    return match kind {
         .Ref(pointee: inner, ..) |
         .Ptr(pointee: inner, ..) |
         .ArrayTy(elem: inner, ..) |
-        .Slice(inner) => any_held(program, inner, is_arg, seen, is_one),
+        .Slice(inner) => any_held(program, inner, is_arg, seen, is_one)?,
         .Tuple(fields) => {
             for field in &program.types.tuples[fields] {
                 if any_held(program, field.ty, is_arg, seen, is_one)? {
-                    return Ok(true)
+                    return true
                 }
             }
-            Ok(false)
+            false
         },
         // In the types of its function's parameters, as the closure has them.
         .Closure(closure) =>
-            any_held(program, program.closures.captures(closure.def), is_arg, seen, is_one),
+            any_held(program, program.closures.captures(closure.def), is_arg, seen, is_one)?,
         .Adt(def:, args:) => {
             for arg in &program.types.args[args] {
                 match *arg {
-                    .Ty(arg) => if any_held(program, arg, is_arg, seen, is_one)? {
-                        return Ok(true)
-                    },
+                    .Ty(arg) => if any_held(program, arg, is_arg, seen, is_one)? { return true },
                     .Value(..) => { },
                 }
             }
-            any_field_held(program, def, seen, is_one)
+            any_field_held(program, def, seen, is_one)?
         },
-        _ => Ok(false),
+        _ => false,
     }
 }
 
@@ -318,14 +323,14 @@ fn any_field_held(
     is_one: &fn(TyKind, &mut Vec<DefId>) -> Result<bool, OutOfMemory>,
 ) -> Result<bool, OutOfMemory> {
     if seen.contains(&def) {
-        return Ok(false)
+        return false
     }
     seen.push(def)?
-    let declared = adt_fields(program, def) else { return Ok(false) }
+    let declared = adt_fields(program, def) else { return false }
     for field in fields(program, declared) {
         if any_held(program, field.ty, false, seen, is_one)? {
-            return Ok(true)
+            return true
         }
     }
-    Ok(false)
+    return false
 }

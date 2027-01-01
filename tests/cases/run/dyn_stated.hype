@@ -117,5 +117,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${shelf.unit()} ${shelf.first.name()} ${shelf.count}")
     let low = lower(Box.new(heap, Rope(name: 5_i32, unit: 6_u8, length: 50))?)
     Out.print("${low.unit()} ${low.size()}")
-    Ok(())
 }

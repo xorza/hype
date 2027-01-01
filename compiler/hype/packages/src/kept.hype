@@ -24,7 +24,7 @@ impl Kept {
         let at = join(heap, &self.folder, path)?
         // What an editor has open and not written yet is a person's own text.
         if reader.text(heap, &at)? is Some(text) {
-            return source(heap, shown.move(), String.from(heap, text)?)
+            return source(heap, shown.move(), String.from(heap, text)?)?
         }
         let bytes = match Fs.read_all(heap, &at) {
             Ok(bytes) => bytes.move(),
@@ -37,7 +37,7 @@ impl Kept {
         let text = String.from_bytes(bytes.move()) else {
             fail .Io(path: at.move(), cause: .NotUtf8)
         }
-        source(heap, shown.move(), text.move())
+        return source(heap, shown.move(), text.move())?
     }
 
     /// Every source file under the `src` of the package in the folder `package`, both from the repository's
@@ -55,11 +55,14 @@ impl Kept {
                 modules.push(module.move())?
             }
         }
-        Ok(modules.move())
+        return modules.move()
     }
 
     fn changed(self: &Self, heap: Heap, path: String) -> Result<LoadError, OutOfMemory> {
-        Ok(LoadError.Changed(path: path.move(), folder: String.from(heap, self.folder.as_str())?))
+        return LoadError.Changed(
+            path: path.move(),
+            folder: String.from(heap, self.folder.as_str())?,
+        )
     }
 }
 

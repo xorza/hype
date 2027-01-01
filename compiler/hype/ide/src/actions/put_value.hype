@@ -11,23 +11,22 @@ use source.span.Span
 pub fn put_value(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
     let Asked(program:, file:, selection:, parents:, ..) = asked
     let (program:, file:) = (program: *program, file: *file)
-    let named = named_whole(program, file, *selection)? else { return Ok(None) }
-    let token =
-        match (named.meanings.iter().find(|one| one is .Binding(_)) else { return Ok(None) }) {
-            .Binding(place) if place.file == file => place.token,
-            _ => return Ok(None),
-        }
-    let code = asked.code.as_ref() else { return Ok(None) }
-    let Put(statement:, value:, reads:, numbers:, ..) = (put(code, token)? else { return Ok(None) })
+    let named = named_whole(program, file, *selection)? else { return None }
+    let token = match (named.meanings.iter().find(|one| one is .Binding(_)) else { return None }) {
+        .Binding(place) if place.file == file => place.token,
+        _ => return None,
+    }
+    let code = asked.code.as_ref() else { return None }
+    let Put(statement:, value:, reads:, numbers:, ..) = (put(code, token)? else { return None })
     if !code.is_whole() {
-        return Ok(None)
+        return None
     }
     let (ast:, text:) = (ast: asked.ast(), text: asked.text())
     let node = ast.unwrapped(value)
     let value = StandIn(program:, file:, node:, meant: .AsWritten, numbers: &numbers)
     for read in &reads {
         let Placed(edit:, ..) = (value.at(file, parents, read_at(ast, parents, read))? else {
-            return Ok(None)
+            return None
         })
         rewrite.write(edit.at, edit.pieces.move())?
     }
@@ -38,5 +37,5 @@ pub fn put_value(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, Out
         end += 1
     }
     rewrite.write(Span.new(at.start(), end), Vec.new(program.heap))?
-    Ok(Some(()))
+    return Some(())
 }

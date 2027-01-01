@@ -39,7 +39,7 @@ impl<T: FloatPart> Quat<T> {
             }
             return Some(Self.of_parts(beside(from)?, number(0)))
         }
-        Self.of_parts(axis * sine, cosine).normalized()
+        return Self.of_parts(axis * sine, cosine).normalized()
     }
 
     fn of_parts(v: Vec3<T>, w: T) -> Self {
@@ -63,7 +63,7 @@ impl<T: FloatPart> Quat<T> {
 
     /// It with a length of 1, as many products leave it a little beside: `None` where it is zero or a part is not finite.
     export fn normalized(self: Self) -> Option<Self> {
-        self.direction()
+        return self.direction()
     }
 
     /// The turn on the shortest way to `to`, at an even speed: `self` at 0, and what turns as `to` does at 1.
@@ -93,7 +93,7 @@ fn beside<T: FloatPart>(v: Vec3<T>) -> Option<Vec3<T>> {
     } else {
         Vec3<T>.Z
     }
-    v.cross(axis).normalized()
+    return v.cross(axis).normalized()
 }
 
 /// `a * b` turns by `b` first and by `a` then, as a product of matrices does.

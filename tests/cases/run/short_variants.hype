@@ -38,7 +38,7 @@ fn find(n: i32) -> Result<Kind, Lost> {
     if n == 1 {
         fail .Late(.Num(n))
     }
-    Ok(.Num(n))
+    return .Num(n)
 }
 fn same<T: Eq>(a: T, b: T) -> bool {
     a == b
@@ -79,5 +79,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         Err(.NotFound) => Out.print("lost"),
         Err(.Late(by)) => Out.print("late ${by}"),
     }
-    Ok(())
 }

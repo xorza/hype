@@ -96,11 +96,11 @@ impl CodePoint for AlertDescription {
 
 impl<A: Alloc> Codec<A> for AlertDescription {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(AlertDescription.of(u8.read(r)?))
+        return AlertDescription.of(u8.read(r)?)
     }
 }
 
@@ -162,11 +162,11 @@ impl CodePoint for HandshakeType {
 
 impl<A: Alloc> Codec<A> for HandshakeType {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(HandshakeType.of(u8.read(r)?))
+        return HandshakeType.of(u8.read(r)?)
     }
 }
 
@@ -198,11 +198,11 @@ impl CodePoint for ContentType {
 
 impl<A: Alloc> Codec<A> for ContentType {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(ContentType.of(u8.read(r)?))
+        return ContentType.of(u8.read(r)?)
     }
 }
 
@@ -241,11 +241,11 @@ impl CodePoint for ProtocolVersion {
 
 impl<A: Alloc> Codec<A> for ProtocolVersion {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(ProtocolVersion.of(u16.read(r)?))
+        return ProtocolVersion.of(u16.read(r)?)
     }
 }
 
@@ -292,11 +292,11 @@ impl CodePoint for CipherSuite {
 
 impl<A: Alloc> Codec<A> for CipherSuite {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(CipherSuite.of(u16.read(r)?))
+        return CipherSuite.of(u16.read(r)?)
     }
 }
 
@@ -342,11 +342,11 @@ impl CodePoint for SignatureScheme {
 
 impl<A: Alloc> Codec<A> for SignatureScheme {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(SignatureScheme.of(u16.read(r)?))
+        return SignatureScheme.of(u16.read(r)?)
     }
 }
 

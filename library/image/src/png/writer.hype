@@ -43,7 +43,7 @@ pub fn write_file<A: Alloc, B: Alloc>(
         at = end
     }
     put_chunk(&mut file, "IEND", &[])?
-    Ok(file.move())
+    return file.move()
 }
 
 fn put_color<A: Alloc, B: Alloc>(
@@ -72,7 +72,6 @@ fn put_color<A: Alloc, B: Alloc>(
             &[cicp.primaries, cicp.transfer, cicp.matrix, if cicp.is_full_range { 1 } else { 0 }],
         )?,
     }
-    Ok(())
 }
 
 /// The rows as they are packed, each with the filter before it that leaves the least, by the sum of how far each byte is from 0. For `Fast` they all have one.
@@ -128,5 +127,5 @@ fn filtered<A: Alloc, B: Alloc>(
         above.as_mut_slice().copy_from(&row)
     }
     raw.truncate(height * (1 + row_len))
-    Ok(raw.move())
+    return raw.move()
 }

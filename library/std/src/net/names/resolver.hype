@@ -43,16 +43,16 @@ local async unsafe fn resolve{Tasks}(heap: Heap, name: &Str) -> Result<Addresses
         mut ips = Addresses.new()
         hosts.find(&text_of(heap, &known)?, name, &mut ips)
         if !ips.is_empty() {
-            return Ok(ips)
+            return ips
         }
         if names.is_local(name) {
-            return Ok(Addresses.of(&names.LOCAL))
+            return Addresses.of(&names.LOCAL)
         }
         let told = read_file(heap, "/etc/resolv.conf")?
         let servers = servers.parse(heap, &text_of(heap, &told)?, |name| unsafe {
             linux.link_of(name)
         })?
-        look_up(heap, &servers, &SystemExchange.new(heap), name).await()
+        return look_up(heap, &servers, &SystemExchange.new(heap), name).await()?
     }
 }
 
@@ -67,9 +67,9 @@ unsafe fn read_file<A: Alloc>(alloc: A, path: &Str) -> Result<Vec<u8, A>, NetErr
             },
             Err(why) => Err(why),
         }
-        match read.move() {
-            Ok(bytes) => Ok(bytes.move()),
-            Err(.NotFound | .NoPermission | .NotAFolder | .IsAFolder) => Ok(Vec.new(alloc)),
+        return match read.move() {
+            Ok(bytes) => bytes.move(),
+            Err(.NotFound | .NoPermission | .NotAFolder | .IsAFolder) => Vec.new(alloc),
             Err(.Other(code)) => match linux.failure(code) {
                 .Error(error) => fail error,
                 _ => fail .Other(code),
@@ -93,7 +93,6 @@ test "a file that is not there is empty, and one that cannot be read is an error
             assert(why == .OutOfMemory)
             fail OutOfMemory()
         }
-        Ok(())
     })
 }
 
@@ -111,7 +110,7 @@ fn text_of(heap: Heap, bytes: &Vec<u8>) -> Result<String, OutOfMemory> {
             start = at + 1
         }
     }
-    Ok(text.move())
+    return text.move()
 }
 
 test "a line that is no text is left out alone" fn(heap: Heap) {
@@ -159,7 +158,7 @@ async fn look_up<E: Exchange + Sync>{Tasks}(
             continue
         }
         match ask_both(heap, servers, exchange, &whole).await()? {
-            .Known(ips) => if !ips.is_empty() { return Ok(ips) },
+            .Known(ips) => if !ips.is_empty() { return ips },
             // A name nobody could be asked about may be there.
             .Failed => error = .NoAnswer,
             .Silent => {
@@ -185,16 +184,16 @@ async fn ask_both<E: Exchange + Sync>{Tasks}(
     ).await()
     let left = left?
     let right = right?
-    match left, right {
+    return match left, right {
         .Known(v6), .Known(v4) => {
             mut ips = v6
             ips.add_all(v4.as_slice())
-            Ok(.Known(ips))
+            return .Known(ips)
         },
-        .Known(ips), other => Ok(if ips.is_empty() { other } else { Asked.Known(ips) }),
-        other, .Known(ips) => Ok(if ips.is_empty() { other } else { Asked.Known(ips) }),
-        .Failed, .Failed => Ok(.Failed),
-        _, _ => Ok(.Silent),
+        .Known(ips), other => if ips.is_empty() { other } else { Asked.Known(ips) },
+        other, .Known(ips) => if ips.is_empty() { other } else { Asked.Known(ips) },
+        .Failed, .Failed => .Failed,
+        _, _ => .Silent,
     }
 }
 
@@ -220,7 +219,7 @@ async fn ask<E: Exchange + Sync>{Tasks}(
                     async || exchange.ask(*server, &question, &mut ips).await(),
                 ).await()
                 match given {
-                    Ok(.Given | .NoName) => return Ok(.Known(ips)),
+                    Ok(.Given | .NoName) => return .Known(ips),
                     Ok(.NoSize) => continue,
                     Ok(_) => has_failed = true,
                     Err(.Stopped) => fail .Stopped,
@@ -232,7 +231,7 @@ async fn ask<E: Exchange + Sync>{Tasks}(
             }
         }
     }
-    Ok(if has_failed { Asked.Failed } else { Asked.Silent })
+    return if has_failed { Asked.Failed } else { Asked.Silent }
 }
 
 /// What a server of the tests says to a question.
@@ -273,16 +272,16 @@ impl Exchange for Scripted {
                 said = one.said
             }
         }
-        match said {
+        return match said {
             .Ip(last) => {
                 into.add(ip_of(question.record, last))
-                Ok(.Given)
+                return .Given
             },
             .Reply(.NoSize) if !question.has_size => {
                 into.add(ip_of(question.record, 99))
-                Ok(.Given)
+                return .Given
             },
-            .Reply(reply) => Ok(reply),
+            .Reply(reply) => reply,
             .Error(error) => fail error,
             .Silence => {
                 with Tasks = SystemTasks() {
@@ -331,7 +330,7 @@ fn looked_up{Random, Tasks}(
     let world = World.new(heap, Weather.USUAL)
     let given = world.run(async || look_up(heap, &servers, &exchange, name).await())
     let asked = exchange.asked.lock(|asked| replace(asked, Vec.new(heap)))
-    Ok((given: given.move(), asked: asked.move(), took_s: world.now_ns() / 1_000_000_000))
+    return (given: given.move(), asked: asked.move(), took_s: world.now_ns() / 1_000_000_000)
 }
 
 /// Holds what was asked for one kind of address to a list.

@@ -46,7 +46,7 @@ impl Mouse {
             }
             mouse.shapes = Some(device)
         }
-        Ok(mouse.move())
+        return mouse.move()
     }
 
     pub unsafe fn end(self: Self, inbox: &mut Inbox) {
@@ -126,7 +126,6 @@ impl Mouse {
             },
             _ => { },
         }
-        Ok(())
     }
 
     fn move_to(self: &mut Self, place: Place, windows: &mut [Toplevel], inbox: &mut Inbox) {
@@ -182,7 +181,7 @@ impl Mouse {
 }
 
 fn with_id(windows: &mut [Toplevel], id: WindowId) -> Option<&mut Toplevel> {
-    windows.iter_mut().find(|it| it.id == id)
+    return windows.iter_mut().find(|it| it.id == id)
 }
 
 impl Scrolled {
@@ -191,11 +190,11 @@ impl Scrolled {
         let Scrolled(points:, parts:) = *self
         *self = Scrolled()
         if parts.x != 0 || parts.y != 0 {
-            Some(.Notches(x: f64.from(parts.x) / 120.0, y: f64.from(parts.y) / 120.0))
+            return Some(.Notches(x: f64.from(parts.x) / 120.0, y: f64.from(parts.y) / 120.0))
         } else if points.x != 0.0 || points.y != 0.0 {
-            Some(.Points(x: points.x, y: points.y))
+            return Some(.Points(x: points.x, y: points.y))
         } else {
-            None
+            return None
         }
     }
 }
@@ -253,5 +252,5 @@ fn shape_of(cursor: Cursor) -> Option<u32> {
         .ZoomIn => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ZOOM_IN,
         .ZoomOut => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ZOOM_OUT,
     }
-    Some(shape)
+    return Some(shape)
 }

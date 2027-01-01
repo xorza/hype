@@ -63,7 +63,7 @@ local unsafe fn start(
             unsafe { kernel32.CloseHandle(*one) }.drop()
         }
     }
-    started
+    return started?
 }
 
 /// Starts it, with the handles it inherits left in `inherited`, one of its own for each stream.
@@ -133,7 +133,7 @@ fn start_with(
             fail error(code)
         }
         kernel32.CloseHandle(isize.wrapping_from(created[1])).drop()
-        Ok(Started(process: i64.wrapping_from(created[0]), end: None))
+        return Started(process: i64.wrapping_from(created[0]), end: None)
     }
 }
 
@@ -147,7 +147,7 @@ fn inheritable(from: isize) -> Result<isize, IoError> {
             fail error(last_error())
         }
     }
-    Ok(to)
+    return to
 }
 
 /// A pipe that holds `bytes`, with room for as many as there may be. One with no name, as a child reads its input by calls
@@ -163,7 +163,7 @@ local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
         let to = i32.wrapping_from(to)
         defer windows.close(to)
         let why = match windows.write(to, bytes) {
-            Ok(count) if count == bytes.len() => return Ok(from),
+            Ok(count) if count == bytes.len() => return from,
             Ok(_) => IoError.NoSpace,
             Err(why) => why,
         }
@@ -175,7 +175,7 @@ local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
 /// `path` ends in a zero.
 unsafe fn open(path: *u16, access: u32) -> Result<i32, IoError> {
     let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
-    if file == -1 { fail error(unsafe { last_error() }) } else { Ok(i32.wrapping_from(file)) }
+    return if file == -1 { fail error(unsafe { last_error() }) } else { i32.wrapping_from(file) }
 }
 
 local unsafe fn new_pipe() -> Result<Pipe, IoError> {
@@ -211,7 +211,7 @@ local unsafe fn new_pipe() -> Result<Pipe, IoError> {
         }
         let from = i32.wrapping_from(from)
         return match unsafe { open(name.start(), GENERIC_WRITE) } {
-            Ok(to) => Ok(Pipe(from:, to:)),
+            Ok(to) => Pipe(from:, to:),
             Err(why) => {
                 unsafe { windows.close(from) }
                 fail why
@@ -233,7 +233,7 @@ local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready,
     let process = isize.from(child.process)
     let ready = ready_now(child)?
     if ready.is_ended || ready.is_output || ready.is_error {
-        return Ok(ready)
+        return ready
     }
     mut ms = match ns {
         Some(ns) => u32.from(whole_ms(ns, 0x7fffffff)),
@@ -268,9 +268,9 @@ local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready,
     for wait in &mut waits {
         wait.end()
     }
-    match failed {
+    return match failed {
         Some(why) => fail why,
-        None => ready_now(child),
+        None => ready_now(child)?,
     }
 }
 
@@ -297,7 +297,7 @@ impl EmptyRead {
             return None
         }
         // A pipe at its end is ready.
-        if code == ERROR_BROKEN_PIPE { None } else { Some(error(code)) }
+        return if code == ERROR_BROKEN_PIPE { None } else { Some(error(code)) }
     }
 
     /// Calls it off, and waits until that is done.
@@ -322,34 +322,32 @@ fn ready_now(child: &ChildFiles) -> Result<Ready, IoError> {
     if ended == WAIT_FAILED {
         fail error(unsafe { last_error() })
     }
-    Ok(
-        Ready(
-            is_ended: ended == WAIT_OBJECT_0,
-            is_output: has_piece(child.output)?,
-            is_error: has_piece(child.error)?,
-        ),
+    return Ready(
+        is_ended: ended == WAIT_OBJECT_0,
+        is_output: has_piece(child.output)?,
+        is_error: has_piece(child.error)?,
     )
 }
 
 fn has_piece(output: Option<i32>) -> Result<bool, IoError> {
-    if output is Some(output) { is_readable(output) } else { Ok(false) }
+    return if output is Some(output) { is_readable(output)? } else { false }
 }
 
 /// Whether a read of a pipe gives something, or says that it is at its end.
 fn is_readable(pipe: i32) -> Result<bool, IoError> {
-    match available(pipe)? {
-        Some(count) => Ok(count > 0),
-        None => Ok(true),
+    return match available(pipe)? {
+        Some(count) => count > 0,
+        None => true,
     }
 }
 
 /// False of a console, which tells of a key that is pressed and not of a line that is written.
 local unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
     if unsafe { kernel32.GetFileType(handle(file)) } == FILE_TYPE_PIPE {
-        return is_readable(file)
+        return is_readable(file)?
     }
     // A file, and what is as `NUL`.
-    Ok(unsafe { windows.console(file) } is None)
+    return unsafe { windows.console(file) } is None
 }
 
 /// How many bytes a pipe holds, or `None` where it is at its end.
@@ -357,14 +355,14 @@ fn available(pipe: i32) -> Result<Option<usize>, IoError> {
     mut count = 0_u32
     let is_told = unsafe { kernel32.PeekNamedPipe(handle(pipe), 0, 0, 0, &mut count, 0) }
     if is_told != 0 {
-        return Ok(Some(usize.from(count)))
+        return Some(usize.from(count))
     }
     let code = unsafe { last_error() }
-    if code == ERROR_BROKEN_PIPE { Ok(None) } else { fail error(code) }
+    return if code == ERROR_BROKEN_PIPE { None } else { fail error(code) }
 }
 
 local unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
-    Ok(available(pipe)? else 0)
+    return available(pipe)? else 0
 }
 
 local unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> {
@@ -379,13 +377,13 @@ local unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> 
             if is_read == 0 && last_error() != ERROR_IO_PENDING ||
                     kernel32.GetOverlappedResult(pipe, at, &mut count, 1) == 0 {
                 let code = last_error()
-                return if code == ERROR_BROKEN_PIPE { Ok(0) } else { fail error(code) }
+                return if code == ERROR_BROKEN_PIPE { 0 } else { fail error(code) }
             }
         }
         // A child may write nothing, which [ends a read](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-readfile)
         // and is not the end.
         if count > 0 || len == 0 {
-            return Ok(usize.from(count))
+            return usize.from(count)
         }
     }
 }
@@ -400,18 +398,18 @@ local unsafe fn wait(process: i64) -> Result<Ended, IoError> {
     }
     let code = unsafe { last_error() }
     unsafe { kernel32.CloseHandle(process) }.drop()
-    if is_told { Ok(.Exited(status)) } else { fail error(code) }
+    return if is_told { return .Exited(status) } else { fail error(code) }
 }
 
 local unsafe fn kill(process: i64) -> Result<(), IoError> {
     let process = isize.from(process)
     if unsafe { kernel32.TerminateProcess(process, STOPPED) } != 0 {
-        return Ok(())
+        return
     }
     let code = unsafe { last_error() }
     // One that has ended is not to be killed.
     if unsafe { kernel32.WaitForSingleObject(process, 0) } == WAIT_OBJECT_0 {
-        return Ok(())
+        return
     }
     fail error(code)
 }
@@ -426,7 +424,6 @@ fn write_with_gaps(to: i32) -> Result<(), IoError> {
         windows.write(to, "a".as_bytes())?.drop()
         windows.write(to, &[])?.drop()
     }
-    Ok(())
 }
 
 test "a write of nothing is not the end of what a child writes" fn{Threads}() {

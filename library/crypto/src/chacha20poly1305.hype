@@ -56,7 +56,6 @@ impl Aead for ChaCha20Poly1305 {
             fail OpenError()
         }
         stream.xor_key_stream(text)
-        Ok(())
     }
 }
 

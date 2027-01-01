@@ -30,7 +30,7 @@ pub fn impl_at(
             return Some((node:, header:, items: ast.list(items)))
         }
     }
-    None
+    return None
 }
 
 /// Writes `functions`, which its trait or its effect declares, in the `impl` whose header is at `at`.
@@ -82,7 +82,7 @@ pub fn write_functions(
     for def in &named {
         rewrite.name(*def)?
     }
-    rewrite.name(not_implemented(program)?)
+    rewrite.name(not_implemented(program)?)?
 }
 
 /// What a trait declares, as an `impl` of it writes it in another module.
@@ -112,7 +112,7 @@ impl Signature {
         while ast.tokens().kind_at(start - 1) is .KwAsync | .KwUnsafe {
             start -= 1
         }
-        self.tokens(file, TokenId.new(start), ast.last_token(node))
+        self.tokens(file, TokenId.new(start), ast.last_token(node))?
     }
 
     /// Writes the tokens from `first` to `last`, each name of the trait's module so that it stands for the same.
@@ -146,7 +146,6 @@ impl Signature {
             }
             nth += 1
         }
-        Ok(())
     }
 
     /// Writes the name `token`, which `form` stands before, or what the header has in its place, or for a set of
@@ -171,18 +170,17 @@ impl Signature {
                     fail .Refused(String.from(program.heap, "the header does not state `${name}`")?)
                 }
                 self.text.append(*arg)?
-                return Ok(())
+                return
             }
             if def_of(program, node) is Some(def) && program.defs[def].parent == .Module {
                 if program.defs[def].kind == .EffectSet && program.package_of(def) != self.package {
                     self.effects_of(def, form)?
-                    return Ok(())
+                    return
                 }
                 self.named.push(def)?
             }
         }
         self.text.append(name)?
-        Ok(())
     }
 
     /// Writes each effect of the set `def`, and `form` before each but the first.
@@ -195,6 +193,5 @@ impl Signature {
             self.text.append(self.program.name(effects[nth]))?
             self.named.push(effects[nth])?
         }
-        Ok(())
     }
 }

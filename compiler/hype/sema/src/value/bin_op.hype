@@ -70,7 +70,7 @@ impl BinOp {
 
     /// How a comparison is written; `None` for any other operator.
     pub fn comparison(self: Self) -> Option<&Str> {
-        Some(match self {
+        return Some(match self {
             .Eq => "==",
             .Ne => "!=",
             .Lt => "<",
@@ -102,25 +102,25 @@ impl BinOp {
             } else {
                 Some(a.left_over(b))
             },
-            .Shl => return Ok(int.extend(ty, lhs << shift_count(ty, b)?)),
-            .Shr => return Ok(shifted_right(ty, lhs, shift_count(ty, b)?)),
+            .Shl => return int.extend(ty, lhs << shift_count(ty, b)?),
+            .Shr => return shifted_right(ty, lhs, shift_count(ty, b)?),
             // The low 64 bits of a sum, a difference and a product are those of the 64 bits.
-            .AddWrapping => return Ok(int.extend(ty, lhs.wrapping_add(rhs))),
-            .SubWrapping => return Ok(int.extend(ty, lhs.wrapping_sub(rhs))),
-            .MulWrapping => return Ok(int.extend(ty, lhs.wrapping_mul(rhs))),
+            .AddWrapping => return int.extend(ty, lhs.wrapping_add(rhs)),
+            .SubWrapping => return int.extend(ty, lhs.wrapping_sub(rhs)),
+            .MulWrapping => return int.extend(ty, lhs.wrapping_mul(rhs)),
             // Bits extended alike stay so.
-            .BitAnd => return Ok(lhs & rhs),
-            .BitXor => return Ok(lhs ^ rhs),
-            .BitOr => return Ok(lhs | rhs),
-            .Eq => return Ok(bit(a == b)),
-            .Ne => return Ok(bit(a != b)),
-            .Lt => return Ok(bit(a < b)),
-            .Le => return Ok(bit(a <= b)),
-            .Gt => return Ok(bit(a > b)),
-            .Ge => return Ok(bit(a >= b)),
+            .BitAnd => return lhs & rhs,
+            .BitXor => return lhs ^ rhs,
+            .BitOr => return lhs | rhs,
+            .Eq => return bit(a == b),
+            .Ne => return bit(a != b),
+            .Lt => return bit(a < b),
+            .Le => return bit(a <= b),
+            .Gt => return bit(a > b),
+            .Ge => return bit(a >= b),
         }
         let fitting = value else { fail .Overflow }
-        Ok(int.bits(ty, fitting) else { fail .Overflow })
+        return int.bits(ty, fitting) else { fail .Overflow }
     }
 
     /// The operator on two floats of the type `ty`, each as its bits, by IEEE 754: nothing
@@ -202,7 +202,7 @@ fn shift_count(ty: IntType, by: int.Number) -> Result<u64, PanicKind> {
     if by.is_negative() || by.size() >= ty.bits() {
         fail .Overflow
     }
-    Ok(by.size())
+    return by.size()
 }
 
 fn shifted_right(ty: IntType, bits: u64, count: u64) -> u64 {

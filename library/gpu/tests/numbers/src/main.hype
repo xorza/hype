@@ -32,18 +32,18 @@ comptime ABOUT: About = About(
 
 fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap)?)
+        return stop.tell{Out, Terminal}(heap)?
     }
     let device = Gpu.open(heap)?
     defer device.move().close{Gpu}()
     let bench = Bench(heap:, device: &device, is_whole: asked.whole)
     if asked.fills_table {
         pixels.has_room_again(&bench)?
-        return Ok(0)
+        return 0
     }
     if asked.wrong.as_ref() is Some(name) {
         wrong.run(&bench, name)?
-        return Ok(0)
+        return 0
     }
     numbers.run(&bench)?
     pixels.run(&bench)?
@@ -53,5 +53,5 @@ fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
     }
     Gpu.wait(&device)?
     Out.print("the GPU gives back what it has to")
-    Ok(0)
+    return 0
 }

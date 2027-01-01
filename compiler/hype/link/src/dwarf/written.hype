@@ -36,6 +36,6 @@ impl Written {
         self.entries.put_u32(match to {
             .Ranges => self.ranges.len(),
             .Places => self.places.len(),
-        })
+        })?
     }
 }

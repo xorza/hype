@@ -40,7 +40,6 @@ export fn prove(program: &mut Program, proof: PackageProof) -> Result<(), OutOfM
         let effect_name = program.symbols.intern(name)?
         program.told.effect_uses.insert(EffectUse(package:, effect_name:), *at)?
     }
-    Ok(())
 }
 
 /// Has the check of `program`, which is not begun, make what an executable of `package` starts at, though the package is
@@ -64,8 +63,8 @@ fn bodies_of(program: &Program, package: PackageId) -> Result<Vec<u8>, OutOfMemo
         Some(left) => left.get(&package),
         None => None,
     }
-    let rows = rows else { return Ok(Vec.new(program.heap)) }
-    rows.bytes(program.heap, |package| program.sources.packages[package].declared.start())
+    let rows = rows else { return Vec.new(program.heap) }
+    return rows.bytes(program.heap, |package| program.sources.packages[package].declared.start())?
 }
 
 /// The dependencies that this check, which is through, found right, and that were not known to be. What is wrong with the program itself does not
@@ -95,7 +94,7 @@ export fn proofs(program: &Program) -> Result<Vec<PackageProof>, OutOfMemory> {
         .iter()
         .any(|package| *package is Some(package) && wrong.contains(&package))
     if is_library_wrong {
-        return Ok(Vec.new(program.heap))
+        return Vec.new(program.heap)
     }
     mut right = Set<PackageId>.new(program.heap)
     for package in program.sources.packages.ids() {
@@ -124,7 +123,7 @@ export fn proofs(program: &Program) -> Result<Vec<PackageProof>, OutOfMemory> {
             proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))?
         }
     }
-    Ok(proofs.move())
+    return proofs.move()
 }
 
 /// The packages asked for that this check, which is through, found right with nothing to tell of them, and that were not known
@@ -133,7 +132,7 @@ export fn proofs(program: &Program) -> Result<Vec<PackageProof>, OutOfMemory> {
 export fn asked_proofs(program: &Program) -> Result<Vec<PackageProof>, OutOfMemory> {
     mut proofs = Vec<PackageProof>.new(program.heap)
     if program.has_error() {
-        return Ok(proofs.move())
+        return proofs.move()
     }
     let has_warning = |package: PackageId| program.told.warnings().iter().any(|warning| {
         package_of_file(program, warning.at.file) == Some(package)
@@ -147,7 +146,7 @@ export fn asked_proofs(program: &Program) -> Result<Vec<PackageProof>, OutOfMemo
             proofs.push(PackageProof(package:, effects: effects.move(), bodies: bodies.move()))?
         }
     }
-    Ok(proofs.move())
+    return proofs.move()
 }
 
 fn effects_of(program: &Program, package: PackageId) -> Result<Vec<ProvenEffect>, OutOfMemory> {
@@ -158,11 +157,11 @@ fn effects_of(program: &Program, package: PackageId) -> Result<Vec<ProvenEffect>
             effects.push(ProvenEffect(name: name.move(), at: *at))?
         }
     }
-    Ok(effects.move())
+    return effects.move()
 }
 
 export fn package_of_file(program: &Program, file: FileId) -> Option<PackageId> {
-    match program.sources.module_of(file) {
+    return match program.sources.module_of(file) {
         Some(module) => Some(program.sources.modules[module].package),
         None => program.sources.packages.ids().find(|package| {
             program.sources.packages[*package].manifest_file == file
@@ -183,7 +182,7 @@ fn three_packages(
     let name = program.symbols.intern("far")?
     program.add_dependency(near, name, far_id)?
     program.add_module(far_id, &["far"], file_of(heap, "far/src/far.hype", far)?)?.drop()
-    Ok((program: program.move(), near:, far: far_id))
+    return (program: program.move(), near:, far: far_id)
 }
 
 test "a dependency is found right by its own check, whatever the program is" fn(heap: Heap) {
@@ -298,7 +297,7 @@ fn used_told(heap: Heap, program: &Program) -> Result<String, OutOfMemory> {
             "${manifest.name().text} ${name} ${&text[at.span.start()..at.span.end()]} ${at.span.start()}\n",
         )?
     }
-    Ok(told.move())
+    return told.move()
 }
 
 test "a package that is taken for right uses the effects that it was found to" fn(heap: Heap) {

@@ -71,7 +71,6 @@ pub fn check(code: i32) -> Result<(), GpuError> {
     if code < 0 {
         fail GpuError.of(code)
     }
-    Ok(())
 }
 
 impl Show for GpuError {

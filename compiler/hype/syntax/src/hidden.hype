@@ -18,7 +18,7 @@ pub fn hidden_at(text: &Str, at: usize) -> Option<Hidden> {
         '\r' => chars.next() != Some('\n'),
         _ => c.is_hidden(),
     }
-    is_wrong.then(|| Hidden(c:, end:))
+    return is_wrong.then(|| Hidden(c:, end:))
 }
 
 /// Writes that no token starts with `c`, and what it is where its line does not show that.

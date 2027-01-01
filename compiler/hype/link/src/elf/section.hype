@@ -99,7 +99,7 @@ impl Segment {
         file.put_u64(self.part.addr)?
         file.put_u64(self.part.size)?
         file.put_u64(self.memory_size)?
-        file.put_u64(if self.kind == PT_LOAD { SEGMENT_ALIGN } else { 0 })
+        file.put_u64(if self.kind == PT_LOAD { SEGMENT_ALIGN } else { 0 })?
     }
 }
 
@@ -140,7 +140,7 @@ impl Section {
         file.put_u32(self.link)?
         file.put_u32(self.info)?
         file.put_u64(self.align)?
-        file.put_u64(self.entry_len)
+        file.put_u64(self.entry_len)?
     }
 }
 
@@ -223,7 +223,6 @@ impl Header {
         file.put_u16(section_count)?
         file.put_u16(section_count - 1)?
         assert(file.len() == HEADER_LEN)
-        Ok(())
     }
 }
 
@@ -235,7 +234,7 @@ pub fn put_note(file: &mut File) -> Result<usize, OutOfMemory> {
     file.put_text("GNU")?
     let id_at = file.len()
     file.pad_to(id_at + ID_LEN)?
-    Ok(id_at)
+    return id_at
 }
 
 /// The machine a file's header states its code is for.
@@ -252,7 +251,7 @@ pub fn add_name(names: &mut File, start: &Str, name: &Str) -> Result<usize, OutO
     let at = names.len()
     names.put_bytes(start.as_bytes())?
     names.put_text(name)?
-    Ok(at)
+    return at
 }
 
 /// Adds the section of the sections' names, the last, whose bytes start at `offset`, and says where the headers
@@ -265,7 +264,7 @@ pub fn add_names(
     // Its own name is among those it holds, so its size waits for that.
     let name = add_name(names, "", ".shstrtab")?
     sections.push(Section.of_file(name, SHT_STRTAB, offset, names.len()))?
-    Ok(next_multiple(offset + names.len(), 8))
+    return next_multiple(offset + names.len(), 8)
 }
 
 /// Ends a file with the names of its sections and their headers.
@@ -280,5 +279,4 @@ pub fn put_sections(
     for section in sections {
         section.write(file)?
     }
-    Ok(())
 }

@@ -150,7 +150,7 @@ impl Arguments {
                 for part in parts {
                     into.push(self.next(part.access.class(), part.access.bytes()))?
                 }
-                return Ok(())
+                return
             }
             if convention.no_room == .Ends {
                 if words > 0 {
@@ -170,7 +170,6 @@ impl Arguments {
             into.push(.Stack(offset: start + part.offset, bytes: part.access.bytes()))?
         }
         self.stack_size = start + multiple_from(size, step)
-        Ok(())
     }
 
     fn on_stack(self: &mut Self, bytes: u64) -> ArgLoc {
@@ -199,16 +198,14 @@ fn convention(heap: Heap, count: u8, past_params: PastParams) -> Result<Conventi
         .InBothKinds => (order: .ByPosition, stack: .Words, shadow_size: 32),
     }
     let no_room = if stack == .Packed { NoRoom.Ends } else { NoRoom.Leaves }
-    Ok(
-        Convention(
-            integers: integers.move(),
-            floats: floats.move(),
-            order:,
-            stack:,
-            past_params:,
-            no_room:,
-            shadow_size:,
-        ),
+    return Convention(
+        integers: integers.move(),
+        floats: floats.move(),
+        order:,
+        stack:,
+        past_params:,
+        no_room:,
+        shadow_size:,
     )
 }
 
@@ -300,7 +297,6 @@ fn travels(
     mut found = Vec<ArgLoc>.new(heap)
     arguments.next_struct(parts, &mut found)?
     assert(found.as_slice() == expected)
-    Ok(())
 }
 
 test "a struct is in registers whole, or on the stack whole" fn(heap: Heap) {

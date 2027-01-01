@@ -43,7 +43,7 @@ comptime SHAPES: &Str = "
 /// The text with no mark, and where it was.
 pub fn unmarked(heap: Heap, text: &Str) -> Result<(text: String, cursor: usize), OutOfMemory> {
     let (before:, after:) = (text.split_once("|") else { panic("a cursor") })
-    Ok((text: String.from(heap, "${before}${after}")?, cursor: before.len()))
+    return (text: String.from(heap, "${before}${after}")?, cursor: before.len())
 }
 
 /// A package `lib` that `main` may name, and a module of its own under another.
@@ -65,7 +65,6 @@ fn add_lib(heap: Heap, program: &mut Program) -> Result<(), OutOfMemory> {
     program.add_dependency(built, name, lib)?
     let low = "pub fn wide() { }\nlocal fn near() { }\nfn own() { }\n"
     program.add_module(built, &["lib_of", "low"], file_of(heap, "low", low)?)?.drop()
-    Ok(())
 }
 
 /// With no mark, what is not offered.
@@ -82,12 +81,12 @@ comptime API: &Str = "
 "
 
 fn completed(heap: Heap, marked: &Str) -> Result<Option<Completion>, OutOfMemory> {
-    completed_of(heap, marked, SHAPES)
+    return completed_of(heap, marked, SHAPES)?
 }
 
 fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Result<Option<Completion>, OutOfMemory> {
     let (text:, cursor:) = unmarked(heap, marked)?
-    let asked = AskedText.new(heap, &text, cursor)? else { return Ok(None) }
+    let asked = AskedText.new(heap, &text, cursor)? else { return None }
     mut program = TestProgram(main: &asked.text, shapes:).read(heap)?
     if marked.contains("lib") {
         add_lib(heap, &mut program)?
@@ -98,7 +97,7 @@ fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Result<Option<Complet
     program.complete_at(CURSOR_NAME)?
     read_program(&mut program, RUN)?
     check_cursor(&mut program, MAIN, asked.word.start())?
-    completion(&program, MAIN, &asked, &text)
+    return completion(&program, MAIN, &asked, &text)?
 }
 
 /// The items but for the language's: what is written of each, and the module it is brought in from.
@@ -122,7 +121,7 @@ fn listed(heap: Heap, completion: &Completion) -> Result<String, OutOfMemory> {
         }
         out.append("${mark}${item.name}${form}")?
     }
-    Ok(out.move())
+    return out.move()
 }
 
 test "what may be written is offered" fn(heap: Heap) {

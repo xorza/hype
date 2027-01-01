@@ -9,8 +9,5 @@ use std.threads.Threads
 
 fn main{Threads}() -> Result<(), OutOfMemory> {
     mut items = [1_i64, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-    Threads.each(&mut items, |item| {
-        *item /= *item - 1
-        Ok(())
-    })
+    Threads.each(&mut items, |item| { *item /= *item - 1 })?
 }

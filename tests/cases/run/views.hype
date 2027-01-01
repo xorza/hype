@@ -101,5 +101,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let held: &mut i32 = &mut own
     *held += 1
     Out.print("${twice(&own)} ${len_of(&whole.name)}")
-    Ok(())
 }

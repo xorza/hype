@@ -34,31 +34,31 @@ pub enum WarningKind {
 }
 
 fn message(program: &Program, kind: WarningKind) -> Result<String, OutOfMemory> {
-    match kind {
+    return match kind {
         .Deprecated(name:, text:) => String.from(
             program.heap,
             "`${program.symbols[name]}` is deprecated: ${program.symbols[text]}",
-        ),
+        )?,
         .NotImplemented =>
-            String.from(program.heap, "`not_implemented` is called: a run that comes here ends"),
+            String.from(program.heap, "`not_implemented` is called: a run that comes here ends")?,
         .UnreadResult(name) => String.from(
             program.heap,
             "nothing reads the `Result` in `${program.symbols[name]}`, so an error in it is lost: `_` in its place loses it on purpose",
-        ),
+        )?,
         .UnreadImport(name) =>
-            String.from(program.heap, "nothing in this file reads `${program.symbols[name]}`"),
+            String.from(program.heap, "nothing in this file reads `${program.symbols[name]}`")?,
         .EffectUnused(effect_def) =>
-            String.from(program.heap, "this call does not use `${program.name(effect_def)}`"),
+            String.from(program.heap, "this call does not use `${program.name(effect_def)}`")?,
         .EffectOfPackage(effect_def) => String.from(
             program.heap,
             "a call within a package does not name what it uses: `${program.name(effect_def)}` is left out",
-        ),
+        )?,
         .EffectSaid(effect_def) =>
-            String.from(program.heap, "what is called says `${program.name(effect_def)}` already"),
+            String.from(program.heap, "what is called says `${program.name(effect_def)}` already")?,
         .UnusedGrant(package:, effect_name:) => String.from(
             program.heap,
             "`${named(program, package).name}` does not use `${program.symbols[effect_name]}`: while it is listed, nothing tells of a version that starts to",
-        ),
+        )?,
     }
 }
 
@@ -70,13 +70,12 @@ pub fn warn(program: &mut Program, warning: Warning) -> Result<(), OutOfMemory> 
     if program.sources.packages[program.sources.modules[module].package].is_built() {
         program.told.warn(warning)?
     }
-    Ok(())
 }
 
 /// Each warning kept, but one inside what is deprecated itself, which goes when that does.
 local fn warning_diagnostics(program: &Program) -> Result<Vec<Diagnostic>, OutOfMemory> {
     if program.told.warnings().is_empty() {
-        return Ok(Vec.new(program.heap))
+        return Vec.new(program.heap)
     }
     let leaving = deprecated_places(program)?
     mut found = Vec<Diagnostic>.new(program.heap)
@@ -96,5 +95,5 @@ local fn warning_diagnostics(program: &Program) -> Result<Vec<Diagnostic>, OutOf
             )?
         }
     }
-    Ok(found.move())
+    return found.move()
 }

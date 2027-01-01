@@ -16,7 +16,7 @@ struct Count { n: i32 }
 impl Source for Count {
     async fn next(self: &mut Self) -> Option<i32> {
         self.n += 1
-        if self.n < 3 { Some(self.n) } else { None }
+        return if self.n < 3 { Some(self.n) } else { None }
     }
 }
 
@@ -32,7 +32,7 @@ impl Count {
 
 async fn first<S: Source>(source: &mut S) -> Option<i32> {
     let n = source.next().await()?
-    Some(n + 1)
+    return Some(n + 1)
 }
 
 async fn fill{Net}(buf: &mut [u8]) -> usize {
@@ -59,8 +59,8 @@ async fn kept(_f: &async fn() -> i32) { }
 
 async fn boxed(heap: Heap, n: i32) -> Result<i32, OutOfMemory> {
     let next: Box<async fn() -> Result<i32, OutOfMemory>> = Box.new(heap, async || boxed(heap, n - 1).await())?
-    if n == 0 { return Ok(0) }
-    Ok(next().await()? + next().await()?)
+    if n == 0 { return 0 }
+    return next().await()? + next().await()?
 }
 
 struct Button { on_click: Box<async fn(i32) -> i32> }
@@ -82,5 +82,4 @@ async fn all(heap: Heap) -> Result<(), OutOfMemory> {
     first(&mut Count(n: 0)).await().drop()
     faked().await().drop()
     double(total).await().drop()
-    Ok(())
 }

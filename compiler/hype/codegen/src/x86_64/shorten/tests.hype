@@ -30,7 +30,7 @@ fn len_with(
     }
     code.bytes.push(0xc3)?
     assert(stretches.shorten(&mut code)?)
-    Ok(code.here())
+    return code.here()
 }
 
 test "a branch is as short as it reaches" fn(heap: Heap) {

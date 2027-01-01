@@ -24,12 +24,9 @@ impl Out for Written {
                 *self.longest = bytes.len()
             }
         }
-        Ok(())
     }
 
-    fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        Ok(())
-    }
+    fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> { }
 }
 
 // Prints the number of writes that print `text`, and the bytes of the longest.
@@ -73,5 +70,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     writes(long.as_str())
     Out.print(long.as_str())
     Out.print("${long}${long}")
-    Ok(())
 }

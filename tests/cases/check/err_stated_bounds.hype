@@ -10,13 +10,13 @@ struct Wide { left: i64 }
 impl Iterator for Wide {
     type Item = i64
 
-    fn next(self: &mut Self) -> Option<i64> { None }
+    fn next(self: &mut Self) -> Option<i64> { return None }
 }
 struct Slim { left: i32 }
 impl Iterator for Slim {
     type Item = i32
 
-    fn next(self: &mut Self) -> Option<i32> { None }
+    fn next(self: &mut Self) -> Option<i32> { return None }
 }
 
 fn calls(mut it: Wide) { total(&mut it).drop() }

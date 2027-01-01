@@ -23,5 +23,5 @@ local fn own_marker(
     let known = condition_of(resolver.program, owner)?
     let marker = resolver.program.push_comptime(owner, name, attribute, known)?
     let file = resolver.program.def_file(owner)
-    resolver.program.markers.push(NodeKey(file:, node: of), marker)
+    resolver.program.markers.push(NodeKey(file:, node: of), marker)?
 }

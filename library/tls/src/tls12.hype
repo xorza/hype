@@ -71,7 +71,7 @@ impl Tls12CipherSuite {
                 return Some(*known)
             }
         }
-        None
+        return None
     }
 
     pub fn hash(self: Self) -> HashAlgorithm {

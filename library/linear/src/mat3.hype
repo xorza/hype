@@ -62,7 +62,7 @@ impl<T: FloatPart> Mat3<T> {
         let z = self.column(2)
         let xy = x.cross(y)
         let by = one_over(xy.dot(z))?
-        Some(Self.of_columns([y.cross(z) * by, z.cross(x) * by, xy * by]).transposed())
+        return Some(Self.of_columns([y.cross(z) * by, z.cross(x) * by, xy * by]).transposed())
     }
 
     /// `self` times the column `v`.

@@ -66,17 +66,15 @@ impl TestReport {
     ) -> Result<TestReport, OutOfMemory> {
         let held: Vec<Option<String>> = (0..names.len()).map(|_| None).collect(heap)?
         let has_failed = Vec.filled(heap, names.len(), false)?
-        Ok(
-            TestReport(
-                heap:,
-                names: names.move(),
-                seed:,
-                left_out:,
-                held: held.move(),
-                printed: 0,
-                has_failed: has_failed.move(),
-                cached: 0,
-            ),
+        return TestReport(
+            heap:,
+            names: names.move(),
+            seed:,
+            left_out:,
+            held: held.move(),
+            printed: 0,
+            has_failed: has_failed.move(),
+            cached: 0,
         )
     }
 
@@ -118,12 +116,12 @@ impl TestReport {
             }
             self.printed += 1
         }
-        Ok(ready.move())
+        return ready.move()
     }
 
     /// What is printed of a test that has run for `seconds` and goes on.
     pub fn slow(self: &Self, at: usize, seconds: i64) -> Result<String, OutOfMemory> {
-        String.from(self.heap, "test ${self.names[at]} has run for ${seconds} s\n")
+        return String.from(self.heap, "test ${self.names[at]} has run for ${seconds} s\n")?
     }
 
     pub fn summary(self: &Self) -> Result<String, OutOfMemory> {
@@ -146,7 +144,7 @@ impl TestReport {
             text.append(", ${self.left_out} not run")?
         }
         text.append("\n")?
-        Ok(text.move())
+        return text.move()
     }
 
     /// Of each test, whether it failed.
@@ -174,17 +172,16 @@ fn case_note(case: Option<FailedCase>, text: &mut String) -> Result<(), OutOfMem
         Some(.NotFound(cause)) => text.append("    which case it is was not found: ${cause}\n")?,
         Some(.Unsteady) => text.append("    it does not fail each time\n")?,
     }
-    Ok(())
 }
 
 @when(test)
 fn passed(heap: Heap) -> Result<TestEnd, OutOfMemory> {
-    exited(heap, 0)
+    return exited(heap, 0)?
 }
 
 @when(test)
 fn exited(heap: Heap, status: u32) -> Result<TestEnd, OutOfMemory> {
-    Ok(TestEnd.Ran(outcome: outcome(heap, status, "")?, case: None))
+    return TestEnd.Ran(outcome: outcome(heap, status, "")?, case: None)
 }
 
 /// A report of tests with these names.
@@ -194,7 +191,7 @@ fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> Result<TestReport, 
     for name in names {
         owned.push(String.from(heap, *name)?)?
     }
-    TestReport.new(heap, owned.move(), left_out, None)
+    return TestReport.new(heap, owned.move(), left_out, None)?
 }
 
 test "a test is printed once those before it are" fn(heap: Heap) {

@@ -17,5 +17,5 @@ export fn format(heap: Heap, name: &Str, ast: &Ast, text: &Str) -> Result<String
     let layout = Formatter.run(heap, ast, text)?
     let formatted = print(heap, text, &layout)?
     assert_same(heap, name, ast, text, &formatted)?
-    Ok(formatted.move())
+    return formatted.move()
 }

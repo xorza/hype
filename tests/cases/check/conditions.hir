@@ -1,16 +1,17 @@
 main.find(id: u32) -> Option<Point>
-  Block: Option<Point>
-    value: If: Option<Point>
-      cond: Eq: bool
-        Binding id: u32
-        Literal 0: u32
-      then: Block: Option<Point>
-        value: Variant None: Option<Point>
-      else: Block: Option<Point>
-        value: Variant Some: Option<Point>
-          value: Struct: Point
-            x: Literal 1: i32
-            y: Literal 2: i32
+  Block: Never
+    value: Return: Never
+      If: Option<Point>
+        cond: Eq: bool
+          Binding id: u32
+          Literal 0: u32
+        then: Block: Option<Point>
+          value: Variant None: Option<Point>
+        else: Block: Option<Point>
+          value: Variant Some: Option<Point>
+            value: Struct: Point
+              x: Literal 1: i32
+              y: Literal 2: i32
 main.forms(n: i32, c: char, flag: bool, shape: &Shape) -> bool
   Block: bool
     Let a: bool

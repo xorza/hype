@@ -145,5 +145,5 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     shapes.supplied(.LibraryFiles, module, "library_files", SAFE, &[], &[], texts)?
     let part = [stated("text", text)]
     shapes.supplied(.PanicText, module, "panic_text", UNSAFE, &[], &part, .Unit)?
-    shapes.supplied(.PanicEnd, module, "panic_end", SAFE, &[], &[], never)
+    shapes.supplied(.PanicEnd, module, "panic_end", SAFE, &[], &[], never)?
 }

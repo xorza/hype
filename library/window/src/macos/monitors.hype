@@ -48,7 +48,7 @@ pub unsafe fn screen_of(methods: &AppKitMethods, id: MonitorId) -> Option<Id> {
             }
         }
     }
-    None
+    return None
 }
 
 pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Result<Vec<Monitor>, OutOfMemory> {
@@ -77,7 +77,7 @@ pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Result<Vec<Monitor>, 
             )?
         }
     }
-    Ok(monitors.move())
+    return monitors.move()
 }
 
 unsafe fn refresh_of(methods: &AppKitMethods, screen: Id, id: MonitorId) -> f64 {

@@ -36,15 +36,13 @@ impl Tree {
         if !is_free {
             fail .FolderNotEmpty(String.from(heap, folder)?)
         }
-        Ok(
-            Tree(
-                heap:,
-                folder: String.from(heap, folder)?,
-                files_left: limits.files_max,
-                bytes_left: limits.bytes_max,
-                folders: Set.new(heap),
-                links: Vec.new(heap),
-            ),
+        return Tree(
+            heap:,
+            folder: String.from(heap, folder)?,
+            files_left: limits.files_max,
+            bytes_left: limits.bytes_max,
+            folders: Set.new(heap),
+            links: Vec.new(heap),
         )
     }
 
@@ -54,7 +52,6 @@ impl Tree {
             fail .TooManyBytes
         }
         self.bytes_left -= count
-        Ok(())
     }
 
     /// Makes what an entry is of, and gives a file that has bytes to come.
@@ -69,7 +66,7 @@ impl Tree {
         }
         if entry.kind is .Folder {
             self.make_folder(name, &at, false)?
-            return Ok(None)
+            return None
         }
         // `a/.` is a folder.
         if at.is_empty() || !name.ends_with(path.name(&at) else "/") {
@@ -78,11 +75,11 @@ impl Tree {
         if path.parent(&at) is Some(above) && !above.is_empty() {
             self.make_folder(name, above, true)?
         }
-        match &entry.kind {
-            .File => self.make_file(entry, &at, entry.size)?.write(&[]),
+        return match &entry.kind {
+            .File => self.make_file(entry, &at, entry.size)?.write(&[])?,
             .SameAs(from) => {
                 self.copy(entry, &at, from)?
-                Ok(None)
+                None
             },
             .Link(to) => {
                 if !is_inside(&at, to, target.os) {
@@ -95,9 +92,9 @@ impl Tree {
                         to: String.from(self.heap, to.as_str())?,
                     ),
                 )?
-                Ok(None)
+                None
             },
-            .Folder => Ok(None),
+            .Folder => None,
         }
     }
 
@@ -126,7 +123,6 @@ impl Tree {
         for nth in &waiting {
             self.make_link(&self.links[*nth])?
         }
-        Ok(())
     }
 
     fn count(self: &mut Self) -> Result<(), ExtractError> {
@@ -134,14 +130,13 @@ impl Tree {
             fail .TooManyFiles
         }
         self.files_left -= 1
-        Ok(())
     }
 
     fn path(self: &Self, place: &Str) -> Result<String, OutOfMemory> {
         if place.is_empty() {
-            return String.from(self.heap, self.folder.as_str())
+            return String.from(self.heap, self.folder.as_str())?
         }
-        path.join(self.heap, &self.folder, place)
+        return path.join(self.heap, &self.folder, place)?
     }
 
     /// Makes the folder at a place, for the entry `name`, and those above it. Each counts that no entry is of.
@@ -152,7 +147,7 @@ impl Tree {
         is_implied: bool,
     ) -> Result<(), ExtractError> {
         if place.is_empty() || self.folders.contains(place) {
-            return Ok(())
+            return
         }
         mut end = 0_usize
         for part in place.split('/') {
@@ -183,7 +178,6 @@ impl Tree {
             }
             self.folders.insert(String.from(self.heap, folder)?)?.drop()
         }
-        Ok(())
     }
 
     fn make_file{Fs}(
@@ -200,14 +194,12 @@ impl Tree {
             }
             fail ExtractError.of_file(self.heap, &path, why)?
         }
-        Ok(
-            NewFile(
-                heap: self.heap,
-                file: file.move(),
-                path: path.move(),
-                modified: entry.modified,
-                left: size,
-            ),
+        return NewFile(
+            heap: self.heap,
+            file: file.move(),
+            path: path.move(),
+            modified: entry.modified,
+            left: size,
         )
     }
 
@@ -243,7 +235,6 @@ impl Tree {
             }
             file = to.move().write(&room.as_slice()[..len])?
         }
-        Ok(())
     }
 
     fn make_link{Fs}(self: &Self, link: &Link) -> Result<(), ExtractError> {
@@ -254,15 +245,12 @@ impl Tree {
             }
             fail ExtractError.of_file(self.heap, &path, why)?
         }
-        Ok(())
     }
 
     fn bad_link(self: &Self, name: &Str, to: &Str) -> Result<ExtractError, OutOfMemory> {
-        Ok(
-            ExtractError.BadLink(
-                name: String.from(self.heap, name)?,
-                to: String.from(self.heap, to)?,
-            ),
+        return ExtractError.BadLink(
+            name: String.from(self.heap, name)?,
+            to: String.from(self.heap, to)?,
         )
     }
 }

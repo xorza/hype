@@ -30,7 +30,6 @@ fn grow(s: &mut Shape, heap: Heap) -> Result<(), OutOfMemory> {
         Shape.Many(of: Vec2(x:, y:), n: 1 | 2) => *x = 9.0,
         _ => { },
     }
-    Ok(())
 }
 fn longest(o: &Option<String>) -> usize {
     if o is Some(s) { s.len() } else { 0 }
@@ -102,5 +101,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
             Either.Is(n) | Either.In((n:)) => Out.print(*n),
         }
     }
-    Ok(())
 }

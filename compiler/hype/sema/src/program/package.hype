@@ -88,9 +88,9 @@ export enum Role {
 /// The rules that a build of `package` goes by: its workspace's, or its own.
 local fn rules_of(program: &Program, package: PackageId) -> Result<&RootRules, Reported> {
     let package = &program.sources.packages[package]
-    match package.place.workspace {
-        Some(file) => Ok(program.workspace(file)?.rules()),
-        None => Ok(package.manifest()?.rules() else { panic("no workspace lists it") }),
+    return match package.place.workspace {
+        Some(file) => program.workspace(file)?.rules(),
+        None => package.manifest()?.rules() else { panic("no workspace lists it") },
     }
 }
 
@@ -106,12 +106,12 @@ impl Package {
 
     /// The file of the workspace that lists it, where one does.
     export fn workspace(self: &Self) -> Option<FileId> {
-        self.place.workspace
+        return self.place.workspace
     }
 
     export fn manifest(self: &Self) -> Result<&Manifest, Reported> {
-        match &self.manifest {
-            Ok(manifest) => Ok(manifest),
+        return match &self.manifest {
+            Ok(manifest) => manifest,
             Err(reported) => fail *reported,
         }
     }

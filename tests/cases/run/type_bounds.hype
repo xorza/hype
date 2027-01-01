@@ -81,12 +81,12 @@ impl Iterator for Names {
     type Item = String
 
     fn next(self: &mut Self) -> Option<String> {
-        self.texts.pop()
+        return self.texts.pop()
     }
 }
 
 fn first<I: Iterator>(held: Held<I>) -> Option<I.Item> {
-    match held.move() {
+    return match held.move() {
         .Empty => None,
         .One(item) => Some(item.move()),
         .More(first:, ..) => Some(first.move()),
@@ -101,7 +101,7 @@ impl<A, B> Iterator for Two<&A, &B> {
     type Item = &A
 
     fn next(self: &mut Self) -> Option<&A> {
-        Some(self.a)
+        return Some(self.a)
     }
 }
 
@@ -117,7 +117,7 @@ impl<I: Iterator> Peek<I> {
         if self.held is None {
             self.held = self.iter.next()
         }
-        self.held.as_ref()
+        return self.held.as_ref()
     }
 }
 
@@ -125,7 +125,7 @@ impl<I: Iterator> Iterator for Peek<I> {
     type Item = I.Item
 
     fn next(self: &mut Self) -> Option<I.Item> {
-        match replace(&mut self.held, None) {
+        return match replace(&mut self.held, None) {
             Some(item) => Some(item.move()),
             None => self.iter.next(),
         }
@@ -142,7 +142,7 @@ impl Iterator for Count {
             return None
         }
         self.at += 1
-        Some(self.at)
+        return Some(self.at)
     }
 }
 
@@ -156,7 +156,7 @@ impl Iterator for Digits {
             return None
         }
         self.left -= 1
-        Some("digit")
+        return Some("digit")
     }
 }
 
@@ -238,5 +238,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${peeks.a.held} ${peeks.b.held}")
     let twice = Made.twice(7_i32)
     Out.print("${Made.from_maker(6_i32).from} ${twice.a.from + twice.b.from}")
-    Ok(())
 }

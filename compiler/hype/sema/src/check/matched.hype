@@ -34,7 +34,7 @@ local fn settle_matched(checker: &mut Checker) -> Result<(), OutOfMemory> {
     let is_reported = hir.tys.iter().any(|ty| *ty == checker.error) ||
         hir.pat_tys.iter().any(|ty| *ty == checker.error)
     if is_reported {
-        return Ok(())
+        return
     }
     for nth in 0..checker.body.pending.matched.len() {
         match checker.body.pending.matched[nth] {
@@ -44,7 +44,6 @@ local fn settle_matched(checker: &mut Checker) -> Result<(), OutOfMemory> {
             .Total(pat) => settle_total(checker, pat)?,
         }
     }
-    Ok(())
 }
 
 /// The arms of a `match`, `expr`, cover every value, and each is reached.
@@ -75,7 +74,7 @@ fn settle_match(
         Wanted.Errors
     }
     if tys.iter().any(|ty| is_never_made(checker, *ty)) {
-        return Ok(())
+        return
     }
     let (errors:, coverage:) = coverage_of(checker, &arms, looped, &tys, wanted, at)?
     report(&mut checker.names, errors.move())?
@@ -86,18 +85,17 @@ fn settle_match(
         let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)?
         checker.names.error(.Pattern(.NonExhaustive(missing:, grows:, at:)))?.drop()
     }
-    Ok(())
 }
 
 /// The pattern `pat`, of a `let` or a loop, matches every value of its type.
 fn settle_total(checker: &mut Checker, pat: PatId) -> Result<(), OutOfMemory> {
     // Most are a name, which matches all there is.
     if checker.body.hir.pats[pat] is .Wild | .Binding(..) | .Lent(..) {
-        return Ok(())
+        return
     }
     let ty = checker.body.hir.pat_tys[pat]
     if is_never_made(checker, ty) {
-        return Ok(())
+        return
     }
     let at = checker.names.at(checker.body.hir.pat_nodes[pat])
     let pats = [pat]
@@ -108,7 +106,6 @@ fn settle_total(checker: &mut Checker, pat: PatId) -> Result<(), OutOfMemory> {
         let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)?
         checker.names.error(.Pattern(.Refutable(missing:, grows:, at:)))?.drop()
     }
-    Ok(())
 }
 
 /// The pattern `pat` of a `test` leaves some value out, but where it is `is_of_loop`.
@@ -120,7 +117,7 @@ fn settle_partial(
 ) -> Result<(), OutOfMemory> {
     let ty = checker.body.hir.pat_tys[pat]
     if is_never_made(checker, ty) {
-        return Ok(())
+        return
     }
     let at = checker.names.at(checker.body.hir.pat_nodes[pat])
     let pats = [pat]
@@ -130,7 +127,6 @@ fn settle_partial(
     if coverage is Some(Coverage(missing: None, ..)) && !is_of_loop {
         checker.names.error(.Pattern(.AlwaysMatches(test:, at:)))?.drop()
     }
-    Ok(())
 }
 
 /// What `arms` cover of the values of `tys`, and the errors of their patterns, which are in the order
@@ -160,7 +156,7 @@ fn coverage_of(
         Err(.OutOfMemory) => fail OutOfMemory(),
         Err(.TooComplex) => {
             errors.push(.PatternTooComplex(at))?
-            return Ok((errors: errors.move(), coverage: None))
+            return (errors: errors.move(), coverage: None)
         },
     }
     for Unreachable(side:, covered:) in &coverage.unreachable {
@@ -171,14 +167,13 @@ fn coverage_of(
             ),
         )?
     }
-    Ok((errors: errors.move(), coverage: Some(coverage.move())))
+    return (errors: errors.move(), coverage: Some(coverage.move()))
 }
 
 fn report(names: &mut Resolver, errors: Vec<PatternError>) -> Result<(), OutOfMemory> {
     for error in errors.move() {
         names.error(.Pattern(error))?.drop()
     }
-    Ok(())
 }
 
 /// A value that no pattern matches, by its name, and where the enum that may gain it is declared.
@@ -188,7 +183,7 @@ fn missing_of(
     grows: Option<DefId>,
 ) -> Result<(missing: Symbol, grows: Option<Location>), OutOfMemory> {
     let missing = names.program.symbols.intern(value)?
-    Ok((missing:, grows: grows.map(|def| names.program.def_location(def))))
+    return (missing:, grows: grows.map(|def| names.program.def_location(def)))
 }
 
 /// Whether `ty`, or what it refers to, is `Never` or one that is reported.

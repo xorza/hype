@@ -43,10 +43,10 @@ pub unsafe fn paths(
     info: Id,
 ) -> Result<Vec<String>, OutOfMemory> {
     let read = methods.drag.readObjectsForClasses_options_
-    Ok(unsafe {
+    return unsafe {
         let Asked(board:, classes:, options:) = asked_of(methods, info)
         paths_of(heap, methods, (read.call)(board, read.name, classes, options))?
-    })
+    }
 }
 
 /// The paths of a list of `NSURL`s, or of no list.
@@ -68,7 +68,7 @@ pub unsafe fn paths_of(
             }
         }
     }
-    Ok(paths.move())
+    return paths.move()
 }
 
 /// In the window, as AppKit counts it.

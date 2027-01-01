@@ -46,7 +46,6 @@ pub fn keep_lowered(
     } else {
         program.instances.keep_generic(program.heap, def, &mir)?
     }
-    Ok(())
 }
 
 /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
@@ -77,7 +76,7 @@ pub fn lower_body(
             is_bound_unread ||
             !hir.is_whole(program, signature.ret, &env) {
         program.assert_reported().drop()
-        return Ok(None)
+        return None
     }
     let program = &mut *checker.names.program
     if program.told.hir_dump is Some(_) && !program.is_brought(def) {
@@ -118,7 +117,7 @@ pub fn lower_body(
             editor.record.bodies.insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))?
         }
     }
-    Ok(if is_closure_wrong { None } else { mir.move() })
+    return if is_closure_wrong { None } else { mir.move() }
 }
 
 /// A body of `hir`, of the function `def`, as its `Mir`, where nothing is wrong with its
@@ -140,7 +139,7 @@ fn lower_checked(
     let file = program.def_file(def)
     let lowered = Lowerer.run(program, file, hir, root, env, .All)?
     if or_reported(prepare(program, &lowered.mir, def))? is Err(_) {
-        return Ok(None)
+        return None
     }
     // A body that neither moves nor ends a value has nothing to hold it to.
     let flow = if MovePaths.has_ends(program.heap, &lowered.mir)? {
@@ -211,5 +210,5 @@ fn lower_checked(
     for error in borrow_errors.move() {
         checker.names.error(error)?.drop()
     }
-    Ok(lowered_mir.move())
+    return lowered_mir.move()
 }

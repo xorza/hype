@@ -21,29 +21,29 @@ export struct Put {
 /// same order.
 export fn put(code: &Code, token: TokenId) -> Result<Option<Put>, OutOfMemory> {
     let hir = &code.body.hir
-    let binding = bound_at(code, token) else { return Ok(None) }
+    let binding = bound_at(code, token) else { return None }
     if hir.tables.bindings[binding].mutability == .Mutable {
-        return Ok(None)
+        return None
     }
     let declared = hir.tables.exprs.ids().find(|one| match hir.tables.exprs[*one] {
         .Let(pat:, ..) => hir.tables.pats[pat] == .Binding(binding),
         _ => false,
-    }) else { return Ok(None) }
-    let .Let(value: of, ..) = hir.tables.exprs[declared] else { return Ok(None) }
+    }) else { return None }
+    let .Let(value: of, ..) = hir.tables.exprs[declared] else { return None }
     // What it lends ends with the `let`, and would end with the statement that reads it.
     if is_taken_for_another(hir.tables.exprs[of]) || !code.may_leave(of)? {
-        return Ok(None)
+        return None
     }
     let statement = hir.tables.nodes[declared]
-    let .Let(value:, ..) = code.ast().node(statement) else { return Ok(None) }
+    let .Let(value:, ..) = code.ast().node(statement) else { return None }
     let Unstated(numbers:, is_placed:) = unstated(code, value)?
     if is_placed {
-        return Ok(None)
+        return None
     }
     let read_at = Uses.new(code, binding)?
     let moved = code.motion(of)?
     if read_at.exprs.is_empty() || !read_at.may_be(moved)? {
-        return Ok(None)
+        return None
     }
     let effects = code.effects_of(of)?
     let block = code.parents[declared]
@@ -56,9 +56,9 @@ export fn put(code: &Code, token: TokenId) -> Result<Option<Put>, OutOfMemory> {
             ),
         )?
     if is_apart {
-        return Ok(None)
+        return None
     }
-    Ok(Some(Put(statement:, value:, reads: read_at.reads()?, numbers: numbers.move())))
+    return Some(Put(statement:, value:, reads: read_at.reads()?, numbers: numbers.move()))
 }
 
 /// The binding that the name `token` declares. `None` where that is one for each turn of a `comptime for`.
@@ -75,7 +75,7 @@ fn bound_at(code: &Code, token: TokenId) -> Option<BindingId> {
         }
         found = Some(binding)
     }
-    found
+    return found
 }
 
 /// Whether nothing between the statement `declared` and `expr` tells a value there from one that is evaluated at
@@ -87,16 +87,16 @@ fn is_reached(
     moved: Motion,
 ) -> Result<bool, OutOfMemory> {
     let hir = &code.body.hir
-    let block = code.parents[declared] else { return Ok(false) }
+    let block = code.parents[declared] else { return false }
     mut parts = Vec<Part>.new(code.program.heap)
     mut child = expr
     loop {
         let parent = code.parents[child] else {
             // The body of a closure, which runs when it is called.
             if !moved.is_free() {
-                return Ok(false)
+                return false
             }
-            child = code.closure_of(child) else { return Ok(false) }
+            child = code.closure_of(child) else { return false }
             continue
         }
         parts.clear()
@@ -106,17 +106,17 @@ fn is_reached(
         for Part(part:, turn:) in &parts {
             if *part == child {
                 if *turn != .Once && !moved.is_free() {
-                    return Ok(false)
+                    return false
                 }
                 break
             }
             if is_after && !code.passes(moved, *part)? {
-                return Ok(false)
+                return false
             }
             is_after = is_after || *part == declared
         }
         if parent == block {
-            return Ok(true)
+            return true
         }
         child = parent
     }

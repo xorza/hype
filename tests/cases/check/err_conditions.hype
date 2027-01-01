@@ -14,8 +14,8 @@ impl File {
 }
 struct Pack { weight: u32 }
 
-fn find(id: u32) -> Option<i32> { Option.None }
-fn open(id: u32) -> Option<File> { Option.None }
+fn find(id: u32) -> Option<i32> { return Option.None }
+fn open(id: u32) -> Option<File> { return Option.None }
 
 // A pattern every value matches, one by itself and one after others.
 fn total(id: u32) {

@@ -53,7 +53,7 @@ pub fn join_ways_out(
     ways.find(heap, end)?
     ways.leave_out(heap)?
     let WaysOut(mir:, ..) = ways.move()
-    Ok(mir.move())
+    return mir.move()
 }
 
 /// Gives each drop that comes after a statement a block of its own, as the statement may be what one way out has alone.
@@ -66,7 +66,6 @@ fn split(mir: &mut Mir) -> Result<(), OutOfMemory> {
             mir.blocks[id].terminator = .Goto(apart)
         }
     }
-    Ok(())
 }
 
 impl WaysOut {
@@ -93,14 +92,13 @@ impl WaysOut {
                 self.settle(block, end)?
             }
         }
-        Ok(())
     }
 
     /// Finds what stands for `block`, where that is known of each block it leads to but those a loop leads back to.
     fn settle(self: &mut Self, block: BlockId, end: NodeId) -> Result<(), OutOfMemory> {
         // No other stands for the one that the function starts at.
         if block == ENTRY || !self.only_ends(block) {
-            return Ok(())
+            return
         }
         let hash = self.hash_of(block)
         let first = self.by_hash.get(&hash).map(|found| *found)
@@ -109,13 +107,12 @@ impl WaysOut {
             if self.is_same(block, other) {
                 self.stands[block.index()] = Some(other)
                 self.mir.blocks[other].node = end
-                return Ok(())
+                return
             }
             found = self.earlier[other.index()]
         }
         self.earlier[block.index()] = first
         self.by_hash.insert(hash, block)?.drop()
-        Ok(())
     }
 
     fn stand(self: &Self, block: BlockId) -> BlockId {
@@ -262,7 +259,6 @@ impl WaysOut {
         self.mir.cases = cases.move()
         self.mir.statements.truncate(len)
         self.mir.nodes.truncate(len)
-        Ok(())
     }
 }
 
@@ -294,7 +290,7 @@ fn left_by(heap: Heap, count: usize) -> Result<Mir, OutOfMemory> {
     builder.enter(turn)?
     builder.end(.Goto(turn), NodeId.new(2))?
     let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))?
-    Ok(mir.move())
+    return mir.move()
 }
 
 @when(test)

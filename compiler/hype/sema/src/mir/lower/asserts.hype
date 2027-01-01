@@ -48,7 +48,7 @@ local fn lower_assert(
         let kind = PanicKind.Assertion
         lowerer.builder.end(.Assert(cond:, kind:, next:), node)?
         lowerer.builder.enter(next)?
-        return Ok(())
+        return
     })
     let bool_ty = lowerer.program.types.intern(.Bool)?
     let holds = temp(lowerer, bool_ty, cond_node)?
@@ -94,7 +94,7 @@ local fn lower_assert(
     call_item(lowerer, failed_at, NO_ARGS, mark, dest, node)?
     exit_to(lowerer, made, node)?
     lowerer.builder.end(.Goto(next), node)?
-    lowerer.builder.enter(next)
+    lowerer.builder.enter(next)?
 }
 
 /// A side of a comparison, `side` of the type `ty`, as the `&dyn Show` it is printed through:
@@ -135,7 +135,7 @@ fn shown_side(
     let reference_ty = lowerer.lent_ty(shown_ty)?
     let shown = temp(lowerer, reference_ty, node)?
     lowerer.builder.push(shown, .Erase(operand: reference, ty: shown_ty), node)?
-    Ok(Operand.Copy(shown))
+    return Operand.Copy(shown)
 }
 
 /// A reference to a local of its own that holds `value`, of the type `ty`, which is copied.
@@ -150,7 +150,7 @@ fn lent_copy(
     let lent_ty = lowerer.lent_ty(ty)?
     let lent = temp(lowerer, lent_ty, node)?
     lowerer.lend_to(lent, copy, node, node)?
-    Ok(Operand.Copy(lent))
+    return Operand.Copy(lent)
 }
 
 /// Where `call` is, as a line a panic there prints starts with it.
@@ -160,13 +160,13 @@ fn panic_place(lowerer: &mut Lowerer, heap: Heap, call: ExprId) -> Result<Operan
     let place = program.node_location(lowerer.file, node)
     let place = run_place(program, place).panicked(heap)?
     let place = Value.Text(program.symbols.intern(&place)?)
-    Ok(Operand.Const(program.types.values.intern(place)?))
+    return Operand.Const(program.types.values.intern(place)?)
 }
 
 /// The comparison that `cond` is, where it is one.
 fn comparison_of(lowerer: &Lowerer, cond: ExprId) -> Option<Comparison> {
     let hir = lowerer.hir
-    match hir.tables.exprs[cond] {
+    return match hir.tables.exprs[cond] {
         .Binary(op:, lhs:, rhs:) if op.is_comparison() =>
             Some(Comparison(op:, sides: [lhs, rhs], by: .Operator)),
         .Call(callee:, generics:, args:) => {
@@ -196,5 +196,5 @@ local fn lower_panic(
         panic("a library's `panic` is declared with it")
     }
     let callee = Callee.Item(def:, args: NO_ARGS)
-    lowerer.builder.call(callee, &[place, message], dest, lowerer.hir.tables.nodes[call])
+    lowerer.builder.call(callee, &[place, message], dest, lowerer.hir.tables.nodes[call])?
 }

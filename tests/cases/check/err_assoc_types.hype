@@ -51,7 +51,7 @@ struct Down { left: i32 }
 
 impl Iterator for Down {
     type Item = Str
-    fn next(self: &mut Self) -> Option<Str> { None }
+    fn next(self: &mut Self) -> Option<Str> { return None }
 }
 
 impl IntoIterator for Down {
@@ -63,7 +63,7 @@ struct Wrapped<I> { inner: I }
 
 impl<I: Iterator> Iterator for Wrapped<I> {
     type Item = I.Item
-    fn next(self: &mut Self) -> Option<I.Item> { self.inner.next() }
+    fn next(self: &mut Self) -> Option<I.Item> { return self.inner.next() }
 }
 
 impl<I> IntoIterator for Wrapped<I> {
@@ -169,7 +169,7 @@ trait Wrong {
 
 impl<I: Iterator> Wrong for I {
     type Out = i32
-    fn wrong(self: &Self) -> Option<u8> { None }
+    fn wrong(self: &Self) -> Option<u8> { return None }
 }
 
 fn pair_of<P: Paired>(from: &P) -> P.Out { from.paired() }
@@ -205,7 +205,7 @@ fn other<S: Set>(a: S.Other) { a.go() }
 
 // What a type without the trait has for its associated type is not told of: that it has not the trait
 // is, once.
-fn first_of<I: Iterator>(from: &mut I) -> Option<I.Item> { from.next() }
+fn first_of<I: Iterator>(from: &mut I) -> Option<I.Item> { return from.next() }
 
 fn of_none(row: &mut Row, text: Text) {
     let a: i32 = first_of(row)
@@ -269,5 +269,5 @@ impl IntoIterator for Already {
 
 impl Iterator for Already {
     type Item = i32
-    fn next(self: &mut Self) -> Option<i32> { None }
+    fn next(self: &mut Self) -> Option<i32> { return None }
 }

@@ -27,7 +27,7 @@ impl Texts {
         let size = pointers + len
         let block = unsafe { heap_alloc(size, align_of<*mut u8>()) } else { fail OutOfMemory() }
         let bytes = unsafe { from_parts_mut(block.add(pointers), len) }
-        Ok(Texts(starts: block.cast(), count: 0, writer: Utf8Writer.new(bytes), size:))
+        return Texts(starts: block.cast(), count: 0, writer: Utf8Writer.new(bytes), size:)
     }
 
     unsafe fn give_back(self: Self) {
@@ -67,7 +67,7 @@ local unsafe fn args_and_vars(
             args.move().give_back()
             fail why
         }
-        Ok((args: args.move(), vars:))
+        return (args: args.move(), vars:)
     }
 }
 
@@ -106,7 +106,7 @@ local unsafe fn args_of(line: *u16) -> Result<Texts, OutOfMemory> {
             at = read_arg(at, &mut texts)
             texts.end()
         }
-        Ok(texts.move())
+        return texts.move()
     }
 }
 
@@ -176,7 +176,7 @@ local unsafe fn vars_of(from: *u16) -> Result<*mut Option<*mut u8>, OutOfMemory>
         }
         let starts: *mut Option<*mut u8> = texts.starts.cast()
         starts.add(count).write(None)
-        Ok(starts)
+        return starts
     }
 }
 

@@ -36,16 +36,14 @@ async fn main{Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches}
     heap: Heap,
 ) -> Result<u8, WatchError> {
     let rerun = Rerun.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap)?)
+        return stop.tell{Out, Terminal}(heap)?
     }
     if rerun.command.is_empty() {
         let error = UsageError.Other(
             String.from(heap, "there is no command: it stands after `--`")?,
         )
-        return Ok(
-            Stop.Wrong(error: error.move(), command: String.from(heap, ABOUT.name)?)
-                .tell{Out, Terminal}(heap)?,
-        )
+        return Stop.Wrong(error: error.move(), command: String.from(heap, ABOUT.name)?)
+            .tell{Out, Terminal}(heap)?
     }
     let signals = Signals.listen()
     defer signals.move().close{Signals}()
@@ -60,7 +58,7 @@ async fn main{Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches}
             async || signals.wait{Signals}().await(),
         ).await()
         if asked is Ok(_) {
-            return Ok(0)
+            return 0
         }
         let changes = changes.move()?
         for change in &changes {
@@ -85,17 +83,17 @@ async fn run{Env, Fs, Out, Processes, Tasks}(
     let words = words.as_slice()
     let program = match find_program{Env, Fs}(heap, words[0]) {
         Ok(Some(program)) => program.move(),
-        Ok(None) => return Ok(Out.print("${words[0]}: there is no such program")),
-        Err(why) => return Ok(Out.print("${why}")),
+        Ok(None) => return Out.print("${words[0]}: there is no such program"),
+        Err(why) => return Out.print("${why}"),
     }
     let ended: Result<Ended, IoError> = Tasks.blocking(|| {
-        Child.start{Processes}(&Command(program: &program, args: &words[1..]))?.wait{Processes}()
+        return Child.start{Processes}(&Command(program: &program, args: &words[1..]))?
+            .wait{Processes}()?
     }).await()
     match ended {
         Ok(ended) => Out.print("${words[0]}: ${ended}"),
         Err(why) => Out.print("${words[0]}: ${why}"),
     }
-    Ok(())
 }
 
 fn texts(heap: Heap, of: &Vec<String>) -> Result<Vec<&Str>, OutOfMemory> {
@@ -103,5 +101,5 @@ fn texts(heap: Heap, of: &Vec<String>) -> Result<Vec<&Str>, OutOfMemory> {
     for text in of {
         texts.push(text)?
     }
-    Ok(texts.move())
+    return texts.move()
 }

@@ -52,18 +52,16 @@ impl Document {
         text: &Str,
     ) -> Result<Option<Document>, OutOfMemory> {
         let path = uri.path_of(heap, named)?
-        Ok(
-            Some(
-                Document(
-                    source: (source(heap, named, text)? else { return Ok(None) }),
-                    version:,
-                    kind: kind_by_name(named),
-                    place: match path.move() {
-                        Some(path) => .Asked(path.move()),
-                        None => .NoPath,
-                    },
-                    is_new: true,
-                ),
+        return Some(
+            Document(
+                source: (source(heap, named, text)? else { return None }),
+                version:,
+                kind: kind_by_name(named),
+                place: match path.move() {
+                    Some(path) => .Asked(path.move()),
+                    None => .NoPath,
+                },
+                is_new: true,
             ),
         )
     }
@@ -75,10 +73,10 @@ impl Document {
         version: Option<i32>,
         text: &Str,
     ) -> Result<Option<()>, OutOfMemory> {
-        self.source = (source(heap, self.source.name(), text)? else { return Ok(None) })
+        self.source = (source(heap, self.source.name(), text)? else { return None })
         self.version = version
         self.is_new = true
-        Ok(Some(()))
+        return Some(())
     }
 
     /// Takes its one path from the root, whose URI is `uri`.
@@ -131,12 +129,12 @@ impl Document {
 
     /// The URI of its real path, where that is known.
     pub fn uri(self: &Self) -> Option<&Str> {
-        if &self.place is .Known(uri:, ..) { Some(uri) } else { None }
+        return if &self.place is .Known(uri:, ..) { Some(uri) } else { None }
     }
 
     /// The folder of what it is checked in, where that is a workspace or a package.
     pub fn folder(self: &Self) -> Option<&Str> {
-        if &self.place is .Known(home: .Folder(folder), ..) { Some(folder) } else { None }
+        return if &self.place is .Known(home: .Folder(folder), ..) { Some(folder) } else { None }
     }
 
     pub fn is_in(self: &Self, folder: &Str) -> bool {
@@ -152,8 +150,8 @@ fn kind_by_name(uri: &Str) -> FileKind {
 }
 
 fn source(heap: Heap, uri: &Str, text: &Str) -> Result<Option<SourceFile>, OutOfMemory> {
-    match SourceFile.new(heap, String.from(heap, uri)?, String.from(heap, text)?) {
-        Ok(source) => Ok(Some(source.move())),
-        Err(_) => Ok(None),
+    return match SourceFile.new(heap, String.from(heap, uri)?, String.from(heap, text)?) {
+        Ok(source) => Some(source.move()),
+        Err(_) => None,
     }
 }

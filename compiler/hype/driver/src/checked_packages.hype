@@ -58,7 +58,7 @@ impl ReadPackages {
     ) -> Result<ReadPackages, LoadError> {
         let texts = PackageTexts.read{Loading}(heap, graph, .Needed)?
         let keys = made.keys(graph, &texts, target, tests)?
-        Ok(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
+        return ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move())
     }
 
     /// Checks the packages, which `graph` was asked for, as one program, and prints what there is to tell. `bodies` are those
@@ -97,16 +97,14 @@ impl ReadPackages {
         let error_count = session.report(page{Terminal}(), &mut report)?
         tell{Out}(&report)
         if error_count > 0 {
-            return Ok(None)
+            return None
         }
-        Ok(
-            Some(
-                CheckedPackages(
-                    session: session.move(),
-                    roots: roots.move(),
-                    is_silent: report.is_empty(),
-                    keys: keys.move(),
-                ),
+        return Some(
+            CheckedPackages(
+                session: session.move(),
+                roots: roots.move(),
+                is_silent: report.is_empty(),
+                keys: keys.move(),
             ),
         )
     }
@@ -125,7 +123,6 @@ impl ReadPackages {
             warning.render(session.program.sources.files(), page{Terminal}(), &mut told)?
         }
         tell{Out}(&told)
-        Ok(())
     }
 
     /// Checks the packages, as [`check`](Self.check) does, whatever is wrong with them.
@@ -156,7 +153,7 @@ impl ReadPackages {
             drive.append_hir(&mut session.program, out)?
         }
         made.keep_proofs(&keys, &session.program)?
-        Ok((session: session.move(), roots: roots.move(), keys: keys.move()))
+        return (session: session.move(), roots: roots.move(), keys: keys.move())
     }
 }
 
@@ -175,16 +172,16 @@ impl CheckedPackages {
     ) -> Result<Option<BuiltProgram>, OutOfMemory> {
         lay_out_frames_of(&mut self.session.program, self.roots[nth])?
         let program = &self.session.program
-        match executable.write(heap, program, entry, output, verify, forms) {
+        return match executable.write(heap, program, entry, output, verify, forms) {
             Ok(built) => {
                 made.keep_program(&self.keys, nth, &built)?
-                Ok(Some(built.move()))
+                Some(built.move())
             },
             Err(error) => {
                 mut told = String.new(heap)
                 error.render(heap, program, page{Terminal}(), &mut told)?
                 tell{Out}(&told)
-                Ok(None)
+                None
             },
         }
     }

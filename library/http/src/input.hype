@@ -25,7 +25,7 @@ pub enum LineError {
 impl<A: Alloc> Input<A> {
     /// One with a room for so many bytes, as the longest that is read at once.
     pub fn new(alloc: A, capacity: usize) -> Result<Input<A>, OutOfMemory> {
-        Ok(Input(room: Vec.filled(alloc, capacity, 0)?, start: 0, end: 0, scanned: 0))
+        return Input(room: Vec.filled(alloc, capacity, 0)?, start: 0, end: 0, scanned: 0)
     }
 
     pub fn is_empty(self: &Self) -> bool {
@@ -79,14 +79,14 @@ impl<A: Alloc> Input<A> {
                 if self.scanned == 0 || bytes[self.scanned - 1] != CR {
                     fail .BareEnd
                 }
-                return Ok(true)
+                return true
             }
             self.scanned += 1
         }
         if bytes.len() == self.room.len() {
             fail .TooLong
         }
-        Ok(false)
+        return false
     }
 
     /// The line that `has_line` found, without its end.

@@ -8,22 +8,22 @@ use sema.code.tested.{TestedArm, two_arms}
 use syntax.node.NodeId
 
 pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
-    let form = TestForm.new(asked, |node| node is .Match(..)) else { return Ok(None) }
-    let arms = two_arms(form.code, form.node)? else { return Ok(None) }
+    let form = TestForm.new(asked, |node| node is .Match(..)) else { return None }
+    let arms = two_arms(form.code, form.node)? else { return None }
     let ast = form.ast()
     let (value:, first:, second:) = match ast.node(form.node) {
         .Match(scrutinees:, arms:) =>
             (value: ast.list(scrutinees)[0], first: ast.list(arms)[0], second: ast.list(arms)[1]),
-        _ => return Ok(None),
+        _ => return None,
     }
-    let is_first = tests_first(&arms.first, &arms.second) else { return Ok(None) }
+    let is_first = tests_first(&arms.first, &arms.second) else { return None }
     let (tested:, other:) = if is_first {
         (tested: first, other: second)
     } else {
         (tested: second, other: first)
     }
-    let (pattern:, then:) = (parts_of(&form, tested) else { return Ok(None) })
-    let (pattern: _, then: otherwise) = (parts_of(&form, other) else { return Ok(None) })
+    let (pattern:, then:) = (parts_of(&form, tested) else { return None })
+    let (pattern: _, then: otherwise) = (parts_of(&form, other) else { return None })
     mut written = Rewritten.new(&form)
     written.text("if ")?
     // A `bool` is its own test.
@@ -56,7 +56,7 @@ pub fn write_if(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutO
         }
     }
     written.move().put(.If(condition: value, then:, otherwise: Some(otherwise)), rewrite)?
-    Ok(Some(()))
+    return Some(())
 }
 
 /// Whether the pattern of the first arm is the one to test, and not that of the second. `None` where neither may be: an `else`
@@ -69,14 +69,14 @@ fn tests_first(first: &TestedArm, second: &TestedArm) -> Option<bool> {
         return None
     }
     // It is asked for first, so none that it matches may be the other's.
-    match first.test.matched, second.test.matched {
+    return match first.test.matched, second.test.matched {
         .Variant(nth:, ..), .Variant(nth: other, ..) if nth != other => Some(false),
         _, _ => None,
     }
 }
 
 fn parts_of(form: &TestForm, arm: NodeId) -> Option<(pattern: NodeId, then: NodeId)> {
-    match form.ast().node(arm) {
+    return match form.ast().node(arm) {
         .Arm(patterns:, value:, ..) => Some((pattern: form.ast().list(patterns)[0], then: value)),
         _ => None,
     }

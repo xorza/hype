@@ -171,13 +171,13 @@ impl Split {
 /// What a logarithm gives where there is none, or an infinite one.
 fn of_no_split(value: f32) -> Option<f32> {
     if value == 0.0 {
-        Some(-INFINITE32)
+        return Some(-INFINITE32)
     } else if value < 0.0 {
-        Some(NAN32)
+        return Some(NAN32)
     } else if value < INFINITE32 {
-        None
+        return None
     } else {
-        Some(value)
+        return Some(value)
     }
 }
 

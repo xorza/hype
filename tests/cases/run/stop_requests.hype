@@ -28,7 +28,8 @@ comptime ENDED: Ended = if target.os == Os.Windows {
 }
 
 fn started{Processes}(program: &Str, args: &[&Str]) -> Result<Ended, IoError> {
-    Child.start{Processes}(&Command(program:, args:, streams: Streams.Shared))?.wait{Processes}()
+    return Child.start{Processes}(&Command(program:, args:, streams: Streams.Shared))?
+        .wait{Processes}()?
 }
 
 unsafe extern fn AllocConsole() -> i32
@@ -54,7 +55,6 @@ async fn is_asked{Signals, Tasks}(stop: &StopRequest) -> bool {
 
 async fn waited{Signals}(stop: &StopRequest) -> Result<(), WaitError> {
     stop.wait{Signals}().await()?
-    Ok(())
 }
 
 async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &Str) -> u8 {
@@ -177,7 +177,9 @@ impl Signals for Asks {
     }
 
     async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
-        if number == 5 { Ok(()) } else { fail .Stopped }
+        if number != 5 {
+            fail .Stopped
+        }
     }
 
     fn end(self: &Self, number: usize) {
@@ -189,7 +191,7 @@ async fn main{Env, Out, Processes, Signals, Tasks}() -> Result<u8, IoError> {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     let this = args[0]
     if args.len() > 1 {
-        return Ok(kid(this, args[1], args[2]).await())
+        return kid(this, args[1], args[2]).await()
     }
     assert(started(this, &["nobody", SURE])? == ENDED)
     assert(started(this, &["listens", SURE])? == Ended.Exited(7))
@@ -216,5 +218,5 @@ async fn main{Env, Out, Processes, Signals, Tasks}() -> Result<u8, IoError> {
         Out.print("another: ${stop.wait{Signals}().await() is Ok(_)}")
         stop.move().close{Signals}()
     }
-    Ok(0)
+    return 0
 }

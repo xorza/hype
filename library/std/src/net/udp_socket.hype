@@ -18,12 +18,12 @@ impl UdpSocket {
     /// The next message, written to `into` from its start, once one comes. One that `into` has no room for is
     /// lost, and gives `TooLong`.
     export async fn receive{Net}(self: &Self, into: &mut [u8]) -> Result<Received, NetError> {
-        self.net.receive(self.number, into).await()
+        return self.net.receive(self.number, into).await()?
     }
 
     /// Sends one message. None is told of that does not come.
     export async fn send{Net}(self: &Self, bytes: &[u8], to: Address) -> Result<(), NetError> {
-        self.net.send(self.number, bytes, to.reached()).await()
+        self.net.send(self.number, bytes, to.reached()).await()?
     }
 
     export fn close{Net}(self: Self) {

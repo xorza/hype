@@ -63,23 +63,21 @@ impl<A: Alloc> Mux<A> {
             transport.move().close()
             fail error
         }
-        Ok(
-            Mux(
-                transport: transport.move(),
-                end:,
-                session: Monitor.new(session.move()),
-                reading: reading.move(),
-                writing: writing.move(),
-                reading_pace: end.pace(),
-                writing_pace: end.pace(),
-                heard_at_ns: Atomic.new(now.ns),
-            ),
+        return Mux(
+            transport: transport.move(),
+            end:,
+            session: Monitor.new(session.move()),
+            reading: reading.move(),
+            writing: writing.move(),
+            reading_pace: end.pace(),
+            writing_pace: end.pace(),
+            heard_at_ns: Atomic.new(now.ns),
         )
     }
 
     /// A place for one more request of a client's, if there is one.
     pub fn reserve(self: &Self) -> Result<Option<usize>, OutOfMemory> {
-        self.session.lock(|session| session.reserve())
+        return self.session.lock(|session| session.reserve())?
     }
 
     /// Waits until it is known how many requests may go out over it.
@@ -88,7 +86,7 @@ impl<A: Alloc> Mux<A> {
             Some(Ok(()))
         } else {
             None
-        }).await()
+        }).await()?
     }
 
     pub fn is_settled(self: &Self) -> bool {
@@ -107,7 +105,7 @@ impl<A: Alloc> Mux<A> {
                 fail .Net(.Stopped)
             }
         }
-        Ok(self.session.look(|session| session.is_open()))
+        return self.session.look(|session| session.is_open())
     }
 
     pub fn heard_at(self: &Self) -> Instant {
@@ -128,9 +126,9 @@ impl<A: Alloc> Mux<A> {
     ) -> Result<(), HttpError> {
         let count = self.write_of(place, |session| {
             session.ask(place, head)?
-            session.put(place, first)
+            return session.put(place, first)?
         }).await()?
-        self.write(place, &first[count..]).await()
+        self.write(place, &first[count..]).await()?
     }
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on, and from each that says that it is
@@ -149,7 +147,7 @@ impl<A: Alloc> Mux<A> {
             } else {
                 self.wait(&self.reading_pace, 0, &mut next).await()?
             }
-            return Ok(head.move() else { continue })
+            return head.move() else { continue }
         }
     }
 
@@ -175,7 +173,7 @@ impl<A: Alloc> Mux<A> {
         loop {
             let awaited = self.session.wait(|session| {
                 let awaited = session.awaited()
-                if awaited == .Any { None } else { Some(awaited) }
+                return if awaited == .Any { None } else { Some(awaited) }
             }).await() catch _ { return }
             let time = match awaited {
                 .Nothing => return,
@@ -188,7 +186,6 @@ impl<A: Alloc> Mux<A> {
                 } else {
                     Some(())
                 }).await()?
-                Ok(())
             }).await()
             changed catch error {
                 self.break_off(error)
@@ -207,7 +204,7 @@ impl<A: Alloc> Mux<A> {
 
     /// Why it broke off, where that was no end between two requests.
     pub fn broken_by(self: &Self) -> Option<HttpError> {
-        self.session.look(|session| session.broken_by())
+        return self.session.look(|session| session.broken_by())
     }
 
     /// The next request, or `None` once none comes any more. Once the server is to stop those are left that have come.
@@ -226,7 +223,9 @@ impl<A: Alloc> Mux<A> {
             return None
         }
         self.session.lock(|session| session.end_soon())
-        self.begun(self.session.wait(|session| session.next_request()).await() catch _ { None })
+        return self.begun(self.session.wait(|session| session.next_request()).await() catch _ {
+            None
+        })
     }
 
     /// Measures the pace anew where no other request goes on beside this one.
@@ -235,7 +234,7 @@ impl<A: Alloc> Mux<A> {
             self.reading_pace.restart()
             self.writing_pace.restart()
         }
-        next
+        return next
     }
 
     /// Writes the start of an answer with the first of its body.
@@ -250,9 +249,9 @@ impl<A: Alloc> Mux<A> {
         let head = ReplyHead(status:, headers:, length:, now: Clock.time())
         let count = self.write_of(place, |session| {
             session.reply(place, &head)?
-            session.put(place, first)
+            return session.put(place, first)?
         }).await()?
-        self.write(place, &first[count..]).await()
+        self.write(place, &first[count..]).await()?
     }
 
     /// Says that no more is written, before it is closed, and waits for so long until the client has read that, as what it did not
@@ -268,7 +267,7 @@ impl<A: Alloc> Mux<A> {
                 Err(error) => Err(error),
             }
             self.reading.try_send(input.move()).drop()
-            result
+            result?
         }).await()
         parted.drop()
     }
@@ -291,7 +290,7 @@ impl<A: Alloc> Mux<A> {
             }
             let count = result?
             self.reading_pace.count(count)
-            return Ok(count)
+            return count
         }
     }
 
@@ -302,7 +301,7 @@ impl<A: Alloc> Mux<A> {
 
     /// How many bytes of the body are to be read yet, where that is known.
     pub fn left(self: &Self, place: usize) -> Option<u64> {
-        self.session.look(|session| session.left(place))
+        return self.session.look(|session| session.left(place))
     }
 
     /// The trailers of the body, which was read to its end.
@@ -311,7 +310,7 @@ impl<A: Alloc> Mux<A> {
         place: usize,
         alloc: B,
     ) -> Result<Headers<B>, OutOfMemory> {
-        self.session.look(|session| session.trailers(place, alloc))
+        return self.session.look(|session| session.trailers(place, alloc))?
     }
 
     /// Writes more of the body.
@@ -326,7 +325,6 @@ impl<A: Alloc> Mux<A> {
             let count = self.write_of(place, |session| session.put(place, left)).await()?
             left = &left[count..]
         }
-        Ok(())
     }
 
     /// Writes the end of the message.
@@ -335,7 +333,7 @@ impl<A: Alloc> Mux<A> {
         place: usize,
         trailers: Option<HeaderView>,
     ) -> Result<(), HttpError> {
-        self.write_of(place, |session| session.finish(place, trailers)).await()
+        self.write_of(place, |session| session.finish(place, trailers)).await()?
     }
 
     /// Ends a request, read or not. What the other end is told of it goes out with the next write of any.
@@ -352,14 +350,14 @@ impl<A: Alloc> Mux<A> {
         take: &mut fn(&mut Session<A>) -> Option<Result<R, HttpError>> + Send,
     ) -> Result<R, HttpError> {
         if self.session.lock(|session| take(session)) is Some(result) {
-            return result.move()
+            return result.move()?
         }
         let result = pace.wait(going, async || self.wait_long(take).await()).await()
         let is_silent = Clock.now() - self.heard_at() >= self.end.message_limits().piece_time
         if is_late(&result) && is_silent && !self.is_held_up() {
             self.session.lock(|session| session.end_soon())
         }
-        result
+        return result.move()?
     }
 
     async fn wait_long<R: Send>{Web}(
@@ -375,14 +373,14 @@ impl<A: Alloc> Mux<A> {
             Ok(result) => Some(result.move()),
             Err(_) => None,
         }
-        let input = left.move() catch _ { return taken.move() else { fail .Net(.Stopped) } }
+        let input = left.move() catch _ { return (taken.move() else { fail .Net(.Stopped) })? }
         mut input = input.move()
         let result = match taken.move() {
             Some(result) => result.move(),
             None => self.read_until(&mut input, take).await(),
         }
         self.reading.try_send(input.move()).drop()
-        result
+        return result.move()?
     }
 
     /// Reads for all until `take` gives something, by what comes or by what another task does, and writes what is left meanwhile, so
@@ -402,10 +400,10 @@ impl<A: Alloc> Mux<A> {
         ).await()
         let (left:, ..) = both.move()
         if left.move() is Ok(result) {
-            return result.move()
+            return result.move()?
         }
         // Where the connection has ended that is what it gives, unless this task is stopped.
-        self.session.lock(|session| take(session)) else { fail .Net(.Stopped) }
+        return (self.session.lock(|session| take(session)) else { fail .Net(.Stopped) })?
     }
 
     /// Reads until it is stopped, or the connection ends.
@@ -435,7 +433,6 @@ impl<A: Alloc> Mux<A> {
         let now = Clock.time()
         let used = self.session.lock(|session| session.hear(input.bytes(), now))
         input.pass(used)
-        Ok(())
     }
 
     /// Writes what is to go out that nobody is about to write, until the connection is over.
@@ -456,7 +453,7 @@ impl<A: Alloc> Mux<A> {
     }
 
     async fn flush{Clock, Net, Tasks}(self: &Self) -> Result<(), HttpError> {
-        self.write_by(|_| Ok(())).await()
+        self.write_by(|_| Ok(())).await()?
     }
 
     /// What `put` gives, which puts out frames of the message at `place`, once they are written.
@@ -465,13 +462,13 @@ impl<A: Alloc> Mux<A> {
         place: usize,
         put: fn(&mut Session<A>) -> Result<R, HttpError>,
     ) -> Result<R, HttpError> {
-        Ok(self.write_by(put.move()).await() catch error {
+        return self.write_by(put.move()).await() catch error {
             // What is of the wrong length was not put out.
             if error == .BodyLength {
                 fail error
             }
             fail self.gave_up_on(place, error)
-        })
+        }
     }
 
     /// Ends a message of which a write failed or was stopped, as nobody knows how much of it is on its way, and gives why.
@@ -497,7 +494,7 @@ impl<A: Alloc> Mux<A> {
             })
             fail error
         }
-        result
+        return result.move()?
     }
 
     async fn write_out{Clock, Net, Tasks}(
@@ -516,7 +513,7 @@ impl<A: Alloc> Mux<A> {
                 &self.writing_pace,
             ).await()?
             if outgoing.bytes.is_empty() {
-                return Ok(())
+                return
             }
         }
     }
@@ -529,7 +526,7 @@ impl<A: Alloc> Mux<A> {
         self: &Self,
         alloc: B,
     ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
-        self.transport.peer_certificates(alloc)
+        return self.transport.peer_certificates(alloc)?
     }
 
     pub fn close{Net}(self: Self) {
@@ -555,5 +552,5 @@ fn parts<A: Alloc>(
     reading.try_send(Input.new(alloc, ROOM)?).drop()
     let writing = Channel<Outgoing<A>>.new(alloc, 1)?
     writing.try_send(Outgoing(bytes: Vec.new(alloc), done: 0)).drop()
-    Ok((session: session.move(), reading: reading.move(), writing: writing.move()))
+    return (session: session.move(), reading: reading.move(), writing: writing.move())
 }

@@ -4,7 +4,7 @@ Package(name: "corpus.let_else", version: "0.1.0")
 enum Shape { Circle(r: i32), Named(name: String), Empty }
 
 fn made(heap: Heap) -> Result<Shape, OutOfMemory> {
-    Ok(Shape.Named(String.from(heap, "a")?))
+    return Shape.Named(String.from(heap, "a")?)
 }
 
 fn after(heap: &Heap) { }
@@ -13,10 +13,10 @@ fn after(heap: &Heap) { }
 fn taken(heap: Heap) -> Result<String, OutOfMemory> {
     let .Named(name) = made(heap)? else {
         after(&heap)
-        return Ok(String.new(heap))
+        return String.new(heap)
     }
     after(&heap)
-    Ok(name.move())
+    return name.move()
 }
 
 // A place is read, and each side of an `|` tried.

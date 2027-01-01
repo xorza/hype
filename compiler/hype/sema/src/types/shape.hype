@@ -30,7 +30,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Stopped> {
     if program.adts.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
         return match &program.defs.struct_fields[*shape] {
             .Done(fields) => match fields {
-                Ok(_) => Ok(*shape),
+                Ok(_) => *shape,
                 Err(reported) => fail .Reported(*reported),
             },
             .Running | .Pending => {
@@ -62,8 +62,8 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Stopped> {
     }
     program.told.in_instance(instance, start)?
     program.defs.struct_fields[shape] = .Done(fields)
-    match fields {
-        Ok(_) => Ok(shape),
+    return match fields {
+        Ok(_) => shape,
         Err(reported) => fail .Reported(reported),
     }
 }
@@ -74,16 +74,16 @@ local fn held_fields(program: &mut Program, ty: TyId) -> Result<Option<Run>, Out
     let .Adt(def:, ..) = program.types[ty] else { panic("a field is a struct's or an enum's") }
     if !is_derived(program, def) {
         settle_fields(program, def)?
-        return Ok(adt_fields(program, def))
+        return adt_fields(program, def)
     }
     if !is_concrete(program, ty) {
-        return Ok(None)
+        return None
     }
     let shape = (match or_reported(shape(program, ty))? {
         Ok(value) => Some(value),
         Err(_) => None,
-    }) else { return Ok(None) }
-    Ok(adt_fields(program, shape))
+    }) else { return None }
+    return adt_fields(program, shape)
 }
 
 /// Whether which fields `ty` has is known once its arguments are: a derived struct's, in whose

@@ -10,16 +10,16 @@ use names.Names
 /// `write(fd, bytes, len)` gives -1 where it failed.
 local fn write(asm: &mut A64Assembler, names: &mut Names, fd: u64) -> Result<(), OutOfMemory> {
     asm.mov_imm(X0, fd)?
-    asm.call_import(names.import("write", None)?, None)
+    asm.call_import(names.import("write", None)?, None)?
 }
 
 /// `exit(status)`, which first writes what C's functions hold of their files. The status is in `x0`, whose
 /// low byte the system takes.
 local fn exit(asm: &mut A64Assembler, names: &mut Names) -> Result<(), OutOfMemory> {
-    asm.call_import(names.import("exit", None)?, None)
+    asm.call_import(names.import("exit", None)?, None)?
 }
 
 /// `_exit(status)`, which ends the program at once: other threads may still use what `exit` ends.
 local fn exit_at_once(asm: &mut A64Assembler, names: &mut Names) -> Result<(), OutOfMemory> {
-    asm.call_import(names.import("_exit", None)?, None)
+    asm.call_import(names.import("_exit", None)?, None)?
 }

@@ -18,7 +18,7 @@ impl BackBits {
             return None
         }
         let used = u64.from(bytes[end - 1].leading_zeros()) + 1
-        Some(BackBits(word: u64.from_le(&bytes[end - 8..]), used:, at: end - 8, start:))
+        return Some(BackBits(word: u64.from_le(&bytes[end - 8..]), used:, at: end - 8, start:))
     }
 
     pub fn none() -> BackBits {

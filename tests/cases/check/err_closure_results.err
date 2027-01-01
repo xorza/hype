@@ -1,10 +1,10 @@
 src/main.hype:21:31: error: expected `i64`, found `i32`
     let a = |x: i32| -> i64 { x }
                               ^
-src/main.hype:22:49: error: `Other` does not implement `From<Broken>`
-    let b = |x: i32| -> Result<i32, Other> { Ok(half(x)?) }
-                                                ^^^^^^^^
-src/main.hype:23:39: error: expected `Option<i32>`, found `i32`: write `Some(x)`
+src/main.hype:22:53: error: `Other` does not implement `From<Broken>`
+    let b = |x: i32| -> Result<i32, Other> { return half(x)? }
+                                                    ^^^^^^^^
+src/main.hype:23:39: error: an `Option` is given by a `return`: write `return Some(x)`
     let c = |x: i32| -> Option<i32> { x }
                                       ^
 src/main.hype:24:31: error: `?` takes an `Option` or a `Result`, and this is `i32`

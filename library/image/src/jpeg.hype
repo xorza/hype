@@ -26,7 +26,7 @@ export fn read<A: Alloc>(
     let (width:, height:) = turn.size_of(width, height)
     mut image = Image.new(width, height, channels, .Bits8(upright.move()))
     image.color = color.move()
-    Ok(image.move())
+    return image.move()
 }
 
 /// The file of a picture, of a quality from 1 to 100, any other of which is a panic. 75 is usual for the web, and from 90 on the colors are as fine as the brightness. Only a picture with an alpha that nothing
@@ -36,7 +36,7 @@ export fn write<A: Alloc, B: Alloc>(
     image: &Image<B>,
     quality: u8,
 ) -> Result<Vec<u8, A>, UnwritableError> {
-    write_file(alloc, image, quality)
+    return write_file(alloc, image, quality)?
 }
 
 fn samples_of<A: Alloc>(
@@ -71,5 +71,5 @@ fn samples_of<A: Alloc>(
         }
     }
     samples.truncate(row_len * usize.from(frame.height))
-    Ok(samples.move())
+    return samples.move()
 }

@@ -65,10 +65,10 @@ async fn within{Tasks}(handle: &Handle, named: &dyn Named) -> Result<usize, Wait
     let length = named.name().len()
     wait().await()
     handle.used()
-    Ok(length)
+    return length
 }
 
-async fn no_item() -> Option<*u8> { None }
+async fn no_item() -> Option<*u8> { return None }
 
 async fn items{Tasks}(heap: Heap, handle: &Handle) {
     Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await().drop()
@@ -87,7 +87,6 @@ async fn well{Count, Tasks}(heap: Heap, named: &dyn Named) -> Result<(), OutOfMe
     wait().await()
     Tasks.timeout(Duration(ns: 1), async || within(&handle, named).await()).await().drop()
     Count.next().drop()
-    Ok(())
 }
 
 fn main() { }

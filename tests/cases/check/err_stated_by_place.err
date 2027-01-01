@@ -1,6 +1,6 @@
-src/main.hype:5:36: error: expected `u8`, found `&Str`
-fn returned() -> Option<u8> { Some("a") }
-                                   ^^^
+src/main.hype:5:43: error: expected `u8`, found `&Str`
+fn returned() -> Option<u8> { return Some("a") }
+                                          ^^^
 src/main.hype:8:55: error: expected `&[u8]`, found `&Str`
     let pair: Pair<&[u8]> = Pair(first: &[1], second: "a")
                                                       ^^^

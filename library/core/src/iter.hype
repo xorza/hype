@@ -43,9 +43,9 @@ export trait Iterator {
         mut holds: &mut fn(Self.Item) -> Result<bool, OutOfMemory>,
     ) -> Result<bool, OutOfMemory> {
         loop {
-            let item = self.next() else { return Ok(false) }
+            let item = self.next() else { return false }
             if holds(item.move())? {
-                return Ok(true)
+                return true
             }
         }
     }
@@ -56,9 +56,9 @@ export trait Iterator {
         mut holds: &mut fn(Self.Item) -> Result<bool, OutOfMemory>,
     ) -> Result<bool, OutOfMemory> {
         loop {
-            let item = self.next() else { return Ok(true) }
+            let item = self.next() else { return true }
             if !holds(item.move())? {
-                return Ok(false)
+                return false
             }
         }
     }
@@ -133,7 +133,7 @@ export trait Iterator {
         while iter.next() is Some(item) {
             list.push(item.move())?
         }
-        Ok(list.move())
+        return list.move()
     }
 }
 

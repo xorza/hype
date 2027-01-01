@@ -7,15 +7,13 @@ use sema.code.tested.guards_alike
 use syntax.node.NodeId
 
 pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
-    let form = TestForm.new(asked, |node| node is .If(otherwise: Some(_), ..)) else {
-        return Ok(None)
-    }
+    let form = TestForm.new(asked, |node| node is .If(otherwise: Some(_), ..)) else { return None }
     let ast = form.ast()
     let .If(condition:, then:, otherwise: Some(otherwise)) = ast.node(form.node) else {
-        return Ok(None)
+        return None
     }
     if !(ast.node(otherwise) is .Block(_)) || !guards_alike(form.code, condition, .Lost)? {
-        return Ok(None)
+        return None
     }
     mut written = Rewritten.new(&form)
     written.text("if ")?
@@ -25,7 +23,7 @@ pub fn turn_if(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOf
     written.text(" else ")?
     written.kept(then)?
     written.move().put(ast.node(form.node), rewrite)?
-    Ok(Some(()))
+    return Some(())
 }
 
 /// Writes what holds where `condition` does not.
@@ -47,5 +45,4 @@ fn negate(form: &TestForm, condition: NodeId, written: &mut Rewritten) -> Result
             written.value(condition, .Prefixed(.Not))?
         },
     }
-    Ok(())
 }

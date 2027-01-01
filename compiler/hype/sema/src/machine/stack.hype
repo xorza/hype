@@ -53,7 +53,7 @@ impl Stack {
             fail .Full
         }
         self.call_count += 1
-        Ok(self.live_count)
+        return self.live_count
     }
 
     /// Begins a local of the innermost call, of `layout` and in the life `life`: none of its bytes is
@@ -74,7 +74,7 @@ impl Stack {
         slot.life = life
         self.live_count += 1
         self.buffer.resize(self.buffer.len() + usize.from(layout.size))?
-        Ok(SlotId.new(nth))
+        return SlotId.new(nth)
     }
 
     /// Ends the innermost call, whose slots are those from `first` on.
@@ -85,7 +85,6 @@ impl Stack {
         }
         self.live_count = first
         self.call_count -= 1
-        Ok(())
     }
 
     /// Ends what a live slot holds, and begins its next life: none of its bytes is set.

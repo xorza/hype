@@ -52,11 +52,11 @@ impl PortableNames {
     export fn add(self: &mut Self, path: &Str) -> Result<bool, OutOfMemory> {
         let heap = self.heap
         if path.len() > PATH_LEN_MAX {
-            return Ok(false)
+            return false
         }
         for name in path.split('/') {
             if !is_portable(name) {
-                return Ok(false)
+                return false
             }
         }
         let bytes = path.as_bytes()
@@ -68,13 +68,13 @@ impl PortableNames {
             let folded = whole.to_ascii_lower(heap)?
             if self.known.get(&folded) is Some(known) {
                 if known.as_str() != whole {
-                    return Ok(false)
+                    return false
                 }
             } else {
                 self.known.insert(folded.move(), String.from(heap, whole)?)?
             }
         }
-        Ok(true)
+        return true
     }
 }
 
@@ -135,7 +135,7 @@ test "a name and a path have so many bytes and no more" fn(heap: Heap) {
         for _ in 0..count {
             all.append(text)?
         }
-        Ok(all.move())
+        return all.move()
     }
     let name = repeated("n", 255)?
     assert(is_portable(&name))

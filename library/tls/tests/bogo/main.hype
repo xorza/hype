@@ -336,7 +336,7 @@ impl Options {
                 at += 1
             }
         }
-        Ok(opts.move())
+        return opts.move()
     }
 }
 
@@ -384,7 +384,7 @@ async fn ask{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Q
             config.sessions.insert_tls13_ticket(server_name, session.move())?
         }
     }
-    return Ok(())
+    return
 }
 
 async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(), Quit> from static {
@@ -403,7 +403,7 @@ async fn serve{Clock, Fs, Net, Random}(heap: Heap, opts: &Options) -> Result<(),
             exec(heap, opts, Connection.server(heap, &config, &opts.protocols)?, i).await()?
         }
     }
-    return Ok(())
+    return
 }
 
 /// The clock of one connection, which stands still. Each connection is a delay after the one before, to the second, whenever it is
@@ -456,7 +456,7 @@ async fn exec{Clock, Net, Random}(
     let result = exchange.run(opts, count).await()
     let Exchange(tcp:, ..) = exchange.move()
     tcp.move().close{Net}()
-    result
+    result.move()?
 }
 
 @must_close
@@ -537,13 +537,13 @@ impl Exchange {
             let len = self.session.read(&mut buf[..opts.read_size])
             if len == 0 {
                 if self.session.is_finished() {
-                    return Ok(())
+                    return
                 }
                 if self.is_cut {
                     if opts.check_close_notify {
                         fail Quit(status: 1, why: ":CLOSE_WITHOUT_CLOSE_NOTIFY:")
                     }
-                    return Ok(())
+                    return
                 }
             }
 
@@ -607,20 +607,20 @@ impl Exchange {
             self.pending.clear()
         }
         if self.pending.is_empty() {
-            return Ok(())
+            return
         }
         let count = self.session.write(&self.pending) catch e { fail quit_of(e) }
         let len = self.pending.len()
         self.pending.as_mut_slice().copy_within(count..len, 0)
         self.pending.truncate(len - count)
-        return Ok(())
+        return
     }
 
     async fn flush{Net}(self: &mut Self) -> Result<(), Quit> from static {
         loop {
             self.write_pending()?
             if self.session.sendable().is_empty() {
-                return Ok(())
+                return
             }
             let count = self.tcp.write_some{Net}(self.session.sendable()).await() catch _ {
                 fail Quit(status: 0, why: "IO error")
@@ -642,7 +642,7 @@ impl Exchange {
             self.orderly_close().await()
             fail quit_of(error)
         }
-        return Ok(())
+        return
     }
 
     fn process{Clock, Random}(self: &mut Self) -> Result<(), Error> {
@@ -652,7 +652,7 @@ impl Exchange {
             self.session.core.handle_verdict(Ok(()))?
             self.session.process()?
         }
-        return Ok(())
+        return
     }
 
     async fn orderly_close{Net}(self: &mut Self) {

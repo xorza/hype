@@ -120,7 +120,7 @@ fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> Result<File, OutOfMemo
     record.pad_to(DEBUG_ENTRY_LEN + PDB_MARK.len() + ID_LEN)?
     record.put_u32(AGE)?
     record.put_text(pdb_name)?
-    Ok(record.move())
+    return record.move()
 }
 
 /// Where a part of the image starts that follows one which ends at `end`. Each is placed by this, so no table is
@@ -130,7 +130,7 @@ fn after(end: usize, align: usize) -> Result<usize, LinkError> {
     if addr > IMAGE_SIZE_MAX {
         fail .TooLarge
     }
-    Ok(addr)
+    return addr
 }
 
 /// Where the code is.
@@ -188,24 +188,22 @@ impl Layout {
         let relocations_addr = after(resources_addr + resources.len(), SECTION_ALIGN)?
         let relocations = relocation_table(heap, addresses_addr, &data.address_places)?
         let end = after(relocations_addr + relocations.len(), SECTION_ALIGN)?
-        Ok(
-            Layout(
-                read_only_addr:,
-                addresses_addr:,
-                imports_addr:,
-                imports: imports.move(),
-                unwind_addr:,
-                unwind: unwind.move(),
-                record_addr:,
-                record: record.move(),
-                writable_addr:,
-                pdata_addr:,
-                resources_addr:,
-                resources: resources.move(),
-                relocations_addr:,
-                relocations: relocations.move(),
-                end:,
-            ),
+        return Layout(
+            read_only_addr:,
+            addresses_addr:,
+            imports_addr:,
+            imports: imports.move(),
+            unwind_addr:,
+            unwind: unwind.move(),
+            record_addr:,
+            record: record.move(),
+            writable_addr:,
+            pdata_addr:,
+            resources_addr:,
+            resources: resources.move(),
+            relocations_addr:,
+            relocations: relocations.move(),
+            end:,
         )
     }
 
@@ -231,7 +229,7 @@ impl Layout {
         file.pad_to(start + self.unwind_addr - self.read_only_addr)?
         file.put_bytes(&self.unwind.records)?
         file.pad_to(start + self.record_addr - self.read_only_addr)?
-        file.put_bytes(&self.record.bytes)
+        file.put_bytes(&self.record.bytes)?
     }
 
     /// Appends the bytes of `.pdata`: where each function starts and ends, and its record.
@@ -242,7 +240,6 @@ impl Layout {
             file.put_u32(TEXT_ADDR + function.code.end())?
             file.put_u32(self.unwind_addr + self.unwind.places[id.index()])?
         }
-        Ok(())
     }
 
     /// The sections of the image, in the order of their addresses and of the file.
@@ -307,7 +304,7 @@ impl Layout {
             section.offset = offset
             offset += section.raw_size()
         }
-        Ok(sections.move())
+        return sections.move()
     }
 
     /// The headers of the image, the last those of its `sections`, in a file with room for all of it. `entry` is
@@ -388,7 +385,7 @@ impl Layout {
             section.put_header(&mut file)?
         }
         assert(file.len() == headers_len(sections.len()))
-        Ok(file.move())
+        return file.move()
     }
 }
 
@@ -399,7 +396,7 @@ fn headers_len(section_count: usize) -> usize {
 /// Zeros up to where the next section starts in the file.
 fn end_section(file: &mut File) -> Result<(), OutOfMemory> {
     let end = next_multiple(file.len(), FILE_ALIGN)
-    file.pad_to(end)
+    file.pad_to(end)?
 }
 
 /// `name` is that of the executable's file.
@@ -444,7 +441,7 @@ pub fn link{Threads}(
     mut debug = pdb.write(heap, object, &sections)?
     identify(heap, &mut file.bytes, record_at + PDB_MARK.len(), &mut debug)?
     let DebugFile(bytes:, ..) = debug.move()
-    Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: pdb_name.move()))
+    return Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: pdb_name.move())
 }
 
 test "an image ends no later than 32 bits with a sign reach" fn() {

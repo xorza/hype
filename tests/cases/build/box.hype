@@ -18,74 +18,70 @@ impl Shape for View { fn area(self: &Self) -> i64 { *self.of } }
 
 pub fn dyn_outlives(heap: Heap) -> Result<Box<dyn Shape>, OutOfMemory> {
     let n = 5_i64
-    Ok(Box.new(heap, View(of: &n))?)
+    return Box.new(heap, View(of: &n))?
 }
 
 pub fn closure_outlives(heap: Heap) -> Result<Box<fn() -> i64>, OutOfMemory> {
     let n = 5_i64
-    Ok(Box.new(heap, || n)?)
+    return Box.new(heap, || n)?
 }
 
-pub fn made(heap: Heap, n: &i64) -> Result<Box<fn() -> i64>, OutOfMemory> { Ok(Box.new(heap, move || *n)?) }
+pub fn made(heap: Heap, n: &i64) -> Result<Box<fn() -> i64>, OutOfMemory> { return Box.new(heap, move || *n)? }
 
 pub fn made_outlives(heap: Heap) -> Result<Box<fn() -> i64>, OutOfMemory> {
     let n = 5_i64
-    made(heap, &n)
+    return made(heap, &n)?
 }
 
-pub fn not_a_shape(heap: Heap) -> Result<Box<dyn Shape>, OutOfMemory> { Ok(Box.new(heap, 5_i64)?) }
+pub fn not_a_shape(heap: Heap) -> Result<Box<dyn Shape>, OutOfMemory> { return Box.new(heap, 5_i64)? }
 
 pub fn another_alloc(heap: Heap) -> Result<(), OutOfMemory> {
     let arena = Arena.new(heap)
     let b: Box<dyn Shape> = Box.new(&arena, Square(side: 1))?
-    Ok(())
 }
 
 pub fn changes(heap: Heap) -> Result<i64, OutOfMemory> {
     mut count = 0_i64
     let f: Box<fn()> = Box.new(heap, || { count += 1 })?
     f()
-    Ok(count)
+    return count
 }
 
 pub fn copied(heap: Heap) -> Result<(), OutOfMemory> {
     let square = Box.new(heap, Square(side: 1))?
     let shape: Box<dyn Shape> = square
-    Ok(())
 }
 
 pub fn moved(heap: Heap) -> Result<i64, OutOfMemory> {
     let square = Box.new(heap, Square(side: 1))?
     let shape: Box<dyn Shape> = square.move()
-    Ok(square.side)
+    return square.side
 }
 
 pub fn taken_out(heap: Heap) -> Result<(), OutOfMemory> {
     let square = Box.new(heap, Square(side: 1))?
     let whole = (*square).move()
-    Ok(())
 }
 
 pub fn not_mut(heap: Heap) -> Result<(), OutOfMemory> {
     let square = Box.new(heap, Square(side: 1))?
     square.side = 2
-    Ok(())
 }
 
 pub fn lent(heap: Heap) -> Result<i64, OutOfMemory> {
     mut square = Box.new(heap, Square(side: 1))?
     let side = &square.side
     square.side = 3
-    Ok(*side)
+    return *side
 }
 
 pub fn private(b: &Box<Square>) { let p = b.pointer }
 
 // What a `dyn` of a generic function hides is held as what the function was given.
-fn hide<T: Shape>(heap: Heap, shape: T) -> Result<Box<dyn Shape>, OutOfMemory> { Ok(Box.new(heap, shape.move())?) }
+fn hide<T: Shape>(heap: Heap, shape: T) -> Result<Box<dyn Shape>, OutOfMemory> { return Box.new(heap, shape.move())? }
 
 fn keep<T: Shape>(heap: Heap, all: &mut Vec<Box<dyn Shape>>, shape: T) -> Result<(), OutOfMemory> {
-    all.push(Box.new(heap, shape.move())?)
+    all.push(Box.new(heap, shape.move())?)?
 }
 
 pub fn hidden(heap: Heap) -> Result<i64, OutOfMemory> {
@@ -99,5 +95,5 @@ pub fn hidden(heap: Heap) -> Result<i64, OutOfMemory> {
         let second = 2_i64
         keep(heap, &mut all, View(of: &second))?
     }
-    Ok(all[0].area())
+    return all[0].area()
 }

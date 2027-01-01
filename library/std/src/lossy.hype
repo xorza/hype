@@ -29,7 +29,7 @@ export fn shown<A: Alloc>(alloc: A, bytes: &[u8]) -> Result<String<A>, OutOfMemo
         all.append(text)?
         at = end
     }
-    Ok(all.move())
+    return all.move()
 }
 
 test "U+FFFD stands for what is no character" fn(heap: Heap) {

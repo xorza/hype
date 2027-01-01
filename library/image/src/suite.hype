@@ -57,7 +57,6 @@ pub fn hold(
         let said = String.from(heap, "${name}: ${found}")?
         assert(said.as_str() == String.from(heap, "${name}: ${wanted}")?.as_str())
     }
-    Ok(())
 }
 
 /// What a suite says of a picture.
@@ -82,8 +81,8 @@ pub fn told(heap: Heap, image: &Image) -> Result<String, OutOfMemory> {
         .Gamma(power) => String.from(heap, "Gamma ${*power:.4}")?,
         .Coded(cicp) => String.from(heap, "${*cicp}")?,
     }
-    String.from(
+    return String.from(
         heap,
         "${image.width()}x${image.height()}x${image.channels().count()} ${bits} ${sum.finish()} ${color}",
-    )
+    )?
 }

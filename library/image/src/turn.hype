@@ -83,16 +83,16 @@ impl Turn {
         count: usize,
     ) -> Result<Vec<T, A>, OutOfMemory> {
         if self == UPRIGHT {
-            return Ok(samples.move())
+            return samples.move()
         }
         let samples = samples.as_slice()
-        match count {
-            1 => self.turned<1, T>(alloc, samples, width, height),
-            2 => self.turned<2, T>(alloc, samples, width, height),
-            3 => self.turned<3, T>(alloc, samples, width, height),
+        return match count {
+            1 => self.turned<1, T>(alloc, samples, width, height)?,
+            2 => self.turned<2, T>(alloc, samples, width, height)?,
+            3 => self.turned<3, T>(alloc, samples, width, height)?,
             _ => {
                 assert(count == 4)
-                self.turned<4, T>(alloc, samples, width, height)
+                self.turned<4, T>(alloc, samples, width, height)?
             },
         }
     }
@@ -143,7 +143,7 @@ impl Turn {
                 }
             }
         }
-        Ok(upright.move())
+        return upright.move()
     }
 }
 

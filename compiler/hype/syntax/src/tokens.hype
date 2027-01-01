@@ -19,7 +19,7 @@ impl Tokens {
         text: &Str,
         errors: &mut Vec<SyntaxError>,
     ) -> Result<Tokens, OutOfMemory> {
-        Lexer.run(heap, text, errors)
+        return Lexer.run(heap, text, errors)?
     }
 
     pub fn new(heap: Heap) -> Tokens {
@@ -33,11 +33,11 @@ impl Tokens {
 
     pub fn push(self: &mut Self, kind: TokenKind, start: usize) -> Result<(), OutOfMemory> {
         self.kinds.push(kind)?
-        self.starts.push(u32.from(start))
+        self.starts.push(u32.from(start))?
     }
 
     pub fn last_kind(self: &Self) -> Option<TokenKind> {
-        if self.count() == 0 { None } else { Some(self.kind_at(self.count() - 1)) }
+        return if self.count() == 0 { None } else { Some(self.kind_at(self.count() - 1)) }
     }
 
     /// The count of tokens, the closing `Eof` among them.
@@ -86,7 +86,6 @@ impl Tokens {
             .BlockLine => out.append('\n')?,
             kind => panic("${kind} is no text of a string"),
         }
-        Ok(())
     }
 
     /// Where the token is in `text`, the text these tokens were lexed from.

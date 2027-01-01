@@ -101,7 +101,7 @@ impl Scopes {
         for variable in &function.variables {
             self.names.push(block_of(program, *variable))?
         }
-        self.fill_named(function, rows, calls, size, blocks_end)
+        self.fill_named(function, rows, calls, size, blocks_end)?
     }
 
     /// Those of a function whose variables have these names in the source.
@@ -118,7 +118,7 @@ impl Scopes {
         mut scopes = Self.new(heap)
         scopes.names.push_all(names)?
         scopes.fill_named(function, rows, calls, size, blocks_end)?
-        Ok(scopes.move())
+        return scopes.move()
     }
 
     fn fill_named(
@@ -191,12 +191,11 @@ impl Scopes {
             let shown = self.shown(context, self.names[id.index()])
             self.of_variables.push(shown)?
         }
-        Ok(())
     }
 
     /// The scope of the code at `at`.
     pub fn at(self: &Self, at: usize) -> Option<Id<CodeScope>> {
-        self.of_rows[self.starts.as_slice().count_before(|start| *start <= at) - 1]
+        return self.of_rows[self.starts.as_slice().count_before(|start| *start <= at) - 1]
     }
 
     /// Adds a block of a function of `size` bytes after those of its context, whose first one is `from`, but for one
@@ -213,7 +212,7 @@ impl Scopes {
         while above is Some(nth) {
             let block = self.blocks[nth]
             if block.span == span {
-                return Ok(())
+                return
             }
             if span.start() < block.span.end() {
                 break
@@ -225,7 +224,7 @@ impl Scopes {
             None => scope,
         }
         let scope = self.list.push(CodeScope.new(above_scope, None, size))?
-        self.blocks.push(Block(span:, scope:, above:))
+        self.blocks.push(Block(span:, scope:, above:))?
     }
 
     /// The scope that code written at a place is in.
@@ -246,7 +245,7 @@ impl Scopes {
             }
             at = block.above
         }
-        scope
+        return scope
     }
 
     /// The scope of a variable of a context, by where its name stands for it.
@@ -263,7 +262,7 @@ impl Scopes {
         if scope is Some(scope) && self.list[scope].code.end == 0 {
             return None
         }
-        Some(Shown(scope:))
+        return Some(Shown(scope:))
     }
 }
 
@@ -276,7 +275,7 @@ pub fn is_param(program: &Program, variable: Variable) -> bool {
 /// Where in the source a variable's name stands for it, or `None` for one whose name does in all its
 /// function: a parameter, and what a closure captured.
 fn block_of(program: &Program, variable: Variable) -> Option<Span> {
-    match variable.named {
+    return match variable.named {
         .Local(id) if !is_param(program, variable) =>
             program.mir(variable.instance).locals[id].known,
         _ => None,
@@ -285,7 +284,7 @@ fn block_of(program: &Program, variable: Variable) -> Option<Span> {
 
 /// Which context a variable is of, or `None` where its call has no code.
 fn context_of(variable: Variable, calls: &[Option<Id<CodeCall>>]) -> Option<usize> {
-    match variable.call {
+    return match variable.call {
         Some(call) => Some(1 + calls[call.index()]?.index()),
         None => Some(0),
     }

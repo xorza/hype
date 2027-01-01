@@ -53,7 +53,7 @@ impl ClosureFrame {
 
     /// Where `captures` holds the capture of `binding`.
     fn captured(self: &Self, binding: BindingId) -> Option<usize> {
-        self.captures.iter().position(|capture| capture.binding == binding)
+        return self.captures.iter().position(|capture| capture.binding == binding)
     }
 }
 
@@ -74,7 +74,7 @@ local fn push_move(checker: &mut Checker, place: ExprId) -> Result<ExprId, OutOf
             frame.captured(moved) is Some(_) {
         frame.gives_away = true
     }
-    checker.push(.Move(place), ty, node)
+    return checker.push(.Move(place), ty, node)?
 }
 
 /// The binding that `place` is, or is a part of.
@@ -97,20 +97,20 @@ local fn captured_value(
 ) -> Result<ExprId, OutOfMemory> {
     let ty = resolved(checker, checker.body.hir.bindings[binding].ty)?
     let place = checker.push(.Binding(binding), ty, node)?
-    match by {
+    return match by {
         .Ref | .Mut => {
             let (mutability:, borrow:) = match by {
                 .Ref => (mutability: Mutability.Shared, borrow: Borrow.Shared),
                 _ => (mutability: .Mutable, borrow: .Mutable),
             }
             let ty = reference(&mut checker.names, mutability, ty)?
-            checker.push(.Ref(borrow:, place:), ty, node)
+            checker.push(.Ref(borrow:, place:), ty, node)?
         },
         // The closure or the arm around this one may have it, and may not give it away.
         .Value => if allowed(checker, ty, checker.names.at(node), .Captured)? {
-            taken(checker, place)
+            taken(checker, place)?
         } else {
-            checker.error_expr(node)
+            checker.error_expr(node)?
         },
     }
 }
@@ -137,7 +137,7 @@ local fn capture(
     for nth in (0..checker.walk.closure_frames.len()).rev() {
         let frame = &checker.walk.closure_frames[nth]
         if binding.index() >= frame.first || frame.captured(binding) is Some(_) {
-            return Ok(())
+            return
         }
         // What is passed for an effect is copied, whatever a `move` says.
         let by = match frame.written, checker.body.hir.bindings[binding].role {
@@ -147,7 +147,6 @@ local fn capture(
         let name = capture_name(checker, binding)?
         checker.walk.closure_frames[nth].captures.push(Captured(binding:, by:, node:, name:))?
     }
-    Ok(())
 }
 
 /// How a place whose binding is `binding` is reached in the closure being checked, where
@@ -155,7 +154,7 @@ local fn capture(
 local fn captured_reach(checker: &Checker, binding: BindingId) -> Option<Reach> {
     let frame = checker.walk.closure_frames.last()?
     let nth = frame.captured(binding)?
-    match frame.captures[nth].by {
+    return match frame.captures[nth].by {
         // What it gives away makes it one called once.
         .Value if frame.env == .Owned || frame.env_by == .Body => None,
         .Value => Some(.Captured(binding:, value: .CalledAgain)),
@@ -172,22 +171,21 @@ local fn capture_changed(
     at: Location,
 ) -> Result<(), OutOfMemory> {
     for at_frame in (0..checker.walk.closure_frames.len()).rev() {
-        let nth = checker.walk.closure_frames[at_frame].captured(binding) else { return Ok(()) }
+        let nth = checker.walk.closure_frames[at_frame].captured(binding) else { return }
         let frame = &mut checker.walk.closure_frames[at_frame]
         if frame.env == .Shared {
             if frame.env_by == .Place {
                 let name = checker.body.hir.bindings[binding].name
                 checker.names.error(.Place(.ClosureChanges(name:, at:)))?.drop()
-                return Ok(())
+                return
             }
             frame.env = .Mutable
         }
         if frame.captures[nth].by == .Value {
-            return Ok(())
+            return
         }
         frame.captures[nth].by = .Mut
     }
-    Ok(())
 }
 
 /// Keeps what the closure `nth` of the body captures, in the types known now: its settled ones
@@ -221,7 +219,7 @@ local fn keep_captures(checker: &mut Checker, nth: usize) -> Result<(), Stopped>
     let is_told = program.closures.is_refused(closure_ty)
     let kept = program.closures.insert(&mut program.types, def, closure_ty, captures, held.move())
     match kept {
-        Ok(_) => return Ok(()),
+        Ok(_) => return,
         Err(.OutOfMemory) => fail .OutOfMemory,
         Err(.TooLarge) => { },
     }

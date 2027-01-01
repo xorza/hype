@@ -51,7 +51,7 @@ impl<A: Alloc> CodeLengths<A> {
             for one in &*used {
                 lens[usize.from(one.symbol)] = 1
             }
-            return Ok(())
+            return
         }
         used.sort_by(|a, b| match a.count.cmp(&b.count) {
             .Equal => a.symbol.cmp(&b.symbol),
@@ -106,7 +106,6 @@ impl<A: Alloc> CodeLengths<A> {
             }
             taken = 2 * (taken - symbols)
         }
-        Ok(())
     }
 }
 

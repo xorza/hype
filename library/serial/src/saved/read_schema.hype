@@ -80,7 +80,7 @@ impl ReadSchema {
         for at in 0..count {
             read.check(heap, at)?
         }
-        Ok(read.move())
+        return read.move()
     }
 
     /// Each variant of an enum has fields.
@@ -93,7 +93,6 @@ impl ReadSchema {
                 }
             }
         }
-        Ok(())
     }
 }
 
@@ -104,5 +103,5 @@ fn below(from: &mut ByteSource, end: usize) -> Result<usize, ReadError> {
     if place >= end {
         fail ReadError.new(from.heap(), .Malformed, at)
     }
-    Ok(place)
+    return place
 }

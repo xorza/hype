@@ -57,7 +57,7 @@ impl Swapchain {
         window: Surface,
         range: ColorRange,
     ) -> Result<Swapchain, GpuError> {
-        Gpu.new_swapchain(device, window.move(), range)
+        return Gpu.new_swapchain(device, window.move(), range)?
     }
 
     /// The format of its pictures, which a pipeline that draws to them names.
@@ -73,7 +73,7 @@ impl Swapchain {
     /// Where the last one was not presented, it is given again. A window that is minimized may have no picture, and gives one that
     /// nobody sees.
     export fn next{Gpu}(self: &mut Self, size: Pixels) -> Result<(), GpuError> {
-        Gpu.next_frame(self, size)
+        Gpu.next_frame(self, size)?
     }
 
     /// What `next` went on to, which a pass draws to. It holds nothing at first, so no pass keeps what is there.
@@ -88,7 +88,7 @@ impl Swapchain {
 
     /// Submits `commands`, and has the window show the picture once they are done.
     export fn present{Gpu}(self: &mut Self, commands: Commands) -> Result<(), GpuError> {
-        Gpu.present(self, commands.move())
+        Gpu.present(self, commands.move())?
     }
 
     /// Ends it, once the GPU and the system are done with its pictures.
@@ -101,21 +101,19 @@ impl Swapchain {
         window: Surface,
         range: ColorRange,
     ) -> Result<Swapchain, GpuError> {
-        Ok(
-            Swapchain(
-                device:,
-                presenter: unsafe { device.driver.new_presenter(device, window.move(), range)? },
-                done_at: Array.filled(0),
-                nth: 0,
-                drawn: None,
-                unseen: None,
-            ),
+        return Swapchain(
+            device:,
+            presenter: unsafe { device.driver.new_presenter(device, window.move(), range)? },
+            done_at: Array.filled(0),
+            nth: 0,
+            drawn: None,
+            unseen: None,
         )
     }
 
     pub fn advance(self: &mut Self, size: Pixels) -> Result<(), GpuError> {
         if self.drawn is Some(drawn) && drawn.is_seen && self.presenter.fits(size) {
-            return Ok(())
+            return
         }
         self.drawn = None
         if self.presenter.give_back()? is Some(submitted) {
@@ -130,7 +128,6 @@ impl Swapchain {
             self.take_unseen(size, frame.number)?
         }
         self.drawn = Some(Drawn(number: frame.number, is_seen:))
-        Ok(())
     }
 
     pub fn submit(self: &mut Self, commands: Commands) -> Result<(), GpuError> {
@@ -146,7 +143,6 @@ impl Swapchain {
         if is_seen {
             self.presenter.present(submitted)?
         }
-        Ok(())
     }
 
     pub fn end(self: Self) {
@@ -175,6 +171,5 @@ impl Swapchain {
         if self.unseen.as_mut() is Some(texture) {
             texture.set_frame(frame)
         }
-        Ok(())
     }
 }

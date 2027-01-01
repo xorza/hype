@@ -37,7 +37,7 @@ fn met{Random, Tasks}(
     steps: &[Step],
     handler: &async fn{dyn Web}(Request) + Sync,
 ) -> Result<(), OutOfMemory> {
-    met_telling(heap, limits, steps, |_| { }, handler)
+    met_telling(heap, limits, steps, |_| { }, handler)?
 }
 
 /// As `met`, where `refused` is told what came to no handler.
@@ -56,9 +56,8 @@ fn met_telling{Random, Tasks}(
                 done += follow(heap, &tcp, &steps[done..]).await()
                 tcp.move().close{Net}()
             }
-            Ok(())
-        }).await()
-    })
+        }).await()?
+    })?
 }
 
 async fn connected{Net}() -> Stream from Net {
@@ -87,9 +86,8 @@ test "a request comes over a path of the machine" fn{Random, Tasks}(heap: Heap) 
                         }
                         defer stream.move().close{Net}()
                         assert(follow(heap, &stream, &[.Say(ASK), .Hear(HELLO)]).await() == 2)
-                        Ok(())
                     },
-                ).await()
+                ).await()?
             })
             done?
         }
@@ -125,7 +123,7 @@ async fn by_path{Web}(heap: Heap, request: Request) {
 async fn echo{Web}(heap: Heap, request: Request) -> Result<(), HttpError> {
     mut request = request.move()
     let body = request.body.read_all(heap, 10).await() catch error {
-        return request.move().refuse(error).await()
+        return request.move().refuse(error).await()?
     }
     let trailers = request.body.trailers(heap).await() catch error {
         request.move().close()
@@ -134,7 +132,7 @@ async fn echo{Web}(heap: Heap, request: Request) -> Result<(), HttpError> {
     for trailer in trailers.iter() {
         request.answer_headers.add(trailer.name, trailer.value) catch why { panic("${why}") }
     }
-    request.move().answer(Status.OK, &body).await()
+    request.move().answer(Status.OK, &body).await()?
 }
 
 /// Answers with the headers and the body of the request, ten bytes at most, and with how long that was said to be.
@@ -154,12 +152,12 @@ pub async fn mirror{Web}(heap: Heap, request: Request) -> Result<(), HttpError> 
     }
     request.answer_headers.add("was", &length) catch why { panic("${why}") }
     if request.length is Some(_) {
-        return request.move().answer(Status.OK, &body).await()
+        return request.move().answer(Status.OK, &body).await()?
     }
     let reply = request.move().start(Status.OK, .Unknown).await()?
     defer reply.move().close()
     reply.write(&body).await()?
-    reply.finish().await()
+    reply.finish().await()?
 }
 
 /// Answers with how many bytes of the body could be read, and why no more.
@@ -178,7 +176,7 @@ async fn count{Web}(heap: Heap, request: Request) -> Result<(), HttpError> {
         count += more
     }
     let end = there(String.from(heap, "${count}${end}"))
-    request.move().answer(Status.OK, end.as_str().as_bytes()).await()
+    request.move().answer(Status.OK, end.as_str().as_bytes()).await()?
 }
 
 /// Answers with `abc` in two pieces, and something behind it where nobody knows its length.
@@ -195,9 +193,9 @@ async fn stream{Web}(
     if length == .Unknown {
         mut trailers = Headers.new(heap)
         trailers.add("sum", "3") catch _ { panic("it is one") }
-        return reply.finish_with(&trailers).await()
+        return reply.finish_with(&trailers).await()?
     }
-    reply.finish().await()
+    reply.finish().await()?
 }
 
 comptime ASK = "GET / HTTP/1.1\r\nhost: a\r\n\r\n"
@@ -411,7 +409,7 @@ fn chunks(heap: Heap, count: usize, line_len: usize) -> Result<String, OutOfMemo
         says.append("\r\na\r\n")?
     }
     says.append("0\r\n\r\n")?
-    Ok(says.move())
+    return says.move()
 }
 
 @cases(5)
@@ -529,7 +527,7 @@ async fn give_back<A: Alloc>{Web}(alloc: A, request: Request<A>) -> Result<(), H
         request.move().close()
         fail .OutOfMemory
     }
-    request.move().answer(Status.OK, &body).await()
+    request.move().answer(Status.OK, &body).await()?
 }
 
 test "what a connection holds is of the allocator that the server is given"
@@ -573,13 +571,11 @@ fn{Random, Tasks}(heap: Heap) {
                     },
                 ).await()
                 assert(both.left == Ok(()))
-                Ok(())
             }),
         )
         if !is_answered {
             fail OutOfMemory()
         }
-        Ok(())
     })
     // Two where nothing is asked of the allocator.
     assert(run_count > 2)
@@ -676,7 +672,6 @@ fn{Random, Tasks}(heap: Heap) {
                     assert(both.left.result == *given)
                     // Nobody is waited for where nobody is there.
                     assert(both.left.at.ns / 1_000_000 == *ms)
-                    Ok(())
                 })
                 done?
             }
@@ -715,9 +710,8 @@ fn{Random, Tasks}(heap: Heap, picks: Vec<u8>) {
                 let asked = asked.load()
                 assert(count == asked || count == asked + 1)
                 tcp.move().close{Net}()
-                Ok(())
             },
-        ).await()
+        ).await()?
     })?
 }
 
@@ -815,11 +809,9 @@ fn{Random, Tasks}(heap: Heap) {
                     follow(heap, &busy, &answered[start..]).await().drop()
                     quiet.move().close{Net}()
                     busy.move().close{Net}()
-                    Ok(())
                 },
             ).await()?
             assert(Clock.now().ns / Duration.from_s(1).ns == min(*count_s, 30))
-            Ok(())
         })?
     }
 }
@@ -848,7 +840,7 @@ test "no more connections are open at once than was said" fn{Random, Tasks}(heap
                     5,
                     async || {
                         nth += 1
-                        (nth <= 5).then(|| ())
+                        return (nth <= 5).then(|| ())
                     },
                     async |_| {
                         let tcp = connected().await()
@@ -859,9 +851,9 @@ test "no more connections are open at once than was said" fn{Random, Tasks}(heap
                         follow(heap, &tcp, &steps).await().drop()
                         tcp.move().close{Net}()
                     },
-                ).await()
+                ).await()?
             },
-        ).await()
+        ).await()?
     })?
     assert(most.lock(|most| *most) == 2)
 }

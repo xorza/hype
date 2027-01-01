@@ -32,7 +32,7 @@ impl UseRun {
         text: &Str,
     ) -> Result<Option<UseRun>, OutOfMemory> {
         if text.is_empty() || format(heap, name, ast, text)?.as_str() != text {
-            return Ok(None)
+            return None
         }
         let items = ast.items()
         mut start = match items.first() {
@@ -47,7 +47,7 @@ impl UseRun {
             } else {
                 text.len()
             }
-            let names = used_names(heap, ast, items[nth])? else { return Ok(None) }
+            let names = used_names(heap, ast, items[nth])? else { return None }
             let line = &text[at.start()..end]
             lines.push(
                 UseLine(
@@ -63,7 +63,7 @@ impl UseRun {
                 start = end
             }
         }
-        Ok(Some(UseRun(before: String.from(heap, &text[..start])?, lines: lines.move())))
+        return Some(UseRun(before: String.from(heap, &text[..start])?, lines: lines.move()))
     }
 
     /// The text with `path` in it, which is not among its names, as [`format`] gives it with a line more.
@@ -105,7 +105,7 @@ impl UseRun {
         if !is_put {
             text.append(line.as_str())?
         }
-        Ok(text.move())
+        return text.move()
     }
 }
 

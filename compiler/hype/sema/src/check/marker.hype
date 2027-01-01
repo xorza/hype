@@ -29,16 +29,16 @@ local fn marker_value(checker: &mut Checker, value: NodeId) -> Result<ExprId, Ou
         .Call(callee:, args:, ..) => (callee:, args:),
         _ => (callee: value, args: NO_NODES),
     }
-    match or_reported(constructor(checker, callee))? {
-        Ok(.Struct(def:, written:)) => struct_value(checker, def, written, args, value, .Anything),
+    return match or_reported(constructor(checker, callee))? {
+        Ok(.Struct(def:, written:)) => struct_value(checker, def, written, args, value, .Anything)?,
         Ok(.Variant(..)) => {
             let at = checker.names.at(value)
             checker.names.error(.Marker(.MarkerForm(at)))?.drop()
-            checker.error_expr(value)
+            checker.error_expr(value)?
         },
         Err(_) => {
             arguments_alone(checker, args)?
-            checker.error_expr(value)
+            checker.error_expr(value)?
         },
     }
 }
@@ -68,7 +68,6 @@ local fn markers(checker: &mut Checker, part: Part) -> Result<(), OutOfMemory> {
             found.push((ty:, def: marker))?
         }
     }
-    Ok(())
 }
 
 /// `base.attr<X>()`, where `base` is a field or a variant of a type, or a type with no function of its own
@@ -82,28 +81,28 @@ local fn marker_read(
 ) -> Result<Option<ExprId>, OutOfMemory> {
     let MethodName(at: name, written:) = method
     if checker.names.token_text(name) != "attr" {
-        return Ok(None)
+        return None
     }
-    let asked = Asked.of(&checker.names, written, args) else { return Ok(None) }
-    let of = (reflected(&mut checker.names, base)? else { return Ok(None) }) catch _ {
-        return Ok(Some(checker.error_expr(node)?))
+    let asked = Asked.of(&checker.names, written, args) else { return None }
+    let of = (reflected(&mut checker.names, base)? else { return None }) catch _ {
+        return Some(checker.error_expr(node)?)
     }
     let ty = match of {
         .Ty(ty) => {
             let name = checker.names.symbol(name)?
             if has_bound_method(checker, ty, name)? || has_own_function(checker, ty, name) {
-                return Ok(None)
+                return None
             }
             // Of a body checked for every type, so a function of a bound's.
             match checker.kind(ty) {
-                .Param(..) => return Ok(None),
+                .Param(..) => return None,
                 _ => { },
             }
             ty
         },
         .Field(of: fields, ..) => fields.ty(),
         .Variant(of) => of.ty(),
-        _ => return Ok(None),
+        _ => return None,
     }
     let of = match checker.kind(ty) {
         .Adt(def:, ..) => {
@@ -124,11 +123,11 @@ local fn marker_read(
         None => NO_RUN,
     }
     if or_reported(asked.stands_right(checker, name, node))? is Err(_) {
-        return Ok(Some(checker.error_expr(node)?))
+        return Some(checker.error_expr(node)?)
     }
     let ty = types.ty(&mut checker.names, asked.of, .Module)?
     if ty == checker.error {
-        return Ok(Some(checker.error_expr(node)?))
+        return Some(checker.error_expr(node)?)
     }
     mut found: Option<DefId> = None
     for nth in run {
@@ -136,14 +135,14 @@ local fn marker_read(
         let at = checker.names.at(node)
         match or_reported(comptime_of(checker.names.program, marker, at, &[]))? {
             Ok(computed) => if computed.ty == ty && found is None { found = Some(marker) } else { },
-            Err(_) => return Ok(Some(checker.error_expr(node)?)),
+            Err(_) => return Some(checker.error_expr(node)?),
         }
     }
     let marker = match found {
         Some(marker) => Some(comptime_value(checker, marker, node)?),
         None => None,
     }
-    Ok(Some(option_value(checker, ty, marker, .Attr, node)?))
+    return Some(option_value(checker, ty, marker, .Attr, node)?)
 }
 
 /// Whether the struct or the enum `ty` has a function `name` of its own.

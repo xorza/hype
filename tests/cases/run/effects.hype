@@ -29,7 +29,6 @@ unsafe impl Sync for Kept { }
 impl Out for Kept {
     fn put(self: &Self, x: i64) -> Result<(), OutOfMemory> {
         unsafe { (*self.values).push(x)? }
-        Ok(())
     }
     fn sum(self: &Self) -> i64 {
         -1
@@ -54,7 +53,6 @@ struct Buffer { total: Atomic<i64> }
 impl Out for Buffer {
     fn put(self: &Self, x: i64) -> Result<(), OutOfMemory> {
         self.total.add(x).drop()
-        Ok(())
     }
     fn sum(self: &Self) -> i64 {
         self.total.load()
@@ -79,7 +77,7 @@ impl<T: Sync> Clock for Shifted<T> {
 }
 
 fn stamp{dyn Clock, Out}(x: i64) -> Result<(), OutOfMemory> {
-    Out.put(x + Clock.now())
+    Out.put(x + Clock.now())?
 }
 
 // One of each kind calls the other.
@@ -88,7 +86,6 @@ fn down{Out}(n: i64) -> Result<(), OutOfMemory> {
     if n > 0 {
         up(n - 1)?
     }
-    Ok(())
 }
 
 fn up{dyn Out}(n: i64) -> Result<(), OutOfMemory> {
@@ -96,14 +93,13 @@ fn up{dyn Out}(n: i64) -> Result<(), OutOfMemory> {
     if n > 0 {
         down(n - 1)?
     }
-    Ok(())
 }
 
 // A closure and what it is given to use one effect.
 fn around{Out}(f: &fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> {
     Out.put(1)?
     f()?
-    Out.put(2)
+    Out.put(2)?
 }
 
 // The effect `f` uses is this function's to give.
@@ -111,7 +107,7 @@ fn given(f: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>) -> Result<i64, OutOfMe
     with Out = Buffer(total: Atomic.new(0)) {
         f{Out}(30)?
         f{Out}(12)?
-        Ok(Out.sum())
+        return Out.sum()
     }
 }
 
@@ -121,21 +117,20 @@ fn inside(f: &fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> {
         f()?
         Out.put(1000)?
     }
-    Ok(())
 }
 
 fn show{dyn Out}(x: i64) -> Result<(), OutOfMemory> {
-    Out.put(x)
+    Out.put(x)?
 }
 
 fn double{Out}(x: i64) -> Result<(), OutOfMemory> {
-    Out.put(x * 2)
+    Out.put(x * 2)?
 }
 
 struct Rule { check: &fn(i64) -> Result<(), OutOfMemory> }
 
 fn apply(rule: Rule) -> Result<(), OutOfMemory> {
-    (rule.check)(77)
+    (rule.check)(77)?
 }
 
 trait Report {
@@ -146,12 +141,12 @@ struct Point { x: i64 }
 
 impl Report for Point {
     fn report{dyn Out}(self: &Self) -> Result<(), OutOfMemory> {
-        Out.put(self.x)
+        Out.put(self.x)?
     }
 }
 
 fn report{Out}(r: &dyn Report) -> Result<(), OutOfMemory> {
-    r.report()
+    r.report()?
 }
 
 effect Scale {
@@ -231,7 +226,6 @@ fn main{First, out.Out}(heap: Heap) -> Result<(), OutOfMemory> {
     for value in &values {
         out.Out.print(*value)
     }
-    Ok(())
 }
 
 fn all{Out}() -> Result<(), OutOfMemory> {
@@ -257,5 +251,5 @@ fn all{Out}() -> Result<(), OutOfMemory> {
     Out.put(given(|x| Out.put(x + 1))?)?
     apply(Rule(check: |x| Out.put(x)))?
     apply(Rule(check: show))?
-    report(&Point(x: 9))
+    report(&Point(x: 9))?
 }

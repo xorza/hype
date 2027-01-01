@@ -8,7 +8,7 @@ pub struct Stop { is_on: Atomic<bool>, told: Channel<()> }
 
 impl Stop {
     pub fn new(heap: Heap) -> Result<Stop, OutOfMemory> {
-        Ok(Stop(is_on: Atomic.new(false), told: Channel.new(heap, 0)?))
+        return Stop(is_on: Atomic.new(false), told: Channel.new(heap, 0)?)
     }
 
     /// Ends each `wait` there is, and each that comes.

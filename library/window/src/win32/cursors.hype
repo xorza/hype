@@ -49,7 +49,7 @@ fn number_of(cursor: Cursor) -> Option<usize> {
         .Progress => 32650,
         .Help => 32651,
     }
-    Some(number)
+    return Some(number)
 }
 
 test "a wheel says parts of a notch, down and to the right above 0" fn() {

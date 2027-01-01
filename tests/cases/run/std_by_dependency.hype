@@ -10,7 +10,7 @@ use middle.lib.one
 fn main(heap: Heap) -> Result<u8, OutOfMemory> {
     mut sizes = Vec<u8>.new(heap)
     sizes.push(one())?
-    Ok(sizes[0] + 2)
+    return sizes[0] + 2
 }
 //- middle/package.hon
 Package(

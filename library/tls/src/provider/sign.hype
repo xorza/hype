@@ -34,7 +34,7 @@ comptime ALL_RSA_SCHEMES: Array<SignatureScheme, 6> = [
 impl SigningKey {
     /// The private key in DER, of a section of this kind, or `None` where it is none that is used here.
     pub fn parse(kind: SectionKind, bytes: &[u8]) -> Option<SigningKey> {
-        match kind {
+        return match kind {
             .PrivateKey => {
                 let info = PrivateKeyInfo.from_der(bytes) catch _ { return None }
                 if info.algorithm == &alg_id.RSA_ENCRYPTION {
@@ -70,7 +70,7 @@ impl SigningKey {
 
     /// Choose a `SignatureScheme` from those offered.
     pub fn choose_scheme(self: &Self, offered: &[SignatureScheme]) -> Option<SignatureScheme> {
-        match self {
+        return match self {
             .Rsa(_) => {
                 for scheme in &ALL_RSA_SCHEMES {
                     if offered.contains(scheme) {
@@ -101,30 +101,27 @@ impl SigningKey {
         scheme: SignatureScheme,
         message: &[u8],
     ) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
-        match self {
+        return match self {
             .Rsa(key) => {
                 let signature = match scheme {
                     .RsaPssSha512 => (key.sign_pss{Random}(.Sha512, &sha512.sum512(message)) else {
-                        return Ok(None)
+                        return None
                     }),
                     .RsaPssSha384 => (key.sign_pss{Random}(.Sha384, &sha512.sum384(message)) else {
-                        return Ok(None)
+                        return None
                     }),
                     .RsaPssSha256 => (key.sign_pss{Random}(.Sha256, &sha256.sum256(message)) else {
-                        return Ok(None)
+                        return None
                     }),
-                    .RsaPkcs1Sha512 => (key.sign_pkcs1v15(.Sha512, &sha512.sum512(message)) else {
-                        return Ok(None)
-                    }),
-                    .RsaPkcs1Sha384 => (key.sign_pkcs1v15(.Sha384, &sha512.sum384(message)) else {
-                        return Ok(None)
-                    }),
-                    .RsaPkcs1Sha256 => (key.sign_pkcs1v15(.Sha256, &sha256.sum256(message)) else {
-                        return Ok(None)
-                    }),
+                    .RsaPkcs1Sha512 =>
+                        (key.sign_pkcs1v15(.Sha512, &sha512.sum512(message)) else { return None }),
+                    .RsaPkcs1Sha384 =>
+                        (key.sign_pkcs1v15(.Sha384, &sha512.sum384(message)) else { return None }),
+                    .RsaPkcs1Sha256 =>
+                        (key.sign_pkcs1v15(.Sha256, &sha256.sum256(message)) else { return None }),
                     _ => panic("a key of RSA signs by no other scheme"),
                 }
-                Ok(Some(Vec.from_slice(alloc, signature.as_slice())?))
+                Some(Vec.from_slice(alloc, signature.as_slice())?)
             },
             .Ecdsa(key) => {
                 let signature = match key.public_key().curve() {
@@ -132,9 +129,9 @@ impl SigningKey {
                     .P384 => key.sign{Random}(&sha512.sum384(message)),
                     _ => panic("no scheme is of another curve"),
                 }
-                Ok(Some(Vec.from_slice(alloc, signature.as_slice())?))
+                Some(Vec.from_slice(alloc, signature.as_slice())?)
             },
-            .Ed25519(key) => Ok(Some(Vec.from_slice(alloc, &key.sign(message))?)),
+            .Ed25519(key) => Some(Vec.from_slice(alloc, &key.sign(message))?),
         }
     }
 }
@@ -164,7 +161,7 @@ impl PrivateKeyInfo {
             }
         }
         input.end(.TrailingData)?
-        Ok(PrivateKeyInfo(algorithm:, key:))
+        return PrivateKeyInfo(algorithm:, key:)
     }
 }
 
@@ -176,16 +173,16 @@ fn read_spki(spki: &[u8]) -> Result<(algorithm: &[u8], key: &[u8]), error.Error>
     let algorithm = der.expect_tag(&mut input, der.SEQUENCE)?
     let key = der.bit_string_with_no_unused_bits(&mut input)?
     input.end(.TrailingData)?
-    Ok((algorithm:, key:))
+    return (algorithm:, key:)
 }
 
 fn curve_of(algorithm: &[u8]) -> Option<ecdsa.Curve> {
     if algorithm == &alg_id.ECDSA_P256 {
-        Some(.P256)
+        return Some(.P256)
     } else if algorithm == &alg_id.ECDSA_P384 {
-        Some(.P384)
+        return Some(.P384)
     } else {
-        None
+        return None
     }
 }
 
@@ -198,7 +195,7 @@ fn ed25519_key(bytes: &[u8]) -> Option<SigningKey> {
     }
     mut seed = Secret(value: Array<u8, ed25519.SEED_SIZE>.filled(0))
     seed.value.as_mut_slice().copy_from(value)
-    Some(.Ed25519(ed25519.PrivateKey.from_seed(&seed.value)))
+    return Some(.Ed25519(ed25519.PrivateKey.from_seed(&seed.value)))
 }
 
 /// The key of an `ECPrivateKey` of [RFC 5915](https://www.rfc-editor.org/rfc/rfc5915), of a curve that it names, or that what holds
@@ -215,7 +212,7 @@ fn ecdsa_key(bytes: &[u8], curve: Option<ecdsa.Curve>) -> Option<SigningKey> {
         },
         None => curve?,
     }
-    Some(.Ecdsa(ecdsa.PrivateKey.from_bytes(curve, key)?))
+    return Some(.Ecdsa(ecdsa.PrivateKey.from_bytes(curve, key)?))
 }
 
 fn read_ec_private_key(bytes: &[u8]) -> Result<(named: Option<&[u8]>, key: &[u8]), error.Error> {
@@ -234,17 +231,17 @@ fn read_ec_private_key(bytes: &[u8]) -> Result<(named: Option<&[u8]>, key: &[u8]
         let _ = der.expect_tag(&mut input, CONTEXT_SPECIFIC_CONSTRUCTED_1)?
     }
     input.end(.TrailingData)?
-    Ok((named:, key:))
+    return (named:, key:)
 }
 
 /// The curve of an identifier with its tag, as it stands last in that of an algorithm.
 fn curve_of_oid(oid: &[u8]) -> Option<ecdsa.Curve> {
     if oid == &alg_id.ECDSA_P256[ID_EC_PUBLIC_KEY_SIZE..] {
-        Some(.P256)
+        return Some(.P256)
     } else if oid == &alg_id.ECDSA_P384[ID_EC_PUBLIC_KEY_SIZE..] {
-        Some(.P384)
+        return Some(.P384)
     } else {
-        None
+        return None
     }
 }
 
@@ -253,7 +250,7 @@ comptime ID_EC_PUBLIC_KEY_SIZE = 9_usize
 @when(test)
 fn key_of_curve(heap: Heap, octets: &Vec<u8>, curve: &[u8]) -> Result<Vec<u8>, OutOfMemory> {
     let name = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[curve])?
-    tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets, &name])
+    return tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets, &name])?
 }
 
 /// A key of Ed25519 whose seed has `seed_len` bytes, with a public key where it is told by which tag.
@@ -274,7 +271,7 @@ fn ed25519_info(
     }
     let first = [der.INTEGER, 1, version]
     let parts = [first.as_slice(), &algorithm, &octets, &public]
-    Ok(SigningKey.parse(.PrivateKey, &tagged(heap, der.SEQUENCE, &parts)?))
+    return SigningKey.parse(.PrivateKey, &tagged(heap, der.SEQUENCE, &parts)?)
 }
 
 test "a key of a curve is read where its two names of that are one" fn(heap: Heap) {

@@ -26,5 +26,5 @@ Package(name: "hype.core")
 export enum Option<T> { Some(value: T), None }
 
 export fn none() -> Option<u8> {
-    None
+    return None
 }

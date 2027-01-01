@@ -28,7 +28,7 @@ pub fn named_value(
     let name = program.defs[def].name
     let value = program.types.values.intern(.Named(def: NamedId(index: def.index()), name:, ty:))?
     program.named_values.push(program.heap, value, at)?
-    Ok(value)
+    return value
 }
 
 /// The definition of the `comptime` binding `named`.
@@ -50,8 +50,8 @@ pub fn computed_arg(
     ty: ValueTy,
     at: Location,
 ) -> Result<Option<ValueId>, Stopped> {
-    let computed = value_of(program, def, at)? else { return Ok(None) }
-    Ok(as_arg(program, computed, ty))
+    let computed = value_of(program, def, at)? else { return None }
+    return as_arg(program, computed, ty)
 }
 
 /// What `computed` is as an argument of the type `ty`: `None` where it is of another.
@@ -61,7 +61,7 @@ fn as_arg(program: &Program, computed: Comptime, ty: ValueTy) -> Option<ValueId>
         .Text, .Ref(pointee:, ..) => program.types[pointee] == .StrTy,
         .Text, _ => false,
     }
-    match computed.value {
+    return match computed.value {
         .Value(value) if is_of => Some(value),
         .Value(_) | .Global(_) => None,
     }
@@ -82,7 +82,7 @@ pub fn compute_named(program: &mut Program, place: ValuePlace) -> Result<(), Sto
     }
     let at = location_named(program, named, nth)
     if computed_arg(program, def_named(def), ty, at)? is Some(_) {
-        return Ok(())
+        return
     }
     if program.named_values.refuse(named, nth) {
         let ty = program.types.ty_of_value(ty)?
@@ -100,11 +100,11 @@ fn location_named(program: &Program, value: ValueId, nth: usize) -> Location {
 /// told of where it is computed.
 pub fn names_value(program: &Program, ty: TyId) -> Result<bool, OutOfMemory> {
     if !program.types.facts(ty).names_value {
-        return Ok(false)
+        return false
     }
     mut named = Vec<ValueId>.new(program.heap)
     program.types.values_named(.Ty(ty), &mut named)?
-    Ok(named.iter().any(|value| !is_type_named(program, *value)))
+    return named.iter().any(|value| !is_type_named(program, *value))
 }
 
 /// Keeps that `def`, a name for the type `ty`, is written at `at`, where it may bring the name of a
@@ -120,14 +120,13 @@ pub fn name_written(
         let declared = def_text(program, def)
         program.named_values.push_name(at, declared)?
     }
-    Ok(())
 }
 
 /// `ty`, which is written in `within`, with each value it names in the name's place once values may
 /// be computed: the error where one cannot be, which is reported.
 pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> Result<TyId, OutOfMemory> {
     if !program.has_read(.Structs) || !program.types.facts(ty).names_value {
-        return Ok(ty)
+        return ty
     }
     mut named = Vec<ValueId>.new(program.heap)
     program.types.values_named(.Ty(ty), &mut named)?
@@ -155,10 +154,10 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> Result<
         }
     }
     if !is_known {
-        return program.types.intern(.Error)
+        return program.types.intern(.Error)?
     }
     hold_named(program, &named)?
-    subst(program, ty, NO_ARGS, .Open)
+    return subst(program, ty, NO_ARGS, .Open)?
 }
 
 /// `args`, each of whose values is computed, with each in its name's place: the error for a type that names one
@@ -176,7 +175,7 @@ pub fn args_with_values(program: &mut Program, args: ArgsId) -> Result<ArgsId, O
         }
     }
     let settled = program.types.args.intern(&settled)?
-    subst_args(program, settled, NO_ARGS, .Open)
+    return subst_args(program, settled, NO_ARGS, .Open)?
 }
 
 /// Tells of a type that does not stand where it is written: once the values it names are known, where
@@ -184,15 +183,14 @@ pub fn args_with_values(program: &mut Program, args: ArgsId) -> Result<ArgsId, O
 pub fn refuse_misplaced(program: &mut Program, misplaced: Misplaced) -> Result<(), OutOfMemory> {
     let Misplaced(ty:, fault:, at:) = misplaced
     if program.types.facts(ty).holds_error {
-        return Ok(())
+        return
     }
     if program.types.facts(ty).names_value {
         assert(program.progress is .Reading(_))
         program.named_values.misplaced.push(misplaced)?
-        return Ok(())
+        return
     }
     program.report(.Resolve(.Misplaced(ty:, fault:, at:)))?.drop()
-    Ok(())
 }
 
 /// Tells of the types that waited for the values they name.
@@ -201,7 +199,6 @@ pub fn settle_misplaced(program: &mut Program) -> Result<(), OutOfMemory> {
         let ty = with_values(program, misplaced.ty, misplaced.at)?
         refuse_misplaced(program, Misplaced(ty:, fault: misplaced.fault, at: misplaced.at))?
     }
-    Ok(())
 }
 
 /// Computes each value named in `within`, where a wrong type is written that holds none of them, for
@@ -211,13 +208,12 @@ pub fn compute_within(program: &mut Program, within: Location) -> Result<(), Out
         // What is wrong with it is reported.
         let _ = or_reported(compute_named(program, place))?
     }
-    Ok(())
 }
 
 /// Puts the values that the fields of `def`, a struct or an enum, name into their types.
 pub fn settle_fields(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
     if !program.has_read(.Structs) || !program.named_values.of_fields.contains(&def) {
-        return Ok(())
+        return
     }
     let fields = adt_fields(program, def) else { panic("its fields are read") }
     for nth in fields {
@@ -240,7 +236,6 @@ pub fn settle_fields(program: &mut Program, def: DefId) -> Result<(), OutOfMemor
     }
     // What asks for them after this finds them as they are.
     program.named_values.of_fields.remove(&def).drop()
-    Ok(())
 }
 
 /// Whether one of `types` names a value, so what they are the same as is not known.
@@ -263,10 +258,10 @@ pub fn signature_with_values(
 ) -> Result<Signature, OutOfMemory> {
     let types = signature.types()
     if !program.has_read(.Structs) || !is_unsure(program, types) {
-        return Ok(signature)
+        return signature
     }
     let within = def_text(program, def)
-    Ok(signature.of_types(fn_with_values(program, types, within)?))
+    return signature.of_types(fn_with_values(program, types, within)?)
 }
 
 pub fn fn_with_values(
@@ -279,7 +274,7 @@ pub fn fn_with_values(
         *param = with_values(program, *param, within)?
     }
     let ret = with_values(program, types.ret, within)?
-    Ok(FnTypes(params: program.types.lists.intern(&params)?, ret:))
+    return FnTypes(params: program.types.lists.intern(&params)?, ret:)
 }
 
 /// `ty`, which the associated type `def` of an impl states, with the values it names, kept.
@@ -289,7 +284,7 @@ pub fn assoc_with_values(program: &mut Program, def: DefId, ty: TyId) -> Result<
     if settled != ty {
         program.traits.assoc_values.insert(def, .Done(Ok(settled)))?
     }
-    Ok(settled)
+    return settled
 }
 
 /// The whole declaration of `def`.

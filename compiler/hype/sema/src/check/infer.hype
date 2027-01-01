@@ -30,7 +30,7 @@ impl InferTable {
     ) -> Result<ValueId, OutOfMemory> {
         let index = self.values.len()
         self.values.push(None)?
-        values.intern(.Infer(index:, ty:))
+        return values.intern(.Infer(index:, ty:))?
     }
 
     /// The value `value` stands for now: itself, what its variable is bound to, followed
@@ -48,7 +48,7 @@ impl InferTable {
                 _ => break,
             }
         }
-        Ok(end)
+        return end
     }
 
     /// Binds a free value variable, at `index`, to a value that is not itself.
@@ -62,12 +62,12 @@ impl InferTable {
     local fn fresh(self: &mut Self, kind: VarKind, types: &mut Types) -> Result<TyId, OutOfMemory> {
         let index = self.vars.len()
         self.vars.push(None)?
-        types.intern(.Infer(InferVar(kind:, index:)))
+        return types.intern(.Infer(InferVar(kind:, index:)))?
     }
 
     /// The first free variable from the one at `from` on, by its index.
     local fn next_free(self: &Self, from: usize) -> Option<usize> {
-        (from..self.vars.len()).find(|index| self.vars[*index] is None)
+        return (from..self.vars.len()).find(|index| self.vars[*index] is None)
     }
 
     /// The type `ty` stands for now: itself, or what its variable is bound to, followed to

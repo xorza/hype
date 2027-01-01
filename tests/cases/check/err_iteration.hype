@@ -40,7 +40,7 @@ struct Countdown { left: u32 }
 
 impl Iterator for Countdown {
     type Item = u32
-    fn next(self: &mut Self) -> Option<u32> { None }
+    fn next(self: &mut Self) -> Option<u32> { return None }
 }
 
 // An iterator is given as any other value: `.move()` where it is not copied.

@@ -15,7 +15,7 @@ pub unsafe fn enter_thread() -> Option<*mut u8> {
     if fault_entry() == 0 {
         return None
     }
-    unsafe {
+    return unsafe {
         comptime if target.os == .Windows {
             windows.keep_stack()
             None

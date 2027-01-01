@@ -85,7 +85,6 @@ impl Solved {
             } else if regions.is_of_local(region) {
                 runs.push_all(live.of(regions.local_of(region)))?
             }
-            Ok(())
         })?
 
         mut loan_ends = Vec<(element: Id<Element>, loan: LoanId)>.new(heap)
@@ -100,21 +99,19 @@ impl Solved {
                 order => order,
             }
         })
-        Ok(
-            Solved(
-                points: points.move(),
-                regions: regions.move(),
-                region_count:,
-                values: values.move(),
-                constraints: all.move(),
-                loans: loans.move(),
-                loan_starts: loan_starts.move(),
-                loan_ends: loan_ends.move(),
-                loan_at: loan_at.move(),
-                two_phase: two_phase.move(),
-                params: params.move(),
-                parts: parts.move(),
-            ),
+        return Solved(
+            points: points.move(),
+            regions: regions.move(),
+            region_count:,
+            values: values.move(),
+            constraints: all.move(),
+            loans: loans.move(),
+            loan_starts: loan_starts.move(),
+            loan_ends: loan_ends.move(),
+            loan_at: loan_at.move(),
+            two_phase: two_phase.move(),
+            params: params.move(),
+            parts: parts.move(),
         )
     }
 

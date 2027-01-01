@@ -42,7 +42,6 @@ fn replaced(heap: Heap) -> Result<(), OutOfMemory> {
     assert("".replace(heap, "x", "y")?.as_str() == "")
     // What stands in place of one is not looked through.
     assert("ab".replace(heap, "a", "aa")?.as_str() == "aab")
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -87,5 +86,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert("x".trim() == "x")
     // No space at all, though it has no width, and none that breaks a line.
     assert("\u{200b}x\u{feff}".trim() == "\u{200b}x\u{feff}")
-    Ok(())
 }

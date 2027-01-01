@@ -44,7 +44,7 @@ impl Places {
             Some(place) => place,
             None => {
                 if self.next == TEXTURES_MAX {
-                    return Ok(None)
+                    return None
                 }
                 // None of those taken is free.
                 self.free.reserve(usize.from(self.next + 1))?
@@ -53,7 +53,7 @@ impl Places {
             },
         }
         unsafe { driver.show_view(place, view, is_written) }
-        Ok(Some(place))
+        return Some(place)
     }
 
     /// Takes back a place whose texture no shader reads any more.
@@ -68,7 +68,7 @@ impl Places {
     ) -> Result<u32, GpuError> {
         for place in 0..self.samplers.len() {
             if self.samplers[place].options == options {
-                return Ok(u32.from(place))
+                return u32.from(place)
             }
         }
         self.samplers.reserve(1)?
@@ -76,6 +76,6 @@ impl Places {
         let place = u32.from(self.samplers.len())
         self.samplers.push(Sampler(options:, handle:))?
         unsafe { driver.show_sampler(place, handle) }
-        Ok(place)
+        return place
     }
 }

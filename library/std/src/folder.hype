@@ -61,12 +61,12 @@ impl Folder {
         assert(!program.contains('/'))
         assert(!program.contains('\\'))
         assert(path.name(program) == Some(program))
-        comptime match target.os {
+        return comptime match target.os {
             .Linux => {
                 if variable(self.xdg())? is Some(above) {
-                    return Ok(path.join(alloc, above, program)?)
+                    return path.join(alloc, above, program)?
                 }
-                below(alloc, Place(variable: "HOME", inner: self.xdg_default()), program)
+                below(alloc, Place(variable: "HOME", inner: self.xdg_default()), program)?
             },
             .Macos => {
                 let inner = match self {
@@ -74,10 +74,10 @@ impl Folder {
                     _ => "Library/Application Support",
                 }
                 let own = below(alloc, Place(variable: "HOME", inner:), program)?
-                Ok(match self {
+                match self {
                     .Cache => own.move(),
                     _ => path.join(alloc, &own, self.name())?,
-                })
+                }
             },
             .Windows => {
                 let variable = match self {
@@ -85,7 +85,7 @@ impl Folder {
                     _ => "LOCALAPPDATA",
                 }
                 let own = below(alloc, Place(variable:, inner: ""), program)?
-                Ok(path.join(alloc, &own, self.name())?)
+                path.join(alloc, &own, self.name())?
             },
         }
     }
@@ -130,7 +130,7 @@ fn below<A: Alloc>{Env}(
 ) -> Result<String<A>, FolderError> from place {
     let above = variable(place.variable)? else { fail .NotSet(place.variable) }
     let folder = path.join(alloc, above, place.inner)?
-    Ok(path.join(alloc, &folder, program)?)
+    return path.join(alloc, &folder, program)?
 }
 
 /// The value of a variable that is set to a path from the root.
@@ -141,8 +141,8 @@ fn variable{Env}(name: &Str) -> Result<Option<&Str>, FolderError> {
             .OutOfMemory => .OutOfMemory,
         }
     }
-    Ok(match value {
+    return match value {
         Some(value) if path.is_absolute(value) => Some(value),
         _ => None,
-    })
+    }
 }

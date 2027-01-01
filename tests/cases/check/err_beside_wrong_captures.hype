@@ -14,7 +14,7 @@ fn e(key: Key) { let b: bool = run(|| takes(key.move())) }
 fn f(key: u32) { let b = both(|| takes(Key(id: key.move()))) }
 fn g(key: u32) { let b = run(|| takes(Key(id: key.move()))) }
 fn main() { }
-fn made(key: Key) -> Result<i32, u8> { Ok(1) }
+fn made(key: Key) -> Result<i32, u8> { return 1 }
 fn part<E>(f: fn() -> Result<i32, E>) { }
 fn h(key: Key) { part(|| made(key.move())?) }
 fn i(key: Key) { run(|| made(key.move())?).drop() }

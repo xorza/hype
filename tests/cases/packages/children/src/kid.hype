@@ -67,7 +67,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
                 with Log = LineLog.in_form(.Info, &Short()) { Log.info("in a form", ()) }
             }
         },
-        "status" => return Ok(status_of(args[1])),
+        "status" => return status_of(args[1]),
         "panic" => panic("it was asked to"),
         "crash" => crash(),
         // 10,000 times 100 bytes.
@@ -98,7 +98,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
             Out.write_error("error".as_bytes())?
             mut room = [0_u8, 0, 0, 0]
             assert(In.read(&mut room) == Ok(0))
-            return Ok(5)
+            return 5
         },
         "bytes" => Out.write(&[0xff, 0, 0x41])?,
         "echo" => {
@@ -129,7 +129,7 @@ pub fn kid{Clock, Env, Fs, In, Log, Out, Processes, Terminal}(
         },
         other => panic("no child does `${other}`"),
     }
-    Ok(0)
+    return 0
 }
 
 fn crash() {

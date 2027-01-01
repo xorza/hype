@@ -8,7 +8,7 @@ enum Only { One(level: i32) }
 struct Pair { a: i32, b: i32 }
 
 fn find(n: i32) -> Option<i32> {
-    if n > 0 { Some(n) } else { None }
+    return if n > 0 { Some(n) } else { None }
 }
 
 fn opened() -> i32 {

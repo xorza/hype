@@ -64,7 +64,7 @@ impl RayScene {
             device.forget()
             fail error
         }
-        Ok(RayScene(device:, handle:, place:, options:))
+        return RayScene(device:, handle:, place:, options:)
     }
 
     /// For the shaders of what is submitted while this is there. GLSL has it as a `uint64_t`, of which it makes an

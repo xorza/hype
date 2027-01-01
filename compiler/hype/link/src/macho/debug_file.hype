@@ -83,7 +83,7 @@ impl Layout {
             before += size
         }
         commands.segment(tool_segment("__DWARF", start, self.debug), &sections)?
-        Ok(commands.move())
+        return commands.move()
     }
 }
 
@@ -154,5 +154,5 @@ local fn write{Threads}(
         file.put_bytes(&section.bytes)?
     }
     assert(file.len() == debug_part.end())
-    Ok(DebugFile(bytes: file.bytes.move(), id_at: HEADER_LEN + commands.uuid_at))
+    return DebugFile(bytes: file.bytes.move(), id_at: HEADER_LEN + commands.uuid_at)
 }

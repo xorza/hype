@@ -29,19 +29,17 @@ impl KeptArea {
     /// None for what no method of input is to see: a password is typed by the keys alone.
     pub fn new(heap: Heap, area: &TextArea) -> Result<Option<KeptArea>, OutOfMemory> {
         if area.purpose.is_secret() {
-            return Ok(None)
+            return None
         }
         let (text:, caret:) = said_of(area)
-        Ok(
-            Some(
-                KeptArea(
-                    place: CGRect(
-                        origin: CGPoint(x: area.place.x, y: area.place.y),
-                        size: CGSize(width: area.size.width, height: area.size.height),
-                    ),
-                    text: String.from(heap, text)?,
-                    caret:,
+        return Some(
+            KeptArea(
+                place: CGRect(
+                    origin: CGPoint(x: area.place.x, y: area.place.y),
+                    size: CGSize(width: area.size.width, height: area.size.height),
                 ),
+                text: String.from(heap, text)?,
+                caret:,
             ),
         )
     }
@@ -74,7 +72,7 @@ impl KeptArea {
         }
         let start = bytes_before(text, range.location)
         let end = bytes_before(text, range.location + range.length)
-        if start == end { None } else { Some(&text[start..end]) }
+        return if start == end { None } else { Some(&text[start..end]) }
     }
 
     /// How many bytes `range` has before the caret and after it, or None where it is what a text takes the place of by itself.
@@ -89,7 +87,7 @@ impl KeptArea {
         let last = max(self.caret.start, self.caret.end)
         let before = if start < first { first - start } else { 0 }
         let after = if end > last { end - last } else { 0 }
-        if before == 0 && after == 0 { None } else { Some(Sides(before:, after:)) }
+        return if before == 0 && after == 0 { None } else { Some(Sides(before:, after:)) }
     }
 }
 
@@ -126,7 +124,7 @@ fn printed(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
             printed.append(each)?
         }
     }
-    Ok(printed.move())
+    return printed.move()
 }
 
 impl Composition {
@@ -280,7 +278,7 @@ fn text_area(heap: Heap) -> Result<KeptArea, OutOfMemory> {
         size: Points(width: 3.0, height: 4.0),
         around: Some(Around(text: "a😀bc", caret: Caret(start: 6, end: 5))),
     )
-    Ok(KeptArea.new(heap, &area)? else { panic("no password") })
+    return KeptArea.new(heap, &area)? else { panic("no password") }
 }
 
 test "a text area is told in units, and a password not at all" fn(heap: Heap) {

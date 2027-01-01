@@ -49,7 +49,7 @@ impl CheckedBody {
             return None
         }
         let ty = self.mir.locals[Mir.param(0)].ty
-        Some(match self.program.types[ty] {
+        return Some(match self.program.types[ty] {
             .Ref(pointee:, ..) => ClosureEnv(ty: pointee, first: 1),
             _ => ClosureEnv(ty:, first: 0),
         })

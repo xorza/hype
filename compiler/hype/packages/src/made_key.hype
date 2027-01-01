@@ -23,11 +23,11 @@ impl KeyWriter {
 
     export fn put(self: &mut Self, part: &[u8]) -> Result<(), OutOfMemory> {
         self.put_count(part.len())?
-        self.bytes.push_all(part)
+        self.bytes.push_all(part)?
     }
 
     export fn put_text(self: &mut Self, part: &Str) -> Result<(), OutOfMemory> {
-        self.put(part.as_bytes())
+        self.put(part.as_bytes())?
     }
 
     /// How many parts follow, or any number: 8 bytes, which need no length.
@@ -35,7 +35,6 @@ impl KeyWriter {
         for nth in 0_u64..8 {
             self.bytes.push(u8.wrapping_from(u64.from(count) >> 8 * nth))?
         }
-        Ok(())
     }
 
     export fn key(self: &Self) -> Key {
@@ -49,7 +48,7 @@ test "parts run together in no key" fn(heap: Heap) {
         for part in parts {
             writer.put_text(*part)?
         }
-        Ok(writer.key())
+        return writer.key()
     }
     // Of nothing.
     assert(

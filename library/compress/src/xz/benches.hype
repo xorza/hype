@@ -24,7 +24,7 @@ fn unpack(heap: Heap, bench: Bench, name: &Str) -> Result<(), OutOfMemory> {
             bench.move().run(|| xz.unpack(heap, &bytes, packed.len) catch _ {
                 panic("it was packed")
             })?
-            return Ok(())
+            return
         }
     }
     panic("there is none by this name")

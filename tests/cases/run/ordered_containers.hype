@@ -27,7 +27,7 @@ fn set_of(heap: Heap, values: &[i32]) -> Result<Set<i32>, OutOfMemory> {
     for value in values {
         set.insert(*value)?.drop()
     }
-    Ok(set.move())
+    return set.move()
 }
 
 fn sets(heap: Heap) -> Result<(), OutOfMemory> {
@@ -53,7 +53,6 @@ fn sets(heap: Heap) -> Result<(), OutOfMemory> {
     assert(names.remove("one"))
     assert(!names.remove("one"))
     assert(names.is_empty())
-    Ok(())
 }
 
 fn hash_of<T: Hash>(value: &T) -> u64 {
@@ -116,7 +115,6 @@ fn deques{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(other != few)
     assert(other > few)
     assert(hash_of(&other) != hash_of(&few))
-    Ok(())
 }
 
 fn ordered{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -165,7 +163,6 @@ fn ordered{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     ages.clear()
     assert(ages.is_empty())
     assert(ages.pop_last() is None)
-    Ok(())
 }
 
 fn ends{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -191,7 +188,6 @@ fn ends{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         Out.print(ended.load())
     }
     Out.print(ended.load())
-    Ok(())
 }
 
 // Keys and values given away: in the order of each, from both ends, and each ended once.
@@ -267,7 +263,6 @@ fn given{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         names.push(name.move())?
     }
     Out.print("${names}")
-    Ok(())
 }
 
 fn map_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> Result<Map<&Str, i32>, OutOfMemory> {
@@ -275,7 +270,7 @@ fn map_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> Result<Map<&Str, i32
     for (key:, value:) in pairs {
         map.insert(*key, *value)?
     }
-    Ok(map.move())
+    return map.move()
 }
 
 fn ordered_of(
@@ -286,7 +281,7 @@ fn ordered_of(
     for (key:, value:) in pairs {
         map.insert(*key, *value)?
     }
-    Ok(map.move())
+    return map.move()
 }
 
 // Equal in whatever order they were filled, and not where a key or a value is another.
@@ -307,7 +302,6 @@ fn compared{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(set_of(heap, &[1, 2, 3])? != set_of(heap, &[3, 1, 4])?)
     assert(set_of(heap, &[1, 2])? != set_of(heap, &[1, 2, 3])?)
     Out.print("${map_of(heap, &turned)?} ${ordered_of(heap, &turned)?} ${ordered_of(heap, &[])?}")
-    Ok(())
 }
 
 // Equal by what is in them, whichever way it came there.
@@ -326,7 +320,6 @@ fn equal{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(up == down)
     down.insert(100, "a")?
     Out.print(up == down)
-    Ok(())
 }
 
 // What walks an ordered map goes to another thread, as the map does.
@@ -360,7 +353,6 @@ fn walked_beside{Threads}(heap: Heap) -> Result<(), OutOfMemory> {
     // Twice each of 1 to 99, and 101.
     assert(sums.all == 9900 + 101)
     assert(sums.from == 198 + 101)
-    Ok(())
 }
 
 // A key that nothing is found by is counted and cleared all the same.
@@ -380,5 +372,5 @@ fn main{Out, Threads}(heap: Heap) -> Result<(), OutOfMemory> {
     ends(heap)?
     given(heap)?
     compared(heap)?
-    equal(heap)
+    equal(heap)?
 }

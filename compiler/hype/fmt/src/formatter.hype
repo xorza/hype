@@ -55,7 +55,7 @@ impl Formatter {
         formatter.last_comments()?
         assert(formatter.kind() == .Eof)
         let Formatter(layout:, ..) = formatter.move()
-        Ok(layout.move())
+        return layout.move()
     }
 
     pub fn kind(self: &Self) -> TokenKind {
@@ -79,20 +79,20 @@ impl Formatter {
             index += 1
         }
         self.next = TokenId.new(index)
-        self.gap.read(self.text, self.end, tokens.get(self.next).start)
+        self.gap.read(self.text, self.end, tokens.get(self.next).start)?
     }
 
     /// Writes the next token, which is of `kind`, after the comments before it.
     pub fn take(self: &mut Self, kind: TokenKind) -> Result<(), OutOfMemory> {
         assert(self.kind() == kind)
-        self.take_any()
+        self.take_any()?
     }
 
     pub fn take_any(self: &mut Self) -> Result<(), OutOfMemory> {
         self.comments()?
         let span = self.ast.tokens().span(self.text, self.next)
         self.layout.push(.Text(span))?
-        self.pass()
+        self.pass()?
     }
 
     /// Writes the next token, a line of documentation, with no blanks at its end.
@@ -101,20 +101,20 @@ impl Formatter {
         let span = self.ast.tokens().span(self.text, self.next)
         let written = self.text[span.start()..span.end()].trim_ascii().len()
         self.layout.push(.Text(Span.new(span.start(), span.start() + written)))?
-        self.pass()
+        self.pass()?
     }
 
     /// Goes past the next token, which something else is written for, and which no comment stands before.
     pub fn pass(self: &mut Self) -> Result<(), OutOfMemory> {
         assert(!self.is_commented())
         self.end = self.ast.tokens().span(self.text, self.next).end()
-        self.reach(self.next.index() + 1)
+        self.reach(self.next.index() + 1)?
     }
 
     /// Writes the next token, a word, and a space.
     pub fn word(self: &mut Self, kind: TokenKind) -> Result<(), OutOfMemory> {
         self.take(kind)?
-        self.space()
+        self.space()?
     }
 
     /// Whether the next token is of `kind`, and then writes it.
@@ -123,7 +123,7 @@ impl Formatter {
         if is_next {
             self.take_any()?
         }
-        Ok(is_next)
+        return is_next
     }
 
     /// Writes the next token and a space, where it is of `kind`.
@@ -131,7 +131,6 @@ impl Formatter {
         if self.eat(kind)? {
             self.space()?
         }
-        Ok(())
     }
 
     /// Writes the next token, a comma, right after what is before it: a comment between them stands
@@ -139,7 +138,7 @@ impl Formatter {
     pub fn comma(self: &mut Self) -> Result<(), OutOfMemory> {
         assert(self.kind() == .Comma)
         self.layout.push(.Token(.Comma))?
-        self.skip_comma()
+        self.skip_comma()?
     }
 
     /// Goes past a comma that is not written as it stands.
@@ -147,17 +146,16 @@ impl Formatter {
         if self.kind() == .Comma {
             self.reach(self.next.index() + 1)?
         }
-        Ok(())
     }
 
     /// Writes the word that a name of a pattern has, or the brackets around several.
     pub fn binding_word(self: &mut Self) -> Result<(), OutOfMemory> {
         self.eat_word(.KwLet)?
-        self.eat_word(.KwMut)
+        self.eat_word(.KwMut)?
     }
 
     pub fn space(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.layout.push(.Space)
+        self.layout.push(.Space)?
     }
 
     /// Writes the comment that stands on the line of the last token.
@@ -165,7 +163,6 @@ impl Formatter {
         if self.gap.take_trailing() is Some(comment) {
             self.layout.push(.Trailing(comment.at))?
         }
-        Ok(())
     }
 
     /// Writes the comments before the next token, each on its line but the one on the last
@@ -177,7 +174,6 @@ impl Formatter {
             self.layout.push(.Comment(comment.at))?
             self.layout.push(.Hard(self.gap.is_blank_next()))?
         }
-        Ok(())
     }
 
     /// Whether a comment stands between `token` and the one before it.
@@ -207,7 +203,6 @@ impl Formatter {
             self.layout.push(.Comment(comment.at))?
             is_blank = self.gap.is_blank_next()
         }
-        Ok(())
     }
 
     /// A line end that is always taken, and a blank line where there was one. In a
@@ -216,9 +211,9 @@ impl Formatter {
         self.trailing()?
         if self.is_in_subst {
             self.space()?
-            return Ok(())
+            return
         }
-        self.layout.push(.Hard(self.gap.is_blank_next()))
+        self.layout.push(.Hard(self.gap.is_blank_next()))?
     }
 
     /// A line end the group around it may take, else a space or nothing.
@@ -229,22 +224,21 @@ impl Formatter {
         } else if is_spaced {
             self.space()?
         }
-        Ok(())
     }
 
     /// Opens a group that starts at the next token. The comments before it are none of it, so
     /// they leave it on one line.
     pub fn open(self: &mut Self) -> Result<Mark, OutOfMemory> {
         self.comments()?
-        self.layout.open(.Whole)
+        return self.layout.open(.Whole)?
     }
 
     pub fn close(self: &mut Self, mark: Mark, tail: Option<Mark>) -> Result<(), OutOfMemory> {
-        self.layout.close(mark, tail)
+        self.layout.close(mark, tail)?
     }
 
     pub fn indent(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.layout.push(.Indent(1))
+        self.layout.push(.Indent(1))?
     }
 
     /// A list that is written anew, up to `closer`: `count` items, each by `item`, a comma and `gap` between two.
@@ -269,11 +263,11 @@ impl Formatter {
         self.layout.push(.Dedent(1))?
         self.layout.push(.Line(is_spaced: false, is_blank: false))?
         self.layout.close(group, None)?
-        self.layout.push(.Token(closer))
+        self.layout.push(.Token(closer))?
     }
 
     pub fn dedent(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.layout.push(.Dedent(1))
+        self.layout.push(.Dedent(1))?
     }
 }
 
@@ -286,5 +280,4 @@ fn hon(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
         },
         _ => value(f, id)?,
     }
-    Ok(())
 }

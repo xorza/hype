@@ -80,5 +80,5 @@ local fn write{Threads}(
     file.put_bytes(&names.bytes)?
     put_sections(&mut file, &sections, &section_names, sections_offset)?
     assert(file.len() == size)
-    Ok(DebugFile(bytes: file.bytes.move(), id_at:))
+    return DebugFile(bytes: file.bytes.move(), id_at:)
 }

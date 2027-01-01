@@ -38,7 +38,7 @@ impl Iterator for Down {
             return None
         }
         self.left -= 1
-        Some(self.left)
+        return Some(self.left)
     }
 }
 
@@ -54,7 +54,7 @@ fn looped<I: IntoIterator>(from: I) -> usize {
 /// The first value of what `from` is made.
 fn converted<I: IntoIterator>(from: I) -> Option<I.IntoIter.Item> {
     mut iter = from.move().into_iter()
-    iter.next()
+    return iter.next()
 }
 
 fn begin<I: IntoIterator>(from: I) -> I.IntoIter {
@@ -74,7 +74,7 @@ fn reflected<I: Iterator>(from: I) -> Option<I.Item> {
         own.next().drop()
     }
     mut iter = begin(own.move().into_iter())
-    iter.next()
+    return iter.next()
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -117,5 +117,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(converted(Down(left: 3)) else -1)
     let (one:, two:) = firsts(Down(left: 3))
     Out.print("${one else -1} ${two else -1} ${reflected(Down(left: 3)) else -1}")
-    Ok(())
 }

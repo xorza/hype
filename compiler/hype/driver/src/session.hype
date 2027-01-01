@@ -25,7 +25,7 @@ impl Session {
     ) -> Result<Session, OutOfMemory> {
         mut program = Program.new(heap, target)?
         program.builds = tests
-        Ok(Session(heap:, program: program.move()))
+        return Session(heap:, program: program.move())
     }
 
     /// A session of a program for an editor, which is read in the place of `before` where there is one.
@@ -34,7 +34,7 @@ impl Session {
         target: Target,
         before: Option<Program>,
     ) -> Result<Session, OutOfMemory> {
-        Ok(Session(heap:, program: Program.for_editor(heap, target, before.move())?))
+        return Session(heap:, program: Program.for_editor(heap, target, before.move())?)
     }
 
     /// Reads the packages of `graph` that are asked for, and every package they depend on.
@@ -42,7 +42,7 @@ impl Session {
         self: &mut Self,
         graph: &mut PackageGraph,
     ) -> Result<Vec<PackageId>, LoadError> {
-        package_loader.load(self.heap, &mut self.program, graph)
+        return package_loader.load(self.heap, &mut self.program, graph)?
     }
 
     /// Takes the packages of `graph`, whose files are `texts`.
@@ -51,7 +51,7 @@ impl Session {
         graph: &PackageGraph,
         texts: PackageTexts,
     ) -> Result<Vec<PackageId>, OutOfMemory> {
-        package_loader.give(self.heap, &mut self.program, graph, texts.move())
+        return package_loader.give(self.heap, &mut self.program, graph, texts.move())?
     }
 
     pub fn into_program(self: Self) -> Program {
@@ -69,6 +69,6 @@ impl Session {
                 error_count += 1
             }
         }
-        Ok(error_count)
+        return error_count
     }
 }

@@ -26,7 +26,7 @@ pub enum Called {
 /// where the impl or its function is one reported.
 pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Called, Stopped> {
     let .Trait(trait_def) = program.defs[def].parent else {
-        return Ok(.Instance(Instance(def:, args:)))
+        return .Instance(Instance(def:, args:))
     }
     let count = program.defs.generics[trait_def].len()
     // Most items have no parameter of their own.
@@ -45,12 +45,12 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
                 fail .Reported(program.assert_reported())
             }
             let slot = dyn_slot(program, dyn_ty, def, trait_args)?
-            return Ok(.Virtual(slot))
+            return .Virtual(slot)
         },
         _ => { },
     }
     if found == Ok(.Builtin) {
-        return Ok(.Instance(Instance(def:, args:)))
+        return .Instance(Instance(def:, args:))
     }
     let (block:, impl_args:) = match found {
         Ok(.Impl(block:, args: impl_args)) => (block:, impl_args:),
@@ -59,16 +59,14 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result<Ca
         _ => fail .Reported(program.assert_reported()),
     }
     let name = program.defs[def].name
-    Ok(
-        .Instance(match program.members.impl_item(block, name) {
-            Some(written) if program.traits.misfits.contains(&written) =>
-                fail .Reported(program.assert_reported()),
-            Some(written) => {
-                mut all = Vec.from_slice(program.heap, &program.types.args[impl_args])?
-                all.push_all(&program.types.args[args][count..])?
-                Instance(def: written, args: program.types.args.intern(&all)?)
-            },
-            None => Instance(def:, args:),
-        }),
-    )
+    return .Instance(match program.members.impl_item(block, name) {
+        Some(written) if program.traits.misfits.contains(&written) =>
+            fail .Reported(program.assert_reported()),
+        Some(written) => {
+            mut all = Vec.from_slice(program.heap, &program.types.args[impl_args])?
+            all.push_all(&program.types.args[args][count..])?
+            Instance(def: written, args: program.types.args.intern(&all)?)
+        },
+        None => Instance(def:, args:),
+    })
 }

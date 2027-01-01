@@ -128,7 +128,7 @@ local fn whole(call: &mut fn() -> Result<usize, IoError>) -> Result<usize, IoErr
         let given = call()
         // `EINTR`.
         if given != Err(.Other(4)) {
-            return given
+            return given?
         }
     }
 }
@@ -186,13 +186,11 @@ impl Prepared {
         command: &Command,
         current_folder: &fn() -> Result<Buffer, IoError>,
     ) -> Result<Prepared, IoError> {
-        Ok(
-            Prepared(
-                program: program_path(command, current_folder)?,
-                args: TextList.args(command)?,
-                vars: TextList.vars(command)?,
-                folder: command.folder.map(|folder| zero_ended(folder.as_bytes())),
-            ),
+        return Prepared(
+            program: program_path(command, current_folder)?,
+            args: TextList.args(command)?,
+            vars: TextList.vars(command)?,
+            folder: command.folder.map(|folder| zero_ended(folder.as_bytes())),
         )
     }
 }
@@ -205,7 +203,7 @@ fn program_path(
 ) -> Result<Buffer, IoError> {
     let program = command.program
     if command.folder is None || program.starts_with('/') {
-        return Ok(zero_ended(program.as_bytes()))
+        return zero_ended(program.as_bytes())
     }
     if program.is_empty() {
         fail .NotFound
@@ -223,7 +221,7 @@ fn program_path(
     }
     text[len] = 0x2f
     text[len + 1..len + 1 + program.len()].copy_from(program.as_bytes())
-    Ok(path.move())
+    return path.move()
 }
 
 /// The bytes of a buffer from `start` on to the first zero, which is there.

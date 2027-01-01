@@ -10,9 +10,9 @@ src/main.hype:36:27: error: expected `Option<bool>`, found `u8`
 src/main.hype:37:23: error: expected `fn(Option<bool>) -> Option<bool>`, found `fn(u8) -> u8`
     let d = apply(&v, same)
                       ^^^^
-src/main.hype:44:19: error: expected `Option<u8>`, found `Option<bool>`
-        return Ok(conv_of(&v))
-                  ^^^^^^^^^^^
+src/main.hype:44:16: error: expected `Option<u8>`, found `Option<bool>`
+        return conv_of(&v)
+               ^^^^^^^^^^^
 src/main.hype:51:13: error: nothing here states the argument of `T`: a call states it in `< >`
     let v = Vec.new(heap)
             ^^^
@@ -70,9 +70,9 @@ fn unknown_allocator(heap: Missing) -> Result<(), OutOfMemory> {
 src/main.hype:145:8: error: `missing` is not declared
     if missing {
        ^^^^^^^
-src/main.hype:146:19: error: expected `Option<u8>`, found `Option<bool>`
-        return Ok(conv_of(&v))
-                  ^^^^^^^^^^^
+src/main.hype:146:16: error: expected `Option<u8>`, found `Option<bool>`
+        return conv_of(&v)
+               ^^^^^^^^^^^
 src/main.hype:155:10: error: expected `u8`, found `&Kept<{integer}>`
     same(&Kept(value: 1)).drop()
          ^^^^^^^^^^^^^^^

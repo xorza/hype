@@ -30,7 +30,7 @@ pub unsafe fn new_image(
     let info = info_of(options)
     mut image = VkImage()
     check(unsafe { (device.commands.vkCreateImage)(device.handle, &info, None, &mut image) })?
-    Ok(image)
+    return image
 }
 
 pub unsafe fn new_whole_view(
@@ -43,8 +43,8 @@ pub unsafe fn new_whole_view(
         .Cube => vulkan.VK_IMAGE_VIEW_TYPE_CUBE,
         .Volume(_) => vulkan.VK_IMAGE_VIEW_TYPE_3D,
     }
-    unsafe {
-        new_view(device, image_of(texture), number_of(texture.format), kind, whole_of(texture))
+    return unsafe {
+        new_view(device, image_of(texture), number_of(texture.format), kind, whole_of(texture))?
     }
 }
 
@@ -65,7 +65,7 @@ pub unsafe fn new_view(
     )
     mut view = VkImageView()
     check(unsafe { (device.commands.vkCreateImageView)(device.handle, &info, None, &mut view) })?
-    Ok(view)
+    return view
 }
 
 /// Has a new image in the layout that all have.

@@ -29,22 +29,21 @@ impl Fs for Disk {
         if path.is_empty() {
             fail IoError.NotFound
         }
-        Ok(self.number)
+        return self.number
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
         assert(file == self.number)
         if self.read.add(1) > 0 {
-            return Ok(0)
+            return 0
         }
         into[0] = if file == 7 { 0x37 } else { 0x35 }
-        Ok(1)
+        return 1
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
         assert(file == self.number)
         self.written.add(1).drop()
-        Ok(())
     }
 
     fn close(self: &Self, file: i32) {
@@ -81,7 +80,7 @@ impl Fs for Disk {
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         let size = u64.from(self.number)
-        Ok(FileInfo(kind: EntryKind.File, size:, modified: Time.from_unix(0, 0)))
+        return FileInfo(kind: EntryKind.File, size:, modified: Time.from_unix(0, 0))
     }
 
     fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
@@ -101,16 +100,12 @@ impl Fs for Disk {
         heap: Heap,
         path: &Str,
     ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
-        Ok(Vec.new(heap))
+        return Vec.new(heap)
     }
 
-    fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
-        Ok(())
-    }
+    fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> { }
 
-    fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
-        Ok(())
-    }
+    fn remove(self: &Self, path: &Str) -> Result<(), IoError> { }
 
     fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         fail IoError.NoPermission
@@ -142,7 +137,6 @@ fn nested{Out}(heap: Heap) -> Result<(), IoError> {
         used?
     }
     Out.print("closed ${first.load()} ${second.load()}")
-    Ok(())
 }
 
 fn beside_another{Fs, Out}(heap: Heap, file: &File, closed: &Atomic<i32>) -> Result<(), IoError> {
@@ -153,22 +147,18 @@ fn beside_another{Fs, Out}(heap: Heap, file: &File, closed: &Atomic<i32>) -> Res
         Out.print("read ${file.read_text{Fs}(heap)?} ${other.read_text{Fs}(heap)?}")
         Out.print("the first is in force: ${Fs.info("")?.size}")
     }
-    Ok(())
 }
 
 /// As `nested`, where the effect is a `dyn`.
 fn nested_dyn{dyn Fs}(inner: &Atomic<i32>) -> Result<(), IoError> {
     let file = File.open{Fs}("a", OpenMode.Read)?
-    with Fs = Disk.new(5, inner) {
-        file.move().close{Fs}()
-    }
-    Ok(())
+    with Fs = Disk.new(5, inner) { file.move().close{Fs}() }
 }
 
 /// The caller's implementation, through a function that knows of no other.
 fn opened{Fs}(path: &Str) -> Result<File, IoError> from Fs {
     let file = File.open{Fs}(path, OpenMode.Append)?
-    Ok(file.move())
+    return file.move()
 }
 
 fn with_value<T>{Fs}(value: T, file: File, inner: &Atomic<i32>) -> T {
@@ -186,7 +176,6 @@ fn deferred{Fs}(inner: &Atomic<i32>) -> Result<(), IoError> {
         let other = opened("b")?
         defer other.move().close{Fs}()
     }
-    Ok(())
 }
 
 /// Each child is `status`, and says what is asked of it.
@@ -194,7 +183,7 @@ struct Scripted { status: u32, waited: &Atomic<u32>, stopped: &Atomic<u32> }
 
 impl Processes for Scripted {
     fn start(self: &Self, command: &Command) -> Result<ChildFiles, IoError> {
-        Ok(ChildFiles(process: i64.from(self.status)))
+        return ChildFiles(process: i64.from(self.status))
     }
 
     fn read(
@@ -205,12 +194,12 @@ impl Processes for Scripted {
     ) -> Result<ChildRead, IoError> {
         // One of a status of 6 writes until somebody would stop it, which the counts of those before it bring to 14.
         let is_writing = self.status == 6 && self.stopped.load() < 14
-        Ok(if is_writing { ChildRead.Output(1) } else { ChildRead.Ended })
+        return if is_writing { ChildRead.Output(1) } else { ChildRead.Ended }
     }
 
     fn wait(self: &Self, child: ChildFiles) -> Result<Ended, IoError> {
         self.waited.add(self.status).drop()
-        Ok(Ended.Exited(self.status))
+        return Ended.Exited(self.status)
     }
 
     // One that starts with a status of 5 or more may not be killed.
@@ -219,7 +208,6 @@ impl Processes for Scripted {
         if self.status >= 5 {
             fail IoError.NoPermission
         }
-        Ok(())
     }
 }
 
@@ -260,7 +248,6 @@ fn children{Out}(heap: Heap) -> Result<(), IoError> {
         }
     }
     Out.print("waited ${waited.load()}, stopped ${stopped.load()}")
-    Ok(())
 }
 
 fn main{Out, Threads}(heap: Heap) -> Result<(), IoError> {
@@ -293,5 +280,5 @@ fn main{Out, Threads}(heap: Heap) -> Result<(), IoError> {
             Err(why) => Out.print("${why}"),
         }
     }
-    children(heap)
+    children(heap)?
 }

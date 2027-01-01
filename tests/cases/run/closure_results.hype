@@ -17,7 +17,7 @@ fn half(n: i32) -> Result<i32, Broken> {
     if n % 2 == 1 {
         fail Broken(at: n)
     }
-    Ok(n / 2)
+    return n / 2
 }
 
 fn call<T>(f: &fn() -> T) -> T {
@@ -63,7 +63,7 @@ fn shown{Out}(name: &Str, result: Result<i32, Broken>) {
 }
 
 async fn main{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
-    let quarter = |x: i32| -> Result<i32, Broken> { half(half(x)?) }
+    let quarter = |x: i32| -> Result<i32, Broken> { return half(half(x)?)? }
     shown("quarter of 12", quarter(12))
     shown("quarter of 6", quarter(6))
     shown("quarter of 5", quarter(5))
@@ -71,13 +71,13 @@ async fn main{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
     mut total = 0_i32
     mut add = |x: i32| -> Option<i32> {
         total += (if x > 0 { Some(x) } else { None })?
-        Some(total)
+        return Some(total)
     }
     Out.print("${add(3) else -1} ${add(0) else -1} ${add(4) else -1}")
 
     let n = 7_i32
-    shown("called", call(|| -> Result<i32, Broken> { Ok(half(n + 1)? + n) }))
-    shown("called", call(|| -> Result<i32, Broken> { Ok(half(n)? + n) }))
+    shown("called", call(|| -> Result<i32, Broken> { return half(n + 1)? + n }))
+    shown("called", call(|| -> Result<i32, Broken> { return half(n)? + n }))
 
     let pair = Pair(left: 1, right: 2)
     let left = |of: &Pair| -> &i32 { &of.left }
@@ -93,16 +93,15 @@ async fn main{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
 
     let kept: Box<fn(i32) -> Result<i32, Broken>> = Box.new(
         heap,
-        move |x: i32| -> Result<i32, Broken> { Ok(half(x)? + n) },
+        move |x: i32| -> Result<i32, Broken> { return half(x)? + n },
     )?
     shown("kept", kept(4))
     shown("kept", kept(9))
 
     let (left:, right:) = Tasks.join(
-        async || -> Result<i32, Broken> { half(n) },
-        async || -> Result<i32, Broken> { half(n + 3) },
+        async || -> Result<i32, Broken> { return half(n)? },
+        async || -> Result<i32, Broken> { return half(n + 3)? },
     ).await()
     shown("first", left.move())
     shown("second", right.move())
-    Ok(())
 }

@@ -21,7 +21,7 @@ local fn constant(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let value = checker.names.program.types.values.intern(value)?
-    checker.push(.Literal(value), ty, node)
+    return checker.push(.Literal(value), ty, node)?
 }
 
 /// `count` as a `usize`, a constant written at `node`.
@@ -31,7 +31,7 @@ local fn usize_constant(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let value = Value.Int(ty: .Usize, bits: u64.from(count))
-    constant(checker, value, checker.usize_ty, node)
+    return constant(checker, value, checker.usize_ty, node)?
 }
 
 /// The status that a run gives, a `u8` written at `node`.
@@ -41,7 +41,7 @@ local fn run_status(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let ty = checker.names.intern(.Int(U8))?
-    constant(checker, .Int(ty: U8, bits: u64.from(status)), ty, node)
+    return constant(checker, .Int(ty: U8, bits: u64.from(status)), ty, node)?
 }
 
 /// A string literal, a `&Str` to its text. One with a substitution is a `Fmt`, and so is
@@ -54,29 +54,29 @@ local fn string(
 ) -> Result<ExprId, OutOfMemory> {
     checker.text.clear()
     if is_fmt_expected(checker, expect)? {
-        return fmt(checker, pieces, node)
+        return fmt(checker, pieces, node)?
     }
     for nth in 0..pieces.len() {
         let piece = checker.names.nth(pieces, nth)
         match checker.names.node(piece) {
-            .Subst(..) => return fmt(checker, pieces, node),
+            .Subst(..) => return fmt(checker, pieces, node)?,
             _ => { },
         }
         let token = checker.names.first_token(piece)
         checker.names.push_text(token, &mut checker.text)?
     }
     let text = checker.names.program.symbols.intern(&checker.text)?
-    constant(checker, .Text(text), checker.text_ref, node)
+    return constant(checker, .Text(text), checker.text_ref, node)?
 }
 
 local fn character(checker: &mut Checker, node: NodeId) -> Result<ExprId, OutOfMemory> {
     checker.text.clear()
     let token = checker.names.first_token(node)
     checker.names.push_text(token, &mut checker.text)?
-    let read = checker.text.as_str().chars().next() else { return checker.error_expr(node) }
+    let read = checker.text.as_str().chars().next() else { return checker.error_expr(node)? }
     let value = Value.Char(read)
     let ty = checker.names.intern(.Char)?
-    constant(checker, value, ty, node)
+    return constant(checker, value, ty, node)?
 }
 
 /// A number literal, written at `literal`, with `-` before it where `is_negative`: its
@@ -89,7 +89,7 @@ local fn literal(
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
     // The text has an error, which is told.
-    let number = number(checker, literal) else { return checker.error_expr(node) }
+    let number = number(checker, literal) else { return checker.error_expr(node)? }
     let ty = match number.suffix {
         Some(.Int(ty)) => checker.names.intern(.Int(ty))?,
         Some(.Float(ty)) => checker.names.intern(.Float(ty))?,
@@ -109,11 +109,11 @@ local fn literal(
     // The value until the statement ends; an assignment to it is one to a value.
     let expr = constant(checker, .Unit, ty, node)?
     checker.walk.literals.push(Literal(expr:, ty:, node: literal, is_negative:))?
-    Ok(expr)
+    return expr
 }
 
 fn number(checker: &Checker, literal: NodeId) -> Option<NumberLiteral> {
-    NumberLiteral.read(checker.names.token_text(checker.names.first_token(literal)))
+    return NumberLiteral.read(checker.names.token_text(checker.names.first_token(literal)))
 }
 
 /// As `number`, of one that was read before.
@@ -147,7 +147,6 @@ fn settle_open(checker: &mut Checker, marks: Marks) -> Result<(), OutOfMemory> {
     if is_told {
         settle_wrong(checker)?
     }
-    Ok(())
 }
 
 /// Ends a statement that began at `marks`: each of its literals has its type by now, or
@@ -215,7 +214,6 @@ local fn settle(checker: &mut Checker, marks: Marks) -> Result<(), OutOfMemory> 
         note_open(checker, checker.body.pending.open_params[nth])?
     }
     checker.body.pending.open_params.truncate(marks.params)
-    Ok(())
 }
 
 /// How long the lists of a statement were when it began.

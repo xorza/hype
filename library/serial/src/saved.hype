@@ -50,7 +50,7 @@ export fn write<T: Encode + Shaped, A: Alloc>(
 ) -> Result<Vec<u8, A>, OutOfMemory> {
     mut out = Vec<u8>.new(alloc)
     write_to(alloc, value, lists, &mut out)?
-    Ok(out.move())
+    return out.move()
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was.
@@ -79,7 +79,7 @@ export fn write_to<T: Encode + Shaped, A: Alloc>(
     let written = replace(out, Vec.new(alloc))
     mut to = CheckedSink.new(alloc, written.move(), lists, stated.schema(), stated.as_slice())
     value.encode(&mut to)
-    to.move().finish(out, start)
+    to.move().finish(out, start)?
 }
 
 /// The value that `bytes` are, all of them, written by any version of `T`.
@@ -100,7 +100,7 @@ export fn read<T: Decode + Shaped>(heap: Heap, bytes: &[u8]) -> Result<T, ReadEr
     if schema == stated.as_slice() {
         let value = T.decode(&mut from)?
         from.finish()?
-        return Ok(value.move())
+        return value.move()
     }
     let end = start - schema.len()
     let was = ReadSchema.read(ByteSource.new(heap, &bytes[..start], end, .ByRows))?
@@ -108,7 +108,7 @@ export fn read<T: Decode + Shaped>(heap: Heap, bytes: &[u8]) -> Result<T, ReadEr
     mut from = OldSource.new(from.move(), was.schema(), &plan)
     let value = T.decode(&mut from)?
     from.finish()?
-    Ok(value.move())
+    return value.move()
 }
 
 /// How the lists go in a file that starts with `bytes`, which it is an error of any other to do.
@@ -121,9 +121,9 @@ fn head(heap: Heap, bytes: &[u8]) -> Result<Lists, ReadError> {
     }
     let at = HEAD.len()
     let lists = bytes.get(at) else { fail ReadError.new(heap, .CutShort, at) }
-    match *lists {
-        0 => Ok(.ByRows),
-        1 => Ok(.ByColumns),
+    return match *lists {
+        0 => .ByRows,
+        1 => .ByColumns,
         _ => fail ReadError.new(heap, .OtherFormat, at),
     }
 }

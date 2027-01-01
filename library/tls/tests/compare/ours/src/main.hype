@@ -20,16 +20,16 @@ fn main{In, Out}(heap: Heap) -> Result<(), IoError> {
         output.append(answer(heap, line)?)?
         output.append("\n")?
     }
-    Out.write(output.as_str().as_bytes())
+    Out.write(output.as_str().as_bytes())?
 }
 
 fn answer(heap: Heap, line: &Str) -> Result<&Str, OutOfMemory> from static {
     mut words = line.split(" ")
     mut word = || words.next() else { panic("a line is too short") }
-    let authorities = certificates(heap, word())? else { return Ok("error") }
-    let end_entity = certificates(heap, word())? else { return Ok("error") }
-    let intermediates = certificates(heap, word())? else { return Ok("error") }
-    let name = ServerName.parse(word()) catch _ { return Ok("NoName") }
+    let authorities = certificates(heap, word())? else { return "error" }
+    let end_entity = certificates(heap, word())? else { return "error" }
+    let intermediates = certificates(heap, word())? else { return "error" }
+    let name = ServerName.parse(word()) catch _ { return "NoName" }
     let seconds = i64.parse(word()) catch _ { panic("a time is no number") }
     let nanoseconds = u32.parse(word()) catch _ { panic("a time is no number") }
 
@@ -43,10 +43,10 @@ fn answer(heap: Heap, line: &Str) -> Result<&Str, OutOfMemory> from static {
         views.push(intermediate)?
     }
     let now = Time.from_unix(seconds, nanoseconds)
-    match trust.verify_server(heap, &end_entity[0], &views, name, &[], now) {
-        Ok(_) => Ok("Ok"),
-        Err(.Other(error)) => Ok(name_of(&error)),
-        Err(error) => Ok(name_of(&error)),
+    return match trust.verify_server(heap, &end_entity[0], &views, name, &[], now) {
+        Ok(_) => "Ok",
+        Err(.Other(error)) => name_of(&error),
+        Err(error) => name_of(&error),
     }
 }
 
@@ -62,11 +62,11 @@ fn name_of<E>(error: &E) -> &Str from static {
 fn certificates(heap: Heap, word: &Str) -> Result<Option<Vec<Vec<u8>>>, OutOfMemory> {
     mut all = Vec<Vec<u8>>.new(heap)
     if word == "-" {
-        return Ok(Some(all.move()))
+        return Some(all.move())
     }
     for one in word.split(",") {
-        let bytes = hex.read(heap, one) catch _ { return Ok(None) }
+        let bytes = hex.read(heap, one) catch _ { return None }
         all.push(bytes.move())?
     }
-    Ok(Some(all.move()))
+    return Some(all.move())
 }

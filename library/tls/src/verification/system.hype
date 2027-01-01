@@ -68,5 +68,4 @@ pub fn verify_server_cert<A: Alloc>(
         }
         fail error
     }
-    Ok(())
 }

@@ -13,14 +13,13 @@ impl Extension {
         let id = der.expect_tag(reader, der.OID)?
         let critical = der.read_bool(reader)?
         let value = der.expect_tag(reader, der.OCTET_STRING)?
-        Ok(Extension(id:, critical:, value:))
+        return Extension(id:, critical:, value:)
     }
 
     pub fn unsupported(self: &Self, policy: UnknownExtensionPolicy) -> Result<(), Error> {
         if self.critical && policy is .Strict {
             fail .UnsupportedCriticalExtension
         }
-        Ok(())
     }
 
     /// The last number of its name where that is one of X.509's own, as `2.5.29.17`.
@@ -30,7 +29,7 @@ impl Extension {
         if self.id.len() != 3 || !self.id.starts_with(&ID_CE) {
             return None
         }
-        Some(self.id[2])
+        return Some(self.id[2])
     }
 }
 

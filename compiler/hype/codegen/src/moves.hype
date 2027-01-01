@@ -83,7 +83,7 @@ impl Moves {
     /// Takes the moves of a function of `value_count` values from here on.
     pub fn start(self: &mut Self, value_count: usize) -> Result<(), OutOfMemory> {
         self.readers.resize(REGS_MAX + value_count, 0)?
-        self.into.resize(REGS_MAX + value_count, None)
+        self.into.resize(REGS_MAX + value_count, None)?
     }
 
     /// Adds the move of a value of a class.
@@ -93,13 +93,12 @@ impl Moves {
             .Memory(value) => .Memory(value),
             .Nowhere(value) => {
                 self.made.push(Remade(to:, value:, class:))?
-                return Ok(())
+                return
             },
         }
         if to != from {
             self.list.push(Move(to:, from:, class:))?
         }
-        Ok(())
     }
 
     /// Adds the move of a value of a class to where a call passes it on the stack.
@@ -110,7 +109,7 @@ impl Moves {
         from: From,
         class: Class,
     ) -> Result<(), OutOfMemory> {
-        self.passed.push(Pass(offset:, bytes:, from:, class:))
+        self.passed.push(Pass(offset:, bytes:, from:, class:))?
     }
 
     /// Adds steps that run one after another and do what the moves do at once, and forgets them.
@@ -170,7 +169,6 @@ impl Moves {
             }
         }
         self.made.clear()
-        Ok(())
     }
 
     /// Writes the moves that are ready, and those that are once these have gone. `held` is the scratch
@@ -187,7 +185,6 @@ impl Moves {
             write_move(next, scratch, held, out)?
             self.leave(next.from)?
         }
-        Ok(())
     }
 
     /// Counts one less that reads a place: where it was the last, the move that goes there is ready.
@@ -199,19 +196,18 @@ impl Moves {
                 self.ready.push(next)?
             }
         }
-        Ok(())
     }
 }
 
 /// Brings a value from memory to a register.
 fn load(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> Result<AnyReg, OutOfMemory> {
     out.push(.Load(to:, value:))?
-    Ok(to)
+    return to
 }
 
 fn remake(value: ValueId, to: AnyReg, out: &mut Vec<Action>) -> Result<AnyReg, OutOfMemory> {
     out.push(.Remake(to:, value:))?
-    Ok(to)
+    return to
 }
 
 /// One move, by itself.
@@ -234,5 +230,4 @@ fn write_move(
             out.push(.Store(value: to, from: through))?
         },
     }
-    Ok(())
 }

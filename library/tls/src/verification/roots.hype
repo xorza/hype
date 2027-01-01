@@ -40,7 +40,6 @@ impl<A: Alloc> RootCertStore<A> {
                 fail why
             }
         }
-        Ok(())
     }
 
     fn put(self: &mut Self, anchor: &TrustAnchor) -> Result<(), OutOfMemory> {
@@ -54,7 +53,7 @@ impl<A: Alloc> RootCertStore<A> {
             self.bytes.push_all(name_constraints)?
             name_constraints_end = Some(self.bytes.len())
         }
-        self.roots.push(Root(start:, subject_end:, spki_end:, name_constraints_end:))
+        self.roots.push(Root(start:, subject_end:, spki_end:, name_constraints_end:))?
     }
 
     /// The number of certificates in the store.
@@ -72,7 +71,7 @@ impl<A: Alloc> RootCertStore<A> {
             let subject = der.sequence(alloc, &self.bytes[root.start..root.subject_end])?
             subjects.push(PayloadU16<NonEmpty>.new(subject.move()))?
         }
-        Ok(subjects.move())
+        return subjects.move()
     }
 
     /// The roots, as webpki takes them.
@@ -93,7 +92,7 @@ impl<A: Alloc> RootCertStore<A> {
                 ),
             )?
         }
-        Ok(anchors.move())
+        return anchors.move()
     }
 }
 
@@ -121,6 +120,5 @@ test "of authorities for which there is no memory none is trusted" fn(heap: Heap
             }
             done?
         }
-        Ok(())
     })
 }

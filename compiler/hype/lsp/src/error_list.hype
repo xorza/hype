@@ -58,7 +58,7 @@ impl ErrorList {
                 message: message.move(),
                 related_information: (!related.is_empty()).then(move || related.move()),
             ),
-        )
+        )?
     }
 
     /// Adds the errors of a file's syntax.
@@ -70,7 +70,6 @@ impl ErrorList {
                 self.add(source, at.span, severity, message.move(), Vec.new(self.heap))?
             }
         }
-        Ok(())
     }
 
     /// Adds an error in one of `files` that a check found. A note with no place is a line of the message, and so is each one
@@ -113,7 +112,7 @@ impl ErrorList {
             .Span(at) => at.span,
         }
         let source = &files[file_of(diagnostic)]
-        self.add(source, span, diagnostic.severity, message.move(), related.move())
+        self.add(source, span, diagnostic.severity, message.move(), related.move())?
     }
 
     pub fn finish(self: Self) -> Vec<ToldError> {

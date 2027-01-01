@@ -116,42 +116,40 @@ export struct Program {
 impl Program {
     /// A program with no package yet, compiled for `target`.
     export fn new(heap: Heap, target: Target) -> Result<Self, OutOfMemory> {
-        Ok(
-            Program(
-                heap:,
-                target:,
-                sources: Sources.new(heap, Trees.new(heap, .Kept)),
-                symbols: StrInterner.new(heap),
-                paths: SliceInterner.new(heap),
-                defs: Defs.new(heap),
-                members: Members.new(heap),
-                lang: LangItems.new(heap)?,
-                lang_shapes: LangShapes.new(heap)?,
-                type_ids: TypeIds.new(heap),
-                options: Options.new(heap),
-                types: Types.new(heap)?,
-                adts: Adts.new(heap),
-                traits: Traits.new(heap),
-                solver: Solver.new(heap)?,
-                layouts: Layouts.new(heap),
-                frames: Frames.new(heap),
-                instances: Instances.new(heap),
-                tables: Tables.new(heap),
-                closures: Closures.new(heap),
-                intrinsics: Intrinsics.new(heap),
-                comptimes: Comptimes.new(heap),
-                data: Data.new(heap),
-                named_values: NamedValues.new(heap),
-                limits: RUN,
-                told: Told.new(heap),
-                markers: Markers.new(heap),
-                conditions: Conditions.new(heap)?,
-                found: FoundNames.new(heap),
-                builds: None,
-                progress: .Unread,
-                bodies: BodyStore.new(heap),
-                editor: None,
-            ),
+        return Program(
+            heap:,
+            target:,
+            sources: Sources.new(heap, Trees.new(heap, .Kept)),
+            symbols: StrInterner.new(heap),
+            paths: SliceInterner.new(heap),
+            defs: Defs.new(heap),
+            members: Members.new(heap),
+            lang: LangItems.new(heap)?,
+            lang_shapes: LangShapes.new(heap)?,
+            type_ids: TypeIds.new(heap),
+            options: Options.new(heap),
+            types: Types.new(heap)?,
+            adts: Adts.new(heap),
+            traits: Traits.new(heap),
+            solver: Solver.new(heap)?,
+            layouts: Layouts.new(heap),
+            frames: Frames.new(heap),
+            instances: Instances.new(heap),
+            tables: Tables.new(heap),
+            closures: Closures.new(heap),
+            intrinsics: Intrinsics.new(heap),
+            comptimes: Comptimes.new(heap),
+            data: Data.new(heap),
+            named_values: NamedValues.new(heap),
+            limits: RUN,
+            told: Told.new(heap),
+            markers: Markers.new(heap),
+            conditions: Conditions.new(heap)?,
+            found: FoundNames.new(heap),
+            builds: None,
+            progress: .Unread,
+            bodies: BodyStore.new(heap),
+            editor: None,
         )
     }
 
@@ -169,7 +167,7 @@ impl Program {
             None => Trees.new(heap, .LeftOut),
         }
         program.editor = Some(Editor.new(heap))
-        Ok(program.move())
+        return program.move()
     }
 
     /// Adds a workspace by its file, which is parsed and read here.
@@ -187,7 +185,7 @@ impl Program {
             None => Err(self.assert_reported()),
         }
         self.sources.workspaces.insert(file, stated.move())?
-        Ok(file)
+        return file
     }
 
     fn add_manifest_errors(
@@ -198,7 +196,6 @@ impl Program {
         for error in errors {
             self.report(.Package(.Manifest(file:, error: *error)))?.drop()
         }
-        Ok(())
     }
 
     /// Adds a package by its manifest, which is parsed and read here, and its place. One
@@ -280,7 +277,7 @@ impl Program {
             self.sources.packages[package].modules.insert(path, module)?
             self.sources.packages[package].options = Some(module)
         }
-        Ok(package)
+        return package
     }
 
     /// States that the dependency `name` of the file of a workspace is `package`, whose options it
@@ -292,7 +289,7 @@ impl Program {
         package: PackageId,
     ) -> Result<(), OutOfMemory> {
         assert(self.progress is .Unread)
-        self.options.shared.push(Shared(workspace:, name:, package:))
+        self.options.shared.push(Shared(workspace:, name:, package:))?
     }
 
     /// States that `from` reaches `to` by the name `name`, one of the dependencies its
@@ -307,7 +304,6 @@ impl Program {
         assert(from != to)
         let previous = self.sources.packages[from].dependencies.replace(name, to)?
         assert(previous is None)
-        Ok(())
     }
 
     /// The module `file` as the program before this one had it, with its tree, where its text is the same. It is
@@ -330,7 +326,7 @@ impl Program {
     ) -> Result<ModuleId, OutOfMemory> {
         let KnownFile(file:, ast:) = self.known(file.move())
         let ast = ast.move() else Ast.parse_as(self.heap, file.text(), self.unreadable())?
-        self.add_parsed(package, path, file.move(), ast.move())
+        return self.add_parsed(package, path, file.move(), ast.move())?
     }
 
     /// Adds a module to a package, with its file and the tree of that, one of which the lists are as
@@ -379,7 +375,7 @@ impl Program {
         } else {
             self.sources.packages[package].modules.insert(path, module)?
         }
-        Ok(module)
+        return module
     }
 
     /// Whether a file declares `def`, which the compiler did not make.
@@ -449,7 +445,7 @@ impl Program {
 
     /// Reports what is wrong where no pass is at hand to.
     pub fn report(self: &mut Self, error: SemaError) -> Result<Reported, OutOfMemory> {
-        self.told.report(error)
+        return self.told.report(error)?
     }
 
     /// Declares what the `comptime` binding or condition at `node`, under `name`, computes, in
@@ -466,7 +462,7 @@ impl Program {
         let Def(module:, parent:, ..) = self.defs[owner]
         let def = self.push_computed(module, parent, name, node, Some(owner))?
         self.conditions.set_def(def, known)?
-        Ok(def)
+        return def
     }
 
     /// Declares what `node` of `module` computes, under `name`, with no generic parameter, in the scope of
@@ -481,7 +477,7 @@ impl Program {
     ) -> Result<DefId, OutOfMemory> {
         let kind = DefKind.Comptime
         let def = Def(kind:, name:, module:, node:, visibility: .Private, parent:)
-        self.make_def(def, .Computed(owner))
+        return self.make_def(def, .Computed(owner))?
     }
 
     /// Holds what a [`Reported`] says where a part of the program is left out for it: some
@@ -522,7 +518,6 @@ impl Program {
             .Def(def) => self.defs.comptimes[def] = computed,
             .Instance(instance) => self.comptimes.of_instances.insert(instance, computed)?,
         }
-        Ok(())
     }
 
     /// What `of`, named at `at`, computes: what `compute` gives, asked for once.
@@ -543,7 +538,7 @@ impl Program {
         match self.comptime_state(of) {
             .Done(done) => {
                 self.type_ids.names(of)
-                return Ok(done?)
+                return done?
             },
             .Running => fail .Reported(self.value_cycle(waited)?),
             .Pending => { },
@@ -551,7 +546,7 @@ impl Program {
         if self.lang.wrong is Some(reported) {
             fail .Reported(reported)
         }
-        self.nested(waited, move |program| {
+        return self.nested(waited, move |program| {
             program.set_comptime(of, .Running)?
             let asked = program.type_ids.asked()
             let done = or_reported(compute(program))?
@@ -559,8 +554,8 @@ impl Program {
                 program.type_ids.note_value(of)?
             }
             program.set_comptime(of, .Done(done))?
-            Ok(done?)
-        })
+            return done?
+        })?
     }
 
     /// Does `work`, which `waited` waits on. One under more than
@@ -584,7 +579,7 @@ impl Program {
         self.comptimes.enter(waited, height)?
         let done = work(self)
         self.comptimes.leave(height)
-        done
+        return done.move()?
     }
 
     /// How many levels the tree of `def` has.
@@ -597,14 +592,14 @@ impl Program {
     pub fn value_cycle(self: &mut Self, closing: Waited) -> Result<Reported, OutOfMemory> {
         let depth = self.comptimes.depth_of(closing.of)
         let first = self.comptimes.first_of_circle(depth + 1, Some(closing))
-        self.comptime_cycle(first.def, first.at)
+        return self.comptime_cycle(first.def, first.at)?
     }
 
     /// Reports that what was begun as `depth` values were being computed, and is not done, is needed
     /// by one that it waits on.
     pub fn cycle_since(self: &mut Self, depth: usize) -> Result<Reported, OutOfMemory> {
         let first = self.comptimes.first_of_circle(depth, None)
-        self.comptime_cycle(first.def, first.at)
+        return self.comptime_cycle(first.def, first.at)?
     }
 
     /// Reports, once, that what `def` computes, or its type, needs itself, named at `at`.
@@ -615,26 +610,26 @@ impl Program {
     ) -> Result<Reported, OutOfMemory> {
         if self.progress is .Reading(.Structs) {
             self.comptimes.hold(Circular(def:, at:))?
-            return Ok(self.assert_reported())
+            return self.assert_reported()
         }
         if !self.comptimes.note_circular(def)? {
-            return Ok(self.assert_reported())
+            return self.assert_reported()
         }
-        self.report(.Comptime(.ComptimeCycle(def:, at:)))
+        return self.report(.Comptime(.ComptimeCycle(def:, at:)))?
     }
 
     /// Adds what an item of a file declares, or the default of a field.
     pub fn push_def(self: &mut Self, def: Def) -> Result<DefId, OutOfMemory> {
         let id = self.defs.declare(def)?
         self.note_def(id)?
-        Ok(id)
+        return id
     }
 
     /// Adds a definition that no item of a file declares.
     pub fn make_def(self: &mut Self, def: Def, made: Made) -> Result<DefId, OutOfMemory> {
         let id = self.defs.make(def, made)?
         self.note_def(id)?
-        Ok(id)
+        return id
     }
 
     /// Has the check say what may stand where `name` does, which no text but an editor's declares or names.
@@ -642,12 +637,11 @@ impl Program {
         assert(self.progress is .Unread)
         let editor = self.editor.as_mut() else { panic("an editor asks it") }
         editor.cursor = Some(Cursor(name: self.symbols.intern(name)?, slot: None))
-        Ok(())
     }
 
     /// The name an editor asks about, where one asks.
     pub fn asked_name(self: &Self) -> Option<Symbol> {
-        Some(self.editor.as_ref()?.cursor.as_ref()?.name)
+        return Some(self.editor.as_ref()?.cursor.as_ref()?.name)
     }
 
     /// Keeps what may stand at the cursor, the first time, and gives whether it is that.
@@ -671,7 +665,6 @@ impl Program {
         if &mut self.editor is Some(editor) {
             editor.record.name(file, start, meaning)?
         }
-        Ok(())
     }
 
     /// Whether `def` is the value of a marker.
@@ -681,20 +674,20 @@ impl Program {
 
     /// Keeps which node declares a definition, and where its name is written, of one that has a name.
     fn note_def(self: &mut Self, id: DefId) -> Result<(), OutOfMemory> {
-        let editor = self.editor.as_mut() else { return Ok(()) }
+        let editor = self.editor.as_mut() else { return }
         let def = self.defs[id]
         let file = self.sources.modules[def.module].file
         editor.record.declare(NodeKey(file:, node: def.node), id)?
         if def.kind == .Closure {
-            return Ok(())
+            return
         }
         let ast = self.sources.ast(file)
         // The condition of a `comptime if` or an `@when`, and a marker's value.
         if ast.node(def.node) is .Comptime(..) | .If(..) | .Attribute(..) | .When(..) {
-            return Ok(())
+            return
         }
         let start = ast.tokens().get(def.name_token(ast)).start
-        self.note(file, start, .Declared(NodeKey(file:, node: def.node)))
+        self.note(file, start, .Declared(NodeKey(file:, node: def.node)))?
     }
 
     export fn size(self: &Self) -> ProgramSize {
@@ -726,14 +719,14 @@ impl Program {
     /// package has one. For a program that is checked.
     export fn entry(self: &Self, package: PackageId) -> Option<InstanceId> {
         assert(self.progress is .Done(_))
-        self.sources.packages[package].entry
+        return self.sources.packages[package].entry
     }
 
     /// The tests of a package, where it is the one being built and has one. For a program that
     /// is checked.
     export fn tests(self: &Self, package: PackageId) -> Option<&Tests> {
         assert(self.progress is .Done(_))
-        self.sources.packages[package].tests.as_ref()
+        return self.sources.packages[package].tests.as_ref()
     }
 
     /// Whether a module of a package has a test or a bench, whatever runs it.
@@ -750,8 +743,8 @@ impl Program {
 
     /// What a workspace's file states, by the file.
     export fn workspace(self: &Self, file: FileId) -> Result<&Workspace, Reported> {
-        match self.sources.workspaces.get(&file) {
-            Some(Ok(workspace)) => Ok(workspace),
+        return match self.sources.workspaces.get(&file) {
+            Some(Ok(workspace)) => workspace,
             Some(Err(reported)) => fail *reported,
             None => panic("the file of a workspace"),
         }
@@ -777,7 +770,7 @@ impl Program {
         if is_the_one {
             return None
         }
-        Some(match self.sources.packages[package].manifest() {
+        return Some(match self.sources.packages[package].manifest() {
             Ok(manifest) => &manifest.name().text,
             // Such a program does not run: an error alone names what is in it.
             Err(_) => "{error}",
@@ -793,7 +786,7 @@ impl Program {
     /// The function the compiler supplies an instance is of, where it is one a call of it
     /// runs with no body: `drop_in_place` has one, which a table names.
     export fn intrinsic_of(self: &Self, instance: InstanceId) -> Option<Intrinsic> {
-        match self.intrinsics.get(self.instances[instance].def) {
+        return match self.intrinsics.get(self.instances[instance].def) {
             Some(Ok(intrinsic)) => (intrinsic != .DropInPlace).then(|| intrinsic),
             _ => None,
         }
@@ -801,7 +794,7 @@ impl Program {
 
     /// What an instance is of the functions of `core` that a backend may have an instruction for.
     export fn bodied_intrinsic_of(self: &Self, instance: InstanceId) -> Option<BodiedIntrinsic> {
-        self.intrinsics.bodied(self.instances[instance].def)
+        return self.intrinsics.bodied(self.instances[instance].def)
     }
 
     /// The number that the last generic parameter of an instance is given, which is a value.
@@ -815,7 +808,7 @@ impl Program {
 
     /// The type of the parts of a type that is the library's `Simd`.
     export fn simd_part(self: &Self, ty: TyId) -> Option<TyId> {
-        match self.types[ty] {
+        return match self.types[ty] {
             .Adt(def:, args:) if self.lang.get(.Simd) == Some(def) => Some(args_ty(self, args, 0)),
             _ => None,
         }
@@ -838,7 +831,7 @@ impl Program {
     /// The instance of a function of the library's with no generic parameter.
     pub fn lang_instance(self: &Self, item: LangItem) -> Option<InstanceId> {
         let def = self.lang.get(item)?
-        self.instances.find(&Instance(def:, args: NO_ARGS))
+        return self.instances.find(&Instance(def:, args: NO_ARGS))
     }
 
     /// The instance of a function a body has the address of.
@@ -894,7 +887,7 @@ impl Program {
             _ => panic("another item is of no library"),
         }
         let source = &self.sources.files()[file]
-        Some(source.slice(ast.tokens().span(source.text(), library)))
+        return Some(source.slice(ast.tokens().span(source.text(), library)))
     }
 
     /// Whether a call of the function `def` gives it arguments past its parameters.
@@ -979,7 +972,7 @@ impl Program {
     pub fn tuple(self: &mut Self, fields: &mut [TupleField]) -> Result<TyId, OutOfMemory> {
         assert(!fields.is_empty())
         if fields.iter().any(|field| self.types[field.ty] == .Error) {
-            return self.types.intern(.Error)
+            return self.types.intern(.Error)?
         }
         let symbols = &self.symbols
         fields.sort_by(|a, b| symbols[a.name].cmp(&symbols[b.name]))
@@ -987,7 +980,7 @@ impl Program {
             assert(fields[nth - 1].name != fields[nth].name)
         }
         let fields = self.types.tuples.intern(fields)?
-        self.types.intern(.Tuple(fields))
+        return self.types.intern(.Tuple(fields))?
     }
 
     /// What a function of a program with nothing wrong declares of its types.
@@ -1078,7 +1071,7 @@ impl Program {
                 latest = Some(max(version, latest else 0))
             }
         }
-        latest
+        return latest
     }
 
     /// Whether the package of `module` does not allow unsafe code.

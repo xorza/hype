@@ -24,7 +24,7 @@ use tls13.key_schedule.{KeyScheduleEarly, KeySchedulePreHandshake}
 fn main{Clock, Env, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(is_under_valgrind())
     if has_leaked() {
-        return Ok(())
+        return
     }
     by_pem(heap)?
     with Random = SecretRandom.new() {
@@ -41,7 +41,6 @@ fn main{Clock, Env, Out}(heap: Heap) -> Result<(), OutOfMemory> {
         by_suite_of_tls12(heap, *suite)?
     }
     Out.print("every function ran")
-    Ok(())
 }
 
 /// Reads a file with a key, whose lines between the first and the last are secret.
@@ -64,7 +63,6 @@ fn by_pem(heap: Heap) -> Result<(), OutOfMemory> {
     for nth in 0..der.len() {
         assert(usize.from(der[nth]) == nth)
     }
-    Ok(())
 }
 
 fn by_exchange{Random}(heap: Heap, group: KxGroup) -> Result<(), OutOfMemory> {
@@ -79,7 +77,6 @@ fn by_exchange{Random}(heap: Heap, group: KxGroup) -> Result<(), OutOfMemory> {
     peer.push_all(&of_classical.start(heap)?.pub_key(heap)?)?
     public(&mut peer)
     assert(ours.complete(&peer) is Ok(_))
-    Ok(())
 }
 
 fn by_suite(heap: Heap, suite: Tls13CipherSuite) -> Result<(), OutOfMemory> {
@@ -108,7 +105,6 @@ fn by_suite(heap: Heap, suite: Tls13CipherSuite) -> Result<(), OutOfMemory> {
     let typ = ContentType.ApplicationData
     let opened = common.record_layer.decrypt_incoming(typ, .Tls12, &mut Array<u8, 100>.filled(3))
     assert(opened is Err(.DecryptError))
-    Ok(())
 }
 
 fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) -> Result<(), OutOfMemory> {
@@ -130,7 +126,6 @@ fn by_suite_of_server(heap: Heap, suite: Tls13CipherSuite) -> Result<(), OutOfMe
     let pending = schedule.move().into_traffic_with_client_finished_pending(&hash, &mut common)
     let verified = pending.move().verify_client_finish(&hash, &finished, &mut common)
     assert(verified is Some(_))
-    Ok(())
 }
 
 fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) -> Result<(), OutOfMemory> {
@@ -157,7 +152,6 @@ fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) -> Result<(), OutOfMem
     records.encrypt_outgoing(typ, version, &secret(Array<u8, 100>.filled(3)), &mut out)?
     let opened = records.decrypt_incoming(typ, version, &mut out[5..])
     assert(opened is Err(.DecryptError))
-    Ok(())
 }
 
 /// Seals what a server knows of a session, and opens it.
@@ -169,5 +163,4 @@ fn by_ticket{Clock, Random}(heap: Heap) -> Result<(), OutOfMemory> {
     mut ticket = ticket.move()
     public(&mut ticket)
     assert(tickets.decrypt(heap, &ticket)? is Some(_))
-    Ok(())
 }

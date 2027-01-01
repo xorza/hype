@@ -19,7 +19,7 @@ impl<A: Alloc> String<A> {
     export fn from<T: Show>(alloc: A, value: T) -> Result<String<A>, OutOfMemory> {
         mut string = String.new(alloc)
         string.append(value.move())?
-        Ok(string.move())
+        return string.move()
     }
 
     /// The text of `bytes`, whose memory it keeps, or `None` where they are not UTF-8.
@@ -27,7 +27,7 @@ impl<A: Alloc> String<A> {
         if Str.from_bytes(&bytes) is None {
             return None
         }
-        Some(String(bytes: bytes.move()))
+        return Some(String(bytes: bytes.move()))
     }
 
     /// The text of `bytes`, which are UTF-8: anything else is undefined.
@@ -46,7 +46,7 @@ impl<A: Alloc> String<A> {
         let (pointer:, alloc:) = bytes.move().into_box()?.into_parts()
         // The bytes are of a `Str`, or were read as one.
         let text: *Str = unsafe { Str.from_bytes_unchecked(&*pointer) }
-        Ok(unsafe { Box.from_parts(text.cast_mut(), alloc) })
+        return unsafe { Box.from_parts(text.cast_mut(), alloc) }
     }
 
     /// How many bytes it has.
@@ -74,7 +74,6 @@ impl<A: Alloc> String<A> {
             self.bytes.truncate(len)
             fail OutOfMemory()
         }
-        Ok(())
     }
 
     /// Leaves no byte, and keeps the memory.

@@ -49,7 +49,6 @@ impl Ask {
                 },
             }
         }
-        Ok(())
     }
 
     fn is_none(self: &Self) -> bool {
@@ -83,7 +82,7 @@ local fn check_withs(
     closures_asking(borrowck, heap, closures, &mut asks, errors)?
     implementations_asking(borrowck, heap, &mut asks)?
     if asks.is_empty() {
-        return Ok(Vec.new(heap))
+        return Vec.new(heap)
     }
     let solved = &borrowck.solved
     let sources = Sources.new(heap, solved.region_count, &solved.constraints)?
@@ -138,9 +137,9 @@ local fn check_withs(
             let at = borrowck.of.location(node)
             errors.push(.Effect(.AskedOutside(effect_def:, name:, user:, at:)))?
         }
-        return Ok(Vec.new(heap))
+        return Vec.new(heap)
     }
-    Ok(found.move())
+    return found.move()
 }
 
 /// Whether the body declares the effect: a function by its own, a closure by that of its `fn`
@@ -219,7 +218,7 @@ fn calls_asking(borrowck: &Borrowck, heap: Heap) -> Result<Vec<Ask>, OutOfMemory
             }
         }
     }
-    Ok(asks.move())
+    return asks.move()
 }
 
 /// Adds what each implementation that the body puts in force asks through what it keeps, and what a
@@ -266,7 +265,6 @@ fn implementations_asking(
             }
         }
     }
-    Ok(())
 }
 
 /// Adds what the closures written in the body ask of it, each where it is made and where it is taken
@@ -279,7 +277,7 @@ fn closures_asking(
     errors: &mut Vec<SemaError>,
 ) -> Result<(), OutOfMemory> {
     if closures.is_empty() {
-        return Ok(())
+        return
     }
     let program = borrowck.of.program
     let mir = borrowck.of.mir
@@ -305,7 +303,6 @@ fn closures_asking(
             }
         }
     }
-    Ok(())
 }
 
 /// Adds what a closure at `at` has the body answer for of what it `asked`.
@@ -345,7 +342,6 @@ fn closure_asking(
     if !is_free(borrowck, effect_def) {
         asks.push(Ask(effect_def:, node:, regions: regions.move(), of_param:))?
     }
-    Ok(())
 }
 
 /// The regions of the body that what a closure is given at `position` among the regions of its
@@ -377,17 +373,17 @@ fn given_to_closure(
         }
     }
     if is_called {
-        return Ok(Some(given.move()))
+        return Some(given.move())
     }
     let (start:, fn_ty:) = (fn_regions(program, mir.place_ty(program, place))? else {
         panic("a closure is taken as a `fn`")
     })
     let params = &program.types.positions[fn_ty.given_params]
-    let nth = params.iter().position(|given| *given == position) else { return Ok(None) }
+    let nth = params.iter().position(|given| *given == position) else { return None }
     let before = program.types.positions[fn_ty.given].len() + nth
     let TypedPlace(regions:, ..) = borrowck.place(place)
     given.push(borrowck.solved.regions.nth(regions, start + 1 + before))?
-    Ok(Some(given.move()))
+    return Some(given.move())
 }
 
 /// The parameter of a `fn` that the region at `position` among those of all of them is of, and the
@@ -402,7 +398,7 @@ fn param_of(
     for nth in 0..params.len() {
         let count = region_count(program, params[nth])?
         if position < count {
-            return Ok((nth:, position:))
+            return (nth:, position:)
         }
         position -= count
     }
@@ -434,7 +430,7 @@ fn askers(
     if ask.of_param {
         found.push(.Param)?
     }
-    Ok(found.move())
+    return found.move()
 }
 
 /// What of the body's parameters, of what it captured and of its values of a type parameter's type
@@ -497,7 +493,7 @@ fn outside(borrowck: &Borrowck, heap: Heap, effect_def: DefId) -> Result<Outside
             holders.insert(local)
         }
     }
-    Ok(Outside(effect_def:, origins: origins.move(), holders: holders.move()))
+    return Outside(effect_def:, origins: origins.move(), holders: holders.move())
 }
 
 /// The regions of each place where a `dyn` or a `fn` hides a value of a type parameter's type.
@@ -522,7 +518,7 @@ fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Result<Vec<PlaceRegions>, O
             hidden.push(regions)?
         }
     }
-    Ok(hidden.move())
+    return hidden.move()
 }
 
 /// Whether a value of the type, in the body of `def`, holds one of a type parameter's
@@ -530,9 +526,9 @@ fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Result<Vec<PlaceRegions>, O
 /// is no type a value has.
 fn holds_param(program: &Program, ty: TyId, def: DefId) -> Result<bool, OutOfMemory> {
     let written = written_generic_count(program, def)
-    any_held(program, ty, true, &mut Vec.new(program.heap), |kind, _| match kind {
+    return any_held(program, ty, true, &mut Vec.new(program.heap), |kind, _| match kind {
         .Param(param) => Ok(param.index < written),
         .Assoc(..) => Ok(true),
         _ => Ok(false),
-    })
+    })?
 }

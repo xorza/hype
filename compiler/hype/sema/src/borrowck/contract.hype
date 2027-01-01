@@ -157,7 +157,6 @@ local fn state_contract(
             }
         }
     }
-    Ok(())
 }
 
 /// The region at `nth` of those of all the groups, one's after another's.
@@ -227,7 +226,6 @@ fn state_declared(
             },
         }
         next += count
-        Ok(())
     })?
     assert(next == regions.len())
     for item in &scratch.found {
@@ -243,7 +241,6 @@ fn state_declared(
             out.push(Stated(long: short, short: long))?
         }
     }
-    Ok(())
 }
 
 /// The regions of the parameter that `source` names, of the type `ty` and declared as `declared`,
@@ -271,7 +268,7 @@ fn source_ties(
                 } else {
                     Ways.Outlives
                 }
-                out.push(Tie(at: out.len(), ways:))
+                out.push(Tie(at: out.len(), ways:))?
             })?
             // What a type parameter's argument holds, the body does not see.
             mut next = 0_usize
@@ -282,11 +279,9 @@ fn source_ties(
                     }
                 }
                 next += count
-                Ok(())
             })?
         },
     }
-    Ok(())
 }
 
 /// Whether two regions are one where a value of the one is given back as the other's: both are
@@ -319,7 +314,7 @@ impl Assumed {
                 give(long.index(), *short)
             }
         })?
-        Ok(Self(shorts: shorts.move(), queue: Vec.new(heap)))
+        return Self(shorts: shorts.move(), queue: Vec.new(heap))
     }
 
     local fn region_count(self: &Self) -> usize {
@@ -334,7 +329,7 @@ impl Assumed {
         known: &mut BitSet<Region>,
     ) -> Result<(), OutOfMemory> {
         if known.contains(long) {
-            return Ok(())
+            return
         }
         known.insert(long)
         self.queue.push(long)?
@@ -354,7 +349,6 @@ impl Assumed {
                 }
             }
         }
-        Ok(())
     }
 }
 

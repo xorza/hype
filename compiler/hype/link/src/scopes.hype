@@ -95,7 +95,7 @@ impl ScopeTree {
             }
         }
         self.starts.push(run)?
-        self.walk(object, function)
+        self.walk(object, function)?
     }
 
     /// Has the code of a scope, inside the open ones, go on from the row `row` at `start`.
@@ -107,7 +107,6 @@ impl ScopeTree {
         }
         self.open.push(scope)?
         self.is_open[scope] = true
-        Ok(())
     }
 
     /// Ends the code of the scopes inside `outer` before the row `row` at `end`.
@@ -156,7 +155,6 @@ impl ScopeTree {
                 break
             }
         }
-        Ok(())
     }
 
     /// Whether a scope with code is inside this one.

@@ -27,18 +27,16 @@ impl<A: Alloc> QuickFinder<A> {
         five_bits: u32,
         window: usize,
     ) -> Result<QuickFinder<A>, OutOfMemory> {
-        Ok(
-            QuickFinder(
-                eights: if eight_bits == 0 {
-                    Vec.new(alloc)
-                } else {
-                    Vec.filled(alloc, 1 << usize.from(eight_bits), 0)?
-                },
-                fives: Vec.filled(alloc, 1 << usize.from(five_bits), 0)?,
-                eight_bits:,
-                five_bits:,
-                window:,
-            ),
+        return QuickFinder(
+            eights: if eight_bits == 0 {
+                Vec.new(alloc)
+            } else {
+                Vec.filled(alloc, 1 << usize.from(eight_bits), 0)?
+            },
+            fives: Vec.filled(alloc, 1 << usize.from(five_bits), 0)?,
+            eight_bits:,
+            five_bits:,
+            window:,
         )
     }
 
@@ -55,7 +53,6 @@ impl<A: Alloc> QuickFinder<A> {
         } else {
             self.look<2>(bytes, start, end, steps)?
         }
-        Ok(())
     }
 
     fn look<TABLES: usize>(
@@ -179,7 +176,6 @@ impl<A: Alloc> QuickFinder<A> {
             last = steps.last[0]
         }
         steps.push_literals(bytes, from, end)
-        Ok(())
     }
 }
 

@@ -78,15 +78,12 @@ pub fn of_file{Threads}(heap: Heap, bytes: &[u8]) -> Result<u32, OutOfMemory> {
         pieces.push(Piece(bytes: &bytes[end..end + PIECE_LEN], value: 0))?
         end += PIECE_LEN
     }
-    Threads.each(&mut pieces, |piece| {
-        piece.value = update(piece.value, piece.bytes)
-        Ok(())
-    })?
+    Threads.each(&mut pieces, |piece| { piece.value = update(piece.value, piece.bytes) })?
     mut value = pieces[0].value
     for piece in &pieces[1..] {
         value = product(value, PAST_PIECE) ^ piece.value
     }
-    Ok(!value)
+    return !value
 }
 
 /// Goes on with a checksum, `value` so far, over more bytes.

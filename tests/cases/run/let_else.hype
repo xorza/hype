@@ -16,7 +16,7 @@ struct Named { name: String, shape: Shape }
 
 fn area(shape: &Shape) -> Option<i32> {
     let .Rect(w:, h:) = shape else { return None }
-    Some(*w * *h)
+    return Some(*w * *h)
 }
 
 fn level(mode: Mode) -> i32 {
@@ -34,8 +34,8 @@ fn sum(modes: &[Mode]) -> i32 {
 }
 
 fn owned(heap: Heap, given: Result<String, String>) -> Result<String, OutOfMemory> {
-    let Err(why) = given.move() else { return String.from(heap, "none") }
-    Ok(why.move())
+    let Err(why) = given.move() else { return String.from(heap, "none")? }
+    return why.move()
 }
 
 fn grown(shape: &mut Shape) {
@@ -49,18 +49,16 @@ fn nested(pair: (a: Mode, b: i32)) -> i32 {
 }
 
 fn made(heap: Heap, n: i32) -> Result<Named, OutOfMemory> {
-    Ok(
-        Named(name: String.from(heap, "n${n}")?, shape: if n > 0 {
-            Shape.Circle(n)
-        } else {
-            Shape.Empty
-        }),
-    )
+    return Named(name: String.from(heap, "n${n}")?, shape: if n > 0 {
+        Shape.Circle(n)
+    } else {
+        Shape.Empty
+    })
 }
 
 fn parts(heap: Heap, n: i32) -> Result<String, OutOfMemory> {
-    let Named(name:, shape: .Circle(_)) = made(heap, n)? else { return String.from(heap, "no") }
-    Ok(name.move())
+    let Named(name:, shape: .Circle(_)) = made(heap, n)? else { return String.from(heap, "no")? }
+    return name.move()
 }
 
 @must_close
@@ -194,5 +192,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         .Pair(a: String.from(heap, "abcd")?, b: String.from(heap, "ab")?),
     ]
     Out.print(longest(&messages))
-    Ok(())
 }

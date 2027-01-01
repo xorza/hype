@@ -52,7 +52,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(
     heap: Heap,
 ) -> Result<u8, OutOfMemory> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return stop.tell{Out, Terminal}(heap)?
     }
     mut config: Option<ServerConfig> = None
     if &asked.certificate is Some(certificate) {
@@ -90,7 +90,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal}(
     signals.move().close{Signals}()
     listener.move().close{Net}()
     result catch why { panic("${why}") }
-    Ok(0)
+    return 0
 }
 
 async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result<(), HttpError> {
@@ -98,7 +98,7 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
     match request.path() {
         "/hello" => request
             .move()
-            .answer{Clock, Net, Random, Tasks}(Status.OK, "hello\n".as_bytes()).await(),
+            .answer{Clock, Net, Random, Tasks}(Status.OK, "hello\n".as_bytes()).await()?,
         "/heard" => {
             let body = request.body.read_all{Clock, Net, Random, Tasks}(
                 heap,
@@ -110,32 +110,32 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
             body.drop()
             request
                 .move()
-                .answer{Clock, Net, Random, Tasks}(Status.OK, "hello\n".as_bytes()).await()
+                .answer{Clock, Net, Random, Tasks}(Status.OK, "hello\n".as_bytes()).await()?
         },
         "/long" => request
             .move()
             .answer{Clock, Net, Random, Tasks}(
                 Status.OK,
                 numbers(heap).as_str().as_bytes(),
-            ).await(),
+            ).await()?,
         "/packed" => {
             let takes = request.headers.get("accept-encoding") else ""
             if !takes.contains("gzip") {
                 let status = Status.new(406) else { panic("it is one") }
                 return request
                     .move()
-                    .answer{Clock, Net, Random, Tasks}(status, "".as_bytes()).await()
+                    .answer{Clock, Net, Random, Tasks}(status, "".as_bytes()).await()?
             }
             request.answer_headers.add("content-encoding", "gzip") catch _ { panic("it is one") }
             let text = numbers(heap)
             let packed = Format.Gzip.pack(heap, text.as_str().as_bytes(), .Fast) catch why {
                 panic("${why}")
             }
-            request.move().answer{Clock, Net, Random, Tasks}(Status.OK, &packed).await()
+            request.move().answer{Clock, Net, Random, Tasks}(Status.OK, &packed).await()?
         },
         "/redirect" => {
             request.answer_headers.add("location", "/hello") catch _ { panic("it is one") }
-            request.move().answer{Clock, Net, Random, Tasks}(Status.FOUND, "".as_bytes()).await()
+            request.move().answer{Clock, Net, Random, Tasks}(Status.FOUND, "".as_bytes()).await()?
         },
         "/who" => {
             let certificates = request.peer_certificates(heap) catch why { panic("${why}") }
@@ -144,7 +144,7 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
             let text = String.from(heap, "${peer.port} ${count}\n") catch why { panic("${why}") }
             request
                 .move()
-                .answer{Clock, Net, Random, Tasks}(Status.OK, text.as_str().as_bytes()).await()
+                .answer{Clock, Net, Random, Tasks}(Status.OK, text.as_str().as_bytes()).await()?
         },
         "/back" => {
             let body = request.body.read_all{Clock, Net, Random, Tasks}(
@@ -154,12 +154,12 @@ async fn answer{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Resu
                 request.move().close{Net}()
                 fail error
             }
-            request.move().answer{Clock, Net, Random, Tasks}(Status.OK, &body).await()
+            request.move().answer{Clock, Net, Random, Tasks}(Status.OK, &body).await()?
         },
-        "/echo" => echo(heap, request.move()).await(),
+        "/echo" => echo(heap, request.move()).await()?,
         _ => request
             .move()
-            .answer{Clock, Net, Random, Tasks}(Status.NOT_FOUND, "".as_bytes()).await(),
+            .answer{Clock, Net, Random, Tasks}(Status.NOT_FOUND, "".as_bytes()).await()?,
     }
 }
 
@@ -188,5 +188,5 @@ async fn echo{Clock, Net, Random, Tasks}(heap: Heap, request: Request) -> Result
     mut trailers = Headers.new(heap)
     let text = String.from(heap, "${sum}")?
     trailers.add("sum", &text) catch _ { panic("it is one") }
-    reply.finish_with{Clock, Net, Tasks}(&trailers).await()
+    reply.finish_with{Clock, Net, Tasks}(&trailers).await()?
 }

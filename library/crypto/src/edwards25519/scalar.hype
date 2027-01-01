@@ -71,7 +71,7 @@ impl Scalar {
         if !is_reduced(x) {
             return None
         }
-        Some(Scalar(s: fiat_scalar_to_montgomery(&fiat_scalar_from_bytes(x))))
+        return Some(Scalar(s: fiat_scalar_to_montgomery(&fiat_scalar_from_bytes(x))))
     }
 
     /// The scalar of `x` with the buffer pruning described in RFC 8032, Section 5.1.5 (also known as clamping).

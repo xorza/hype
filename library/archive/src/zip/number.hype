@@ -18,7 +18,7 @@ pub fn is_at(bytes: &[u8], at: usize, mark: u64) -> bool {
 pub fn put<A: Alloc>(out: &mut Vec<u8, A>, value: u64, len: usize) -> Result<(), OutOfMemory> {
     mut bytes = Array<u8, 8>.filled(0)
     value.put_le(&mut bytes)
-    out.push_all(&bytes[..len])
+    out.push_all(&bytes[..len])?
 }
 
 /// What two and four bytes say of a number that stands elsewhere, in eight.

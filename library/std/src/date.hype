@@ -31,12 +31,12 @@ impl Date {
     /// The start of a day: `None` where the calendar has no such one, as of the 30th of February, or no `Time` is of it, as some
     /// 292 billion years from now.
     export fn new(year: i64, month: u8, day: u8) -> Option<Date> {
-        Date.checked(Date(year:, month:, day:, hour: 0, minute: 0, second: 0, ns: 0))
+        return Date.checked(Date(year:, month:, day:, hour: 0, minute: 0, second: 0, ns: 0))
     }
 
     /// The same day at a time: `None` where a day has no such one, as at 24:00:00.
     export fn at(self: Self, hour: u8, minute: u8, second: u8) -> Option<Date> {
-        Date.checked(
+        return Date.checked(
             Date(year: self.year, month: self.month, day: self.day, hour:, minute:, second:, ns: 0),
         )
     }
@@ -54,7 +54,7 @@ impl Date {
             return None
         }
         let _ = date.unix_s()?
-        Some(date)
+        return Some(date)
     }
 
     /// [Counted](https://howardhinnant.github.io/date_algorithms.html#civil_from_days) in years that start in
@@ -111,7 +111,7 @@ impl Date {
         }
         let whole = days * S_PER_DAY
         let is_there = if in_day < 0 { whole >= LEAST_S - in_day } else { whole <= MOST_S - in_day }
-        is_there.then(|| whole + in_day)
+        return is_there.then(|| whole + in_day)
     }
 
     export fn year(self: Self) -> i64 {
@@ -203,7 +203,7 @@ impl Date {
         if parts.next() is Some(_) {
             return None
         }
-        Date.checked(Date(year:, month:, day:, hour:, minute:, second:, ns:))
+        return Date.checked(Date(year:, month:, day:, hour:, minute:, second:, ns:))
     }
 }
 
@@ -224,7 +224,7 @@ impl Parse for Date {
 
     fn parse(text: &Str) -> Result<Date, DateError> {
         let date = Date.of_text(text) else { fail DateError() }
-        Ok(date)
+        return date
     }
 }
 
@@ -247,7 +247,7 @@ fn parse_two(text: &Str) -> Option<u8> {
         return None
     }
     let value = parse_digits(text, 10) catch _ { return None }
-    Some(u8.from(value))
+    return Some(u8.from(value))
 }
 
 /// The nanoseconds that the digits after a second's point are.
@@ -256,7 +256,7 @@ fn parse_part(text: &Str) -> Option<u32> {
         return None
     }
     let value = parse_digits(text, 10) catch _ { return None }
-    Some(u32.from(value * 10_u64.pow(u32.from(9 - text.len()))))
+    return Some(u32.from(value * 10_u64.pow(u32.from(9 - text.len()))))
 }
 
 impl Show for Date {

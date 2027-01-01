@@ -71,7 +71,7 @@ export fn renamable(
             String.from(heap, "`${name}` stands for `${own_name}`, whose name may be changed")?,
         )
     }
-    Ok(Renamable(at: named.at, name: String.from(heap, name)?, meaning:))
+    return Renamable(at: named.at, name: String.from(heap, name)?, meaning:)
 }
 
 /// What gives the name at `offset` the text `name`. The program is checked to its end.
@@ -150,7 +150,7 @@ export fn rename(
         renaming: Renaming(old: String.from(heap, old)?, new: String.from(heap, name)?),
         entry_count: entry_count(program),
     )
-    Ok(Tried(changes: changes.move(), trial: .Rename(rename.move())))
+    return Tried(changes: changes.move(), trial: .Rename(rename.move()))
 }
 
 /// Whether the names of all files are known, or why not.
@@ -166,7 +166,6 @@ pub fn names_known(program: &Program) -> Result<(), NoEdit> {
             )
         }
     }
-    Ok(())
 }
 
 /// Where a name may stand for one of what is renamed.
@@ -189,7 +188,7 @@ impl Reach {
                     let ast = program.sources.ast(file)
                     let text = program.sources.files()[file].text()
                     let item = ast.item_at(text, at) else { panic("a binding is in an item") }
-                    return Ok(.Item(Location(file:, span: ast.span(text, item))))
+                    return .Item(Location(file:, span: ast.span(text, item)))
                 },
                 .Declared(node) => if is_private(program, node) {
                     private.insert(node.file)?.drop()
@@ -199,22 +198,22 @@ impl Reach {
                 .Module(_) | .Undeclared => { },
             }
         }
-        Ok(Reach.Files(private: private.move(), owners: owners.move()))
+        return Reach.Files(private: private.move(), owners: owners.move())
     }
 
     /// The part of a file that it is in. `None` of one that it is not in.
     fn in_file(self: &Self, program: &Program, file: FileId) -> Result<Option<Span>, OutOfMemory> {
-        match self {
-            .Item(at) => Ok((at.file == file).then(|| at.span)),
+        return match self {
+            .Item(at) => (at.file == file).then(|| at.span),
             .Files(private:, owners:) => {
                 let package = program.sources.modules[
-                    (program.sources.module_of(file) else { return Ok(None) })
+                    (program.sources.module_of(file) else { return None })
                 ].package
                 let is_in = private.contains(&file) ||
                     owners
                         .iter()
                         .try_any(|owner| program.sources.knows(program.heap, package, *owner))?
-                Ok(is_in.then(|| Span.new(0, program.sources.files()[file].text().len())))
+                is_in.then(|| Span.new(0, program.sources.files()[file].text().len()))
             },
         }
     }
@@ -242,7 +241,7 @@ fn unread_name(
 ) -> Result<Option<usize>, OutOfMemory> {
     let text = program.sources.files()[file].text()
     if !text.contains(name) {
-        return Ok(None)
+        return None
     }
     let known = FileNames.new(program, file)?
     let tokens = program.sources.ast(file).tokens()
@@ -259,8 +258,8 @@ fn unread_name(
                 !is_apart &&
                 token_text(tokens, text, token) == name &&
                 known.at(start).is_empty() {
-            return Ok(Some(start))
+            return Some(start)
         }
     }
-    Ok(None)
+    return None
 }

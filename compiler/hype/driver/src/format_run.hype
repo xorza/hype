@@ -49,7 +49,6 @@ fn push(
         file.move()
     }
     files.push(file.move())?.drop()
-    Ok(())
 }
 
 /// Formats the files of the packages of `folder`, and gives whether all is well: no file has an
@@ -120,11 +119,11 @@ pub fn format_packages{Fs, Out, Random, Terminal}(
     }
     printed.move()?
     if mode == .Write || changed.is_empty() {
-        return Ok(report.is_empty())
+        return report.is_empty()
     }
     let files = if changed.len() == 1 { "file is" } else { "files are" }
     tell{Out}(&String.from(heap, "${changed.len()} ${files} not formatted\n")?)
-    Ok(false)
+    return false
 }
 
 /// Writes the text of the standard input in the one style to the standard output, and gives whether
@@ -146,11 +145,11 @@ pub fn format_input{In, Out, Terminal}(heap: Heap) -> Result<bool, LoadError> {
         mut report = String.new(heap)
         render_errors(heap, ast, &files, file, page{Terminal}(), &mut report)?
         tell{Out}(&report)
-        return Ok(false)
+        return false
     }
     // An editor puts what it is given in the place of the text, so a part of it is no success.
     print_all{Out}(heap, &format(heap, INPUT, ast, text)?)?
-    Ok(true)
+    return true
 }
 
 /// Where the first error of a tree starts, or past the end of `text` where it has none.

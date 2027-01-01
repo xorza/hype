@@ -39,7 +39,7 @@ impl Str {
 
     /// The text of `bytes`, or `None` where they are not UTF-8.
     export fn from_bytes(bytes: &[u8]) -> Option<&Str> {
-        match Str.utf8_error(bytes) {
+        return match Str.utf8_error(bytes) {
             None => Some(unsafe { Str.from_bytes_unchecked(bytes) }),
             Some(_) => None,
         }
@@ -84,7 +84,7 @@ impl Str {
                 high = 0xbf
             }
         }
-        None
+        return None
     }
 
     /// Its characters in turn, which are given from the end too.
@@ -95,13 +95,13 @@ impl Str {
     /// Where the first `wanted` starts. An empty text is at the start.
     export fn find<P: Pattern>(self: &Self, wanted: P) -> Option<usize> {
         mut room = [0_u8, 0, 0, 0]
-        pattern.find(self.as_bytes(), text_of(&wanted.wanted(), &mut room).as_bytes())
+        return pattern.find(self.as_bytes(), text_of(&wanted.wanted(), &mut room).as_bytes())
     }
 
     /// Where the last `wanted` starts. An empty text is at the end.
     export fn rfind<P: Pattern>(self: &Self, wanted: P) -> Option<usize> {
         mut room = [0_u8, 0, 0, 0]
-        pattern.rfind(self.as_bytes(), text_of(&wanted.wanted(), &mut room).as_bytes())
+        return pattern.rfind(self.as_bytes(), text_of(&wanted.wanted(), &mut room).as_bytes())
     }
 
     /// Where the first character starts that `holds` is true for.
@@ -131,27 +131,27 @@ impl Str {
     /// What follows `start`, or `None` where the text does not start with it.
     export fn strip_prefix<P: Pattern>(self: &Self, start: P) -> Option<&Str> {
         mut room = [0_u8, 0, 0, 0]
-        self.after_start(text_of(&start.wanted(), &mut room))
+        return self.after_start(text_of(&start.wanted(), &mut room))
     }
 
     fn after_start(self: &Self, start: &Str) -> Option<&Str> {
         if !self.as_bytes().starts_with(start.as_bytes()) {
             return None
         }
-        Some(&self[start.len()..])
+        return Some(&self[start.len()..])
     }
 
     /// What stands before `end`, or `None` where the text does not end with it.
     export fn strip_suffix<P: Pattern>(self: &Self, end: P) -> Option<&Str> {
         mut room = [0_u8, 0, 0, 0]
-        self.before_end(text_of(&end.wanted(), &mut room))
+        return self.before_end(text_of(&end.wanted(), &mut room))
     }
 
     fn before_end(self: &Self, end: &Str) -> Option<&Str> {
         if !self.as_bytes().ends_with(end.as_bytes()) {
             return None
         }
-        Some(&self[..self.len() - end.len()])
+        return Some(&self[..self.len() - end.len()])
     }
 
     /// The parts `separator` parts it into, one more than there are of it: `""` has one. An empty
@@ -170,11 +170,11 @@ impl Str {
         separator: P,
     ) -> Option<(before: &Str, after: &Str)> {
         mut room = [0_u8, 0, 0, 0]
-        self.around(text_of(&separator.wanted(), &mut room))
+        return self.around(text_of(&separator.wanted(), &mut room))
     }
 
     fn around(self: &Self, separator: &Str) -> Option<(before: &Str, after: &Str)> {
-        pattern
+        return pattern
             .find(self.as_bytes(), separator.as_bytes())
             .map(|at| (before: &self[..at], after: &self[at + separator.len()..]))
     }
@@ -201,7 +201,7 @@ impl Str {
             text.append(part)?
             is_first = false
         }
-        Ok(text.move())
+        return text.move()
     }
 
     /// Its lines, each without the `\n` or the `\r\n` that ends it. One at the end of the text
@@ -232,19 +232,19 @@ impl Str {
 
     /// It in upper case, by the rules of Unicode that are of no one language: `ß` is `SS`.
     export fn to_upper<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
-        letter_case.text_of(alloc, self, letter_case.upper)
+        return letter_case.text_of(alloc, self, letter_case.upper)?
     }
 
     /// It in lower case, by the rules of Unicode that are of no one language: a sigma that ends a
     /// word is `ς`, and any other `σ`.
     export fn to_lower<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
-        letter_case.text_to_lower(alloc, self)
+        return letter_case.text_to_lower(alloc, self)?
     }
 
     /// The text by which `eq_ignoring_case` compares it, for the key of a `Map` and not to be shown:
     /// `STRASSE` and `Straße` give `strasse`.
     export fn fold_case<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
-        letter_case.text_of(alloc, self, letter_case.folded)
+        return letter_case.text_of(alloc, self, letter_case.folded)?
     }
 
     /// Whether the two are one but for upper and lower case, by Unicode's folding: `ß` is `SS`. An `é` of one
@@ -255,12 +255,12 @@ impl Str {
 
     /// It with each of `a` to `z` made large.
     export fn to_ascii_upper<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
-        letter_case.text_of_ascii(alloc, self, |c| c.to_ascii_upper())
+        return letter_case.text_of_ascii(alloc, self, |c| c.to_ascii_upper())?
     }
 
     /// It with each of `A` to `Z` made small.
     export fn to_ascii_lower<A: Alloc>(self: &Self, alloc: A) -> Result<String<A>, OutOfMemory> {
-        letter_case.text_of_ascii(alloc, self, |c| c.to_ascii_lower())
+        return letter_case.text_of_ascii(alloc, self, |c| c.to_ascii_lower())?
     }
 
     /// Whether the two are one but for the case of the letters of ASCII, as a name of a format is.

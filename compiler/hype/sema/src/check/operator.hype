@@ -74,18 +74,18 @@ local fn unary(
     let op = match op {
         // A `-` written before a number is the number's own: `-128_i8` fits.
         .Neg => if checker.names.node(operand) is .Int | .Float {
-            return literal(checker, node, operand, true, expect)
+            return literal(checker, node, operand, true, expect)?
         } else {
             UnOp.Neg
         },
         .Not => .Not,
-        .Ref => return reference(checker, .Shared, operand, node, expect),
-        .RefMut => return reference(checker, .Mutable, operand, node, expect),
-        .Deref => return deref(checker, operand, node),
+        .Ref => return reference(checker, .Shared, operand, node, expect)?,
+        .RefMut => return reference(checker, .Mutable, operand, node, expect)?,
+        .Deref => return deref(checker, operand, node)?,
         .DerefMut => {
             let at = checker.names.at(node)
             checker.names.error(.Check(.PointerOf(at)))?.drop()
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         },
     }
     let expect = of_operand(checker, expect)?
@@ -94,7 +94,7 @@ local fn unary(
     let ty = known_for(checker, checker.body.hir.tys[value], item_of(operator), operand)?
     if !is_builtin_operand(checker, ty) {
         forget_misplaced(checker, ty, expect)?
-        return unary_trait(checker, operator, value, node)
+        return unary_trait(checker, operator, value, node)?
     }
     let value = held_to(checker, value, expect)?
     mut ty = checker.ty(value)?
@@ -116,18 +116,18 @@ local fn unary(
         checker.names.error(.Check(.Operand(ty:, at:)))?.drop()
         ty = checker.error
     }
-    checker.push(.Unary(op:, operand: value), ty, node)
+    return checker.push(.Unary(op:, operand: value), ty, node)?
 }
 
 /// What the place of an operator's value, `expect`, states of its first operand: where that is a type of the
 /// program, the operator is a trait's, which may take another.
 fn of_operand(checker: &mut Checker, expect: Expect) -> Result<Expect, OutOfMemory> {
-    let ty = expect.ty() else { return Ok(expect) }
+    let ty = expect.ty() else { return expect }
     let ty = resolved(checker, ty)?
     if checker.kind(ty) is .Infer(..) || is_builtin_operand(checker, ty) {
-        Ok(expect)
+        return expect
     } else {
-        Ok(Expect.Anything)
+        return Expect.Anything
     }
 }
 
@@ -139,7 +139,7 @@ local fn binary(
     node: NodeId,
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
-    match Operator.from(op) {
+    return match Operator.from(op) {
         .Value(op) => {
             let hint = if op.is_comparison() {
                 Expect.Anything
@@ -154,7 +154,7 @@ local fn binary(
             // A trait's operator gives a type of its own, which the place states nothing of.
             if !is_builtin_operand(checker, left_ty) {
                 forget_misplaced(checker, left_ty, hint)?
-                return binary_trait(checker, op, left, rhs, node)
+                return binary_trait(checker, op, left, rhs, node)?
             }
             // The operand beside it states a literal's type.
             let beside = match checker.kind(left_ty) {
@@ -167,7 +167,7 @@ local fn binary(
             let operator = LangOperator.Binary(op)
             let right_ty = checker.ty(right)?
             if mixed_operator(checker, operator, left_ty, right_ty)? is Some(def) {
-                return binary_call(checker, def, left, right, node)
+                return binary_call(checker, def, left, right, node)?
             }
             // The operator is the number's own, whose type the place does state.
             let left = held_to(checker, left, hint)?
@@ -184,10 +184,10 @@ local fn binary(
             let ty = operand(checker, op, ty, lhs)?
             let ty = if op.is_comparison() { checker.bool_ty } else { ty }
             let expr = Expr.Binary(op:, lhs: left, rhs: right)
-            checker.push(expr, ty, node)
+            checker.push(expr, ty, node)?
         },
-        .Logic(op) => logic(checker, op, lhs, rhs, node),
-        .Assign(op) => assign(checker, op, lhs, rhs, node),
+        .Logic(op) => logic(checker, op, lhs, rhs, node)?,
+        .Assign(op) => assign(checker, op, lhs, rhs, node)?,
     }
 }
 
@@ -197,7 +197,6 @@ fn forget_misplaced(checker: &mut Checker, ty: TyId, expect: Expect) -> Result<(
     if is_error_taken(checker, expect)? {
         forget_ty(checker, ty)
     }
-    Ok(())
 }
 
 /// The operands' type where the operator takes it, and the error type where it is
@@ -217,11 +216,11 @@ fn operand(
         _, _ => false,
     }
     if is_taken {
-        return Ok(ty)
+        return ty
     }
     let at = checker.names.at(operand)
     checker.names.error(.Check(.Operand(ty:, at:)))?.drop()
-    Ok(checker.error)
+    return checker.error
 }
 
 fn logic(
@@ -232,11 +231,11 @@ fn logic(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     if op == .And {
-        return condition_alone(checker, node)
+        return condition_alone(checker, node)?
     }
     let lhs = place(checker, lhs, .Ty(checker.bool_ty))?
     let rhs = place(checker, rhs, .Ty(checker.bool_ty))?
-    checker.push(.Logic(op:, lhs:, rhs:), checker.bool_ty, node)
+    return checker.push(.Logic(op:, lhs:, rhs:), checker.bool_ty, node)?
 }
 
 fn assign(
@@ -252,14 +251,14 @@ fn assign(
         ty = known_for(checker, ty, item_of(.Assign(op)), lhs)?
     }
     if op is Some(op) && !is_builtin_operand(checker, ty) {
-        return assign_trait(checker, op, place, rhs, node)
+        return assign_trait(checker, op, place, rhs, node)?
     }
     let value = checker.infer_expr(rhs, .Ty(ty))?
     if op is Some(op) {
         let operator = LangOperator.Assign(op)
         let value_ty = checker.ty(value)?
         if mixed_operator(checker, operator, ty, value_ty)? is Some(def) {
-            return assign_call(checker, def, place, value, node)
+            return assign_call(checker, def, place, value, node)?
         }
     }
     changeable(checker, place, .Assign)?
@@ -280,11 +279,11 @@ fn assign(
     } else {
         given_to(checker, value, expect, .Mutable)?
     }
-    checker.push(.Assign(op:, place:, value:), checker.unit, node)
+    return checker.push(.Assign(op:, place:, value:), checker.unit, node)?
 }
 
 /// The trait of `operator`, where it has one.
 fn item_of(operator: LangOperator) -> Option<LangItem> {
     let method = operator.method()?
-    Some(method.item)
+    return Some(method.item)
 }

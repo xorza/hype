@@ -34,7 +34,7 @@ local unsafe fn bind(at: Address, kind: Kind) -> Result<Bound, NetError> {
         } else {
             first
         }
-        Ok(given?)
+        return given?
     }
 }
 
@@ -49,7 +49,7 @@ unsafe fn bound(at: Address, kind: Kind) -> Result<Bound, Failure> {
                 fail failure
             },
         }
-        Ok(Bound(socket: open(socket, family)?.address(), address:))
+        return Bound(socket: open(socket, family)?.address(), address:)
     }
 }
 
@@ -75,7 +75,7 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failur
         }
         mut given = RawAddress.new()
         calls.local_address(socket, &mut given)?
-        Ok(given.address())
+        return given.address()
     }
 }
 
@@ -89,14 +89,14 @@ local unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError> {
             let why = NetError.from(failure)
             fail if is_no_path(why) { NetError.BadPath } else { why }
         }
-        Ok(open(socket, .Unix)?)
+        return open(socket, .Unix)?
     }
 }
 
 unsafe fn listen_as(socket: usize, raw: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         calls.bind_socket(socket, raw)?
-        calls.listen_at(socket, .Unix, WAITING_MAX)
+        calls.listen_at(socket, .Unix, WAITING_MAX)?
     }
 }
 
@@ -107,9 +107,9 @@ local fn is_no_path(error: NetError) -> bool {
 
 /// The record of a socket, which is closed where the system cannot tell of it.
 local unsafe fn open(socket: usize, family: Family) -> Result<*mut Source, Failure> {
-    unsafe {
+    return unsafe {
         match (*Scheduler.of_program()).open(socket, family) {
-            Ok(source) => Ok(source),
+            Ok(source) => source,
             Err(code) => {
                 calls.close_socket(socket)
                 fail calls.failure(code)
@@ -125,9 +125,9 @@ local unsafe fn open_messages(
     to: &mut RawAddress,
     family: Family,
 ) -> Result<*mut Source, NetError> {
-    unsafe {
+    return unsafe {
         match messages(to, family) {
-            Ok(source) => Ok(source),
+            Ok(source) => source,
             // Linux says so where no port is free for it.
             Err(.NotYet) => fail .AddressInUse,
             Err(failure) => fail NetError.from(failure),
@@ -143,7 +143,7 @@ unsafe fn messages(to: &mut RawAddress, family: Family) -> Result<*mut Source, F
             calls.close_socket(socket)
             fail failure
         }
-        open(socket, family)
+        return open(socket, family)?
     }
 }
 
@@ -173,7 +173,6 @@ local fn no_connection(error: NetError) -> NetError {
 /// Starts what may wait, where it enters no socket first.
 local async fn begin() -> Result<(), NetError> {
     unsafe { task.begin(task_of_system().await()).await()? }
-    Ok(())
 }
 
 /// The task that asks, which waits for what the system tells.
@@ -191,20 +190,19 @@ async fn task_of_system() -> *mut Task {
 local async unsafe fn enter(source: *mut Source, side: Side) -> Result<(), NetError> {
     task_of_system().await().drop()
     unsafe { Source.enter(source, side).await() }?
-    Ok(())
 }
 
 /// Writes the first of the bytes, as many as the system takes now, and gives how many: 0 where another task writes.
 local unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result<usize, NetError> {
     unsafe {
         if !Source.try_enter(source, .Write) {
-            return Ok(0)
+            return 0
         }
         defer Source.leave(source, .Write)
         loop {
             match calls.write_to((*source).number, bytes) {
-                Ok(count) => return Ok(count),
-                Err(.NotYet) => return Ok(0),
+                Ok(count) => return count,
+                Err(.NotYet) => return 0,
                 Err(.Again) => (),
                 Err(failure) => fail NetError.from(failure),
             }
@@ -216,11 +214,8 @@ local unsafe fn finish(source: *mut Source) -> Result<(), NetError> {
     match unsafe { calls.end_writes((*source).number) } {
         // Nobody is there to be told: macOS says so where the other end is closed, and each where it
         // was cut off.
-        Err(.Error(.Reset)) => Ok(()),
-        ended => {
-            ended?
-            Ok(())
-        },
+        Err(.Error(.Reset)) => { },
+        ended => ended?,
     }
 }
 
@@ -228,11 +223,8 @@ local unsafe fn finish(source: *mut Source) -> Result<(), NetError> {
 local unsafe fn keep_alive(source: *mut Source, keep: Option<KeepAlive>) -> Result<(), NetError> {
     match unsafe { calls.keep_alive((*source).number, keep) } {
         // Nobody is there to be asked, by which Windows says that the time is up.
-        Err(.Error(.Reset | .TimedOut)) => Ok(()),
-        set => {
-            set?
-            Ok(())
-        },
+        Err(.Error(.Reset | .TimedOut)) => { },
+        set => set?,
     }
 }
 
@@ -247,7 +239,7 @@ local unsafe fn close(source: *mut Source) {
 /// A listener at an address, as `Net.listen` opens it.
 @when(test)
 local fn listen(at: Address) -> Result<Bound, NetError> {
-    unsafe { bind(at, .Stream) }
+    return unsafe { bind(at, .Stream)? }
 }
 
 // macOS lets another have it.

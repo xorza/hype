@@ -26,7 +26,7 @@ pub comptime DRIVE: &Str = if target.os == .Windows { "C:" } else { "" }
 
 /// The path from the root that a test has as `path`.
 pub fn real_path(heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
-    String.from(heap, "${DRIVE}${path}")
+    return String.from(heap, "${DRIVE}${path}")?
 }
 
 /// The first file of a disk: the manifest of a package, whose modules come after it. Those of other packages follow
@@ -56,26 +56,22 @@ fn is_as_before(
     program: &Program,
     package: PackageId,
 ) -> Result<bool, OutOfMemory> {
-    program.sources.files().ids().try_all(|file| {
-        let of = package_of_file(program, file) else { return Ok(true) }
-        Ok(
-            !program.sources.knows(program.heap, package, of)? ||
-                program.sources.files()[file].text() == before.sources.files()[file].text(),
-        )
-    })
+    return program.sources.files().ids().try_all(|file| {
+        let of = package_of_file(program, file) else { return true }
+        return !program.sources.knows(program.heap, package, of)? ||
+            program.sources.files()[file].text() == before.sources.files()[file].text()
+    })?
 }
 
 impl Talk {
     /// With a server that nobody sent anything, where `files` are on the disk.
     pub fn new(heap: Heap, files: &[(path: &Str, text: &Str)]) -> Result<Talk, OutOfMemory> {
-        Ok(
-            Talk(
-                heap:,
-                server: Server.new(heap),
-                files: Vec.from_slice(heap, files)?,
-                out: String.new(heap),
-                right: .Nothing,
-            ),
+        return Talk(
+            heap:,
+            server: Server.new(heap),
+            files: Vec.from_slice(heap, files)?,
+            out: String.new(heap),
+            right: .Nothing,
         )
     }
 
@@ -88,18 +84,18 @@ impl Talk {
         mut talk = Talk.new(heap, files)?
         let introduced = talk.say(&start(heap, abilities)?)?
         assert(introduced.as_str().contains("\"result\":{\"capabilities\""))
-        Ok(talk.move())
+        return talk.move()
     }
 
     /// Has the server receive a message, and do nothing about it yet.
     pub fn send(self: &mut Self, message: &Str) -> Result<Next, OutOfMemory> {
         let message = message.replace(self.heap, "file:///", &root(self.heap)?)?
-        self.server.receive(message.as_str().as_bytes(), &mut self.out)
+        return self.server.receive(message.as_str().as_bytes(), &mut self.out)?
     }
 
     /// What the server needs done next.
     pub fn work(self: &mut Self) -> Result<Option<Work>, OutOfMemory> {
-        self.server.work(&mut self.out)
+        return self.server.work(&mut self.out)?
     }
 
     /// Does what the server needs done. A file is of the package whose manifest is on the disk in the nearest folder above it.
@@ -168,7 +164,6 @@ impl Talk {
             },
             .Check => self.server.check(|| false, out)?.drop(),
         }
-        Ok(())
     }
 
     /// Does all that the server needs done.
@@ -176,7 +171,6 @@ impl Talk {
         while self.work()? is Some(work) {
             self.does(work.move())?
         }
-        Ok(())
     }
 
     /// Whether the server said nothing since it was heard last.
@@ -186,19 +180,19 @@ impl Talk {
 
     /// What the server said since it was heard last, a line for each message and with no header.
     pub fn heard(self: &mut Self) -> Result<String, OutOfMemory> {
-        messages(self.heap, &replace(&mut self.out, String.new(self.heap)))
+        return messages(self.heap, &replace(&mut self.out, String.new(self.heap)))?
     }
 
     /// Sends a message, and hears what the server says to it once it has nothing left to do.
     pub fn say(self: &mut Self, message: &Str) -> Result<String, OutOfMemory> {
         assert(self.send(message)? == .Message)
         self.until_idle()?
-        self.heard()
+        return self.heard()?
     }
 
     /// Sends a message that is answered by nothing but errors, and gives them as [`told`] does.
     pub fn errors(self: &mut Self, message: &Str) -> Result<String, OutOfMemory> {
-        told(self.heap, &self.say(message)?)
+        return told(self.heap, &self.say(message)?)?
     }
 }
 
@@ -224,7 +218,7 @@ pub fn told(heap: Heap, said: &Str) -> Result<String, OutOfMemory> {
         }
         told.append("\n")?
     }
-    Ok(told.move())
+    return told.move()
 }
 
 @derive(Decode)
@@ -245,7 +239,7 @@ struct ToldLocation { uri: String }
 
 /// The name of the root's folder, before the names of all files.
 fn root(heap: Heap) -> Result<String, OutOfMemory> {
-    uri.of_path(heap, &real_path(heap, "/")?)
+    return uri.of_path(heap, &real_path(heap, "/")?)?
 }
 
 /// The messages of a stream with no header, a line each.
@@ -261,7 +255,7 @@ fn messages(heap: Heap, out: &Str) -> Result<String, OutOfMemory> {
         said.append(&after[..len])?
         rest = &after[len..]
     }
-    said.as_str().replace(heap, root(heap)?.as_str(), "file:///")
+    return said.as_str().replace(heap, root(heap)?.as_str(), "file:///")?
 }
 
 /// A program of what is on the disk, an open file's text in the place of what is there. A path that is not from
@@ -318,5 +312,5 @@ fn program(
         let name = name.strip_suffix(".hype") else { panic("a module's") }
         program.add_module(*package, &[name], source.move())?.drop()
     }
-    Ok(program.move())
+    return program.move()
 }

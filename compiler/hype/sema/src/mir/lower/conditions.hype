@@ -53,7 +53,6 @@ local fn condition(
             exit_to(lowerer, made, node)?
         },
     }
-    Ok(())
 }
 
 /// Whether a condition tests a pattern whose names what stands after it may read.
@@ -85,7 +84,6 @@ local fn lower_condition(
         lowerer.builder.end(.Goto(join), node)?
         lowerer.builder.enter(if *holds { fail_ } else { join })?
     }
-    Ok(())
 }
 
 /// `&&` or `||` into a place neither side reads: the left side's value, and the right
@@ -122,5 +120,5 @@ local fn lower_logic(
     lowerer.lower(heap, rhs, .Init(place))?
     exit_to(lowerer, mark, lowerer.hir.tables.nodes[rhs])?
     lowerer.builder.end(.Goto(join), node)?
-    lowerer.builder.enter(join)
+    lowerer.builder.enter(join)?
 }

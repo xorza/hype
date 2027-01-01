@@ -45,7 +45,6 @@ local fn put_abbreviations(file: &mut File) -> Result<(), OutOfMemory> {
         abbreviation(file, *kind + MOVES, *tag, 0, &[name, ty, moves])?
         abbreviation(file, *kind + IS_GONE, *tag, 0, &[name, ty])?
     }
-    Ok(())
 }
 
 /// What writes them, with its buffers.
@@ -102,6 +101,5 @@ impl Variables {
                 &mut written.places,
             )?
         }
-        Ok(())
     }
 }

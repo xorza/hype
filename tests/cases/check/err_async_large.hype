@@ -47,13 +47,12 @@ fn held_beside(heap: Heap) -> Result<(), OutOfMemory> {
         wait().await()
         read(&own, &held).await()
     })?
-    Ok(())
 }
 
 fn boxed<T>(heap: Heap, value: T) -> Result<Box<T>, OutOfMemory> {
     let held = (value: value.move(), more: [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
     let (value: kept, ..) = held.move()
-    Ok(Box.new(heap, kept.move())?)
+    return Box.new(heap, kept.move())?
 }
 
 struct Two<T> { a: T, b: T }
@@ -76,7 +75,6 @@ fn held_after(heap: Heap) -> Result<(), OutOfMemory> {
         wait().await()
         read(&own, &held).await()
     })?
-    Ok(())
 }
 
 fn boxed_after<Before, T>(heap: Heap, before: Before, value: T) -> Result<Box<T>, OutOfMemory> {
@@ -86,7 +84,7 @@ fn boxed_after<Before, T>(heap: Heap, before: Before, value: T) -> Result<Box<T>
         more: [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     )
     let (value: kept, ..) = held.move()
-    Ok(Box.new(heap, kept.move())?)
+    return Box.new(heap, kept.move())?
 }
 
 async fn pass(a: Half) { }

@@ -75,17 +75,15 @@ fn symbol_of_len(len: u32) -> u8 {
 
 impl<A: Alloc> Coder<A> {
     fn new(alloc: A, log_max: u32, usual: &Shares) -> Result<Coder<A>, OutOfMemory> {
-        Ok(
-            Coder(
-                log_max:,
-                usual:,
-                codes: [Box.new(alloc, StateCodes.new())?, Box.new(alloc, StateCodes.new())?],
-                now: 0,
-                used: 0,
-                has_codes: false,
-                symbols: Vec.new(alloc),
-                counts: Array.filled(0),
-            ),
+        return Coder(
+            log_max:,
+            usual:,
+            codes: [Box.new(alloc, StateCodes.new())?, Box.new(alloc, StateCodes.new())?],
+            now: 0,
+            used: 0,
+            has_codes: false,
+            symbols: Vec.new(alloc),
+            counts: Array.filled(0),
         )
     }
 
@@ -97,7 +95,6 @@ impl<A: Alloc> Coder<A> {
     fn push(self: &mut Self, symbol: u8) -> Result<(), OutOfMemory> {
         self.symbols.push(symbol)?
         self.counts[usize.from(symbol)] += 1
-        Ok(())
     }
 
     /// Has the codes `used` be those that take the fewest bits, writes what the reader makes it of, and gives its two bits.
@@ -119,7 +116,7 @@ impl<A: Alloc> Coder<A> {
             if count <= 2 && cost_of(&self.counts, self.usual) is Some(_) {
                 codes.shares = *self.usual
                 codes.set()
-                return Ok(USUAL)
+                return USUAL
             }
             mut shares = Shares.none()
             shares.of[usize.from(first)] = 1
@@ -128,7 +125,7 @@ impl<A: Alloc> Coder<A> {
             codes.set()
             writer.reserve(8)?
             writer.put(u64.from(first), 8)
-            return Ok(ONE)
+            return ONE
         }
         let usual = cost_of(&self.counts, self.usual)
         share_out(&self.counts, self.log_max, &mut codes.shares)
@@ -138,17 +135,17 @@ impl<A: Alloc> Coder<A> {
             (u64.from(scratch.as_slice().len()) * 8 << 16)
         if as_before is Some(cost) && cost <= min(own, usual else own) {
             self.used = self.now
-            return Ok(AS_BEFORE)
+            return AS_BEFORE
         }
         if usual is Some(cost) && cost <= own {
             codes.shares = *self.usual
             codes.set()
-            return Ok(USUAL)
+            return USUAL
         }
         codes.set()
         writer.reserve(8 * u64.from(scratch.as_slice().len()))?
         writer.put_bytes(scratch.as_slice())
-        Ok(OWN)
+        return OWN
     }
 
     /// What the reader has from then on.
@@ -160,20 +157,18 @@ impl<A: Alloc> Coder<A> {
 
 impl<A: Alloc> BlockWriter<A> {
     pub fn new(alloc: A) -> Result<BlockWriter<A>, OutOfMemory> {
-        Ok(
-            BlockWriter(
-                writer: BitWriter.new(alloc),
-                codes: [
-                    Box.new(alloc, LiteralCodes.new(alloc))?,
-                    Box.new(alloc, LiteralCodes.new(alloc))?,
-                ],
-                now: 0,
-                has_codes: false,
-                runs: Coder.new(alloc, 9, &USUAL_RUNS)?,
-                distances: Coder.new(alloc, 8, &USUAL_DISTANCES)?,
-                lens: Coder.new(alloc, 9, &USUAL_LENS)?,
-                shares: BitWriter.new(alloc),
-            ),
+        return BlockWriter(
+            writer: BitWriter.new(alloc),
+            codes: [
+                Box.new(alloc, LiteralCodes.new(alloc))?,
+                Box.new(alloc, LiteralCodes.new(alloc))?,
+            ],
+            now: 0,
+            has_codes: false,
+            runs: Coder.new(alloc, 9, &USUAL_RUNS)?,
+            distances: Coder.new(alloc, 8, &USUAL_DISTANCES)?,
+            lens: Coder.new(alloc, 9, &USUAL_LENS)?,
+            shares: BitWriter.new(alloc),
         )
     }
 
@@ -207,7 +202,6 @@ impl<A: Alloc> BlockWriter<A> {
             put_head(into, 0, bytes.len(), is_last)?
             into.push_all(bytes)?
         }
-        Ok(())
     }
 
     /// Gives whether the reader has other codes from then on.
@@ -221,7 +215,7 @@ impl<A: Alloc> BlockWriter<A> {
             self.put_literals_head(1, count)?
             self.writer.reserve(8)?
             self.writer.put(u64.from(literals[0]), 8)
-            return Ok(false)
+            return false
         }
         // So much has to be saved for what a reader has to do for it.
         let most = u64.from(count - min(count, count / 64 + 2))
@@ -243,7 +237,7 @@ impl<A: Alloc> BlockWriter<A> {
             self.put_literals_head(0, count)?
             self.writer.reserve(8 * u64.from(count))?
             self.writer.put_bytes(literals)
-            return Ok(false)
+            return false
         }
         // The head says how long all of it is, which is known behind it.
         let is_one = count < 256
@@ -290,7 +284,7 @@ impl<A: Alloc> BlockWriter<A> {
         mut bytes = Array<u8, 8>.filled(0)
         said.put_le(&mut bytes)
         self.writer.set_bytes(head, &bytes[..head_len])
-        Ok(!is_as_before)
+        return !is_as_before
     }
 
     /// Of literals that are not packed by codes.
@@ -304,7 +298,6 @@ impl<A: Alloc> BlockWriter<A> {
         } else {
             self.writer.put(way | 3 << 2 | count << 4, 24)
         }
-        Ok(())
     }
 
     fn put_steps(self: &mut Self, steps: &Steps<A>) -> Result<(), OutOfMemory> {
@@ -322,7 +315,7 @@ impl<A: Alloc> BlockWriter<A> {
             self.writer.put(255 | u64.from(count - 0x7f00) << 8, 24)
         }
         if count == 0 {
-            return Ok(())
+            return
         }
         for step in steps {
             self.runs.push(symbol_of_run(step.run))?
@@ -393,7 +386,6 @@ impl<A: Alloc> BlockWriter<A> {
         self.writer.put(low(run_state, runs.shares.log), runs.shares.log)
         self.writer.put(1, 1)
         self.writer.end_byte()
-        Ok(())
     }
 }
 
@@ -413,5 +405,5 @@ pub fn put_head<A: Alloc>(
     let head = len << 3 | kind << 1 | if is_last { 1 } else { 0 }
     mut bytes = [0_u8, 0, 0]
     u24.wrapping_from(head).put_le(&mut bytes)
-    into.push_all(&bytes)
+    into.push_all(&bytes)?
 }

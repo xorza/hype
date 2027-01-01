@@ -61,7 +61,7 @@ impl P384Element {
         mut little = Array<u8, P384_ELEMENT_LEN>.filled(0)
         little.as_mut_slice().copy_from(v)
         little.as_mut_slice().reverse()
-        Some(P384Element(x: p384_to_montgomery(&p384_from_bytes(&little))))
+        return Some(P384Element(x: p384_to_montgomery(&p384_from_bytes(&little))))
     }
 
     pub fn add(self: &Self, t: &P384Element) -> P384Element {

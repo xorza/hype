@@ -55,5 +55,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     unsafe { *large.add(12_499) = 7 }
     Out.print(unsafe { *large.add(12_499) })
     unsafe { heap.free(large.cast(), 100_000, 8) }
-    Ok(())
 }

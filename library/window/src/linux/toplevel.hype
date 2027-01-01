@@ -82,7 +82,7 @@ impl Toplevel {
         display: *mut SharedDisplay,
         options: WindowOptions,
     ) -> Result<Toplevel, OutOfMemory> {
-        Ok(unsafe {
+        return unsafe {
             let title = name_of(heap, options.title)?
             let app = name_of(heap, options.app)?
             let surface = globals.compositor().create_surface()?
@@ -142,7 +142,7 @@ impl Toplevel {
             // With no picture yet it asks for a first size.
             surface.commit()
             window.move()
-        })
+        }
     }
 
     /// Has the desktop draw the window's frame and tell its scale, where it can.
@@ -164,7 +164,6 @@ impl Toplevel {
                 self.fractional = Some(Fractional(viewport:, scale:))
             }
         }
-        Ok(())
     }
 
     /// Takes the window away. Its surface stays while somebody presents to it.
@@ -199,11 +198,10 @@ impl Toplevel {
     pub fn set_title(self: &Self, title: &Str) -> Result<(), OutOfMemory> {
         let title = name_of(self.heap, title)?
         unsafe { self.toplevel.set_title(title.as_str().as_bytes().as_ptr()) }
-        Ok(())
     }
 
     pub fn output(self: &Self) -> Option<WlOutput> {
-        Some(*self.outputs.last()?)
+        return Some(*self.outputs.last()?)
     }
 
     /// The window is on `output` no longer, or that is gone.
@@ -316,7 +314,6 @@ impl Toplevel {
                 _ => { },
             }
         }
-        Ok(())
     }
 
     /// Has a title bar where one is needed.
@@ -335,7 +332,6 @@ impl Toplevel {
             bar.set_state(self.is_active, self.state.is_maximized, self.can)
             self.bar = Some(bar.move())
         }
-        Ok(())
     }
 
     /// How much of the window the program does not draw.
@@ -355,7 +351,7 @@ impl Toplevel {
         if self.surface.is_same(surface) {
             return Some(.Content)
         }
-        match &self.bar {
+        return match &self.bar {
             Some(bar) => bar.zone_of(surface),
             None => None,
         }
@@ -439,7 +435,6 @@ impl Toplevel {
                 self.frame = Some(frame)
             }
         }
-        Ok(())
     }
 
     /// How many pictures the program presented.
@@ -454,7 +449,7 @@ impl Toplevel {
         display: WlDisplay,
     ) -> Result<(), OutOfMemory> {
         if self.pictures() != before {
-            return Ok(())
+            return
         }
         unsafe {
             self.surface.commit()
@@ -466,7 +461,6 @@ impl Toplevel {
                 self.turn = Some(turn)
             }
         }
-        Ok(())
     }
 }
 
@@ -481,11 +475,11 @@ pub fn zone_of(
             return Some((at:, zone:))
         }
     }
-    None
+    return None
 }
 
 /// The window that the program draws `surface` of: None where it was closed meanwhile.
 pub fn window_of(windows: &[Toplevel], surface: Option<WlSurface>) -> Option<&Toplevel> {
     let surface = surface?
-    windows.iter().find(|it| it.surface.is_same(surface))
+    return windows.iter().find(|it| it.surface.is_same(surface))
 }

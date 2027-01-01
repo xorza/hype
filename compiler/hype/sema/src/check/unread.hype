@@ -15,7 +15,7 @@ local fn warn_unread_results(
 ) -> Result<(), OutOfMemory> {
     if checker.names.program.found.name_of(def) is Some(_) {
         // The condition's own body tells of the same.
-        return Ok(())
+        return
     }
     let result = checker.names.program.lang.get(.ResultTy)
     mut unread = BitSet<Binding>.new(checker.heap, hir.tables.bindings.len())?
@@ -33,7 +33,7 @@ local fn warn_unread_results(
         }
     }
     if !is_any {
-        return Ok(())
+        return
     }
     for nth in checker.names.program.found.bound_by(def) {
         let token = checker.names.program.found.token(nth)
@@ -65,5 +65,4 @@ local fn warn_unread_results(
         let at = checker.names.at_token(token)
         warn(checker.names.program, Warning(kind:, at:))?
     }
-    Ok(())
 }

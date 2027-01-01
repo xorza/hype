@@ -105,7 +105,7 @@ fn extreme(is_max: bool, lanes: Lanes) -> Vex {
 fn single(op: VectorOp, lanes: Lanes) -> Option<Vex> {
     let is_signed = lanes.is_signed()
     let is_byte = lanes.bytes() == 1
-    Some(match op {
+    return Some(match op {
         .Add if lanes.is_float() => of_floats(lanes, 0x58),
         .Mul if lanes.is_float() => of_floats(lanes, 0x59),
         .Sub if lanes.is_float() => of_floats(lanes, 0x5c),
@@ -222,7 +222,6 @@ local fn write(asm: &mut X64Assembler, step: Step) -> Result<(), OutOfMemory> {
         },
         _ => panic("it is of no vector"),
     }
-    Ok(())
 }
 
 impl Writer {
@@ -233,7 +232,7 @@ impl Writer {
         rn: FpReg,
         rm: FpReg,
     ) -> Result<(), OutOfMemory> {
-        self.asm.push(.Packed(of:, size: self.block.size(), rd:, rn:, rm:))
+        self.asm.push(.Packed(of:, size: self.block.size(), rd:, rn:, rm:))?
     }
 
     fn packed_by(
@@ -244,7 +243,7 @@ impl Writer {
         rm: FpReg,
         by: u8,
     ) -> Result<(), OutOfMemory> {
-        self.asm.push(.PackedBy(of:, size: self.block.size(), rd:, rn:, rm:, by:))
+        self.asm.push(.PackedBy(of:, size: self.block.size(), rd:, rn:, rm:, by:))?
     }
 
     /// `rd` has the parts of `rn` in another order.
@@ -256,7 +255,7 @@ impl Writer {
         order: u8,
     ) -> Result<(), OutOfMemory> {
         let of = Vex(table: .X0f, prefix:, opcode: 0x70)
-        self.packed_by(of, rd, XMM0, rn, order)
+        self.packed_by(of, rd, XMM0, rn, order)?
     }
 
     fn of_two(
@@ -268,7 +267,7 @@ impl Writer {
     ) -> Result<(), OutOfMemory> {
         let lanes = self.lanes
         if single(op, lanes) is Some(of) {
-            return self.packed(of, rd, lhs, rhs)
+            return self.packed(of, rd, lhs, rhs)?
         }
         match op {
             .Eq => self.compare(rd, lhs, rhs, EQUAL)?,
@@ -308,7 +307,6 @@ impl Writer {
             .MulCarryless => self.packed_by(third(0x44), rd, lhs, rhs, 0)?,
             _ => panic("it is one instruction"),
         }
-        Ok(())
     }
 
     /// `vcmpps`.
@@ -319,30 +317,30 @@ impl Writer {
         rhs: FpReg,
         by: u8,
     ) -> Result<(), OutOfMemory> {
-        self.packed_by(of_floats(self.lanes, 0xc2), rd, lhs, rhs, by)
+        self.packed_by(of_floats(self.lanes, 0xc2), rd, lhs, rhs, by)?
     }
 
     /// Every part of `rd` is a number. `TEMP` is lost where that is a constant.
     fn splat(self: &mut Self, rd: FpReg, value: Place) -> Result<(), OutOfMemory> {
         let all = ONES >> 64 - 8 * self.lanes.bytes()
         let from = match value {
-            .Const(bits) if bits & all == 0 => return self.packed(XOR, rd, rd, rd),
-            .Const(bits) if bits & all == all => return self.packed(equal(.U32), rd, rd, rd),
+            .Const(bits) if bits & all == 0 => return self.packed(XOR, rd, rd, rd)?,
+            .Const(bits) if bits & all == all => return self.packed(equal(.U32), rd, rd, rd)?,
             .Const(bits) => {
                 self.asm.mov_imm(TEMP, bits & all)?
                 TEMP
             },
-            .Reg(reg) if reg.is_float() => return self.spread(rd, reg.fp()),
+            .Reg(reg) if reg.is_float() => return self.spread(rd, reg.fp())?,
             _ => word(value),
         }
         self.asm.push(.MovToFp(size: .D, rd:, rn: from))?
-        self.spread(rd, rd)
+        self.spread(rd, rd)?
     }
 
     /// Every part of `rd` is the first one of `rn`.
     fn spread(self: &mut Self, rd: FpReg, rn: FpReg) -> Result<(), OutOfMemory> {
         let of = [second(0x78), second(0x79), second(0x58), second(0x59)]
-        self.packed(by_width(self.lanes, of), rd, XMM0, rn)
+        self.packed(by_width(self.lanes, of), rd, XMM0, rn)?
     }
 
     /// Each part, read as one of `lanes`, shifted by a number. None of 8 or 64 bits goes by its sign.
@@ -364,7 +362,7 @@ impl Writer {
             _, .I16 | .I32 => 4,
             _, _ => 2,
         }
-        self.asm.push(.PackedShift(of: common(opcode), nth:, block: self.block, rd:, rn:, by:))
+        self.asm.push(.PackedShift(of: common(opcode), nth:, block: self.block, rd:, rn:, by:))?
     }
 
     /// No instruction shifts parts of 8 bits: they go two by two, and lose what came from the other one.
@@ -404,7 +402,6 @@ impl Writer {
             self.packed(XOR, rd, rd, FP_TEMP)?
             self.packed(less(lanes), rd, rd, FP_TEMP)?
         }
-        Ok(())
     }
 
     /// Every part of `FP_TEMP` is a number shifted by a count.
@@ -417,13 +414,13 @@ impl Writer {
         let is_left = op == .Shl
         if count is .Const(by) {
             let bits = if is_left { bits << by } else { bits >> by }
-            return self.splat(FP_TEMP, .Const(bits))
+            return self.splat(FP_TEMP, .Const(bits))?
         }
         self.asm.mov_imm(TEMP, bits)?
         let op = if is_left { ShiftOp.Shl } else { ShiftOp.Shr }
         self.asm.push(.Shift(op:, rd: TEMP, rn: TEMP, by: word(count)))?
         self.asm.push(.MovToFp(size: .D, rd: FP_TEMP, rn: TEMP))?
-        self.spread(FP_TEMP, FP_TEMP)
+        self.spread(FP_TEMP, FP_TEMP)?
     }
 
     /// The instruction gives 0 for a place whose highest bit is one, and reads the lowest four else.
@@ -442,7 +439,7 @@ impl Writer {
             self.packed_by(third(0x38), rd, table, table, 1)?
             table = rd
         }
-        self.packed(second(0x00), rd, table, FP_TEMP)
+        self.packed(second(0x00), rd, table, FP_TEMP)?
     }
 
     /// `vpalignr` takes the bytes of each half of a register by itself.
@@ -455,7 +452,7 @@ impl Writer {
     ) -> Result<(), OutOfMemory> {
         let align = third(0x0f)
         if self.block == .B16 {
-            return self.packed_by(align, rd, high, low, by)
+            return self.packed_by(align, rd, high, low, by)?
         }
         // The upper half of the one and the lower one of the other.
         let between = if by == 16 { rd } else { FP_TEMP }
@@ -465,13 +462,12 @@ impl Writer {
         } else if by > 16 {
             self.packed_by(align, rd, high, between, by - 16)?
         }
-        Ok(())
     }
 
     fn reversed(self: &mut Self, rd: FpReg, rn: FpReg) -> Result<(), OutOfMemory> {
         let bytes = self.lanes.bytes()
         if self.block == .B16 && bytes == 4 {
-            return self.shuffle(.X66, rd, rn, FOUR_REVERSED)
+            return self.shuffle(.X66, rd, rn, FOUR_REVERSED)?
         }
         // Those of 8 bytes, then what is in each.
         if self.block == .B32 {
@@ -491,7 +487,6 @@ impl Writer {
             self.shift_by(.Shr, .U16, rd, rd, 8)?
             self.packed(OR, rd, rd, FP_TEMP)?
         }
-        Ok(())
     }
 
     fn lane_bits(self: &mut Self, rd: Reg, mask: FpReg) -> Result<(), OutOfMemory> {
@@ -511,6 +506,6 @@ impl Writer {
             4 => (of: of_floats(.F32, 0x50), size: self.block.size(), rn: mask),
             _ => (of: of_floats(.F64, 0x50), size: self.block.size(), rn: mask),
         }
-        self.asm.push(.MaskBits(of:, size:, rd:, rn:))
+        self.asm.push(.MaskBits(of:, size:, rd:, rn:))?
     }
 }

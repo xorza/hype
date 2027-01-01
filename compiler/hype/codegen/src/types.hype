@@ -65,7 +65,7 @@ impl Types {
         object: &mut Object,
         ty: TyId,
     ) -> Result<Id<Type>, OutOfMemory> {
-        self.id(program, object, .Ty(ty))
+        return self.id(program, object, .Ty(ty))?
     }
 
     /// Describes every type that is named, and those that they name.
@@ -84,7 +84,6 @@ impl Types {
             }
             object.describe(id, kind)
         }
-        Ok(())
     }
 
     fn id(
@@ -94,7 +93,7 @@ impl Types {
         key: Key,
     ) -> Result<Id<Type>, OutOfMemory> {
         if self.ids.get(&key) is Some(id) {
-            return Ok(*id)
+            return *id
         }
         self.name.clear()
         let size = match key {
@@ -111,7 +110,7 @@ impl Types {
         let id = object.add_type(&self.name, size)?
         self.ids.insert(key, id)?
         self.queue.push((key:, id:))?
-        Ok(id)
+        return id
     }
 
     /// Adds the name that the debuggers of the system have a type under.
@@ -123,7 +122,6 @@ impl Types {
         } else {
             self.name.append("${ty_symbol(program, ty)}")?
         }
-        Ok(())
     }
 
     fn kind(
@@ -132,35 +130,28 @@ impl Types {
         object: &mut Object,
         ty: TyId,
     ) -> Result<TypeKind, OutOfMemory> {
-        match program.types[ty] {
-            .Bool => Ok(.Number(.Bool)),
-            .Char => Ok(.Number(.Char)),
-            .Int(ty) => Ok(
-                .Number(match ty.signedness() {
-                    .Signed => .Signed,
-                    .Unsigned => .Unsigned,
-                }),
-            ),
-            .Float(_) => Ok(.Number(.Float)),
-            .ExternFn(..) => Ok(.Pointer(None)),
+        return match program.types[ty] {
+            .Bool => .Number(.Bool),
+            .Char => .Number(.Char),
+            .Int(ty) => .Number(match ty.signedness() {
+                .Signed => .Signed,
+                .Unsigned => .Unsigned,
+            }),
+            .Float(_) => .Number(.Float),
+            .ExternFn(..) => .Pointer(None),
             .Ref(pointee:, ..) | .Ptr(pointee:, ..) if !is_unsized(program, pointee) =>
-                Ok(.Pointer(Some(self.id(program, object, .Ty(pointee))?))),
+                .Pointer(Some(self.id(program, object, .Ty(pointee))?)),
             .Ref(pointee:, ..) | .Ptr(pointee:, ..) => match program.types[pointee] {
-                .Slice(elem) => self.wide(program, object, elem, DATA, LENGTH),
-                .StrTy => self.wide(program, object, int_ty(program, U8), DATA, LENGTH),
-                _ => self.wide(program, object, int_ty(program, U8), POINTER, TABLE),
+                .Slice(elem) => self.wide(program, object, elem, DATA, LENGTH)?,
+                .StrTy => self.wide(program, object, int_ty(program, U8), DATA, LENGTH)?,
+                _ => self.wide(program, object, int_ty(program, U8), POINTER, TABLE)?,
             },
-            .Fn(..) => self.wide(program, object, int_ty(program, U8), POINTER, TABLE),
+            .Fn(..) => self.wide(program, object, int_ty(program, U8), POINTER, TABLE)?,
             .ArrayTy(elem:, ..) => {
                 let count = array_len(program, ty) else { panic("an array has a number of values") }
-                Ok(
-                    TypeKind.Values(
-                        of: self.id(program, object, .Ty(elem))?,
-                        count: usize.from(count),
-                    ),
-                )
+                TypeKind.Values(of: self.id(program, object, .Ty(elem))?, count: usize.from(count))
             },
-            .Adt(..) if is_enum(program, ty) => self.enum_kind(program, object, ty),
+            .Adt(..) if is_enum(program, ty) => self.enum_kind(program, object, ty)?,
             .Adt(..) | .Tuple(..) | .Closure(..) => {
                 self.fields.clear()
                 for nth in 0..field_count(program, ty) {
@@ -169,9 +160,9 @@ impl Types {
                     let of = self.id(program, object, .Ty(slot.ty))?
                     self.fields.push(Field(name:, ty: of, offset: usize.from(slot.offset)))?
                 }
-                Ok(TypeKind.Struct(object.add_fields(&self.fields)?))
+                TypeKind.Struct(object.add_fields(&self.fields)?)
             },
-            .Unit | .NeverTy => Ok(.Struct(object.add_fields(&[])?)),
+            .Unit | .NeverTy => .Struct(object.add_fields(&[])?),
             _ => panic("no value is of the type"),
         }
     }
@@ -189,15 +180,13 @@ impl Types {
         let of_second = self.id(program, object, .Ty(int_ty(program, .Usize)))?
         let first = object.add_name(first)?
         let second = object.add_name(second)?
-        Ok(
-            TypeKind.Struct(
-                object.add_fields(
-                    &[
-                        Field(name: first, ty: of_first, offset: 0),
-                        Field(name: second, ty: of_second, offset: 8),
-                    ],
-                )?,
-            ),
+        return TypeKind.Struct(
+            object.add_fields(
+                &[
+                    Field(name: first, ty: of_first, offset: 0),
+                    Field(name: second, ty: of_second, offset: 8),
+                ],
+            )?,
         )
     }
 
@@ -231,7 +220,7 @@ impl Types {
             let number = value.map(|value| value.number)
             self.variants.push(Variant(name:, fields:, number:))?
         }
-        Ok(TypeKind.Enum(tag: tag_place, variants: object.add_variants(&self.variants)?))
+        return TypeKind.Enum(tag: tag_place, variants: object.add_variants(&self.variants)?)
     }
 }
 

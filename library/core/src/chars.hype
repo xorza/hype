@@ -35,7 +35,7 @@ impl Iterator for Chars {
             4
         }
         self.rest = &self.rest[len..bytes.len()]
-        Some(decode(&bytes[..len]))
+        return Some(decode(&bytes[..len]))
     }
 
     fn left_min(self: &Self) -> usize {
@@ -55,7 +55,7 @@ impl DoubleEndedIterator for Chars {
             start -= 1
         }
         self.rest = &self.rest[..start]
-        Some(decode(&bytes[start..]))
+        return Some(decode(&bytes[start..]))
     }
 }
 

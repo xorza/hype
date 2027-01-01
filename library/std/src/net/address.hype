@@ -47,7 +47,7 @@ impl Ip {
             bytes[count] = u8.checked_from(parse_decimal(part)?)?
             count += 1
         }
-        if count == 4 { Some(.V4(bytes)) } else { None }
+        return if count == 4 { Some(.V4(bytes)) } else { None }
     }
 
     local fn family(self: Self) -> Family {
@@ -89,7 +89,7 @@ impl Parse for Ip {
 
     fn parse(text: &Str) -> Result<Ip, AddressError> {
         let ip = Ip.of_text(text) else { fail AddressError() }
-        Ok(ip)
+        return ip
     }
 }
 
@@ -99,7 +99,7 @@ impl Parse for Address {
 
     fn parse(text: &Str) -> Result<Address, AddressError> {
         let address = Address.of_text(text) else { fail AddressError() }
-        Ok(address)
+        return address
     }
 }
 
@@ -115,7 +115,7 @@ impl Address {
                 (ip: Ip.of_text(before)?, port: after)
             },
         }
-        Some(Address(ip:, port: u16.checked_from(parse_decimal(port)?)?))
+        return Some(Address(ip:, port: u16.checked_from(parse_decimal(port)?)?))
     }
 
     /// The port at every address of this machine, of both kinds. A listener at port 0 is given a free one.
@@ -145,7 +145,7 @@ fn parse_decimal(text: &Str) -> Option<u64> {
         return None
     }
     let value = parse_digits(text, 10) catch _ { return None }
-    Some(value)
+    return Some(value)
 }
 
 fn parse_v6(text: &Str) -> Option<Ip> {
@@ -165,7 +165,7 @@ fn parse_v6(text: &Str) -> Option<Ip> {
         return None
     }
     bytes[16 - ended..].copy_from(&last[..ended])
-    Some(.V6(bytes))
+    return Some(.V6(bytes))
 }
 
 /// Writes groups of two bytes, of which the last two may be an IPv4 address, and gives how many bytes.
@@ -197,7 +197,7 @@ fn parse_groups(text: &Str, bytes: &mut Array<u8, 16>) -> Option<usize> {
         u16.from(group).put_be(&mut bytes[count..])
         count += 2
     }
-    Some(count)
+    return Some(count)
 }
 
 /// As [RFC 5952](https://www.rfc-editor.org/rfc/rfc5952) has it: `::` is for the longest run of zeros.

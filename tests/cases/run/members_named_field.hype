@@ -49,5 +49,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print((called.field)(1))
     let boxed = Box.new(heap, Asked(a: 8, b: 9))?
     Out.print("${boxed.field<"a">()} ${boxed.field(1)} ${first(&held)} ${held.field(5)}")
-    Ok(())
 }

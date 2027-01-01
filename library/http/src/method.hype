@@ -42,7 +42,7 @@ impl Method {
     pub fn of_bytes(name: &[u8]) -> Result<Method, Malformed> {
         for named in &NAMED {
             if named.name.as_bytes() == name {
-                return Ok(named.method)
+                return named.method
             }
         }
         mut bytes = Array<u8, 24>.filled(0)
@@ -50,7 +50,7 @@ impl Method {
             fail .UnknownMethod
         }
         bytes.as_mut_slice()[..name.len()].copy_from(name)
-        Ok(.Other(OtherMethod(bytes:, length: u8.wrapping_from(name.len()))))
+        return .Other(OtherMethod(bytes:, length: u8.wrapping_from(name.len())))
     }
 
     export fn as_str(self: &Self) -> &Str {
@@ -82,7 +82,7 @@ impl Parse for Method {
     type Error = Malformed
 
     fn parse(name: &Str) -> Result<Method, Malformed> {
-        Method.of_bytes(name.as_bytes())
+        return Method.of_bytes(name.as_bytes())?
     }
 }
 
@@ -111,9 +111,9 @@ test "a method is what its name says" fn() {
 
 @when(test)
 fn shown<T: Parse + Show>(heap: Heap, text: &Str) -> Result<Option<String>, OutOfMemory> {
-    match T.parse(text) {
-        Ok(value) => Ok(Some(String.from(heap, "${value}")?)),
-        Err(_) => Ok(None),
+    return match T.parse(text) {
+        Ok(value) => Some(String.from(heap, "${value}")?),
+        Err(_) => None,
     }
 }
 

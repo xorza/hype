@@ -380,7 +380,10 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     e->value.callee = f;
     Expr **tail = receiver ? &receiver->next : &e->first;
     size_t index = start;
-    const Called called = {.args = g, .result = f->result, .want = want, .wrong_place = abandoned};
+    const Called called = {.args = g,
+                           .result = f->result,
+                           .want = site.expect.handed ? *site.expect.handed : want,
+                           .wrong_place = abandoned};
     const Called *around = c->called;
     c->called = &called;
     for (const Node *a = child(n, R_ARGS); a; a = a->next) {

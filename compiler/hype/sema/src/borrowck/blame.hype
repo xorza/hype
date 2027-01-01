@@ -37,9 +37,9 @@ local fn holder_of(
     short: RegionId,
 ) -> Result<Holder, OutOfMemory> {
     let local = borrowck.solved.regions.local_of(region)
-    let env = borrowck.of.closure_env() else { return Ok(Holder(local:, capture: None)) }
+    let env = borrowck.of.closure_env() else { return Holder(local:, capture: None) }
     if local != Mir.param(0) {
-        return Ok(Holder(local:, capture: None))
+        return Holder(local:, capture: None)
     }
     let regions = borrowck.solved.regions.of_local(local)
     mut next = env.first
@@ -48,7 +48,7 @@ local fn holder_of(
         let end = next + region_count(borrowck.of.program, captured[nth].ty)?
         for position in next..end {
             if borrowck.solved.regions.nth(regions, position) == region {
-                return Ok(Holder(local:, capture: Some(nth)))
+                return Holder(local:, capture: Some(nth))
             }
         }
         next = end
@@ -60,7 +60,7 @@ local fn holder_of(
         }
         let capture = capture_of(borrowck, loan.place)
         if capture is Some(_) {
-            return Ok(Holder(local:, capture:))
+            return Holder(local:, capture:)
         }
     }
     panic("a closure names nothing of itself but a capture")
@@ -87,7 +87,7 @@ fn capture_of(borrowck: &Borrowck, place: Place) -> Option<usize> {
             return Some(field)
         }
     }
-    None
+    return None
 }
 
 /// What the closure that the body is of captures.
@@ -134,7 +134,7 @@ local fn blame(
                     None, way => way,
                 }
                 if constraint.short == short {
-                    return Ok(way else { panic("what holds of any value is stated") })
+                    return way else { panic("what holds of any value is stated") }
                 }
                 let slot = constraint.short.index()
                 if !is_seen[slot] {

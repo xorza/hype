@@ -49,7 +49,7 @@ unsafe fn grown<A: Alloc>(
         fail OutOfMemory()
     }
     let room = max(if held.room == 0 { ROOM_MIN } else { held.room * 2 }, held.len + more)
-    Ok((start: unsafe { moved(alloc, start, held, room)? }, room:))
+    return (start: unsafe { moved(alloc, start, held, room)? }, room:)
 }
 
 /// Moves what is held at `start` to memory for `room` values, and gives where that is. It is one function for the lists of all types.
@@ -68,7 +68,7 @@ unsafe fn moved<A: Alloc>(
             alloc.free(start, held.room.wrapping_mul(held.size), held.align)
         }
     }
-    Ok(to)
+    return to
 }
 
 // A list owns its values and its allocator alone, as a struct that holds them.
@@ -89,7 +89,7 @@ impl<T, A: Alloc> Vec<T, A> {
         let whole: *mut Array<T, N> = list.start.cast()
         unsafe { whole.write(values.move()) }
         list.len = N
-        Ok(list.move())
+        return list.move()
     }
 
     export fn len(self: &Self) -> usize {
@@ -113,7 +113,6 @@ impl<T, A: Alloc> Vec<T, A> {
         self.reserve(1)?
         unsafe { self.start.add(self.len).write(value.move()) }
         self.len += 1
-        Ok(())
     }
 
     /// Takes the last value out, or `None` where there is none.
@@ -122,7 +121,7 @@ impl<T, A: Alloc> Vec<T, A> {
             return None
         }
         self.len -= 1
-        Some(unsafe { self.start.add(self.len).read() })
+        return Some(unsafe { self.start.add(self.len).read() })
     }
 
     /// Puts `value` at `at`, before the one there, and those from it on each one further. The place
@@ -136,7 +135,6 @@ impl<T, A: Alloc> Vec<T, A> {
             place.write(value.move())
         }
         self.len += 1
-        Ok(())
     }
 
     /// Takes the value at `at` out, and moves those after it each one back.
@@ -186,15 +184,15 @@ impl<T, A: Alloc> Vec<T, A> {
     }
 
     export fn first(self: &Self) -> Option<&T> {
-        self.as_slice().first()
+        return self.as_slice().first()
     }
 
     export fn last(self: &Self) -> Option<&T> {
-        self.as_slice().last()
+        return self.as_slice().last()
     }
 
     export fn last_mut(self: &mut Self) -> Option<&mut T> {
-        self.as_mut_slice().last_mut()
+        return self.as_mut_slice().last_mut()
     }
 
     /// Ends every value, the first first, and keeps the memory.
@@ -222,7 +220,6 @@ impl<T, A: Alloc> Vec<T, A> {
         if more > self.room - self.len {
             self.grow(more)?
         }
-        Ok(())
     }
 
     /// Holds room for `more` values, for which there is none. Apart, so that a push whose value has room is short.
@@ -231,7 +228,6 @@ impl<T, A: Alloc> Vec<T, A> {
         let (start:, room:) = unsafe { grown(&self.alloc, self.start.cast(), self.held(), more)? }
         self.start = start.cast()
         self.room = room
-        Ok(())
     }
 
     fn held(self: &Self) -> Held {
@@ -242,7 +238,6 @@ impl<T, A: Alloc> Vec<T, A> {
     fn set_room(self: &mut Self, room: usize) -> Result<(), OutOfMemory> {
         self.start = unsafe { moved(&self.alloc, self.start.cast(), self.held(), room)? }.cast()
         self.room = room
-        Ok(())
     }
 
     /// The values in memory that has room for no more.
@@ -256,7 +251,7 @@ impl<T, A: Alloc> Vec<T, A> {
         // Its memory and its allocator are the box's from here.
         let values = unsafe { Box.from_parts(values, alloc.read()) }
         forget(list.move())
-        Ok(values.move())
+        return values.move()
     }
 
     /// The values as an array of as many, and `None` where they are more or fewer, which drops them.
@@ -268,7 +263,7 @@ impl<T, A: Alloc> Vec<T, A> {
         // The list keeps its memory alone, and drops no value.
         list.len = 0
         let whole: *mut Array<T, N> = list.start.cast()
-        Some(unsafe { whole.read() })
+        return Some(unsafe { whole.read() })
     }
 
     /// The values in turn, each lent: `for x in v.iter()`, or `for x in &v`.
@@ -292,14 +287,14 @@ impl<T: Copy, A: Alloc> Vec<T, A> {
     export fn filled(alloc: A, count: usize, value: T) -> Result<Vec<T, A>, OutOfMemory> {
         mut list = Vec<T, A>.new(alloc)
         list.resize(count, value)?
-        Ok(list.move())
+        return list.move()
     }
 
     /// The values of a slice, copied.
     export fn from_slice(alloc: A, values: &[T]) -> Result<Vec<T, A>, OutOfMemory> {
         mut list = Vec<T, A>.new(alloc)
         list.push_all(values)?
-        Ok(list.move())
+        return list.move()
     }
 
     /// Puts each of `values` after the last, in turn.
@@ -307,13 +302,12 @@ impl<T: Copy, A: Alloc> Vec<T, A> {
         self.reserve(values.len())?
         unsafe { copy_values(values.as_ptr(), self.start.add(self.len), values.len()) }
         self.len += values.len()
-        Ok(())
     }
 
     /// Makes it `len` values, each `value`, in the memory it has where that is enough. Where there is no memory for them it is empty.
     export fn refill(self: &mut Self, len: usize, value: T) -> Result<(), OutOfMemory> {
         self.clear()
-        self.resize(len, value)
+        self.resize(len, value)?
     }
 
     /// Makes it `len` values long: more are each `value`, and those past `len` end.
@@ -321,7 +315,7 @@ impl<T: Copy, A: Alloc> Vec<T, A> {
         self.truncate(len)
         let more = len - self.len
         if more == 0 {
-            return Ok(())
+            return
         }
         self.reserve(more)?
         unsafe {
@@ -336,7 +330,6 @@ impl<T: Copy, A: Alloc> Vec<T, A> {
             }
         }
         self.len = len
-        Ok(())
     }
 }
 
@@ -480,7 +473,7 @@ impl<T, A: Alloc> Iterator for Drain<T, A> {
             return None
         }
         self.next += 1
-        Some(unsafe { self.list.start.add(self.next - 1).read() })
+        return Some(unsafe { self.list.start.add(self.next - 1).read() })
     }
 
     fn left_min(self: &Self) -> usize {
@@ -494,7 +487,7 @@ impl<T, A: Alloc> DoubleEndedIterator for Drain<T, A> {
             return None
         }
         self.end -= 1
-        Some(unsafe { self.list.start.add(self.end).read() })
+        return Some(unsafe { self.list.start.add(self.end).read() })
     }
 }
 

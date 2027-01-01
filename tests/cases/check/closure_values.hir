@@ -129,50 +129,51 @@ main.counted.{closure#0}(one: &mut Seen) -> Result<(), OutOfMemory>
       value: Literal (): ()
 main.each(items: &mut [T], f: &fn(&mut T) -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory>
   Block: Result<(), OutOfMemory>
-    Match: ()
-      Arm: ()
-        Binding for: &mut [T]
-        Block: ()
-          Let mut for#1: usize
-            Literal 0: usize
-          While: ()
-            cond: Lt: bool
-              Binding for#1: usize
-              Len: usize
-                Deref: [T]
-                  Binding for: &mut [T]
-            body: Block: ()
-              Let item: &mut T
-                Ref mut: &mut T
-                  Index: T
-                    Deref: [T]
-                      Binding for: &mut [T]
-                    index: Binding for#1: usize
-              Assign Add: ()
+    value: Block: Result<(), OutOfMemory>
+      Match: ()
+        Arm: ()
+          Binding for: &mut [T]
+          Block: ()
+            Let mut for#1: usize
+              Literal 0: usize
+            While: ()
+              cond: Lt: bool
                 Binding for#1: usize
-                Literal 1: usize
-              Block: ()
-                value: Match: ()
-                  Arm: ()
-                    Variant Ok: Result<(), OutOfMemory>
-                      value: Binding ?: ()
-                    Binding ?: ()
-                  Arm: Never
-                    Variant Err: Result<(), OutOfMemory>
-                      error: Binding ?#1: OutOfMemory
-                    Return: Never
+                Len: usize
+                  Deref: [T]
+                    Binding for: &mut [T]
+              body: Block: ()
+                Let item: &mut T
+                  Ref mut: &mut T
+                    Index: T
+                      Deref: [T]
+                        Binding for: &mut [T]
+                      index: Binding for#1: usize
+                Assign Add: ()
+                  Binding for#1: usize
+                  Literal 1: usize
+                Block: ()
+                  value: Match: ()
+                    Arm: ()
+                      Variant Ok: Result<(), OutOfMemory>
+                        value: Binding ?: ()
+                      Binding ?: ()
+                    Arm: Never
                       Variant Err: Result<(), OutOfMemory>
                         error: Binding ?#1: OutOfMemory
-                  CallFn: Result<(), OutOfMemory>
-                    Ref mut: &mut T
-                      Deref: T
-                        Binding item: &mut T
-                    Binding f: &fn(&mut T) -> Result<(), OutOfMemory>
-      Ref mut: &mut [T]
-        Deref: [T]
-          Binding items: &mut [T]
-    value: Variant Ok: Result<(), OutOfMemory>
-      value: Literal (): ()
+                      Return: Never
+                        Variant Err: Result<(), OutOfMemory>
+                          error: Binding ?#1: OutOfMemory
+                    CallFn: Result<(), OutOfMemory>
+                      Ref mut: &mut T
+                        Deref: T
+                          Binding item: &mut T
+                      Binding f: &fn(&mut T) -> Result<(), OutOfMemory>
+        Ref mut: &mut [T]
+          Deref: [T]
+            Binding items: &mut [T]
+      value: Variant Ok: Result<(), OutOfMemory>
+        value: Literal (): ()
 main.eat(p: Player) -> i32
   Block: i32
     value: Field hp: i32
@@ -266,9 +267,10 @@ main.kept.{closure#2}(n: i32) -> i32
   Call add: i32
     Binding n: i32
 main.lent(f: &fn() -> Option<i32>) -> Option<i32>
-  Block: Option<i32>
-    value: CallFn: Option<i32>
-      Binding f: &fn() -> Option<i32>
+  Block: Never
+    value: Return: Never
+      CallFn: Option<i32>
+        Binding f: &fn() -> Option<i32>
 main.main(heap: Heap) -> Result<(), OutOfMemory>
   Block: Result<(), OutOfMemory>
     Let n: i32
@@ -480,10 +482,11 @@ main.once(f: fn() -> i32) -> i32
       Move: fn() -> i32
         Binding f: fn() -> i32
 main.owned(f: fn() -> Option<i32>) -> Option<i32>
-  Block: Option<i32>
-    value: CallFn: Option<i32>
-      Move: fn() -> Option<i32>
-        Binding f: fn() -> Option<i32>
+  Block: Never
+    value: Return: Never
+      CallFn: Option<i32>
+        Move: fn() -> Option<i32>
+          Binding f: fn() -> Option<i32>
 main.read(f: &fn() -> i32) -> i32
   Block: i32
     value: CallFn: i32
@@ -493,24 +496,25 @@ main.same(x: T) -> T
     value: Move: T
       Binding x: T
 main.some_box(heap: Heap, value: T) -> Option<Box<T, Heap>>
-  Block: Option<Box<T, Heap>>
-    value: Variant Some: Option<Box<T, Heap>>
-      value: Match: Box<T, Heap>
-        Arm: Box<T, Heap>
-          Variant Ok: Result<Box<T, Heap>, OutOfMemory>
-            value: Binding catch: Box<T, Heap>
-          Move: Box<T, Heap>
-            Binding catch: Box<T, Heap>
-        Arm: Never
-          Variant Err: Result<Box<T, Heap>, OutOfMemory>
-            error: Wild: OutOfMemory
-          Block: Never
-            value: Return: Never
-              Variant None: Option<Box<T, Heap>>
-        Call Box.new<T, Heap>: Result<Box<T, Heap>, OutOfMemory>
-          Binding heap: Heap
-          Move: T
-            Binding value: T
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<Box<T, Heap>>
+        value: Match: Box<T, Heap>
+          Arm: Box<T, Heap>
+            Variant Ok: Result<Box<T, Heap>, OutOfMemory>
+              value: Binding catch: Box<T, Heap>
+            Move: Box<T, Heap>
+              Binding catch: Box<T, Heap>
+          Arm: Never
+            Variant Err: Result<Box<T, Heap>, OutOfMemory>
+              error: Wild: OutOfMemory
+            Block: Never
+              value: Return: Never
+                Variant None: Option<Box<T, Heap>>
+          Call Box.new<T, Heap>: Result<Box<T, Heap>, OutOfMemory>
+            Binding heap: Heap
+            Move: T
+              Binding value: T
 main.sources(values: &[i32], a: &i32) -> i32
   Block: i32
     Let at: main.sources.{closure#0}
@@ -587,13 +591,14 @@ main.stated_before(heap: Heap) -> Result<(), OutOfMemory>
         Unsize: &fn() -> Option<i32>
           Ref: &main.stated_before.{closure#0}
             Binding g: main.stated_before.{closure#0}
-    Drop: ()
-      CallFn: Option<i32>
-        Unsize: &fn() -> Option<i32>
-          Ref: &main.stated_before.{closure#0}
-            Binding g: main.stated_before.{closure#0}
-    value: Variant Ok: Result<(), OutOfMemory>
-      value: Literal (): ()
+    value: Block: Result<(), OutOfMemory>
+      Drop: ()
+        CallFn: Option<i32>
+          Unsize: &fn() -> Option<i32>
+            Ref: &main.stated_before.{closure#0}
+              Binding g: main.stated_before.{closure#0}
+      value: Variant Ok: Result<(), OutOfMemory>
+        value: Literal (): ()
 main.stated_before.{closure#0}() -> Option<i32>
   captures x
   Binding x: Option<i32>

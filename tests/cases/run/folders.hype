@@ -45,13 +45,12 @@ fn say_list{Fs, Out}(heap: Heap, path: &Str) -> Result<(), OutOfMemory> {
         Err(e) => line.append(e)?,
     }
     Out.print(line.move())
-    Ok(())
 }
 
 fn touch{Fs}(path: &Str, mode: OpenMode) -> Result<(), IoError> {
     let f = File.open{Fs}(path, mode)?
     defer f.move().close{Fs}()
-    f.write{Fs}("x".as_bytes())
+    f.write{Fs}("x".as_bytes())?
 }
 
 fn main{Clock, Fs, Out}(heap: Heap) -> Result<(), IoError> {
@@ -103,5 +102,4 @@ fn main{Clock, Fs, Out}(heap: Heap) -> Result<(), IoError> {
         Err(e) => Out.print(e),
     }
     say(Fs.make_folder("folders/\0"))
-    Ok(())
 }

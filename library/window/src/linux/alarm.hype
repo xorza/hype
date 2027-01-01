@@ -11,7 +11,7 @@ pub fn open() -> Result<i32, i32> {
     if file < 0 {
         fail unsafe { system.errno() }
     }
-    Ok(file)
+    return file
 }
 
 /// One whose count is full is raised already.

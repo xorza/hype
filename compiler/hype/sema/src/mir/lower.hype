@@ -96,7 +96,7 @@ local enum Dest {
 
 impl Dest {
     local fn place(self: Self) -> Option<Place> {
-        match self {
+        return match self {
             .Discard => None,
             .Init(place) => Some(place),
         }
@@ -179,25 +179,23 @@ impl Lowerer {
             ..,
         ) = lowerer.move()
         let (mir:, reads:) = builder.move().finish(heap, param_count, captured.move(), env)?
-        Ok(
-            Lowered(
-                mir: mir.move(),
-                reads: reads.move(),
-                given: given.move(),
-                implementations: implementations.move(),
-                by_name: by_name.move(),
-                uncopied: uncopied.move(),
-                has_unchosen:,
-            ),
+        return Lowered(
+            mir: mir.move(),
+            reads: reads.move(),
+            given: given.move(),
+            implementations: implementations.move(),
+            by_name: by_name.move(),
+            uncopied: uncopied.move(),
+            has_unchosen:,
         )
     }
 
     /// Where the value of `expr` goes: the place of `dest`, or a local of its own for a
     /// value that is discarded and still has to be made.
     local fn place_of(self: &mut Self, dest: Dest, expr: ExprId) -> Result<Place, OutOfMemory> {
-        match dest.place() {
-            Some(place) => Ok(place),
-            None => temp(self, self.ty(expr), self.hir.tables.nodes[expr]),
+        return match dest.place() {
+            Some(place) => place,
+            None => temp(self, self.ty(expr), self.hir.tables.nodes[expr])?,
         }
     }
 
@@ -207,7 +205,6 @@ impl Lowerer {
         if self.program.types[self.ty(expr)] == .NeverTy {
             self.builder.stop(self.hir.tables.nodes[expr])?
         }
-        Ok(())
     }
 
     local fn ty(self: &Self, expr: ExprId) -> TyId {
@@ -223,7 +220,6 @@ impl Lowerer {
             let unit = Operand.Const(self.program.types.values.intern(.Unit)?)
             self.builder.push(place, .Use(unit), self.hir.tables.nodes[expr])?
         }
-        Ok(())
     }
 
     /// Lowers an expression, its value going to `dest`.
@@ -315,7 +311,6 @@ impl Lowerer {
             .Break | .Continue | .Return(..) => self.lower_jump(heap, expr)?,
             .Error => panic("a body with an error is not lowered"),
         }
-        Ok(())
     }
 
     /// A `break`, a `continue` or a `return`: what it leaves ends, and it goes where it says.
@@ -331,13 +326,13 @@ impl Lowerer {
                 leave_scopes(self, heap, 0, 0, node)?
                 end_params(self, node)?
                 self.builder.leave(.Return, node)?
-                return Ok(())
+                return
             },
             _ => panic("another expression goes on to what is written after it"),
         }
         let around = self.scopes.innermost_loop()
         leave_scopes(self, heap, around.scopes, around.live, node)?
-        self.builder.leave(.Goto(to), node)
+        self.builder.leave(.Goto(to), node)?
     }
 
     /// The statements of a block, and the value of its last expression.
@@ -378,7 +373,6 @@ impl Lowerer {
         if tail is None {
             self.write_unit(dest, expr)?
         }
-        Ok(())
     }
 
     /// An `if`, whose value is that of the branch that runs.
@@ -412,7 +406,6 @@ impl Lowerer {
         if otherwise is None {
             self.write_unit(dest, expr)?
         }
-        Ok(())
     }
 
     /// A loop that tests `cond` before each turn.
@@ -434,7 +427,7 @@ impl Lowerer {
         // Outside the loop: a `break` in the condition leaves the loop around this one.
         condition(self, heap, cond, live, exit, span_of(self, hir.tables.nodes[body]).end())?
         self.lower_loop_body(heap, body, self.scopes.around(head, exit, live), node)?
-        self.write_unit(dest, expr)
+        self.write_unit(dest, expr)?
     }
 
     /// A loop that a `break` alone leaves.
@@ -452,7 +445,7 @@ impl Lowerer {
         self.builder.enter(body_block)?
         let around = self.scopes.around(body_block, exit, self.scopes.mark())
         self.lower_loop_body(heap, body, around, node)?
-        self.write_unit(dest, expr)
+        self.write_unit(dest, expr)?
     }
 
     /// The body of a loop, in the block entered: it runs, then goes to `around.next`, and
@@ -469,12 +462,12 @@ impl Lowerer {
         self.scopes.leave_loop()
         exit_to(self, around.live, node)?
         self.builder.end(.Goto(around.next), node)?
-        self.builder.enter(around.exit)
+        self.builder.enter(around.exit)?
     }
 
     /// `&pointee`.
     local fn lent_ty(self: &mut Self, pointee: TyId) -> Result<TyId, OutOfMemory> {
-        self.reference_ty(pointee, .Shared)
+        return self.reference_ty(pointee, .Shared)?
     }
 
     local fn reference_ty(
@@ -482,7 +475,7 @@ impl Lowerer {
         pointee: TyId,
         mutability: Mutability,
     ) -> Result<TyId, OutOfMemory> {
-        self.program.types.intern(.Ref(mutability:, pointee:))
+        return self.program.types.intern(.Ref(mutability:, pointee:))?
     }
 
     /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.
@@ -494,6 +487,6 @@ impl Lowerer {
         node: NodeId,
     ) -> Result<(), OutOfMemory> {
         self.builder.note_read(place, read_node)?
-        self.builder.push(lent, .Ref(borrow: .Shared, place:), node)
+        self.builder.push(lent, .Ref(borrow: .Shared, place:), node)?
     }
 }

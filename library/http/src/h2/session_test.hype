@@ -29,7 +29,7 @@ impl Talk {
             "PREFACE\nSETTINGS 0",
             "SETTINGS 0 3=100;4=1048576;6=32768\nWINDOW 0 983041\nSETTINGS+ack 0\n",
         )?
-        Ok(talk.move())
+        return talk.move()
     }
 
     /// A client that has asked by the stream 1, at the place 0.
@@ -42,11 +42,15 @@ impl Talk {
         assert(talk.session.reserve()? == Some(0))
         talk.ask(0, method, length)?
         talk.out()?.drop()
-        Ok(talk.move())
+        return talk.move()
     }
 
     fn new(heap: Heap, role: Role) -> Result<Talk, OutOfMemory> {
-        Ok(Talk(heap:, session: Session.new(heap, role, MessageLimits())?, wire: Wire.new(heap)?))
+        return Talk(
+            heap:,
+            session: Session.new(heap, role, MessageLimits())?,
+            wire: Wire.new(heap)?,
+        )
     }
 
     /// Tells the end what `bytes` are, which are whole frames.
@@ -58,7 +62,7 @@ impl Talk {
     fn say(self: &mut Self, lines: &Str) -> Result<String, OutOfMemory> {
         let bytes = self.wire.bytes(lines)?
         self.hears_bytes(&bytes)
-        self.out()
+        return self.out()?
     }
 
     /// Tells the end what `lines` are, to which it says `out`.
@@ -67,7 +71,6 @@ impl Talk {
         if said.as_str() != out {
             panic("to ${lines}\nit said ${said}\nand not ${out}")
         }
-        Ok(())
     }
 
     /// The end has just this to say.
@@ -76,16 +79,14 @@ impl Talk {
         if said.as_str() != out {
             panic("it said ${said}\nand not ${out}")
         }
-        Ok(())
     }
 
     fn reads(self: &mut Self, nth: usize, text: &Str) -> Result<(), OutOfMemory> {
         assert(self.read(nth)?.as_str() == text)
-        Ok(())
     }
 
     fn out(self: &mut Self) -> Result<String, OutOfMemory> {
-        self.wire.lines(&self.session.take_out())
+        return self.wire.lines(&self.session.take_out())?
     }
 
     fn ask(self: &mut Self, nth: usize, method: Method, length: Length) -> Result<(), OutOfMemory> {
@@ -100,7 +101,6 @@ impl Talk {
             length:,
         )
         assert(self.session.ask(nth, &head) == Ok(()))
-        Ok(())
     }
 
     /// Hands the next request to a handler, and gives its place and its path.
@@ -116,18 +116,18 @@ impl Talk {
     fn reply(self: &mut Self, nth: usize, status: Status, length: Length) -> Result<(), HttpError> {
         let headers = headers_of(self.heap, "date: D")?
         let head = ReplyHead(status:, headers: headers.view(), length:, now: START)
-        self.session.reply(nth, &head)
+        self.session.reply(nth, &head)?
     }
 
     /// What has come of a body, up to 100 bytes, or how it ended.
     fn read(self: &mut Self, nth: usize) -> Result<String, OutOfMemory> {
         mut room = Array<u8, 100>.filled(0)
-        match self.session.read(nth, &mut room) {
-            None => String.from(self.heap, "nothing yet"),
-            Some(Err(error)) => String.from(self.heap, error),
-            Some(Ok(0)) => String.from(self.heap, "the end"),
+        return match self.session.read(nth, &mut room) {
+            None => String.from(self.heap, "nothing yet")?,
+            Some(Err(error)) => String.from(self.heap, error)?,
+            Some(Ok(0)) => String.from(self.heap, "the end")?,
             Some(Ok(count)) =>
-                String.from(self.heap, Str.from_bytes(&room[..count]) else { panic("a text") }),
+                String.from(self.heap, Str.from_bytes(&room[..count]) else { panic("a text") })?,
         }
     }
 }
@@ -137,7 +137,7 @@ fn repeated(heap: Heap, text: &Str, count: usize) -> Result<String, OutOfMemory>
     for _ in 0..count {
         all.append(text)?
     }
-    Ok(all.move())
+    return all.move()
 }
 
 /// What stands behind the status of an answer that no handler gave.
@@ -696,11 +696,11 @@ fn(heap: Heap) {
 
 /// A request by the stream `id`, and that it is taken back.
 fn asks(heap: Heap, id: u32) -> Result<String, OutOfMemory> {
-    String.from(heap, "HEADERS+end ${id} :method=GET;:scheme=https;:path=/;:authority=b")
+    return String.from(heap, "HEADERS+end ${id} :method=GET;:scheme=https;:path=/;:authority=b")?
 }
 
 fn again(heap: Heap, id: u32) -> Result<String, OutOfMemory> {
-    String.from(heap, "${asks(heap, id)?}\nRESET ${id} 8")
+    return String.from(heap, "${asks(heap, id)?}\nRESET ${id} 8")?
 }
 
 test "a client that takes back what it asks is borne for so long" fn(heap: Heap) {
@@ -995,7 +995,6 @@ test "what the server answers is read though the body was stopped" fn(heap: Heap
 /// Has `server` told `line`, in which `ID` is the number of a stream.
 fn say_of(heap: Heap, server: &mut Talk, line: &Str, id: u32) -> Result<(), OutOfMemory> {
     server.say(&line.replace(heap, "ID", &String.from(heap, id)?)?)?.drop()
-    Ok(())
 }
 
 @cases(300)
@@ -1092,7 +1091,7 @@ fn exchange<A: Alloc>(client: &mut Session<A>, server: &mut Session<A>) {
 fn count_read<A: Alloc>(session: &mut Session<A>, nth: usize) -> Result<usize, HttpError> {
     mut room = Array<u8, 10>.filled(0)
     let read = session.read(nth, &mut room) else { fail .CutOff }
-    read
+    return read?
 }
 
 /// Has a client ask with a body and be answered with one, headers behind both. It is an error where either end has no memory.
@@ -1148,7 +1147,6 @@ fn talked<A: Alloc>(
             fail error
         }
     }
-    Ok(())
 }
 
 test "where either end finds no memory the request fails, and the client does not wait for more"
@@ -1158,7 +1156,7 @@ fn(heap: Heap) {
         mut server = Session.new(alloc, .Server, MessageLimits())?
         let talked = talked(heap, &mut client, &mut server)
         if talked is Ok(_) {
-            return Ok(())
+            return
         }
         exchange(&mut client, &mut server)
         // It is told by its own error, by its stream, or by the end of the connection, which one that has ended closes.

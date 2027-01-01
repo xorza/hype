@@ -151,7 +151,7 @@ impl DrawPipeline {
             device.forget()
             fail error
         }
-        Ok(DrawPipeline(device:, handle:, label: options.label, formats:, is_of_meshes:))
+        return DrawPipeline(device:, handle:, label: options.label, formats:, is_of_meshes:)
     }
 }
 

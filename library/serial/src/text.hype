@@ -26,7 +26,6 @@ impl<A: Alloc> Text<A> {
             into.truncate(len)
             fail OutOfMemory()
         }
-        Ok(())
     }
 
     pub fn as_str(self: &Self) -> &Str {

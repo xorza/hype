@@ -109,7 +109,7 @@ pub fn docs_text(program: &Program, file: FileId, docs: NodeList) -> Result<Stri
         }
         out.append(line.strip_prefix(' ') else line)?
     }
-    Ok(out.move())
+    return out.move()
 }
 
 /// Appends a declaration as it is written, with no markers: a function, a trait and an effect up to their
@@ -180,7 +180,6 @@ pub fn declaration(
     if hidden is Some(_) {
         out.append(" …")?
     }
-    Ok(())
 }
 
 /// How many characters of a value a declaration is shown with at most.
@@ -198,7 +197,7 @@ fn hidden_value(ast: &Ast, text: &Str, node: NodeId) -> Option<usize> {
     if !written.contains("\n") && written.chars().count() <= VALUE_LEN_MAX {
         return None
     }
-    Some(at.start())
+    return Some(at.start())
 }
 
 /// How many bytes of spaces and tabs a line starts with. No other white space is a depth, and one of

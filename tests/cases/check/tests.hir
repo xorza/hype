@@ -202,7 +202,7 @@ main.<SystemClock as Clock>.now(self: &SystemClock) -> i64
   Block: i64
     value: Literal 1: i64
 main.number(is_there: bool) -> Result<i32, Wrong>
-  Block: Result<i32, Wrong>
+  Block: Never
     If: ()
       cond: Not: bool
         Binding is_there: bool
@@ -210,8 +210,9 @@ main.number(is_there: bool) -> Result<i32, Wrong>
         value: Return: Never
           Variant Err: Result<i32, Wrong>
             error: Variant Missing: Wrong
-    value: Variant Ok: Result<i32, Wrong>
-      value: Literal 1: i32
+    value: Return: Never
+      Variant Ok: Result<i32, Wrong>
+        value: Literal 1: i32
 main.same(Clock: &impl Clock) -> i64
   Block: i64
     value: Call Clock.now<impl Clock>: i64

@@ -69,7 +69,7 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
                 block = follower else { break }
             }
         }
-        Ok(EntryStates(lists: lists.move(), continued: continued.move()))
+        return EntryStates(lists: lists.move(), continued: continued.move())
     }
 
     /// Has `state`, which is what holds where the block before `block` ends, be what holds where `block`
@@ -82,7 +82,6 @@ impl<T, V: Copy + Eq> EntryStates<T, V> {
         if !self.continued.contains(block) {
             state.set(self.lists.entries(block.index()))?
         }
-        Ok(())
     }
 }
 
@@ -108,7 +107,6 @@ impl Joined {
         if self.given[block.index()] is Some(value) {
             state.insert(Joined.ROW, value)?
         }
-        Ok(())
     }
 }
 

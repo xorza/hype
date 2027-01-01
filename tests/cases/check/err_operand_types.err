@@ -82,18 +82,18 @@ src/main.hype:60:16: error: `V` does not implement `Mul<f32>`
 src/main.hype:62:10: error: expected `f32`, found `V`
     f *= w
          ^
-src/main.hype:65:42: error: expected `Option<u8>`, found an integer: write `Some(3)`
-fn case_d() -> Option<Option<u8>> { Some(3) }
-                                         ^
-src/main.hype:69:36: error: this number does not fit `u8`
-fn case_h() -> Result<u8, u8> { Ok(300) }
-                                   ^^^
-src/main.hype:70:47: error: expected `Option<u8>`, found `u8`: write `Some(x)`
-fn case_i(x: u8) -> Option<Option<u8>> { Some(x) }
-                                              ^
-src/main.hype:72:42: error: expected `Option<u8>`, found `bool`
-fn case_k() -> Option<Option<u8>> { Some(true) }
-                                         ^^^^
+src/main.hype:65:49: error: expected `Option<u8>`, found an integer: write `Some(3)`
+fn case_d() -> Option<Option<u8>> { return Some(3) }
+                                                ^
+src/main.hype:69:40: error: this number does not fit `u8`
+fn case_h() -> Result<u8, u8> { return 300 }
+                                       ^^^
+src/main.hype:70:54: error: expected `Option<u8>`, found `u8`: write `Some(x)`
+fn case_i(x: u8) -> Option<Option<u8>> { return Some(x) }
+                                                     ^
+src/main.hype:72:49: error: expected `Option<u8>`, found `bool`
+fn case_k() -> Option<Option<u8>> { return Some(true) }
+                                                ^^^^
 src/main.hype:75:31: error: expected `u8`, found `i32`
 fn case_m(n: i32) -> u8 { 1 + n }
                               ^
@@ -109,9 +109,9 @@ fn case_q(n: i32) { n + 1 }
 src/main.hype:79:29: error: expected `i64`, found `i32`
 fn case_r(n: i32) -> i64 { -n }
                             ^
-src/main.hype:82:45: error: expected `i64`, found `i32`
-fn case_v(n: i32) -> Option<i64> { Some(1 + n) }
-                                            ^
+src/main.hype:82:52: error: expected `i64`, found `i32`
+fn case_v(n: i32) -> Option<i64> { return Some(1 + n) }
+                                                   ^
 src/main.hype:83:40: error: expected `u8`, found `i32`
 fn case_w(n: i32) -> u8 { (loop { }) + n }
                                        ^

@@ -164,7 +164,7 @@ impl Types {
             types.intern(.Int(.Bits(signedness: .Unsigned, width:)))?.drop()
         }
         types.intern(.Int(.Usize))?.drop()
-        Ok(types.move())
+        return types.move()
     }
 
     export fn len(self: &Self) -> usize {
@@ -173,7 +173,7 @@ impl Types {
 
     /// The id of a type interned, or `None` where it is not.
     export fn get(self: &Self, kind: &TyKind) -> Option<TyId> {
-        self.kinds.find(kind)
+        return self.kinds.find(kind)
     }
 
     /// The type that a value parameter of the type `ty` is of as an expression.
@@ -185,7 +185,7 @@ impl Types {
                 TyKind.Ref(mutability: .Shared, pointee:)
             },
         }
-        self.intern(kind)
+        return self.intern(kind)?
     }
 
     pub fn intern(self: &mut Self, kind: TyKind) -> Result<TyId, OutOfMemory> {
@@ -210,14 +210,14 @@ impl Types {
                         held.depth = min(held.depth, DEPTH_MAX) + 1
                     }
                     facts = facts.and(held)
-                    Ok(false)
+                    return false
                 })?
                 .drop()
             facts.holds_fn_of_closure = facts.holds_fn_of_closure ||
                 kind is .Fn(..) && facts.holds_closure
             self.facts.push(facts)?.drop()
         }
-        Ok(ty)
+        return ty
     }
 
     pub fn facts(self: &Self, ty: TyId) -> TyFacts {
@@ -263,18 +263,17 @@ impl Types {
     /// Pushes to `out` each value of `arg` that is a `Value.Named`.
     pub fn values_named(self: &Self, arg: Arg, out: &mut Vec<ValueId>) -> Result<(), OutOfMemory> {
         if !self.arg_facts(arg).names_value {
-            return Ok(())
+            return
         }
         match arg {
             .Value(value) => out.push(value)?,
             .Ty(ty) => self
                 .any_part(ty, |part| {
                     self.values_named(part, out)?
-                    Ok(false)
+                    return false
                 })?
                 .drop(),
         }
-        Ok(())
     }
 
     /// Whether `is_sought` holds of a type or a value `ty` is written with, one level down.
@@ -283,35 +282,35 @@ impl Types {
         ty: TyId,
         is_sought: &mut fn(Arg) -> Result<bool, OutOfMemory>,
     ) -> Result<bool, OutOfMemory> {
-        match self.kinds[ty] {
+        return match self.kinds[ty] {
             .Adt(args:, ..) |
             .Assoc(AssocTy(args:, ..)) |
             .Dyn(DynTy(args:, ..)) |
             .Closure(ClosureTy(args:, ..)) => {
                 for arg in &self.args[args] {
                     if is_sought(*arg)? {
-                        return Ok(true)
+                        return true
                     }
                 }
-                Ok(false)
+                false
             },
-            .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => is_sought(.Ty(pointee)),
-            .ArrayTy(elem:, len:) => Ok(is_sought(.Ty(elem))? || is_sought(.Value(len))?),
+            .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => is_sought(.Ty(pointee))?,
+            .ArrayTy(elem:, len:) => is_sought(.Ty(elem))? || is_sought(.Value(len))?,
             .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
                 for param in &self.lists[params] {
                     if is_sought(.Ty(*param))? {
-                        return Ok(true)
+                        return true
                     }
                 }
-                is_sought(.Ty(ret))
+                is_sought(.Ty(ret))?
             },
             .Tuple(fields) => {
                 for field in &self.tuples[fields] {
                     if is_sought(.Ty(field.ty))? {
-                        return Ok(true)
+                        return true
                     }
                 }
-                Ok(false)
+                false
             },
             .Bool |
             .Char |
@@ -322,23 +321,23 @@ impl Types {
             .StrTy |
             .Param(..) |
             .Infer(..) |
-            .Error => Ok(false),
+            .Error => false,
         }
     }
 
     /// Whether the parameter at the position `nth` is anywhere in `arg`.
     pub fn holds_param(self: &Self, arg: Arg, nth: usize) -> Result<bool, OutOfMemory> {
         if !self.arg_facts(arg).holds_param {
-            return Ok(false)
+            return false
         }
-        match arg {
+        return match arg {
             .Value(value) => match self.values[value] {
-                .Param(index:, ..) => Ok(index == nth),
-                _ => Ok(false),
+                .Param(index:, ..) => index == nth,
+                _ => false,
             },
             .Ty(ty) => match self.kinds[ty] {
-                .Param(param) => Ok(param.index == nth),
-                _ => self.any_part(ty, |part| self.holds_param(part, nth)),
+                .Param(param) => param.index == nth,
+                _ => self.any_part(ty, |part| self.holds_param(part, nth))?,
             },
         }
     }

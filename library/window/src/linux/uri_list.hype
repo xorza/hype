@@ -14,12 +14,12 @@ pub fn paths_of(heap: Heap, list: &Str) -> Result<Vec<String>, OutOfMemory> {
             paths.push(path.move())?
         }
     }
-    Ok(paths.move())
+    return paths.move()
 }
 
 /// By the [URLs of files](https://www.freedesktop.org/wiki/Specifications/file-uri-spec/), whose machine is this one where none is named.
 pub fn path_of(heap: Heap, url: &Str) -> Result<Option<String>, OutOfMemory> {
-    let place = url.strip_prefix("file:") else { return Ok(None) }
+    let place = url.strip_prefix("file:") else { return None }
     let path = match place.strip_prefix("//") {
         Some(named) => match named.strip_prefix("localhost") {
             Some(path) => path,
@@ -28,13 +28,13 @@ pub fn path_of(heap: Heap, url: &Str) -> Result<Option<String>, OutOfMemory> {
         None => place,
     }
     if !path.starts_with('/') {
-        return Ok(None)
+        return None
     }
-    match percent.read(heap, path) {
+    return match percent.read(heap, path) {
         // No file's name has a zero.
-        Ok(path) if !path.as_str().contains('\0') => Ok(Some(path.move())),
+        Ok(path) if !path.as_str().contains('\0') => Some(path.move()),
         Err(.OutOfMemory) => fail OutOfMemory(),
-        _ => Ok(None),
+        _ => None,
     }
 }
 

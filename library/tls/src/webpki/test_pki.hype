@@ -20,14 +20,14 @@ impl Party {
     /// `seed` tells its key from others.
     pub fn new<N: Show>(heap: Heap, name: N, seed: u8) -> Result<Party, OutOfMemory> {
         let key = PrivateKey.from_bytes(.P256, &Array<u8, 32>.filled(seed))
-        Ok(Party(name: String.from(heap, name.move())?, seed:, key: some(key.move())))
+        return Party(name: String.from(heap, name.move())?, seed:, key: some(key.move()))
     }
 
     /// The contents of its `SubjectPublicKeyInfo`.
     pub fn spki(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
         mut spki = tagged(heap, der.SEQUENCE, &[&ECDSA_P256])?
         spki.push_all(&tagged(heap, der.BIT_STRING, &[&[0], self.key.public_key().as_bytes()])?)?
-        Ok(spki.move())
+        return spki.move()
     }
 
     /// Its private key as PKCS #8 has it.
@@ -37,7 +37,7 @@ impl Party {
         let key = tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], &octets])?
         let algorithm = tagged(heap, der.SEQUENCE, &[&ECDSA_P256])?
         let octets = tagged(heap, der.OCTET_STRING, &[&key])?
-        tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 0], &algorithm, &octets])
+        return tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 0], &algorithm, &octets])?
     }
 
     /// What it shows of itself, by `certificates`, the first of which is its own.
@@ -46,16 +46,16 @@ impl Party {
         heap: Heap,
         certificates: &[&[u8]],
     ) -> Result<CertifiedKey, OutOfMemory> {
-        Ok(CertifiedKey.from_der(heap, certificates, &self.pkcs8(heap)?) catch why {
+        return CertifiedKey.from_der(heap, certificates, &self.pkcs8(heap)?) catch why {
             panic("${why}")
-        })
+        }
     }
 
     fn subject(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
         let name = tagged(heap, 0x0c, &[self.name.as_str().as_bytes()])?
         // id-at-commonName
         let attribute = tagged(heap, der.SEQUENCE, &[&[der.OID, 3, 0x55, 4, 3], &name])?
-        tagged(heap, der.SEQUENCE, &[&tagged(heap, 0x31, &[&attribute])?])
+        return tagged(heap, der.SEQUENCE, &[&tagged(heap, 0x31, &[&attribute])?])?
     }
 }
 
@@ -102,16 +102,16 @@ pub fn certificate(
     )?
     let digest = sha256.sum256(&tbs)
     let signature = issuer.key.sign_deterministic(.Sha256, &digest)
-    tagged(
+    return tagged(
         heap,
         der.SEQUENCE,
         &[&tbs, &algorithm, &tagged(heap, der.BIT_STRING, &[&[0], signature.as_slice()])?],
-    )
+    )?
 }
 
 /// The certificate of an authority.
 pub fn authority(heap: Heap, subject: &Party, issuer: &Party) -> Result<Vec<u8>, OutOfMemory> {
-    certificate(heap, subject, issuer, Params.new(&[&IS_CA]))
+    return certificate(heap, subject, issuer, Params.new(&[&IS_CA]))?
 }
 
 pub comptime IS_CA: Array<u8, 14> = [0x30, 12, 6, 3, 0x55, 0x1d, 19, 4, 5, 0x30, 3, 1, 1, 0xff]
@@ -120,7 +120,7 @@ pub comptime IS_CA: Array<u8, 14> = [0x30, 12, 6, 3, 0x55, 0x1d, 19, 4, 5, 0x30,
 pub fn extension(heap: Heap, number: u8, parts: &[&[u8]]) -> Result<Vec<u8>, OutOfMemory> {
     let value = tagged(heap, der.SEQUENCE, parts)?
     let octets = tagged(heap, der.OCTET_STRING, &[&value])?
-    tagged(heap, der.SEQUENCE, &[&[der.OID, 3, 0x55, 0x1d, number], &octets])
+    return tagged(heap, der.SEQUENCE, &[&[der.OID, 3, 0x55, 0x1d, number], &octets])?
 }
 
 /// What a server's key is for.
@@ -135,7 +135,7 @@ pub comptime IS_CLIENT: Array<u8, 21> = [
 
 /// A subjectAltName of one host.
 pub fn dns_name(heap: Heap, name: &Str) -> Result<Vec<u8>, OutOfMemory> {
-    extension(heap, 17, &[&tagged(heap, 0x82, &[name.as_bytes()])?])
+    return extension(heap, 17, &[&tagged(heap, 0x82, &[name.as_bytes()])?])?
 }
 
 /// A value of DER, whose contents are `parts` one after the other.
@@ -156,12 +156,12 @@ pub fn tagged(heap: Heap, tag: u8, parts: &[&[u8]]) -> Result<Vec<u8>, OutOfMemo
     for part in parts {
         all.push_all(*part)?
     }
-    Ok(all.move())
+    return all.move()
 }
 
 /// A certificate as a file has it, in PEM.
 pub fn pem(heap: Heap, der: &[u8]) -> Result<String, OutOfMemory> {
-    pem_of(heap, "CERTIFICATE", der)
+    return pem_of(heap, "CERTIFICATE", der)?
 }
 
 /// What `label` says that it is, in PEM.
@@ -183,7 +183,7 @@ pub fn pem_of(heap: Heap, label: &Str, der: &[u8]) -> Result<String, OutOfMemory
         }
     }
     text.append(String.from(heap, "\n-----END ${label}-----\n")?.as_str())?
-    Ok(text.move())
+    return text.move()
 }
 
 /// The value there is.

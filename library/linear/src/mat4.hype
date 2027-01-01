@@ -80,7 +80,9 @@ impl<T: FloatPart> Mat4<T> {
             ],
         )
         let by = Simd<T, 4>.filled(by)
-        Some(Mat4(x: rows.x * by, y: rows.y * by, z: rows.z * by, w: rows.w * by).transposed())
+        return Some(
+            Mat4(x: rows.x * by, y: rows.y * by, z: rows.z * by, w: rows.w * by).transposed(),
+        )
     }
 
     /// `self` times the column `v`.
@@ -161,7 +163,7 @@ pub fn one_over<T: FloatPart>(of: T) -> Option<T> {
     comptime ONE: T = T.from(1_u8)
     let by = ONE / of
     // An infinity and a NaN are no `by`, and neither is what an infinity gives.
-    (by - by == T.from(0_u8) && by != T.from(0_u8)).then(|| by)
+    return (by - by == T.from(0_u8) && by != T.from(0_u8)).then(|| by)
 }
 
 pub fn wide<T: FloatPart>(v: Vec4<T>) -> Simd<T, 4> {

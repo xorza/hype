@@ -96,7 +96,7 @@ impl Memory {
                 fail why
             }
         }
-        Ok(first)
+        return first
     }
 
     /// Ends the innermost call, whose slots are those from `first` on. A pointer to one of them
@@ -105,7 +105,7 @@ impl Memory {
         for nth in first..self.stack.live_count {
             self.end_life(.Stack(SlotId.new(nth)))
         }
-        self.stack.leave(first)
+        self.stack.leave(first)?
     }
 
     /// How many steps the next one costs: one, and one more for each [`STEP_BYTES`] written since the last.
@@ -120,7 +120,7 @@ impl Memory {
         let life = self.begin_life()
         let slot = self.stack.push(layout, life)?
         self.work += layout.size
-        Ok(slot)
+        return slot
     }
 
     /// A number no life of the run had. A life begins with a call's local or with a step that
@@ -163,7 +163,7 @@ impl Memory {
         }
         // It lies in what it names, and none of that is as large.
         assert(pointer.offset >> 32 == 0)
-        Ok(u64.from(identity) << 32 | pointer.offset)
+        return u64.from(identity) << 32 | pointer.offset
     }
 
     /// What a pointer written as `word` points to.
@@ -210,7 +210,7 @@ impl Memory {
         block.slot.size = layout.size
         block.slot.align = layout.align
         block.slot.life = life
-        Ok(Pointer(base: .Heap(id), life:, offset: 0))
+        return Pointer(base: .Heap(id), life:, offset: 0)
     }
 
     /// Ends the block of the heap `at` is the start of, which [`heap_alloc`] began with
@@ -233,7 +233,6 @@ impl Memory {
         // Its buffer goes: a block freed may be the largest the run had.
         block.buffer = Buffer.new(self.on)
         self.heap_free.push(id)?
-        Ok(())
     }
 
     /// Ends what a live slot of the calls holds, and begins its next life: none of its bytes is
@@ -284,7 +283,7 @@ impl Memory {
 
     /// What each of those bytes is, or `None` for the program's data, whose references are its links.
     fn marks_of(self: &Self, base: Base) -> Option<&[Mark]> {
-        match base {
+        return match base {
             .Stack(_) => Some(&self.stack.buffer.marks),
             .Heap(id) => Some(&self.heap[id.index()].buffer.marks),
             .Text(_) | .Global(_) | .Ended | .Number => None,
@@ -313,7 +312,7 @@ impl Memory {
     /// `at`'s life has not ended.
     fn range(self: &Self, at: Pointer, size: u64) -> Result<Run, Undefined> {
         let start = match at.base {
-            .Number => if size == 0 { return Ok(Run.new(0, 0)) } else { fail .NoPointer },
+            .Number => if size == 0 { return Run.new(0, 0) } else { fail .NoPointer },
             .Ended => fail .Dead,
             .Text(_) | .Global(_) => 0_usize,
             .Stack(_) | .Heap(_) => {
@@ -332,7 +331,7 @@ impl Memory {
         }
         // Both are inside a buffer, whose length is a `usize`.
         let start = start + usize.from(at.offset)
-        Ok(Run.new(start, start + usize.from(size)))
+        return Run.new(start, start + usize.from(size))
     }
 
     /// [`range`](Memory.range) of the bytes that are to be written: none of the program's data.
@@ -341,7 +340,7 @@ impl Memory {
         if size > 0 && at.base is .Text(_) | .Global(_) {
             fail .ReadOnly
         }
-        Ok(range)
+        return range
     }
 
     /// The `size` bytes from `at` on, each of them of a number or a text: a pointer's hold an identity,
@@ -358,7 +357,7 @@ impl Memory {
             },
             None => if !Memory.links_in(self.program, at, size).is_empty() { fail .PointerRead },
         }
-        Ok(&self.bytes_of(at.base)[range.start()..range.end()])
+        return &self.bytes_of(at.base)[range.start()..range.end()]
     }
 
     /// Puts the `size` bytes from `at` on after those of `out`, at the cost of writing them. More than
@@ -372,11 +371,10 @@ impl Memory {
         let bytes = self.bytes(at, size)?
         if size > HEAP_BYTES_MAX - u64.from(out.len()) {
             self.work = !0
-            return Ok(())
+            return
         }
         out.push_all(bytes)?
         self.work += size
-        Ok(())
     }
 
     /// Whether a value of an alignment `align` may be at `at`: its offset is a multiple of
@@ -387,7 +385,6 @@ impl Memory {
         if !is_aligned || at.offset % align != 0 {
             fail .Misaligned
         }
-        Ok(())
     }
 
     /// `at` moved by `bytes`, forward or back as `step` says: a place of its slot or
@@ -400,7 +397,7 @@ impl Memory {
         step: Step,
     ) -> Result<Pointer, Undefined> {
         if bytes == Some(0) {
-            return Ok(at)
+            return at
         }
         self.range(at, 0)?.drop()
         if at.base == .Number {
@@ -418,7 +415,7 @@ impl Memory {
             .Forward => at.offset + bytes,
             .Back => at.offset - bytes,
         }
-        Ok(Pointer(offset:, base: at.base, life: at.life))
+        return Pointer(offset:, base: at.base, life: at.life)
     }
 
     /// How many bytes `pointer` is past `origin`, both in one live slot's life.
@@ -430,15 +427,15 @@ impl Memory {
             fail .Apart
         }
         if pointer.base == .Number {
-            return Ok(0)
+            return 0
         }
         // Both are inside one slot, below the memory's bound.
-        Ok(i64.from(pointer.offset) - i64.from(origin.offset))
+        return i64.from(pointer.offset) - i64.from(origin.offset)
     }
 
     /// Reads a value of 1, 2, 4 or 8 bytes, the low byte first, into the low bits.
     local fn read(self: &Self, at: Pointer, size: u64) -> Result<u64, Undefined> {
-        Ok(number_of(self.bytes(at, size)?))
+        return number_of(self.bytes(at, size)?)
     }
 
     /// Writes the low `size` bytes of `bits`, the low byte first: 1, 2, 4 or 8 of them.
@@ -447,7 +444,6 @@ impl Memory {
         if size > 0 {
             self.buffer_mut(at.base).put(range, bits)
         }
-        Ok(())
     }
 
     /// The `size` bytes from `at` on, one that is not set, as the padding of a struct, as zero,
@@ -463,13 +459,12 @@ impl Memory {
                 }
             }
         }
-        Ok(out.move())
+        return out.move()
     }
 
     /// Whether the `size` bytes from `at` on are there, or what is wrong with them.
     local fn check(self: &Self, at: Pointer, size: u64) -> Result<(), Undefined> {
         self.range(at, size)?.drop()
-        Ok(())
     }
 
     /// What the start of what `at` points into is aligned to.
@@ -486,11 +481,11 @@ impl Memory {
     /// ended.
     local fn data_at(self: &Self, at: Pointer) -> Result<Option<LinkTarget>, Undefined> {
         self.range(at, 0)?.drop()
-        Ok(match at.base {
+        return match at.base {
             .Text(text) => Some(.Text(text)),
             .Global(global) => Some(.Global(global)),
             .Stack(_) | .Heap(_) | .Ended | .Number => None,
-        })
+        }
     }
 
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
@@ -507,21 +502,21 @@ impl Memory {
     /// The position of the variant the enum at `at`, of the type `ty`, holds.
     local fn variant(self: &Self, at: Pointer, ty: TyId) -> Result<usize, Undefined> {
         let program = self.program
-        match tag(program, ty) {
+        return match tag(program, ty) {
             .Stated(ty: tag, offset:) => {
                 let variant = self.read(at.moved(offset)?, Scalar.Int(tag).size())?
                 let variant = usize.from(variant)
                 if variant >= variants_of(program, ty).len() {
                     fail .Invalid
                 }
-                Ok(variant)
+                variant
             },
             .Hidden(tag) => {
                 let at = at.moved(tag.spare.offset)?
                 if tag.spare.scalar == .Pointer && !self.read_pointer(at)?.is_number() {
-                    return Ok(tag.holder)
+                    return tag.holder
                 }
-                Ok(tag.variant(self.read(at, tag.spare.scalar.size())?))
+                tag.variant(self.read(at, tag.spare.scalar.size())?)
             },
         }
     }
@@ -536,8 +531,8 @@ impl Memory {
     ) -> Result<(), Undefined> {
         match tag.value(variant) {
             Some(TagValue(offset:, scalar:, number:)) =>
-                self.write(at.moved(offset)?, scalar.size(), number),
-            None => Ok(()),
+                self.write(at.moved(offset)?, scalar.size(), number)?,
+            None => { },
         }
     }
 
@@ -568,19 +563,17 @@ impl Memory {
                     if link.at != at.offset {
                         fail .NoPointer
                     }
-                    return Ok(Pointer.into_data(link.target, link.offset))
+                    return Pointer.into_data(link.target, link.offset)
                 }
                 false
             },
         }
         let word = number_of(bytes)
-        Ok(
-            if is_pointer {
-                self.pointer_of(word)
-            } else {
-                Pointer(base: .Number, life: 0, offset: word)
-            },
-        )
+        return if is_pointer {
+            self.pointer_of(word)
+        } else {
+            Pointer(base: .Number, life: 0, offset: word)
+        }
     }
 
     /// Writes `pointer` at `at`.
@@ -591,12 +584,11 @@ impl Memory {
     ) -> Result<(), Undefined> {
         // One made of a number is that number.
         if pointer.is_number() {
-            return self.write(at, POINTER_SIZE, pointer.offset)
+            return self.write(at, POINTER_SIZE, pointer.offset)?
         }
         let range = self.written(at, POINTER_SIZE)?
         let word = self.word_of(pointer)?
         self.buffer_mut(at.base).put_pointer(range, word, 0)
-        Ok(())
     }
 
     /// Copies `size` bytes, and what each is: one that is not set, as the padding of a struct, is copied
@@ -605,13 +597,13 @@ impl Memory {
         let source = self.range(from, size)?
         let dest = self.written(to, size)?
         if size == 0 {
-            return Ok(())
+            return
         }
         self.work += size
         let are_locals = from.base is .Stack(_) && to.base is .Stack(_)
         if are_locals || from.base == to.base {
             self.buffer_mut(to.base).copy_within(source, dest.start())
-            return Ok(())
+            return
         }
         // Out of the memory while it is written to, as the other is read beside it.
         let nothing = Buffer.new(self.on)
@@ -632,7 +624,6 @@ impl Memory {
             written.put_pointer(run, word, usize.from(start - link.at))
         }
         *self.buffer_mut(to.base) = written.move()
-        Ok(())
     }
 }
 

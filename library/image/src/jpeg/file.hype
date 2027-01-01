@@ -77,7 +77,7 @@ impl<A: Alloc> File<A> {
                 fail .Malformed(start)
             }
             match marker {
-                0xd9 => return reader.end(start),
+                0xd9 => return reader.end(start)?,
                 // They stand alone, and say nothing. Some writers put a restart behind the last data too.
                 0x01 => continue,
                 _ if marker >= 0xd0 && marker <= 0xd7 => continue,
@@ -122,7 +122,7 @@ impl<A: Alloc> Reader<A> {
                 }
                 data.len() == 2
             },
-            0xc0 | 0xc1 | 0xc2 => return self.start(start, marker == 0xc2, data),
+            0xc0 | 0xc1 | 0xc2 => return self.start(start, marker == 0xc2, data)?,
             _ if marker >= 0xc3 && marker <= 0xcf => fail .Unsupported(
                 if marker == 0xc9 || marker == 0xca || marker == 0xcc {
                     Unsupported.JpegArithmetic
@@ -159,7 +159,6 @@ impl<A: Alloc> Reader<A> {
         if !is_right {
             fail .Malformed(start)
         }
-        Ok(())
     }
 
     /// Takes tables of codes, by B.2.4.2.
@@ -186,7 +185,7 @@ impl<A: Alloc> Reader<A> {
             }
             at += 17 + count
         }
-        Some(())
+        return Some(())
     }
 
     /// Takes tables of what the frequencies were divided by, by B.2.4.1.
@@ -210,7 +209,7 @@ impl<A: Alloc> Reader<A> {
             self.steps[place] = Some(steps)
             at += 64 * size
         }
-        Some(())
+        return Some(())
     }
 
     /// Takes the size and the components.
@@ -268,7 +267,6 @@ impl<A: Alloc> Reader<A> {
         }
         frame.make_room()?
         self.frame = Some(frame.move())
-        Ok(())
     }
 
     /// Holds what the picture takes against the limit, by what is known of how it is turned.
@@ -276,22 +274,21 @@ impl<A: Alloc> Reader<A> {
         if frame.bytes_held(self.turn != UPRIGHT) > self.limits.bytes_max {
             fail .TooLarge
         }
-        Ok(())
     }
 
     fn color(self: &Self) -> Result<Color<A>, OutOfMemory> {
         if self.profile_count == 0 || self.profile.len() != usize.from(self.profile_count) {
-            return Ok(.Unsaid)
+            return .Unsaid
         }
         mut whole = Vec<u8>.new(self.alloc)
         for nth in 0..self.profile_count {
             // One that is there twice stands for one that is not.
             let part = self.profile.iter().position(|part| part.nth == nth + 1) else {
-                return Ok(.Unsaid)
+                return .Unsaid
             }
             whole.push_all(&self.bytes[self.profile[part].start..self.profile[part].end])?
         }
-        Ok(Color.Profile(whole.move()))
+        return Color.Profile(whole.move())
     }
 
     /// Reads a scan, whose bits start at `at`, and gives where they end.
@@ -322,13 +319,13 @@ impl<A: Alloc> Reader<A> {
                 component.missing[nth] = u8.from(scan.after)
             }
         }
-        Ok(read_scan(frame, &scan, &self.tables, self.bytes, at) else {
+        return read_scan(frame, &scan, &self.tables, self.bytes, at) else {
             fail if is_open(self.bytes, at) {
                 ImageError.CutShort
             } else {
                 ImageError.Malformed(start)
             }
-        })
+        }
     }
 
     fn end(self: &mut Self, start: usize) -> Result<File<A>, ImageError> {
@@ -347,16 +344,14 @@ impl<A: Alloc> Reader<A> {
             frame.parts[0].id == 0x52 &&
             frame.parts[1].id == 0x47 &&
             frame.parts[2].id == 0x42
-        Ok(
-            File(
-                is_rgb: !self.is_jfif && match self.adobe {
-                    Some(colors) => colors == 0,
-                    None => is_named_rgb,
-                },
-                frame: frame.move(),
-                turn: self.turn,
-                color: self.color()?,
-            ),
+        return File(
+            is_rgb: !self.is_jfif && match self.adobe {
+                Some(colors) => colors == 0,
+                None => is_named_rgb,
+            },
+            frame: frame.move(),
+            turn: self.turn,
+            color: self.color()?,
         )
     }
 }
@@ -383,7 +378,7 @@ fn scan_of<A: Alloc>(
     data: &[u8],
 ) -> Result<Option<Scan<A>>, OutOfMemory> {
     if data.is_empty() || data[0] == 0 || data[0] > 4 || data.len() != 4 + usize.from(data[0]) * 2 {
-        return Ok(None)
+        return None
     }
     let count = usize.from(data[0])
     let end = &data[1 + count * 2..]
@@ -398,11 +393,11 @@ fn scan_of<A: Alloc>(
     for nth in 0..count {
         let id = data[1 + nth * 2]
         let tables = data[2 + nth * 2]
-        let component = frame.parts.iter().position(|part| part.id == id) else { return Ok(None) }
+        let component = frame.parts.iter().position(|part| part.id == id) else { return None }
         if scan.parts.iter().any(|part| part.component == component) ||
                 tables >> 4 > 3 ||
                 tables & 15 > 3 {
-            return Ok(None)
+            return None
         }
         blocks += frame.parts[component].across * frame.parts[component].down
         scan.parts.push(
@@ -410,7 +405,7 @@ fn scan_of<A: Alloc>(
         )?
     }
     if count > 1 && blocks > 10 {
-        return Ok(None)
+        return None
     }
     let is_right = if frame.is_progressive {
         let is_of_first = scan.first == 0 && scan.last == 0
@@ -421,5 +416,5 @@ fn scan_of<A: Alloc>(
     } else {
         scan.first == 0 && scan.last == 63 && scan.before == 0 && scan.after == 0
     }
-    Ok(if is_right { Some(scan.move()) } else { None })
+    return if is_right { Some(scan.move()) } else { None }
 }

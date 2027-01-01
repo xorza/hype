@@ -12,26 +12,26 @@ struct Text { s: String, heap: Heap }
 
 trait Clone {
     fn clone(self: &Self) -> Result<Self, OutOfMemory> {
-        match self {
+        return match self {
             comptime for v in Self.variants {
-                v(a) => Ok(v(comptime for f in v.fields { f.name: a.field<f.name>().clone()? })),
+                v(a) => v(comptime for f in v.fields { f.name: a.field<f.name>().clone()? }),
             }
         }
     }
 }
 impl Clone for i32 {
     fn clone(self: &Self) -> Result<Self, OutOfMemory> {
-        Ok(*self)
+        return *self
     }
 }
 impl Clone for f64 {
     fn clone(self: &Self) -> Result<Self, OutOfMemory> {
-        Ok(*self)
+        return *self
     }
 }
 impl Clone for Text {
     fn clone(self: &Self) -> Result<Self, OutOfMemory> {
-        Ok(Text(s: String.from(self.heap, self.s.as_str())?, heap: self.heap))
+        return Text(s: String.from(self.heap, self.s.as_str())?, heap: self.heap)
     }
 }
 @derive(Clone)
@@ -237,7 +237,6 @@ fn structs{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     help<Marked>()
     help<Pair<u8>>()
     help<(a: i32)>()
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -279,5 +278,5 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     }
     help<Command>()
     Out.print("${is_enum<One>()} ${is_enum<Two>()} ${is_enum<i32>()} ${is_enum<Option<i32>>()}")
-    structs(heap)
+    structs(heap)?
 }

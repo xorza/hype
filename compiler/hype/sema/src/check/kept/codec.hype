@@ -54,7 +54,6 @@ local trait Kept {
                 self.field<f.name>().write(to)?
             }
         }
-        Ok(())
     }
 
     fn read(from: &mut BodyReader) -> Result<Self, OutOfMemory> {
@@ -62,18 +61,18 @@ local trait Kept {
             let place = from.number()
             comptime for v in Self.variants {
                 if place == v.index {
-                    return Ok(v(comptime for f in v.fields { f.name: read_one<f.type>(from)? }))
+                    return v(comptime for f in v.fields { f.name: read_one<f.type>(from)? })
                 }
             }
             panic("it is one of the variants")
         } else {
-            Ok(Self(comptime for f in Self.fields { f.name: read_one<f.type>(from)? }))
+            return Self(comptime for f in Self.fields { f.name: read_one<f.type>(from)? })
         }
     }
 }
 
 fn read_one<T: Kept>(from: &mut BodyReader) -> Result<T, OutOfMemory> {
-    T.read(from)
+    return T.read(from)?
 }
 
 /// Writes one body.
@@ -97,7 +96,7 @@ impl BodyWriter {
             self.bytes.push(u8.from(left & 0x7f | 0x80))?
             left = left >> 7
         }
-        self.bytes.push(u8.from(left))
+        self.bytes.push(u8.from(left))?
     }
 
     /// Writes which row has `named`: one that `write` writes, where there is none yet.
@@ -115,7 +114,7 @@ impl BodyWriter {
             FoundRow(nth:, is_shared: replace(&mut self.is_shared, is_shared))
         }
         self.is_shared = self.is_shared && found.is_shared
-        self.number(found.nth)
+        self.number(found.nth)?
     }
 
     local fn list<T: Kept>(self: &mut Self, items: &[T]) -> Result<(), OutOfMemory> {
@@ -123,7 +122,6 @@ impl BodyWriter {
         for item in items {
             item.write(self)?
         }
-        Ok(())
     }
 }
 
@@ -191,7 +189,7 @@ impl BodyReader {
         read: &fn(&mut Self) -> Result<Id<T>, OutOfMemory>,
     ) -> Result<Id<T>, OutOfMemory> {
         let nth = self.number()
-        self.row_at(nth, read)
+        return self.row_at(nth, read)?
     }
 
     fn row_at<@unsized T>(
@@ -200,27 +198,27 @@ impl BodyReader {
         read: &fn(&mut Self) -> Result<Id<T>, OutOfMemory>,
     ) -> Result<Id<T>, OutOfMemory> {
         if self.of.known(nth) is Some(known) {
-            return Ok(Id.new(known))
+            return Id.new(known)
         }
         let start = self.of.row(nth)
         let around = replace(&mut self.at, start)
         let id = read(self)?
         self.at = around
         self.of.set_known(nth, id.index())
-        Ok(id)
+        return id
     }
 
     /// The package that the row at `nth` names.
     local fn package(self: &mut Self, nth: usize) -> Result<PackageId, OutOfMemory> {
-        self.row_at(nth, |from| {
+        return self.row_at(nth, |from| {
             let len = from.number()
             let bytes = &from.of.bytes[from.at..from.at + len]
             let name = Str.from_bytes(bytes) else { panic("it was a text") }
             let package = from.program.sources.package_named(name) else {
                 panic("a package brings what it depends on")
             }
-            Ok(package)
-        })
+            return package
+        })?
     }
 
     local fn list<T: Kept>(self: &mut Self) -> Result<Vec<T>, OutOfMemory> {
@@ -230,81 +228,81 @@ impl BodyReader {
         for _ in 0..len {
             items.push(read_one<T>(self)?)?
         }
-        Ok(items.move())
+        return items.move()
     }
 }
 
 impl Kept for usize {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(*self)
+        to.number(*self)?
     }
 
     fn read(from: &mut BodyReader) -> Result<usize, OutOfMemory> {
-        Ok(from.number())
+        return from.number()
     }
 }
 
 impl Kept for u64 {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(usize.from(*self))
+        to.number(usize.from(*self))?
     }
 
     fn read(from: &mut BodyReader) -> Result<u64, OutOfMemory> {
-        Ok(u64.from(from.number()))
+        return u64.from(from.number())
     }
 }
 
 impl Kept for bool {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(if *self { 1 } else { 0 })
+        to.number(if *self { 1 } else { 0 })?
     }
 
     fn read(from: &mut BodyReader) -> Result<bool, OutOfMemory> {
-        Ok(from.number() != 0)
+        return from.number() != 0
     }
 }
 
 impl Kept for char {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(usize.from(u32.from(*self)))
+        to.number(usize.from(u32.from(*self)))?
     }
 
     fn read(from: &mut BodyReader) -> Result<char, OutOfMemory> {
-        Ok(char.from(u32.from(from.number())))
+        return char.from(u32.from(from.number()))
     }
 }
 
 impl Kept for BitWidth {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        IntType.Bits(signedness: .Unsigned, width: *self).bits().write(to)
+        IntType.Bits(signedness: .Unsigned, width: *self).bits().write(to)?
     }
 
     fn read(from: &mut BodyReader) -> Result<BitWidth, OutOfMemory> {
-        Ok(BitWidth.new(u64.read(from)?) else { panic("it was one") })
+        return BitWidth.new(u64.read(from)?) else { panic("it was one") }
     }
 }
 
 impl Kept for Run {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         to.number(self.start())?
-        to.number(self.len())
+        to.number(self.len())?
     }
 
     fn read(from: &mut BodyReader) -> Result<Run, OutOfMemory> {
         let start = from.number()
-        Ok(Run.new(start, start + from.number()))
+        return Run.new(start, start + from.number())
     }
 }
 
 impl Kept for Span {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         to.number(self.start())?
-        to.number(self.end() - self.start())
+        to.number(self.end() - self.start())?
     }
 
     fn read(from: &mut BodyReader) -> Result<Span, OutOfMemory> {
         let start = from.number()
-        Ok(Span.new(start, start + from.number()))
+        return Span.new(start, start + from.number())
     }
 }
 
@@ -317,11 +315,10 @@ impl<T: Kept> Kept for Option<T> {
                 value.write(to)?
             },
         }
-        Ok(())
     }
 
     fn read(from: &mut BodyReader) -> Result<Option<T>, OutOfMemory> {
-        Ok(if from.number() == 0 { None } else { Some(T.read(from)?) })
+        return if from.number() == 0 { None } else { Some(T.read(from)?) }
     }
 }
 
@@ -330,11 +327,10 @@ impl<T: Kept> Kept for Array<T, 3> {
         for item in self {
             item.write(to)?
         }
-        Ok(())
     }
 
     fn read(from: &mut BodyReader) -> Result<Array<T, 3>, OutOfMemory> {
-        Ok([T.read(from)?, T.read(from)?, T.read(from)?])
+        return [T.read(from)?, T.read(from)?, T.read(from)?]
     }
 }
 
@@ -342,62 +338,62 @@ impl<T: Kept> Kept for Array<T, 3> {
 
 impl Kept for Id<Block> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(self.index())
+        to.number(self.index())?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<Block>, OutOfMemory> {
-        Ok(Id.new(from.number()))
+        return Id.new(from.number())
     }
 }
 
 impl Kept for Id<Local> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(self.index())
+        to.number(self.index())?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<Local>, OutOfMemory> {
-        Ok(Id.new(from.number()))
+        return Id.new(from.number())
     }
 }
 
 impl Kept for Id<[Projection]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(self.index())
+        to.number(self.index())?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[Projection]>, OutOfMemory> {
-        Ok(Id.new(from.number()))
+        return Id.new(from.number())
     }
 }
 
 impl Kept for Id<[Operand]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(self.index())
+        to.number(self.index())?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[Operand]>, OutOfMemory> {
-        Ok(Id.new(from.number()))
+        return Id.new(from.number())
     }
 }
 
 impl Kept for Id<[Case]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(self.index())
+        to.number(self.index())?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[Case]>, OutOfMemory> {
-        Ok(Id.new(from.number()))
+        return Id.new(from.number())
     }
 }
 
 /// Of the tree of the file that the body is in, which is the same wherever its package is.
 impl Kept for Id<Node> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.number(self.index())
+        to.number(self.index())?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<Node>, OutOfMemory> {
-        Ok(Id.new(from.number()))
+        return Id.new(from.number())
     }
 }
 
@@ -409,17 +405,17 @@ impl Kept for Id<Str> {
         to.row(.Text(id), |to, program| {
             let text = &program.symbols[id]
             to.number(text.len())?
-            to.bytes.push_all(text.as_bytes())
-        })
+            to.bytes.push_all(text.as_bytes())?
+        })?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<Str>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let len = from.number()
             let bytes = &from.of.bytes[from.at..from.at + len]
             let text = Str.from_bytes(bytes) else { panic("it was a text") }
-            from.program.symbols.intern(text)
-        })
+            return from.program.symbols.intern(text)?
+        })?
     }
 }
 
@@ -430,17 +426,17 @@ impl Kept for PackageId {
             let manifest = program.sources.packages[id].manifest() catch _ {
                 // It has no name, and what depends on it is not found right.
                 to.is_shared = false
-                return Ok(())
+                return
             }
             let name = manifest.name().text.as_str()
             to.number(name.len())?
-            to.bytes.push_all(name.as_bytes())
-        })
+            to.bytes.push_all(name.as_bytes())?
+        })?
     }
 
     fn read(from: &mut BodyReader) -> Result<PackageId, OutOfMemory> {
         let nth = from.number()
-        from.package(nth)
+        return from.package(nth)?
     }
 }
 
@@ -452,26 +448,26 @@ impl Kept for DefId {
                 to.number(0)?
                 to.number(to.place)?
                 to.number(nth)?
-                return Ok(())
+                return
             }
             if !program.is_declared(id) {
                 to.is_shared = false
-                return Ok(())
+                return
             }
             let package = program.package_of(id)
             to.number(1)?
             package.write(to)?
-            to.number(id.index() - program.sources.packages[package].declared.start())
-        })
+            to.number(id.index() - program.sources.packages[package].declared.start())?
+        })?
     }
 
     fn read(from: &mut BodyReader) -> Result<DefId, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             if from.number() == 0 {
                 // No other body names a closure of one.
                 assert(from.number() == from.place)
                 let nth = from.number()
-                return Ok(from.closures[nth])
+                return from.closures[nth]
             }
             let package = PackageId.read(from)?
             let first = from.program.sources.packages[package].declared.start()
@@ -479,64 +475,64 @@ impl Kept for DefId {
             if from.program.defs[def].kind is .Fn | .ExternFn | .ExternLet {
                 from.met.signed.push(def)?
             }
-            Ok(def)
-        })
+            return def
+        })?
     }
 }
 
 impl Kept for TyId {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Ty(id), |to, program| program.types[id].write(to))
+        to.row(.Ty(id), |to, program| program.types[id].write(to))?
     }
 
     fn read(from: &mut BodyReader) -> Result<TyId, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let kind = TyKind.read(from)?
-            from.program.types.intern(kind)
-        })
+            return from.program.types.intern(kind)?
+        })?
     }
 }
 
 impl Kept for Id<[TyId]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Tys(id), |to, program| to.list(&program.types.lists[id]))
+        to.row(.Tys(id), |to, program| to.list(&program.types.lists[id]))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[TyId]>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let items: Vec<TyId> = from.list()?
-            from.program.types.lists.intern(&items)
-        })
+            return from.program.types.lists.intern(&items)?
+        })?
     }
 }
 
 impl Kept for Id<[TupleField]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Fields(id), |to, program| to.list(&program.types.tuples[id]))
+        to.row(.Fields(id), |to, program| to.list(&program.types.tuples[id]))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[TupleField]>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let items: Vec<TupleField> = from.list()?
-            from.program.types.tuples.intern(&items)
-        })
+            return from.program.types.tuples.intern(&items)?
+        })?
     }
 }
 
 impl Kept for Id<[Arg]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Args(id), |to, program| to.list(&program.types.args[id]))
+        to.row(.Args(id), |to, program| to.list(&program.types.args[id]))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[Arg]>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let items: Vec<Arg> = from.list()?
-            from.program.types.args.intern(&items)
-        })
+            return from.program.types.args.intern(&items)?
+        })?
     }
 }
 
@@ -544,94 +540,94 @@ impl Kept for Id<[Arg]> {
 impl Kept for Id<[DefId]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Items(id), |to, program| to.list(&program.types.items[id]))
+        to.row(.Items(id), |to, program| to.list(&program.types.items[id]))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[DefId]>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let items: Vec<DefId> = from.list()?
-            from.program.types.items.intern(&items)
-        })
+            return from.program.types.items.intern(&items)?
+        })?
     }
 }
 
 impl Kept for Id<[usize]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Positions(id), |to, program| to.list(&program.types.positions[id]))
+        to.row(.Positions(id), |to, program| to.list(&program.types.positions[id]))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[usize]>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let items: Vec<usize> = from.list()?
-            from.program.types.positions.intern(&items)
-        })
+            return from.program.types.positions.intern(&items)?
+        })?
     }
 }
 
 impl Kept for Id<[UsedEffect]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Effects(id), |to, program| to.list(&program.types.effects[id]))
+        to.row(.Effects(id), |to, program| to.list(&program.types.effects[id]))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[UsedEffect]>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let items: Vec<UsedEffect> = from.list()?
-            from.program.types.effects.intern(&items)
-        })
+            return from.program.types.effects.intern(&items)?
+        })?
     }
 }
 
 impl Kept for Id<[ResultSource]> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Sources(id), |to, program| to.list(&program.types.result_sources[id]))
+        to.row(.Sources(id), |to, program| to.list(&program.types.result_sources[id]))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<[ResultSource]>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let items: Vec<ResultSource> = from.list()?
-            from.program.types.result_sources.intern(&items)
-        })
+            return from.program.types.result_sources.intern(&items)?
+        })?
     }
 }
 
 impl Kept for Id<Value> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Value(id), |to, program| program.types.values[id].write(to))
+        to.row(.Value(id), |to, program| program.types.values[id].write(to))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<Value>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let value = Value.read(from)?
-            from.program.types.values.intern(value)
-        })
+            return from.program.types.values.intern(value)?
+        })?
     }
 }
 
 impl Kept for NamedId {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        DefId.new(self.index).write(to)
+        DefId.new(self.index).write(to)?
     }
 
     fn read(from: &mut BodyReader) -> Result<NamedId, OutOfMemory> {
-        Ok(NamedId(index: DefId.read(from)?.index()))
+        return NamedId(index: DefId.read(from)?.index())
     }
 }
 
 impl Kept for Id<Instance> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
         let id = *self
-        to.row(.Instance(id), |to, program| program.instances[id].write(to))
+        to.row(.Instance(id), |to, program| program.instances[id].write(to))?
     }
 
     fn read(from: &mut BodyReader) -> Result<Id<Instance>, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let instance = Instance.read(from)?
-            from.program.instances.name(instance)
-        })
+            return from.program.instances.name(instance)?
+        })?
     }
 }
 
@@ -648,12 +644,12 @@ impl Kept for GlobalId {
             ty.write(to)?
             to.number(bytes.len())?
             to.bytes.push_all(bytes)?
-            to.list(links)
-        })
+            to.list(links)?
+        })?
     }
 
     fn read(from: &mut BodyReader) -> Result<GlobalId, OutOfMemory> {
-        from.row(|from| {
+        return from.row(|from| {
             let def = Option<DefId>.read(from)?
             let ty = TyId.read(from)?
             from.met.types.push(ty)?
@@ -662,16 +658,16 @@ impl Kept for GlobalId {
             from.at += len
             let links: Vec<GlobalLink> = from.list()?
             let value = Constant(bytes: bytes.move(), links: links.move())
-            let def = def else { return from.program.data.push(None, ty, &value) }
+            let def = def else { return from.program.data.push(None, ty, &value)? }
             // The value of a binding is one, whoever names it.
             if from.program.defs.comptimes[def] is .Done(Ok(Comptime(value: .Global(found), ..))) {
-                return Ok(found)
+                return found
             }
             let global = from.program.data.push(Some(def), ty, &value)?
             let value = ComptimeValue.Global(global)
             from.program.defs.comptimes[def] = .Done(Ok(Comptime(ty:, value:)))
-            Ok(global)
-        })
+            return global
+        })?
     }
 }
 
@@ -681,7 +677,6 @@ impl<T: Kept> Kept for Table<T> {
         for row in self {
             row.write(to)?
         }
-        Ok(())
     }
 
     fn read(from: &mut BodyReader) -> Result<Table<T>, OutOfMemory> {
@@ -689,17 +684,17 @@ impl<T: Kept> Kept for Table<T> {
         for _ in 0..from.number() {
             rows.push(read_one<T>(from)?)?.drop()
         }
-        Ok(rows.move())
+        return rows.move()
     }
 }
 
 impl<T: Kept> Kept for Vec<T> {
     fn write(self: &Self, to: &mut BodyWriter) -> Result<(), OutOfMemory> {
-        to.list(self)
+        to.list(self)?
     }
 
     fn read(from: &mut BodyReader) -> Result<Vec<T>, OutOfMemory> {
-        from.list()
+        return from.list()?
     }
 }
 
@@ -709,7 +704,6 @@ impl<T: Kept + Copy> Kept for Slices<T> {
         for nth in 0..self.len() {
             to.list(&self[Id.new(nth)])?
         }
-        Ok(())
     }
 
     fn read(from: &mut BodyReader) -> Result<Slices<T>, OutOfMemory> {
@@ -722,7 +716,7 @@ impl<T: Kept + Copy> Kept for Slices<T> {
             }
             slices.push(&items)?.drop()
         }
-        Ok(slices.move())
+        return slices.move()
     }
 }
 
@@ -774,11 +768,10 @@ impl Kept for FnSources {
             .Settled(sources) => sources.write(to)?,
             .Open(_) => panic("each is settled before a body is kept"),
         }
-        Ok(())
     }
 
     fn read(from: &mut BodyReader) -> Result<FnSources, OutOfMemory> {
-        Ok(FnSources.Settled(Id<[ResultSource]>.read(from)?))
+        return FnSources.Settled(Id<[ResultSource]>.read(from)?)
     }
 }
 impl Kept for ClosureTy { }

@@ -82,7 +82,7 @@ pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
         (*windows.state).inbox.check()?
         (*windows.state).inbox.events.clear()
         let windows: Box<dyn Windows> = Box.new(heap, windows.move())?
-        Ok(windows.move())
+        return windows.move()
     }
 }
 
@@ -94,7 +94,6 @@ unsafe fn roundtrip(state: *mut State) -> Result<(), DesktopError> {
             fail lost(display)
         }
     }
-    Ok(())
 }
 
 unsafe fn lost(display: *mut u8) -> DesktopError {
@@ -164,7 +163,6 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result<(), De
             (*state).inbox.events.push(.Woken)
         }
     }
-    Ok(())
 }
 
 /// Adds to `files` what else is waited for, and says where those of the data and of the gamepads end.
@@ -185,7 +183,7 @@ fn watch(
     if &state.portal is Some(portal) {
         portal.watch(files)?
     }
-    Ok((data_end:, pads_end:))
+    return (data_end:, pads_end:)
 }
 
 fn is_any_ready(files: &[system.pollfd]) -> bool {
@@ -251,14 +249,14 @@ impl State {
                     is_stopped: false,
                 ),
             )
-            Ok(state)
+            return state
         }
     }
 
     /// The memory of a session, and what wakes it.
     fn held(heap: Heap, raised: Alarm) -> Result<(room: *mut State, waker: Waker), OutOfMemory> {
         let waker = Waker.new(heap, raised.move())?
-        Ok((room: room(heap)?, waker: waker.move()))
+        return (room: room(heap)?, waker: waker.move())
     }
 
     unsafe fn end(state: *mut State) {
@@ -331,7 +329,6 @@ impl State {
                 },
             }
         }
-        Ok(())
     }
 
     unsafe fn tell_seat(
@@ -341,7 +338,6 @@ impl State {
         if &mut self.seat is Some(seat) {
             unsafe { seat.take(event, &self.globals, &mut self.windows, &mut self.inbox)? }
         }
-        Ok(())
     }
 
     unsafe fn remove_monitor(self: &mut Self, name: u32) {
@@ -373,7 +369,7 @@ impl State {
         if self.portal is None {
             self.portal = Portal.open(self.heap)?
         }
-        match &mut self.portal {
+        return match &mut self.portal {
             Some(portal) => {
                 let end_ns = system.monotonic_ns() + SETTLE_NS_MAX
                 let has_files = portal.has_files(end_ns, &mut self.inbox.events)
@@ -384,9 +380,9 @@ impl State {
                     }
                     fail OutOfMemory()
                 }
-                Ok(has_files)
+                has_files
             },
-            None => Ok(false),
+            None => false,
         }
     }
 
@@ -432,7 +428,6 @@ impl LinuxWindows {
                 window.end_draw(before, WlDisplay(proxy: (*self.state).display))?
             }
         }
-        Ok(())
     }
 }
 
@@ -443,7 +438,7 @@ impl Windows for LinuxWindows {
             loop {
                 loop {
                     if (*self.state).is_stopped {
-                        return Ok(())
+                        return
                     }
                     (*self.state).inbox.check()?
                     let event = (*self.state).inbox.next() else { break }
@@ -474,19 +469,19 @@ impl Windows for LinuxWindows {
 
     fn has(self: &Self, feature: Feature) -> Result<bool, OutOfMemory> {
         let globals = unsafe { &(*self.state).globals }
-        match feature {
-            .Cursors => Ok(globals.cursor_shapes is Some(_)),
-            .PointerWarp => Ok(globals.pointer_warp is Some(_)),
-            .Clipboard => Ok(globals.data_devices is Some(_)),
-            .TextInput => Ok(globals.text_inputs is Some(_)),
-            .DroppedFiles => Ok(globals.data_devices is Some(_)),
-            .FileDialogs => Ok(unsafe { (*self.state).has_files()? }),
-            .Gamepads => Ok(PadDevices.are_there()),
+        return match feature {
+            .Cursors => globals.cursor_shapes is Some(_),
+            .PointerWarp => globals.pointer_warp is Some(_),
+            .Clipboard => globals.data_devices is Some(_),
+            .TextInput => globals.text_inputs is Some(_),
+            .DroppedFiles => globals.data_devices is Some(_),
+            .FileDialogs => unsafe { (*self.state).has_files()? },
+            .Gamepads => PadDevices.are_there(),
         }
     }
 
     fn monitors(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
-        Ok(unsafe { (*self.state).monitors.list(heap)? })
+        return unsafe { (*self.state).monitors.list(heap)? }
     }
 
     fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
@@ -495,7 +490,6 @@ impl Windows for LinuxWindows {
                 seat.set_clipboard(text)?
             }
         }
-        Ok(())
     }
 
     fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -507,7 +501,6 @@ impl Windows for LinuxWindows {
                 state.inbox.events.push(.ClipboardRead(None))
             }
         }
-        Ok(())
     }
 
     fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -515,7 +508,6 @@ impl Windows for LinuxWindows {
         if pad_devices is None {
             *pad_devices = PadDevices.new(*heap, &mut inbox.pads, &mut inbox.events)?
         }
-        Ok(())
     }
 
     fn open(self: &mut Self, options: WindowOptions) -> Result<WindowId, DesktopError> {
@@ -556,7 +548,7 @@ impl Windows for LinuxWindows {
             let pixels = window.shape.pixels()
             let scale = window.shape.scale()
             state.inbox.news_mut(id).open(pixels, scale)
-            Ok(id)
+            return id
         }
     }
 
@@ -587,7 +579,6 @@ impl Windows for LinuxWindows {
 
     fn set_title(self: &mut Self, window: WindowId, title: &Str) -> Result<(), OutOfMemory> {
         unsafe { (*self.state).window(window).set_title(title)? }
-        Ok(())
     }
 
     fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor) {
@@ -616,7 +607,7 @@ impl Windows for LinuxWindows {
     fn monitor(self: &Self, window: WindowId) -> Option<MonitorId> {
         unsafe {
             let state = &*self.state
-            state.monitors.id_of(state.window(window).output()?)
+            return state.monitors.id_of(state.window(window).output()?)
         }
     }
 
@@ -638,7 +629,6 @@ impl Windows for LinuxWindows {
             }
             state.window(window).enter_fullscreen(output)
         }
-        Ok(())
     }
 
     fn leave_fullscreen(self: &mut Self, window: WindowId) {
@@ -667,7 +657,7 @@ impl Windows for LinuxWindows {
                 _, _ => false,
             }
             if is_known {
-                return Ok(())
+                return
             }
             window.text_area = (match area {
                 Some(area) => Some(KeptArea.new(heap, area)?),
@@ -677,7 +667,6 @@ impl Windows for LinuxWindows {
                 seat.set_text_area(window, &mut state.inbox)
             }
         }
-        Ok(())
     }
 
     fn ask_files(
@@ -691,7 +680,7 @@ impl Windows for LinuxWindows {
             if !state.has_files()? {
                 let paths = Vec<String>.new(state.heap)
                 state.inbox.events.push(.FilesChosen(window:, paths: paths.move()))
-                return Ok(())
+                return
             }
             if &state.portal is Some(portal) && portal.has_asked(window) {
                 panic("${ASKED}")
@@ -735,7 +724,6 @@ impl Windows for LinuxWindows {
                 inbox.events.push(.FilesChosen(window:, paths: Vec.new(*heap)))
             }
         }
-        Ok(())
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {

@@ -42,7 +42,6 @@ pub unsafe fn attach(queue: usize, source: *mut Source) -> Result<(), i32> {
         if c.kevent(i32.from(queue), Some(at), 2, 0, 0, 0) < 0 {
             fail *c.__error()
         }
-        Ok(())
     }
 }
 

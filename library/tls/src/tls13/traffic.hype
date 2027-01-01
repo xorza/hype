@@ -53,7 +53,7 @@ impl Traffic {
                 self.handle_key_update(common, *key_update)?,
             _ => fail inappropriate_message(m),
         }
-        return Ok(())
+        return
     }
 
     fn handle_key_update<A: Alloc>(
@@ -70,14 +70,14 @@ impl Traffic {
 
         // Update our read-side keys.
         self.key_schedule.update_decrypter(common)
-        return Ok(())
+        return
     }
 
     pub fn send_key_update_request<A: Alloc>(
         self: &mut Self,
         common: &mut CommonState<A>,
     ) -> Result<(), OutOfMemory> {
-        self.key_schedule.request_key_update_and_update_encrypter(common)
+        self.key_schedule.request_key_update_and_update_encrypter(common)?
     }
 
     pub fn export_keying_material(self: &Self, output: &mut [u8], label: &[u8], context: &[u8]) {
@@ -108,9 +108,9 @@ impl Tickets {
     ) -> Result<(), OutOfMemory> {
         // "The value of zero indicates that the ticket should be discarded immediately." - RFC8446 4.6.1
         if nst.lifetime == 0 {
-            return Ok(())
+            return
         }
-        let chain = common.peer_certificates.as_ref() else { return Ok(()) }
+        let chain = common.peer_certificates.as_ref() else { return }
         let session = Tls13ClientSessionValue(
             suite: self.suite,
             age_add: nst.age_add,
@@ -126,11 +126,11 @@ impl Tickets {
         if self.oldest_first.len() == MAX_TLS13_TICKETS_PER_SERVER {
             self.oldest_first.pop_front().drop()
         }
-        self.oldest_first.push_back(session.move())
+        self.oldest_first.push_back(session.move())?
     }
 
     /// The first of the sessions that came and were not taken.
     pub fn take(self: &mut Self) -> Option<Tls13ClientSessionValue> {
-        self.oldest_first.pop_front()
+        return self.oldest_first.pop_front()
     }
 }

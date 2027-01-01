@@ -21,11 +21,5 @@ impl Threads for Once {
 
 fn main{Out}() -> Result<(), OutOfMemory> {
     mut items = [1_i64, 2, 3]
-    with Threads = Once() {
-        Threads.each(&mut items, |item| {
-            Out.print(*item)
-            Ok(())
-        })?
-    }
-    Ok(())
+    with Threads = Once() { Threads.each(&mut items, |item| { Out.print(*item) })? }
 }

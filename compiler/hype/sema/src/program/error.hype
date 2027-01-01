@@ -39,7 +39,7 @@ pub enum SemaError {
 impl SemaError {
     /// The name that nothing is found under, of an error that says so.
     local fn missing_name(self: &Self, program: &Program) -> Option<&Str> from program {
-        match *self {
+        return match *self {
             .Resolve(.Unresolved(at)) |
             .Resolve(.NotInModule(at)) |
             .Resolve(.UnresolvedPath(at)) |
@@ -67,19 +67,19 @@ impl SemaError {
 
     /// The error as a reader sees it, in the program it was found in.
     local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
-        match self {
-            .Package(error) => error.diagnostic(program),
-            .Resolve(error) => error.diagnostic(program),
-            .Marker(error) => error.diagnostic(program),
-            .Trait(error) => error.diagnostic(program),
-            .Lang(error) => error.diagnostic(program),
-            .Effect(error) => error.diagnostic(program),
-            .Check(error) => error.diagnostic(program),
-            .Pattern(error) => error.diagnostic(program),
-            .Place(error) => error.diagnostic(program),
-            .Borrow(error) => error.diagnostic(program),
-            .Comptime(error) => error.diagnostic(program),
-            .Instance(error) => error.diagnostic(program),
+        return match self {
+            .Package(error) => error.diagnostic(program)?,
+            .Resolve(error) => error.diagnostic(program)?,
+            .Marker(error) => error.diagnostic(program)?,
+            .Trait(error) => error.diagnostic(program)?,
+            .Lang(error) => error.diagnostic(program)?,
+            .Effect(error) => error.diagnostic(program)?,
+            .Check(error) => error.diagnostic(program)?,
+            .Pattern(error) => error.diagnostic(program)?,
+            .Place(error) => error.diagnostic(program)?,
+            .Borrow(error) => error.diagnostic(program)?,
+            .Comptime(error) => error.diagnostic(program)?,
+            .Instance(error) => error.diagnostic(program)?,
         }
     }
 }
@@ -109,13 +109,13 @@ impl FieldsOwner {
 
     /// The owner as a message names it: `Shape.Circle` for a variant.
     local fn phrase(self: Self, program: &Program) -> Result<String, OutOfMemory> {
-        match self {
-            .Ty(ty) => ty_phrase(program, ty),
-            .Def(def) => String.from(program.heap, "`${item_name(program, def)}`"),
+        return match self {
+            .Ty(ty) => ty_phrase(program, ty)?,
+            .Def(def) => String.from(program.heap, "`${item_name(program, def)}`")?,
             .Variant(def:, variant:) => String.from(
                 program.heap,
                 "`${item_name(program, def)}.${&program.symbols[variants(program, def)[variant].name]}`",
-            ),
+            )?,
         }
     }
 }
@@ -131,5 +131,5 @@ local fn note(
     location: Location,
 ) -> Result<Vec<Note>, OutOfMemory> {
     let message = String.from(program.heap, message)?
-    Vec.from(program.heap, [Note(message: message.move(), location: Some(location))])
+    return Vec.from(program.heap, [Note(message: message.move(), location: Some(location))])?
 }

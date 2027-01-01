@@ -19,7 +19,7 @@ impl Tag {
     /// What is written for an enum to hold `variant`, beside its fields: nothing where one of them has
     /// the tag in it.
     export fn value(self: Self, variant: usize) -> Option<TagValue> {
-        match self {
+        return match self {
             .Stated(ty:, offset:) =>
                 Some(TagValue(offset:, scalar: .Int(ty), number: u64.from(variant))),
             .Hidden(tag) => {
@@ -52,7 +52,7 @@ impl HiddenTag {
         assert(variant < self.variant_count)
         let count = self.variant_count
         let nth = (variant + count - self.holder - 1) % count
-        if nth == count - 1 { None } else { Some(self.spare.first + u64.from(nth)) }
+        return if nth == count - 1 { None } else { Some(self.spare.first + u64.from(nth)) }
     }
 
     /// The variant an enum holds whose scalar's bytes are `number`.

@@ -25,10 +25,10 @@ pub fn is_given(program: &Program, trait_def: DefId, ty: TyId) -> Result<bool, O
     if impls_for(program, trait_def, ty).try_any(
         |block| Ok(self_bindings(program, block, ty)? is Some(_)),
     )? {
-        return Ok(true)
+        return true
     }
-    let item = program.lang.item_of(trait_def) else { return Ok(false) }
-    is_builtin(program, item, ty)
+    let item = program.lang.item_of(trait_def) else { return false }
+    return is_builtin(program, item, ty)?
 }
 
 /// The impls of the trait `trait_def` that may be for the type `ty`, by what it is outermost.
@@ -48,9 +48,9 @@ local fn impl_of(
     goal: TraitRef,
 ) -> Result<Option<(block: ImplId, args: ArgsId)>, OutOfMemory> {
     let (block:, args:) = (match_impl(program, goal.def, &program.types.args[goal.args])? else {
-        return Ok(None)
+        return None
     })
-    Ok(Some((block:, args: program.types.args.intern(&args)?)))
+    return Some((block:, args: program.types.args.intern(&args)?))
 }
 
 /// The impl of the trait `trait_def` whose header is `target`, as
@@ -73,10 +73,10 @@ pub fn match_impl(
             for arg in bindings.move() {
                 args.push(arg else { panic("an impl's every parameter is in its header") })?
             }
-            return Ok(Some((block:, args: args.move())))
+            return Some((block:, args: args.move()))
         }
     }
-    Ok(None)
+    return None
 }
 
 /// Whether a type whose arguments are `args`, any of them not known yet, has `def`, a function of one of
@@ -84,13 +84,13 @@ pub fn match_impl(
 pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> Result<bool, OutOfMemory> {
     let of = &program.types.args[args]
     if of.iter().any(|arg| program.types.arg_facts(*arg).holds_infer) {
-        return Ok(true)
+        return true
     }
-    let target = owner_ref(program, def) else { return Ok(false) }
+    let target = owner_ref(program, def) else { return false }
     let pattern = &program.types.args[target.args]
     let count = program.defs.generics[def].len()
     mut bindings = Vec<Option<Arg>>.filled(program.heap, count, None)?
-    match_args(program, pattern, of, &mut bindings)
+    return match_args(program, pattern, of, &mut bindings)?
 }
 
 /// The arguments of the impl `block`'s parameters by which the `Self` of its header is `ty`, `None` for one
@@ -100,16 +100,14 @@ pub fn self_bindings(
     block: ImplId,
     ty: TyId,
 ) -> Result<Option<Vec<Option<Arg>>>, OutOfMemory> {
-    let header = program.defs.impls[block].header() else { return Ok(None) }
+    let header = program.defs.impls[block].header() else { return None }
     mut bindings = Vec<Option<Arg>>.filled(
         program.heap,
         program.defs.impl_generics[block].len(),
         None,
     )?
-    Ok(
-        match_ty(program, self_arg(program, header), ty, &mut bindings)?.then(
-            move || bindings.move(),
-        ),
+    return match_ty(program, self_arg(program, header), ty, &mut bindings)?.then(
+        move || bindings.move(),
     )
 }
 
@@ -121,14 +119,12 @@ fn match_args(
     target: &[Arg],
     bindings: &mut [Option<Arg>],
 ) -> Result<bool, OutOfMemory> {
-    Ok(
-        pattern.len() == target.len() &&
-            (0..pattern.len()).try_all(|nth| {
-                let pattern = pattern[nth]
-                let target = target[nth]
-                match_arg(program, pattern, target, bindings)
-            })?,
-    )
+    return pattern.len() == target.len() &&
+        (0..pattern.len()).try_all(|nth| {
+            let pattern = pattern[nth]
+            let target = target[nth]
+            return match_arg(program, pattern, target, bindings)?
+        })?
 }
 
 fn match_arg(
@@ -137,10 +133,10 @@ fn match_arg(
     target: Arg,
     bindings: &mut [Option<Arg>],
 ) -> Result<bool, OutOfMemory> {
-    match pattern, target {
-        .Ty(pattern), .Ty(target) => match_ty(program, pattern, target, bindings),
-        .Value(pattern), .Value(target) => Ok(match_value(program, pattern, target, bindings)),
-        _, _ => Ok(false),
+    return match pattern, target {
+        .Ty(pattern), .Ty(target) => match_ty(program, pattern, target, bindings)?,
+        .Value(pattern), .Value(target) => match_value(program, pattern, target, bindings),
+        _, _ => false,
     }
 }
 
@@ -170,102 +166,80 @@ local fn match_ty(
     target: TyId,
     bindings: &mut [Option<Arg>],
 ) -> Result<bool, OutOfMemory> {
-    match program.types[pattern], program.types[target] {
+    return match program.types[pattern], program.types[target] {
         .Param(param), _ => {
             let slot = &mut bindings[param.index]
             if *slot is Some(bound) {
-                Ok(bound == .Ty(target))
+                bound == .Ty(target)
             } else {
                 if param.marks.sizing == .Sized && is_unsized(program, target) {
-                    Ok(false)
+                    false
                 } else {
                     *slot = Some(.Ty(target))
-                    Ok(true)
+                    true
                 }
             }
         },
-        .Adt(def:, args:), .Adt(def: to, args: to_args) => Ok(
-            def == to &&
-                match_args(
-                    program,
-                    &program.types.args[args],
-                    &program.types.args[to_args],
-                    bindings,
-                )?,
-        ),
-        .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: to, args: to_args)) => Ok(
-            def == to &&
-                match_args(
-                    program,
-                    &program.types.args[args],
-                    &program.types.args[to_args],
-                    bindings,
-                )?,
-        ),
-        .Dyn(dyn_ty), .Dyn(to) => Ok(
-            dyn_ty.def == to.def &&
-                dyn_ty.stated == to.stated &&
-                dyn_ty.threads == to.threads &&
-                match_args(
-                    program,
-                    &program.types.args[dyn_ty.args],
-                    &program.types.args[to.args],
-                    bindings,
-                )?,
-        ),
+        .Adt(def:, args:), .Adt(def: to, args: to_args) => def == to &&
+            match_args(program, &program.types.args[args], &program.types.args[to_args], bindings)?,
+        .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: to, args: to_args)) => def ==
+            to &&
+            match_args(program, &program.types.args[args], &program.types.args[to_args], bindings)?,
+        .Dyn(dyn_ty), .Dyn(to) => dyn_ty.def == to.def &&
+            dyn_ty.stated == to.stated &&
+            dyn_ty.threads == to.threads &&
+            match_args(
+                program,
+                &program.types.args[dyn_ty.args],
+                &program.types.args[to.args],
+                bindings,
+            )?,
         .Fn(declared), .Fn(fn_ty) => {
             let count = program.types.lists[declared.params].len()
-            Ok(
-                declared.head == fn_ty.head &&
-                    count == program.types.lists[fn_ty.params].len() &&
-                    (0..count).try_all(|nth| {
-                        let param = program.types.lists[declared.params][nth]
-                        let to = program.types.lists[fn_ty.params][nth]
-                        match_ty(program, param, to, bindings)
-                    })? &&
-                    match_ty(program, declared.ret, fn_ty.ret, bindings)? &&
-                    given_in(program, declared.ret, declared.given, fn_ty.ret)?.as_slice() ==
-                        &program.types.positions[fn_ty.given] &&
-                    given_params_in(
-                        program,
-                        declared.params,
-                        declared.given_params,
-                        fn_ty.params,
-                    )?.as_slice() ==
-                        &program.types.positions[fn_ty.given_params],
-            )
+            declared.head == fn_ty.head &&
+                count == program.types.lists[fn_ty.params].len() &&
+                (0..count).try_all(|nth| {
+                    let param = program.types.lists[declared.params][nth]
+                    let to = program.types.lists[fn_ty.params][nth]
+                    return match_ty(program, param, to, bindings)?
+                })? &&
+                match_ty(program, declared.ret, fn_ty.ret, bindings)? &&
+                given_in(program, declared.ret, declared.given, fn_ty.ret)?.as_slice() ==
+                    &program.types.positions[fn_ty.given] &&
+                given_params_in(
+                    program,
+                    declared.params,
+                    declared.given_params,
+                    fn_ty.params,
+                )?.as_slice() ==
+                    &program.types.positions[fn_ty.given_params]
         },
         .ExternFn(params:, ret:), .ExternFn(params: to, ret: to_ret) => {
             let count = program.types.lists[params].len()
-            Ok(
-                count == program.types.lists[to].len() &&
-                    (0..count).try_all(|nth| {
-                        let param = program.types.lists[params][nth]
-                        match_ty(program, param, program.types.lists[to][nth], bindings)
-                    })? &&
-                    match_ty(program, ret, to_ret, bindings)?,
-            )
+            count == program.types.lists[to].len() &&
+                (0..count).try_all(|nth| {
+                    let param = program.types.lists[params][nth]
+                    return match_ty(program, param, program.types.lists[to][nth], bindings)?
+                })? &&
+                match_ty(program, ret, to_ret, bindings)?
         },
         .Ref(mutability:, pointee:), .Ref(mutability: to, pointee: to_pointee) =>
-            Ok(mutability == to && match_ty(program, pointee, to_pointee, bindings)?),
+            mutability == to && match_ty(program, pointee, to_pointee, bindings)?,
         .Ptr(mutability:, pointee:), .Ptr(mutability: to, pointee: to_pointee) =>
-            Ok(mutability == to && match_ty(program, pointee, to_pointee, bindings)?),
+            mutability == to && match_ty(program, pointee, to_pointee, bindings)?,
         .Tuple(fields), .Tuple(to) => {
             let fields = &program.types.tuples[fields]
             let to = &program.types.tuples[to]
-            Ok(
-                fields.len() == to.len() &&
-                    (0..fields.len()).try_all(|nth| {
-                        let field = &fields[nth]
-                        let to = &to[nth]
-                        Ok(field.name == to.name && match_ty(program, field.ty, to.ty, bindings)?)
-                    })?,
-            )
+            fields.len() == to.len() &&
+                (0..fields.len()).try_all(|nth| {
+                    let field = &fields[nth]
+                    let to = &to[nth]
+                    return field.name == to.name && match_ty(program, field.ty, to.ty, bindings)?
+                })?
         },
-        .ArrayTy(elem:, len:), .ArrayTy(elem: to, len: to_len) => Ok(
+        .ArrayTy(elem:, len:), .ArrayTy(elem: to, len: to_len) =>
             match_ty(program, elem, to, bindings)? && match_value(program, len, to_len, bindings),
-        ),
-        .Slice(elem), .Slice(to) => match_ty(program, elem, to, bindings),
-        _, _ => Ok(pattern == target),
+        .Slice(elem), .Slice(to) => match_ty(program, elem, to, bindings)?,
+        _, _ => pattern == target,
     }
 }

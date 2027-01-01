@@ -14,4 +14,13 @@ fn g(heap: Heap) { let f: Nope = Box.new(heap, |n: i32| says(alloc)) }
 fn h(heap: Heap) { let f: Box<Nope> = Box.new(heap, |n| says(alloc)) }
 fn i() { let f: i32 = |n| says(alloc) }
 fn j() { let f: Nope = |n| says(alloc) }
+// What its body gives is held to what it says itself.
+fn taken<E>(f: fn() -> Result<(), E>) -> Result<(), 0_i32> { f()? }
+fn k() {
+    taken(|| -> Result<(), i32> { }).drop()
+    taken(|| -> Result<(), i32> { fail 1 }).drop()
+    taken(|| -> Result<(), i32> { return Ok(()) }).drop()
+    missing(|| -> Result<i32, i32> { return 1 })
+    missing(|| -> Option<i32> { return 1 })
+}
 fn main() { }

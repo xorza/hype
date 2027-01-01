@@ -30,7 +30,7 @@ comptime WHILE: Duration = Duration(ns: 100_000_000)
 
 async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Result<u8, IoError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap)?)
+        return stop.tell{Out, Terminal}(heap)?
     }
     let file = File.open{Fs}(&asked.file, .Append)?
     defer file.move().close{Fs}()
@@ -44,7 +44,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
     let options = ScreenOptions(is_full: asked.full)
     mut screen = Screens.open(heap, options) catch error {
         say(heap, &file, &error)
-        return Ok(3)
+        return 3
     }
     if asked.listens {
         let stop = Signals.listen()
@@ -53,7 +53,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
         stop.wait{Signals}().await() catch _ { }
         say(heap, &file, &"asked to stop")
         screen.move().close{Screens}()
-        return Ok(0)
+        return 0
     }
     say(heap, &file, &"open")
     Out.print("one\ntwo")
@@ -72,7 +72,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
                 say(heap, &file, &"closed")
                 screen = Screens.open(heap, options) catch error {
                     say(heap, &file, &error)
-                    return Ok(3)
+                    return 3
                 }
                 say(heap, &file, &"open")
             },
@@ -85,7 +85,7 @@ async fn main{Env, Fs, Out, Screens, Signals, Tasks, Terminal}(heap: Heap) -> Re
         }
     }
     screen.move().close{Screens}()
-    Ok(0)
+    return 0
 }
 
 /// At once, as the program may end at any time.

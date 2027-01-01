@@ -93,7 +93,7 @@ pub fn impl_targets(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         }
         resolver.program.defs.impls[block].of = .Ty(mark:, target: .Done(target))
     }
-    place_items(resolver)
+    place_items(resolver)?
 }
 
 /// Finds the functions and the constants of each block a place under their type, where a second one of a
@@ -132,7 +132,6 @@ fn place_items(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             resolver.error(.Resolve(.Redeclared(at:, first:)))?.drop()
         }
     }
-    Ok(())
 }
 
 /// Adds to `names` where each variant of the enum `def` is declared, by its name.
@@ -152,7 +151,6 @@ fn name_variants(
         let named = OwnedName(owner: .Adt(def), name: resolver.symbol(name)?)
         names.insert(named, resolver.at_token(name))?
     }
-    Ok(())
 }
 
 /// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in
@@ -176,7 +174,7 @@ fn effect_target(
     if !scope.is_empty() {
         fail .Reported(resolver.error(.Effect(.EffectBlock(why: .Generic, at:)))?)
     }
-    Ok(OwnerRef(owner: .Effect(effect_def), args: NO_ARGS))
+    return OwnerRef(owner: .Effect(effect_def), args: NO_ARGS)
 }
 
 /// The type of the language's own `owner` that a block of its functions, written at `at`, is for,
@@ -190,7 +188,7 @@ fn whole_target(
     let is_whole = args.len() == resolver.scope.generic_scope.len()
     let args = resolver.program.types.args.intern(args)?
     if is_whole && resolver.program.types.are_params(args) {
-        return Ok(OwnerRef(owner:, args:))
+        return OwnerRef(owner:, args:)
     }
     fail .Reported(resolver.error(.Lang(.LangImplForm(at)))?)
 }
@@ -209,7 +207,7 @@ fn own_target(
     if resolver.program.types.facts(ty).holds_error {
         fail .Reported(resolver.assert_reported())
     }
-    match resolver.program.types[ty] {
+    return match resolver.program.types[ty] {
         .Adt(def:, args:) => {
             if resolver.program.defs[def].module != module {
                 let declared = resolver.program.def_location(def)
@@ -221,7 +219,7 @@ fn own_target(
             if !names_each_param(resolver, args, *scope)? {
                 fail .Reported(resolver.assert_reported())
             }
-            Ok(OwnerRef(owner: .Adt(def), args:))
+            OwnerRef(owner: .Adt(def), args:)
         },
         .Bool |
         .Char |

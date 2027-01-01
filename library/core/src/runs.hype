@@ -55,7 +55,6 @@ impl<T, A: Alloc> Runs<T, A> {
         }
         unsafe { start.add(self.end - room_of(nth)).write(value.move()) }
         self.end += 1
-        Ok(())
     }
 
     /// Takes the last value out, or `None` where there is none.
@@ -64,21 +63,21 @@ impl<T, A: Alloc> Runs<T, A> {
             return None
         }
         self.end -= 1
-        Some(unsafe { self.place(self.end).read() })
+        return Some(unsafe { self.place(self.end).read() })
     }
 
     pub fn get(self: &Self, number: usize) -> Option<&T> {
         if number < FIRST || number >= self.end {
             return None
         }
-        Some(unsafe { &*self.place(number) })
+        return Some(unsafe { &*self.place(number) })
     }
 
     pub fn get_mut(self: &mut Self, number: usize) -> Option<&mut T> {
         if number < FIRST || number >= self.end {
             return None
         }
-        Some(unsafe { &mut *self.place(number) })
+        return Some(unsafe { &mut *self.place(number) })
     }
 
     /// Ends every value, the last first, and keeps the memory.
@@ -151,7 +150,7 @@ impl<T, A: Alloc> Iterator for Iter<T, A> {
     fn next(self: &mut Self) -> Option<&T> {
         let value = self.runs.get(self.next)?
         self.next += 1
-        Some(value)
+        return Some(value)
     }
 
     fn left_min(self: &Self) -> usize {
@@ -170,7 +169,7 @@ impl<T, A: Alloc> Iterator for IterMut<T, A> {
         }
         self.next += 1
         // No value is given twice.
-        Some(unsafe { &mut *self.runs.place(self.next - 1) })
+        return Some(unsafe { &mut *self.runs.place(self.next - 1) })
     }
 
     fn left_min(self: &Self) -> usize {

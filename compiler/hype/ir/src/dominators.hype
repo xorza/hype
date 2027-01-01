@@ -43,7 +43,7 @@ impl Dominators {
             mut revisit = false
             for block in function.blocks.ids() {
                 if block != ENTRY {
-                    let above = self.nodes[block.index()].found else { return Ok(false) }
+                    let above = self.nodes[block.index()].found else { return false }
                     let depth = self.nodes[above.index()].depth + 1
                     let jump = self.jump_from(above)
                     let node = &mut self.nodes[block.index()]
@@ -85,7 +85,7 @@ impl Dominators {
             let end = parent.place + parent.count
             self.nodes[block].place = end - self.nodes[block].place
         }
-        Ok(true)
+        return true
     }
 
     /// Whether nothing before a block leads to it, once `find` says that there is such a block.
@@ -172,7 +172,7 @@ export fn graph(heap: Heap, ways: &[&[usize]]) -> Result<Function, OutOfMemory> 
         }
         function.end_block(end, origin)
     }
-    Ok(function.move())
+    return function.move()
 }
 
 test "a block is dominated by those on every way" fn(heap: Heap) {

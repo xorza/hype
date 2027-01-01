@@ -20,7 +20,7 @@ export fn given_files{Fs, In}(heap: Heap) -> Result<ListedFs, LoadError> {
     let folder = of_path(heap, INPUT, Fs.real_path(heap, "."))?
     let text = of_path(heap, INPUT, In.read_text(heap))?
     let files = split(heap, &text)? else { fail .NoFiles(String.from(heap, INPUT)?) }
-    Ok(ListedFs.new(heap, &folder, &files)?)
+    return ListedFs.new(heap, &folder, &files)?
 }
 
 /// The files that stand in one text. `None` where it is none of such.
@@ -39,17 +39,17 @@ fn split(heap: Heap, text: &Str) -> Result<Option<Vec<(path: &Str, text: &Str)>>
             }
             let path = path.trim_end()
             if !is_within(path) {
-                return Ok(None)
+                return None
             }
             last = Some(path)
             start = if next > text.len() { text.len() } else { next }
         } else if last is None {
-            return Ok(None)
+            return None
         }
         at = next
     }
-    files.push((path: (last else { return Ok(None) }), text: &text[start..]))?
-    Ok(Some(files.move()))
+    files.push((path: (last else { return None }), text: &text[start..]))?
+    return Some(files.move())
 }
 
 /// Whether a path names a file in the folder of the files on every system.
@@ -78,16 +78,16 @@ impl GivenFs {
     /// knows none: a path through them is told from where it leaves.
     fn on_disk(self: &Self, path: &Str) -> Result<Option<String>, OutOfMemory> {
         if self.given.is_inside(path)? {
-            return Ok(None)
+            return None
         }
         let heap = self.given.heap
         mut inside = path
         while !self.given.is_inside(inside)? {
-            inside = parent(inside) else { return Ok(Some(String.from(heap, path)?)) }
+            inside = parent(inside) else { return Some(String.from(heap, path)?) }
         }
         let rest = &path[inside.len()..]
         let rest = rest.strip_prefix('/') else rest
-        Ok(Some(join(heap, &self.given.folder, rest)?))
+        return Some(join(heap, &self.given.folder, rest)?)
     }
 }
 
@@ -101,14 +101,14 @@ impl{Fs} Fs for GivenFs {
             Some(path) => with Fs = self.disk { Fs.read_all(heap, &path)? },
             None => with Fs = self.given { Fs.read_all(heap, path)? },
         }
-        self.opened.lock(move |opened| {
+        return self.opened.lock(move |opened| {
             opened.push(Opened(bytes: bytes.move(), read_size: 0))?
-            Ok(i32.wrapping_from(opened.len() - 1))
-        })
+            return i32.wrapping_from(opened.len() - 1)
+        })?
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
-        self.opened.lock(|opened| {
+        return self.opened.lock(|opened| {
             let one = &mut opened[usize.wrapping_from(file)]
             let rest = &one.bytes.as_slice()[one.read_size..]
             let size = min(rest.len(), into.len())
@@ -116,8 +116,8 @@ impl{Fs} Fs for GivenFs {
                 into[nth] = rest[nth]
             }
             one.read_size += size
-            Ok(size)
-        })
+            return size
+        })?
     }
 
     fn close(self: &Self, file: i32) {
@@ -127,30 +127,30 @@ impl{Fs} Fs for GivenFs {
     }
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        match self.on_disk(path)? {
-            Some(path) => self.disk.info{Fs}(&path),
-            None => with Fs = self.given { Fs.info(path) },
+        return match self.on_disk(path)? {
+            Some(path) => self.disk.info{Fs}(&path)?,
+            None => with Fs = self.given { Fs.info(path)? },
         }
     }
 
     fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        match self.on_disk(path)? {
-            Some(path) => self.disk.info_itself{Fs}(&path),
-            None => with Fs = self.given { Fs.info_itself(path) },
+        return match self.on_disk(path)? {
+            Some(path) => self.disk.info_itself{Fs}(&path)?,
+            None => with Fs = self.given { Fs.info_itself(path)? },
         }
     }
 
     fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        match self.on_disk(path)? {
-            Some(path) => self.disk.read_link{Fs}(heap, &path),
-            None => with Fs = self.given { Fs.read_link(heap, path) },
+        return match self.on_disk(path)? {
+            Some(path) => self.disk.read_link{Fs}(heap, &path)?,
+            None => with Fs = self.given { Fs.read_link(heap, path)? },
         }
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
-        match self.on_disk(path)? {
-            Some(path) => self.disk.is_program{Fs}(&path),
-            None => with Fs = self.given { Fs.is_program(path) },
+        return match self.on_disk(path)? {
+            Some(path) => self.disk.is_program{Fs}(&path)?,
+            None => with Fs = self.given { Fs.is_program(path)? },
         }
     }
 
@@ -159,16 +159,16 @@ impl{Fs} Fs for GivenFs {
         heap: Heap,
         path: &Str,
     ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
-        match self.on_disk(path)? {
-            Some(path) => self.disk.list{Fs}(heap, &path),
-            None => with Fs = self.given { Fs.list(heap, path) },
+        return match self.on_disk(path)? {
+            Some(path) => self.disk.list{Fs}(heap, &path)?,
+            None => with Fs = self.given { Fs.list(heap, path)? },
         }
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        match self.on_disk(path)? {
-            Some(path) => self.disk.real_path{Fs}(heap, &path),
-            None => with Fs = self.given { Fs.real_path(heap, path) },
+        return match self.on_disk(path)? {
+            Some(path) => self.disk.real_path{Fs}(heap, &path)?,
+            None => with Fs = self.given { Fs.real_path(heap, path)? },
         }
     }
 

@@ -55,13 +55,13 @@ fn made(heap: Heap, text: &Str, title: &Str) -> Result<String, OutOfMemory> {
     let asked = Asked.new(heap, &text, SHAPES)?
     let errors = asked.errors(heap)?
     if !errors.is_empty() {
-        return Ok(errors.move())
+        return errors.move()
     }
     if !asked.offered(heap)?.as_str().contains(title) {
-        return String.from(heap, "it is not offered")
+        return String.from(heap, "it is not offered")?
     }
     let made = asked.written(heap, SHAPES, title)?
-    String.from(heap, made.as_str().strip_prefix(USED) else &made)
+    return String.from(heap, made.as_str().strip_prefix(USED) else &made)?
 }
 
 /// Those of `texts` that the refactoring `title` is offered in, or that have an error, for which nothing is offered.
@@ -75,7 +75,7 @@ fn wrongly_offered(heap: Heap, texts: &[&Str], title: &Str) -> Result<String, Ou
             wrong.append(text.as_str())?
         }
     }
-    Ok(wrong.move())
+    return wrong.move()
 }
 
 comptime VALUE: &Str = "Take out into a `let`"
@@ -380,9 +380,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         // One whose result is stated, which gives a type that the part names nowhere.
         (
             text:
-                "fn f(a: u8) -> u8 { let c = |b: u8| -> Option<u8> { ‹if b > a { None } else { Some(b) }› }\n    c(1) else 0 }\n",
+                "fn f(a: u8) -> u8 { let c = |b: u8| -> Option<u8> { return ‹if b > a { None } else { Some(b) }› }\n    c(1) else 0 }\n",
             written:
-                "fn f(a: u8) -> u8 {\n    let c = |b: u8| -> Option<u8> { taken_out(a, b) }\n    c(1) else 0\n}\n\nfn taken_out(a: u8, b: u8) -> Option<u8> {\n    if b > a { None } else { Some(b) }\n}\n",
+                "fn f(a: u8) -> u8 {\n    let c = |b: u8| -> Option<u8> { return taken_out(a, b) }\n    c(1) else 0\n}\n\nfn taken_out(a: u8, b: u8) -> Option<u8> {\n    return if b > a { None } else { Some(b) }\n}\n",
         ),
         // Of a type, and of its trait.
         (
@@ -465,9 +465,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         ),
         (
             text:
-                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { Ok(1) }\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a + g()?).drop() }\n",
+                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { return 1 }\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a + g()?).drop() }\n",
             written:
-                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { Ok(1) }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a + g()?).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { return 1 }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a + g()?).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
         ),
         (
             text: "@when(test)\nfn f(a: u8) -> u8 { ‹a + 1› }\n",
@@ -499,6 +499,77 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
             written:
                 "fn f(a: &mut u8) {\n    taken_out(a)\n    *a = 3\n}\n\nfn taken_out(a: &mut u8) {\n    // One.\n    *a = 1\n    *a = 2 // Two.\n}\n",
         ),
+        // An `Option` or a `Result` is given as a function gives one, and one that is given so already is handed on.
+        (
+            text: "fn f(a: u8) -> Result<u8, u8> { return ‹a + 1› }\n",
+            written:
+                "fn f(a: u8) -> Result<u8, u8> {\n    return taken_out(a)\n}\n\nfn taken_out(a: u8) -> u8 {\n    a + 1\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Result<u8, u8> { return a }\nfn f(a: u8) -> Result<u8, u8> { return ‹g(a)›? }\n",
+            written:
+                "fn g(a: u8) -> Result<u8, u8> { return a }\nfn f(a: u8) -> Result<u8, u8> {\n    return taken_out(a)?\n}\n\nfn taken_out(a: u8) -> Result<u8, u8> {\n    return g(a)?\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Result<u8, u8> { return a }\nfn f(a: u8) -> Result<u8, u8> { return ‹if a == 1 { g(a)? } else { 2 }› }\n",
+            written:
+                "fn g(a: u8) -> Result<u8, u8> { return a }\nfn f(a: u8) -> Result<u8, u8> {\n    return taken_out(a)?\n}\n\nfn taken_out(a: u8) -> Result<u8, u8> {\n    return if a == 1 { g(a)? } else { 2 }\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Result<u8, u8> { return a }\nfn f(a: u8) -> Result<u8, u8> { return ‹if a == 1 { 3 } else { 2 }› }\n",
+            written:
+                "fn g(a: u8) -> Result<u8, u8> { return a }\nfn f(a: u8) -> Result<u8, u8> {\n    return taken_out(a)?\n}\n\nfn taken_out(a: u8) -> Result<u8, u8> {\n    return if a == 1 { 3 } else { 2 }\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Result<(), u8> { if a == 1 { fail 2 } }\nfn f(a: u8) -> Result<(), u8> { ‹g(a)?› }\n",
+            written:
+                "fn g(a: u8) -> Result<(), u8> { if a == 1 { fail 2 } }\nfn f(a: u8) -> Result<(), u8> {\n    taken_out(a)?\n}\n\nfn taken_out(a: u8) -> Result<(), u8> {\n    g(a)?\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Result<(), u8> { if a == 1 { fail 2 } }\nfn f(a: u8) -> Result<(), u8> { ‹g(a)›? }\n",
+            written:
+                "fn g(a: u8) -> Result<(), u8> { if a == 1 { fail 2 } }\nfn f(a: u8) -> Result<(), u8> {\n    taken_out(a)?\n}\n\nfn taken_out(a: u8) -> Result<(), u8> {\n    g(a)?\n}\n",
+        ),
+        (
+            text: "fn f(a: u8) -> Result<(), u8> { ‹seen(a).drop()› }\n",
+            written:
+                "fn f(a: u8) -> Result<(), u8> {\n    taken_out(a)\n}\n\nfn taken_out(a: u8) {\n    seen(a).drop()\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Option<u8> { return Some(a) }\nfn f(a: u8) { let b = ‹g(a)›\n    b.drop() }\n",
+            written:
+                "fn g(a: u8) -> Option<u8> { return Some(a) }\nfn f(a: u8) {\n    let b = taken_out(a)\n    b.drop()\n}\n\nfn taken_out(a: u8) -> Option<u8> {\n    return g(a)\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Option<u8> { return Some(a) }\nfn f(a: u8) { ‹let b = g(a)›\n    b.drop() }\n",
+            written:
+                "fn g(a: u8) -> Option<u8> { return Some(a) }\nfn f(a: u8) {\n    let b = taken_out(a)\n    b.drop()\n}\n\nfn taken_out(a: u8) -> Option<u8> {\n    let b = g(a)\n    return b\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Option<Held> { return None }\nfn f(a: u8) { ‹let b = g(a)›\n    b.drop() }\n",
+            written:
+                "fn g(a: u8) -> Option<Held> { return None }\nfn f(a: u8) {\n    let b = taken_out(a)\n    b.drop()\n}\n\nfn taken_out(a: u8) -> Option<Held> {\n    let b = g(a)\n    return b.move()\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Result<Held, u8> { fail a }\nfn f(a: u8) { ‹let b = g(a)›\n    b.drop() }\n",
+            written:
+                "fn g(a: u8) -> Result<Held, u8> { fail a }\nfn f(a: u8) {\n    let b = taken_out(a)\n    b.drop()\n}\n\nfn taken_out(a: u8) -> Result<Held, u8> {\n    let b = g(a)\n    return b.move()?\n}\n",
+        ),
+        (
+            text:
+                "fn g(a: u8) -> Result<Held, u8> { fail a }\nfn f(a: u8) { let b = ‹if a == 1 { g(a) } else { Err(3) }›\n    b.drop() }\n",
+            written:
+                "fn g(a: u8) -> Result<Held, u8> { fail a }\nfn f(a: u8) {\n    let b = taken_out(a)\n    b.drop()\n}\n\nfn taken_out(a: u8) -> Result<Held, u8> {\n    return if a == 1 { g(a)? } else { fail 3 }\n}\n",
+        ),
     ]
     for case in &cases {
         assert(made(heap, case.text, FUNCTION)?.as_str() == case.written)
@@ -506,9 +577,9 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
     let others = [
         // It would end what it is in, or go on in it.
         "fn f(a: u8) -> u8 { ‹if a > 1 { return 2 }›\n    a }\n",
-        "fn f(a: Option<u8>) -> Option<u8> { ‹let b = a?›\n    Some(b) }\n",
-        "fn g() -> Result<u8, u8> { Ok(1) }\nfn f() -> u8 { comptime A = ‹g()? + 1›\n    A }\n",
-        "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { Ok(1) }\ntest \"one\" fn() { ‹let a = g()?›\n    seen(a).drop() }\n",
+        "fn f(a: Option<u8>) -> Option<u8> { ‹let b = a?›\n    return Some(b) }\n",
+        "fn g() -> Result<u8, u8> { return 1 }\nfn f() -> u8 { comptime A = ‹g()? + 1›\n    A }\n",
+        "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { return 1 }\ntest \"one\" fn() { ‹let a = g()?›\n    seen(a).drop() }\n",
         "fn f(mut a: u8) { while a > 1 { a -= 1\n        ‹if a == 3 { continue }›\n        a -= 1 } }\n",
         "fn f(a: &mut u8) { ‹defer change(a).drop()›\n    seen(1).drop() }\n",
         // What it binds would end sooner, and so would what it is given.
@@ -770,15 +841,15 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         ),
         (
             text:
-                "fn g(n: u8) -> Option<u8> { if n == 1 { None } else { Some(n) } }\nfn f(a: u8) -> Option<u8> { ‹g›(a) }\n",
+                "fn g(n: u8) -> Option<u8> { return if n == 1 { None } else { Some(n) } }\nfn f(a: u8) -> Option<u8> { return ‹g›(a) }\n",
             written:
-                "fn g(n: u8) -> Option<u8> { if n == 1 { None } else { Some(n) } }\nfn f(a: u8) -> Option<u8> {\n    if a == 1 { None } else { Some(a) }\n}\n",
+                "fn g(n: u8) -> Option<u8> { return if n == 1 { None } else { Some(n) } }\nfn f(a: u8) -> Option<u8> {\n    return if a == 1 { None } else { Some(a) }\n}\n",
         ),
         (
             text:
-                "fn g() -> Option<u8> { Some(1) }\nfn f() { let b = ‹g›()\n    (b is None).drop() }\n",
+                "fn g() -> Option<u8> { return Some(1) }\nfn f() { let b = ‹g›()\n    (b is None).drop() }\n",
             written:
-                "fn g() -> Option<u8> { Some(1) }\nfn f() {\n    let b = Some(1_u8)\n    (b is None).drop()\n}\n",
+                "fn g() -> Option<u8> { return Some(1) }\nfn f() {\n    let b = Some(1_u8)\n    (b is None).drop()\n}\n",
         ),
         // A parameter that alone states the type of what is given.
         (
@@ -787,9 +858,10 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
                 "fn g(n: Option<u8>) -> bool { n is None }\nfn f() -> bool {\n    {\n        let n: Option<u8> = None\n        n is None\n    }\n}\n",
         ),
         (
-            text: "fn g(n: u8) -> Option<u8> { Some(n) }\nfn f(a: u8) -> Option<u8> { ‹g›(a) }\n",
+            text:
+                "fn g(n: u8) -> Option<u8> { return Some(n) }\nfn f(a: u8) -> Option<u8> { return ‹g›(a) }\n",
             written:
-                "fn g(n: u8) -> Option<u8> { Some(n) }\nfn f(a: u8) -> Option<u8> {\n    Some(a)\n}\n",
+                "fn g(n: u8) -> Option<u8> { return Some(n) }\nfn f(a: u8) -> Option<u8> {\n    return Some(a)\n}\n",
         ),
         (
             text: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> u8 { g‹›(a + 1) }\n",
@@ -939,9 +1011,9 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         ),
         (
             text:
-                "fn g() -> Option<i8> { seen(1).drop()\n    Some(-1) }\nfn f() -> bool { let q = ‹g›()\n    q is Some(_) }\n",
+                "fn g() -> Option<i8> { seen(1).drop()\n    return Some(-1) }\nfn f() -> bool { let q = ‹g›()\n    q is Some(_) }\n",
             written:
-                "fn g() -> Option<i8> { seen(1).drop()\n    Some(-1) }\nfn f() -> bool {\n    let q = {\n        seen(1).drop()\n        Some(-1_i8)\n    }\n    q is Some(_)\n}\n",
+                "fn g() -> Option<i8> { seen(1).drop()\n    return Some(-1) }\nfn f() -> bool {\n    let q = {\n        seen(1).drop()\n        Some(-1_i8)\n    }\n    q is Some(_)\n}\n",
         ),
         (
             text:
@@ -1003,24 +1075,57 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
             written:
                 "fn g(n: u8) -> u8 { let c = || { return 1_u8 }\n    n + c() }\nfn f(a: u8) -> u8 {\n    {\n        let c = || { return 1_u8 }\n        a + c()\n    }\n}\n",
         ),
+        // The `return` stays behind, and the `?` of a result that is handed on.
+        (
+            text:
+                "fn g(n: u8) -> Option<u8> { return Some(n) }\nfn f(a: u8) -> Option<u8> { return ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> Option<u8> { return Some(n) }\nfn f(a: u8) -> Option<u8> {\n    return Some(a)\n}\n",
+        ),
+        (
+            text:
+                "fn g(n: u8) -> Option<u8> { return if n == 1 { None } else { Some(n) } }\nfn f(a: u8) -> Option<u8> { return ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> Option<u8> { return if n == 1 { None } else { Some(n) } }\nfn f(a: u8) -> Option<u8> {\n    return if a == 1 { None } else { Some(a) }\n}\n",
+        ),
+        (
+            text:
+                "fn h(n: u8) -> Result<u8, u8> { return n }\nfn g(n: u8) -> Result<u8, u8> { return h(n)? }\nfn f(a: u8) -> Result<u8, u8> { return ‹g›(a)? }\n",
+            written:
+                "fn h(n: u8) -> Result<u8, u8> { return n }\nfn g(n: u8) -> Result<u8, u8> { return h(n)? }\nfn f(a: u8) -> Result<u8, u8> {\n    return h(a)?\n}\n",
+        ),
+        (
+            text: "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> Result<u8, u8> { return ‹g›(a) }\n",
+            written:
+                "fn g(n: u8) -> u8 { n * 2 }\nfn f(a: u8) -> Result<u8, u8> {\n    return a * 2\n}\n",
+        ),
+        (
+            text:
+                "fn g(n: u8) -> Option<Held> { let h = Held.new()\n    return Some(h.move()) }\nfn f(a: u8) { ‹g›(a).drop() }\n",
+            written:
+                "fn g(n: u8) -> Option<Held> { let h = Held.new()\n    return Some(h.move()) }\nfn f(a: u8) {\n    ({\n        let h = Held.new()\n        Some(h.move())\n    }).drop()\n}\n",
+        ),
     ]
     for case in &cases {
         assert(made(heap, case.text, CALL)?.as_str() == case.written)
     }
     let others = [
+        // What stands before the `?` is a whole `Result`, which neither body writes.
+        "fn g(n: u8) -> Result<u8, u8> { return n }\nfn f(a: u8) -> Result<u8, u8> { return ‹g›(a)? }\n",
+        "fn g(n: u8) -> Result<(), u8> { seen(n).drop() }\nfn f(a: u8) -> Result<(), u8> { ‹g›(a)? }\n",
         // It is not at a call.
         "fn ‹g›(n: u8) -> u8 { n }\nfn f(a: u8) -> u8 { g(a) }\n",
         "fn g(n: u8) -> u8 { n }\nfn f(a: u8) -> u8 { ‹g(a)› }\n",
         "fn f(a: &fn(u8) -> u8) -> u8 { ‹a›(1) }\n",
         // It leaves the function before its end.
         "fn g(n: u8) -> u8 { if n == 1 { return 2 }\n    n }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
-        "fn g(n: Option<u8>) -> Option<u8> { let m = n?\n    Some(m) }\nfn f(a: Option<u8>) -> Option<u8> { ‹g›(a) }\n",
+        "fn g(n: Option<u8>) -> Option<u8> { let m = n?\n    return Some(m) }\nfn f(a: Option<u8>) -> Option<u8> { return ‹g›(a) }\n",
         // Its result is made of what it ends with.
         "fn g(n: &Array<u8, 2>) -> &[u8] { n }\nfn f(a: &Array<u8, 2>) -> usize { ‹g›(a).len() }\n",
         // The place of the call does not state what it needs of it: a part of another type, or none that says it.
-        "fn g(n: &Array<u8, 2>) -> Option<&[u8]> { Some(n) }\nfn f(a: &Array<u8, 2>) { let b = ‹g›(a)\n    (b is None).drop() }\n",
-        "fn g() -> Option<u8> { None }\nfn f() { let b = ‹g›()\n    (b is None).drop() }\n",
-        "fn g(n: u8) -> Result<u8, bool> { Ok(n) }\nfn f(a: u8) { let b = ‹g›(a)\n    (b is Ok(_)).drop() }\n",
+        "fn g(n: &Array<u8, 2>) -> Option<&[u8]> { return Some(n) }\nfn f(a: &Array<u8, 2>) { let b = ‹g›(a)\n    (b is None).drop() }\n",
+        "fn g() -> Option<u8> { return None }\nfn f() { let b = ‹g›()\n    (b is None).drop() }\n",
+        "fn g(n: u8) -> Result<u8, bool> { return n }\nfn f(a: u8) { let b = ‹g›(a)\n    (b is Ok(_)).drop() }\n",
         "fn g(heap: Heap) -> Vec<u8> { Vec.new(heap) }\nfn f(heap: Heap) { let b = ‹g›(heap)\n    b.drop() }\n",
         // A name of it is stated by the call alone.
         "fn g<T>(n: T) -> T { let m: T = n.move()\n    m }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
@@ -1371,7 +1476,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
             heap,
             &[
                 "fn f() { ‹match› Some(ends()) { Some(_) => { }, None => { } } }\n",
-                "fn g(e: &Ends) -> Option<u8> { Some(e.n) }\nfn f() -> u8 { ‹match› g(&ends()) { Some(n) => n, None => 1 } }\n",
+                "fn g(e: &Ends) -> Option<u8> { return Some(e.n) }\nfn f() -> u8 { ‹match› g(&ends()) { Some(n) => n, None => 1 } }\n",
             ],
             IF,
         )?.as_str() ==

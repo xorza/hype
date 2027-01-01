@@ -1,0 +1,57 @@
+//- package.hon
+Package(
+    name: "corpus.returns_async",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// An `async fn` gives a `Result` as `returns` has it.
+use std.out.Out
+
+@derive(Show)
+enum Bad { Low }
+
+@derive(Show)
+enum Other { Worse }
+
+impl From<Bad> for Other {
+    fn from(bad: Bad) -> Other {
+        Other.Worse
+    }
+}
+
+fn found(x: i32) -> Result<i32, Bad> {
+    if x < 0 {
+        fail .Low
+    }
+    return x
+}
+
+async fn later(x: i32) -> Result<i32, Bad> {
+    return found(x)?
+}
+async fn waited(x: i32) -> Result<i32, Other> {
+    if x == 0 {
+        return 0
+    }
+    return later(x).await()?
+}
+async fn whole(x: i32) -> Result<i32, Bad> {
+    return later(x).await()?
+}
+
+async fn ended(x: i32) -> Result<(), Bad> {
+    if x == 1 {
+        return
+    }
+    later(x).await()?.drop()
+}
+async fn first(x: i32) -> Option<i32> {
+    return if x > 0 { Some(x) } else { None }
+}
+
+async fn main{Out}() {
+    for x in -1_i32..2 {
+        Out.print("${later(x).await()} ${waited(x).await()} ${whole(x).await()}")
+        Out.print("${ended(x).await()} ${first(x).await()}")
+    }
+}

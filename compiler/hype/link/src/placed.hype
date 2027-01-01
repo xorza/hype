@@ -95,7 +95,7 @@ pub fn lay_out_data(heap: Heap, object: &Object) -> Result<DataLayout, OutOfMemo
         }
     }
     layout.address_places.as_mut_slice().sort()
-    Ok(layout.move())
+    return layout.move()
 }
 
 /// Fills in every place of the data.
@@ -120,7 +120,6 @@ pub fn patch_data(
         let distance = distance(addrs.data(kind) + start, target, 32)?
         distance.put_le(&mut layout.data_mut(kind).bytes[at..])
     }
-    Ok(())
 }
 
 /// Where a datum is in memory.
@@ -160,6 +159,5 @@ impl Placed {
             let patched = relocation.kind.patch(u32.from_le(&code[at..]), addrs.text + at, target)?
             patched.put_le(&mut code[at..])
         }
-        Ok(())
     }
 }

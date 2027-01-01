@@ -68,16 +68,16 @@ impl Keyboard {
         let modifiers = modifiers_of(message.flags)
         // A shortcut types nothing.
         if modifiers.has_ctrl || modifiers.has_super {
-            return Ok(None)
+            return None
         }
         let layout = unsafe { Layout.current() }
         let level = level_of(message.flags)
         if state == .Repeated && layout.key(message.number, &level) == .Dead {
-            return Ok(None)
+            return None
         }
         mut text = String.new(self.heap)
         layout.type_to(&mut text, message.number, &level, &mut self.dead)?
-        Ok(if text.is_empty() { None } else { Some(text.move()) })
+        return if text.is_empty() { None } else { Some(text.move()) }
     }
 
     /// Tells of the key what the system says of it, if that is news.
@@ -141,7 +141,7 @@ fn is_held(number: u32, flags: usize) -> Option<bool> {
         _ if number == GLOBE => (own: 0, both: 0, any: app_kit.NSEventModifierFlagFunction),
         _ => return None,
     }
-    Some(if flags & both != 0 { flags & own != 0 } else { flags & any != 0 })
+    return Some(if flags & both != 0 { flags & own != 0 } else { flags & any != 0 })
 }
 
 test "a key that changes others is held by its own bit, or by that of both" fn() {

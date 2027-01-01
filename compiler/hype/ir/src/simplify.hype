@@ -40,7 +40,7 @@ comptime ONES = 0xffff_ffff_ffff_ffff_u64
 
 /// The bits of a value that is a constant.
 export fn constant(function: &Function, value: ValueId) -> Option<u64> {
-    match function.insts[value].op {
+    return match function.insts[value].op {
         .Const(bits) => Some(bits),
         _ => None,
     }
@@ -94,7 +94,7 @@ fn signed_bits(function: &Function, value: ValueId) -> Option<u64> {
         .Extend(ty:, ..) | .FloatToInt(ty:, ..) | .Int(ty:, ..) => ty,
         _ => return None,
     }
-    (ty.is_signed()).then(|| ty.bits())
+    return (ty.is_signed()).then(|| ty.bits())
 }
 
 /// The largest number of the type.
@@ -137,7 +137,7 @@ fn is_symmetric(op: BinOp) -> bool {
 
 /// What a `Check` holds the second operand of an operator to before it: a test with a number, and the panic where it does not hold.
 pub fn needed(op: BinOp, ty: IntType) -> Option<(cond: Cond, number: u64, kind: PanicKind)> {
-    match op {
+    return match op {
         // A count below zero is, read without its sign, past every width.
         .Shl | .Shr => Some((cond: .Below, number: ty.bits(), kind: .Overflow)),
         .Div | .Rem => Some((cond: .Ne, number: 0, kind: .DivisionByZero)),
@@ -167,7 +167,7 @@ fn power_of_two(value: u64) -> Option<u64> {
     while value >> power != 1 {
         power += 1
     }
-    Some(power)
+    return Some(power)
 }
 
 pub fn float_ty(class: Class) -> FloatType {
@@ -317,7 +317,7 @@ fn rotation(function: &Function, ty: IntType, lhs: ValueId, rhs: ValueId) -> Opt
     let rest = constant(function, rest)?
     // One by all bits is a panic.
     let is_whole = by < ty.bits() && rest < ty.bits() && by + rest == ty.bits()
-    is_whole.then(|| Op.RotateLeft(width:, value:, by: u32.from(by)))
+    return is_whole.then(|| Op.RotateLeft(width:, value:, by: u32.from(by)))
 }
 
 fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId) -> Simpler {

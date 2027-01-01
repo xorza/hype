@@ -96,7 +96,6 @@ impl Fix {
             .Put(at:, text:) => rewrite.put(*at, String.from(program.heap, text.as_str())?)?,
             .Std => rewrite.add_dependency("std: Compiler")?,
         }
-        Ok(())
     }
 }
 
@@ -158,13 +157,13 @@ impl Refactoring {
                 offered.push(refactoring)?
             }
         }
-        Ok(offered.move())
+        return offered.move()
     }
 
     /// Writes it. `None` where it is not to be offered, as one that would lose a comment.
     fn write(self: Self, asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
-        (self.write_all(asked, rewrite)? else { return Ok(None) })
-        Ok(rewrite.keeps_comments()?.then(|| ()))
+        (self.write_all(asked, rewrite)? else { return None })
+        return rewrite.keeps_comments()?.then(|| ())
     }
 
     fn write_all(
@@ -172,17 +171,17 @@ impl Refactoring {
         asked: &Asked,
         rewrite: &mut Rewrite,
     ) -> Result<Option<()>, OutOfMemory> {
-        match self {
-            .Value => take_out_value(asked, rewrite),
-            .Function => take_out_function(asked, rewrite),
-            .Let => put_value(asked, rewrite),
-            .Call => put_body(asked, rewrite),
-            .If => write_if(asked, rewrite),
-            .Match => write_match(asked, rewrite),
-            .Else => write_fallback(asked, .OptionTy, rewrite),
-            .Catch => write_fallback(asked, .ResultTy, rewrite),
-            .Turn => turn_if(asked, rewrite),
-            .Join => join_if(asked, rewrite),
+        return match self {
+            .Value => take_out_value(asked, rewrite)?,
+            .Function => take_out_function(asked, rewrite)?,
+            .Let => put_value(asked, rewrite)?,
+            .Call => put_body(asked, rewrite)?,
+            .If => write_if(asked, rewrite)?,
+            .Match => write_match(asked, rewrite)?,
+            .Else => write_fallback(asked, .OptionTy, rewrite)?,
+            .Catch => write_fallback(asked, .ResultTy, rewrite)?,
+            .Turn => turn_if(asked, rewrite)?,
+            .Join => join_if(asked, rewrite)?,
         }
     }
 }
@@ -194,7 +193,7 @@ export fn actions(
     selection: Span,
 ) -> Result<Vec<Action>, OutOfMemory> {
     mut offers = Offers(program:, file:, actions: Vec.new(program.heap))
-    let module = program.sources.module_of(file) else { return Ok(offers.actions.move()) }
+    let module = program.sources.module_of(file) else { return offers.actions.move() }
     for missing in missing(program, file, selection)? {
         let start = offers.actions.len()
         offers.missing(module, missing.move())?
@@ -206,7 +205,7 @@ export fn actions(
     for refactoring in &Refactoring.offered(&asked, module)? {
         offers.refactor(module, *refactoring, selection)?
     }
-    Ok(offers.actions.move())
+    return offers.actions.move()
 }
 
 struct Offers { program: &Program, file: FileId, actions: Vec<Action> }
@@ -225,7 +224,7 @@ impl Offers {
             _ => true,
         }
         if !is_written {
-            return Ok(())
+            return
         }
         let (title:, fix:) = match what.move() {
             .Used(brought) => {
@@ -236,7 +235,7 @@ impl Offers {
                     let title = String.from(heap, "Add `use ${path}`")?
                     self.fix(module, title.move(), .BringIn(path.move()), &message)?
                 }
-                return Ok(())
+                return
             },
             .Arms(_) =>
                 (title: String.from(heap, "Write the arms that are left out")?, fix: Fix.Arms(at)),
@@ -281,7 +280,7 @@ impl Offers {
                 )
             },
             .Mut(name) => {
-                let (at:, text: put) = (mut_of(program, self.file, name)? else { return Ok(()) })
+                let (at:, text: put) = (mut_of(program, self.file, name)? else { return })
                 (
                     title: String.from(
                         heap,
@@ -292,7 +291,7 @@ impl Offers {
             },
             .Std => (title: String.from(heap, "Add `std: Compiler` to the manifest")?, fix: .Std),
         }
-        self.fix(module, title.move(), fix.move(), &message)
+        self.fix(module, title.move(), fix.move(), &message)?
     }
 
     fn refactor(
@@ -310,7 +309,7 @@ impl Offers {
                 module:,
                 work: .Refactor(refactoring:, selection:),
             ),
-        )
+        )?
     }
 
     fn fix(
@@ -322,7 +321,7 @@ impl Offers {
     ) -> Result<(), OutOfMemory> {
         // One place may be wrong in the same way twice.
         if self.actions.iter().any(|one| one.title == title) {
-            return Ok(())
+            return
         }
         self.actions.push(
             Action(
@@ -333,7 +332,7 @@ impl Offers {
                 module:,
                 work: .Fix(fix: fix.move(), message: String.from(self.program.heap, message)?),
             ),
-        )
+        )?
     }
 }
 
@@ -341,15 +340,15 @@ impl Action {
     /// The changes it is, or why it is none.
     export fn tried(self: &Self, program: &Program) -> Result<Tried, NoEdit> {
         mut rewrite = Rewrite.new(program, self.file, self.module)
-        match &self.work {
+        return match &self.work {
             .Fix(fix:, message:) => {
                 fix.write(program, self.file, &mut rewrite)?
                 Finished(let changes:, let standing:) = rewrite.move().finish()?
                 let trial = Trial.written(program, standing.move(), message)?
-                Ok(Tried(changes: changes.move(), trial: trial.move()))
+                Tried(changes: changes.move(), trial: trial.move())
             },
             .Refactor(refactoring:, selection:) =>
-                self.refactored(program, *refactoring, *selection, rewrite.move()),
+                self.refactored(program, *refactoring, *selection, rewrite.move())?,
         }
     }
 
@@ -365,6 +364,6 @@ impl Action {
         refactoring.write(&asked, &mut rewrite)? else { panic("it was offered") }
         Finished(let changes:, let standing:) = rewrite.move().finish()?
         let trial = Trial.Refactored(standing: standing.move(), errors: errors_of(program)?)
-        Ok(Tried(changes: changes.move(), trial: trial.move()))
+        return Tried(changes: changes.move(), trial: trial.move())
     }
 }

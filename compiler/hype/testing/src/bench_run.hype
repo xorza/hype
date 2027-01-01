@@ -37,7 +37,7 @@ impl From<OutOfMemory> for OlderBuildError {
 }
 
 fn of_path(heap: Heap, path: String, message: &Str) -> Result<Report, OutOfMemory> {
-    Report.of_path(heap, path.move(), String.from(heap, message)?)
+    return Report.of_path(heap, path.move(), String.from(heap, message)?)?
 }
 
 impl OlderBuildError {
@@ -50,15 +50,15 @@ impl OlderBuildError {
     }
 
     export fn report(self: Self, heap: Heap) -> Result<Report, OutOfMemory> {
-        match self.move() {
+        return match self.move() {
             .OutOfMemory => fail OutOfMemory(),
             .NotRun(executable:, cause:) =>
-                Report.of_path(heap, executable.move(), String.from(heap, "${cause}")?),
+                Report.of_path(heap, executable.move(), String.from(heap, "${cause}")?)?,
             .NoBenches(executable) => of_path(
                 heap,
                 executable.move(),
                 "this tells no benches: `hype bench` of the older code builds one that does",
-            ),
+            )?,
             .Several(folders) => {
                 mut message = String.from(
                     heap,
@@ -68,13 +68,13 @@ impl OlderBuildError {
                     message.append(if nth == 0 { "" } else { ", " })?
                     message.append("`${Untrusted.of(&folders[nth])}`")?
                 }
-                Report.nowhere(heap, message.move())
+                Report.nowhere(heap, message.move())?
             },
             .IsNew(executable) => of_path(
                 heap,
                 executable.move(),
                 "this run writes the file: a copy under another name stays the older build",
-            ),
+            )?,
         }
     }
 }
@@ -112,7 +112,7 @@ impl OlderBuild {
         if !has_some || !given.is_passed() || !given.output.is_whole() {
             fail .NoBenches(String.from(heap, path)?)
         }
-        Ok(OlderBuild(executable: String.from(heap, path)?, benches: benches.move()))
+        return OlderBuild(executable: String.from(heap, path)?, benches: benches.move())
     }
 
     fn has(self: &Self, name: &Str) -> bool {
@@ -167,7 +167,7 @@ export fn run{Clock, Out, Processes}(
         }
     }
     print_all{Out}(heap, &summary(heap, packages, count, failed, older)?)?
-    Ok(failed == 0)
+    return failed == 0
 }
 
 /// Why a bench has no numbers.
@@ -229,7 +229,7 @@ fn turns{Clock, Out, Processes}(
         let turn = Turn.of_text(&outcome.output.text(heap)?) else { fail failure(.Untimed) }
         if of_older is Some(_) { before.push(turn)? } else { now.push(turn)? }
     }
-    Ok((now: now.move(), before: before.move()))
+    return (now: now.move(), before: before.move())
 }
 
 fn failure(heap: Heap, name: &Str, why: &Failure) -> Result<String, OutOfMemory> {
@@ -242,7 +242,7 @@ fn failure(heap: Heap, name: &Str, why: &Failure) -> Result<String, OutOfMemory>
         )?,
         .NotRun(cause) => text.append("    not run: ${*cause}\n")?,
     }
-    Ok(text.move())
+    return text.move()
 }
 
 /// What stands under the lines of `count` benches: those only the older build has, and how many `failed`.
@@ -277,7 +277,7 @@ fn summary(
         let benches = if count == 1 { "bench" } else { "benches" }
         text.append("\n${failed} of ${count} ${benches} failed\n")?
     }
-    Ok(text.move())
+    return text.move()
 }
 
 /// Executables of benches: `old` has `a: gone` and `a: b`, whose call takes 15 ns, and that of `a: b` of `new` takes 12.
@@ -298,7 +298,7 @@ impl Script for Benches {
             "a: ends" => (status: 0, output: ""),
             _ => fail .NotFound,
         }
-        Ok(ChildScript(ended: Some(.Exited(status)), output:))
+        return ChildScript(ended: Some(.Exited(status)), output:)
     }
 }
 

@@ -39,7 +39,7 @@ pub struct EndEntityCert { inner: Cert }
 impl EndEntityCert {
     /// Parse the ASN.1 DER-encoded X.509 encoding of the certificate `cert`.
     pub fn from_der(cert: &[u8]) -> Result<EndEntityCert, Error> {
-        Ok(EndEntityCert(inner: Cert.from_der(cert)?))
+        return EndEntityCert(inner: Cert.from_der(cert)?)
     }
 
     /// Verifies that the end-entity certificate is valid for use against the specified Extended Key Usage (EKU).
@@ -67,7 +67,7 @@ impl EndEntityCert {
             supported_sig_algs:,
             trust_anchors:,
             distrusted_spkis: &DISTRUSTED_SPKIS,
-        ).build_chain(&self.inner, &intermediates, time)
+        ).build_chain(&self.inner, &intermediates, time)?
     }
 
     /// Verifies that the certificate is valid for the given Subject Name.
@@ -76,15 +76,15 @@ impl EndEntityCert {
         server_name: ServerName,
     ) -> Result<(), Error> {
         match server_name {
-            .DnsName(name) => verify_dns_names(name, self.inner.subject_alt_name),
+            .DnsName(name) => verify_dns_names(name, self.inner.subject_alt_name)?,
             // IP addresses are not compared against the subject field; only against Subject Alternative Names.
-            .IpAddress(address) => verify_ip_address_names(address, self.inner.subject_alt_name),
+            .IpAddress(address) => verify_ip_address_names(address, self.inner.subject_alt_name)?,
         }
     }
 
     /// Verifies that the certificate itself is of the time `now`, which `verify_for_usage()` does too.
     pub fn check_validity(self: &Self, now: Time) -> Result<(), Error> {
-        check_validity(self.inner.validity, now)
+        check_validity(self.inner.validity, now)?
     }
 
     /// Verifies the signature `signature` of message `msg` using the certificate's public key.
@@ -103,6 +103,6 @@ impl EndEntityCert {
         msg: &[u8],
         signature: &[u8],
     ) -> Result<(), Error> {
-        verify_signature(signature_alg, self.inner.spki, msg, signature)
+        verify_signature(signature_alg, self.inner.spki, msg, signature)?
     }
 }

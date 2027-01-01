@@ -45,7 +45,7 @@ export struct NameColor {
 export fn colors(program: &Program, file: FileId) -> Result<Vec<NameColor>, OutOfMemory> {
     let heap = program.heap
     mut colors = Vec<NameColor>.new(heap)
-    let names = names_of(program, file) else { return Ok(colors.move()) }
+    let names = names_of(program, file) else { return colors.move() }
     let tokens = program.sources.ast(file).tokens()
     let source = &program.sources.files()[file]
     let params = params_of(program, file)?
@@ -86,7 +86,7 @@ export fn colors(program: &Program, file: FileId) -> Result<Vec<NameColor>, OutO
             kept.push(*color)?
         }
     }
-    Ok(kept.move())
+    return kept.move()
 }
 
 fn declared_kind(program: &Program, node: NodeKey) -> NameKind {
@@ -130,5 +130,5 @@ fn params_of(program: &Program, file: FileId) -> Result<Set<TokenId>, OutOfMemor
             _ => { },
         }
     }
-    Ok(params.move())
+    return params.move()
 }

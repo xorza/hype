@@ -25,7 +25,7 @@ pub fn joined_len(lens: &[usize]) -> Result<usize, LinkError> {
     if sum >= LEN_END {
         fail .TooLarge
     }
-    Ok(sum)
+    return sum
 }
 
 impl File {
@@ -37,7 +37,7 @@ impl File {
     pub fn with_room(heap: Heap, size: usize) -> Result<Self, OutOfMemory> {
         mut file = File.new(heap)
         file.bytes.reserve(size)?
-        Ok(file.move())
+        return file.move()
     }
 
     pub fn len(self: &Self) -> usize {
@@ -45,7 +45,7 @@ impl File {
     }
 
     pub fn put_u8(self: &mut Self, value: u8) -> Result<(), OutOfMemory> {
-        self.bytes.push(value)
+        self.bytes.push(value)?
     }
 
     /// The low `size` bytes of a number, which are all it has.
@@ -53,34 +53,34 @@ impl File {
         assert(size == 8 || value >> 8 * size == 0)
         mut bytes = Array<u8, 8>.filled(0)
         value.put_le(&mut bytes)
-        self.bytes.push_all(&bytes[..size])
+        self.bytes.push_all(&bytes[..size])?
     }
 
     pub fn put_u16(self: &mut Self, value: usize) -> Result<(), OutOfMemory> {
-        self.put(value, 2)
+        self.put(value, 2)?
     }
 
     pub fn put_u32(self: &mut Self, value: usize) -> Result<(), OutOfMemory> {
-        self.put(value, 4)
+        self.put(value, 4)?
     }
 
     export fn put_u64(self: &mut Self, value: usize) -> Result<(), OutOfMemory> {
-        self.put(value, 8)
+        self.put(value, 8)?
     }
 
     fn put_be(self: &mut Self, value: usize, size: usize) -> Result<(), OutOfMemory> {
         assert(size == 8 || value >> 8 * size == 0)
         mut bytes = Array<u8, 8>.filled(0)
         value.put_be(&mut bytes)
-        self.bytes.push_all(&bytes[8 - size..])
+        self.bytes.push_all(&bytes[8 - size..])?
     }
 
     pub fn put_u32_be(self: &mut Self, value: usize) -> Result<(), OutOfMemory> {
-        self.put_be(value, 4)
+        self.put_be(value, 4)?
     }
 
     pub fn put_u64_be(self: &mut Self, value: usize) -> Result<(), OutOfMemory> {
-        self.put_be(value, 8)
+        self.put_be(value, 8)?
     }
 
     /// A number in groups of 7 bits, the lowest first, each but the last with its high bit
@@ -90,7 +90,7 @@ impl File {
             self.put_u8(u8.wrapping_from(value) | 0x80)?
             value >>= 7
         }
-        self.put_u8(u8.wrapping_from(value))
+        self.put_u8(u8.wrapping_from(value))?
     }
 
     /// As [`put_uleb`](File.put_uleb), the highest bit of the last group the number's sign.
@@ -99,38 +99,37 @@ impl File {
             self.put_u8(u8.wrapping_from(value) | 0x80)?
             value >>= 7
         }
-        self.put_u8(u8.wrapping_from(value) & 0x7f)
+        self.put_u8(u8.wrapping_from(value) & 0x7f)?
     }
 
     /// A text, and the zero that ends it.
     pub fn put_text(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
         assert(!text.contains('\0'))
         self.put_bytes(text.as_bytes())?
-        self.put_u8(0)
+        self.put_u8(0)?
     }
 
     pub fn put_bytes(self: &mut Self, bytes: &[u8]) -> Result<(), OutOfMemory> {
-        self.bytes.push_all(bytes)
+        self.bytes.push_all(bytes)?
     }
 
     /// Begins what has its length in four bytes before it, and says where those are.
     pub fn begin_counted(self: &mut Self) -> Result<usize, OutOfMemory> {
         let start = self.len()
         self.put_u32(0)?
-        Ok(start)
+        return start
     }
 
     /// Ends what was begun at `start`, whose length does not count its own bytes.
     pub fn end_counted(self: &mut Self, start: usize) -> Result<(), LinkError> {
         let len = joined_len(&[self.len() - start - 4])?
         u32.from(len).put_le(&mut self.bytes[start..])
-        Ok(())
     }
 
     /// Zeros up to an offset, which is not before the end.
     export fn pad_to(self: &mut Self, offset: usize) -> Result<(), OutOfMemory> {
         assert(self.len() <= offset)
-        self.bytes.resize(offset, 0)
+        self.bytes.resize(offset, 0)?
     }
 }
 

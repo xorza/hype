@@ -1,0 +1,146 @@
+//! How a value that is an `Option` or a `Result` is written: as one, or in each of its branches as a function gives it,
+//! whose `return` takes the value of a `Result`, `fail` its error, and a `?` another's whole.
+
+use code.Code
+use code.tested.Fallible
+use hir.ExprId
+use hir.parts.{Part, parts_of}
+use program.Program
+use program.ty.TyId
+use syntax.node.NodeId
+
+/// Which of the two a type is, and what it holds where that is more than `()`.
+@derive(Copy)
+export struct Holds { export of: Fallible, export value: Option<TyId> }
+
+/// A value that is an `Option` or a `Result`, as it is written.
+export struct Form {
+    export of: Fallible,
+    export value: Option<TyId>,
+    /// Whether it is written as a function gives it.
+    export is_given: bool,
+    /// What it is one of.
+    export leaves: Vec<Leaf>,
+}
+
+@derive(Copy)
+export struct Leaf { export node: NodeId, export kind: LeafKind }
+
+@derive(Copy, Eq)
+export enum LeafKind {
+    /// `Ok(value)`
+    Present(value: NodeId),
+    /// `Err(error)`
+    Absent(error: NodeId),
+    /// Any other that is one of its type. A place may be moved with no `.move()`.
+    Whole(is_moved: bool),
+    /// It gives no value, as a panic.
+    Nothing,
+    /// The value alone, which the function makes a `Result` of.
+    Value,
+    /// `f()?`, which gives all of what `f` does.
+    Tried,
+}
+
+export fn held_by(program: &Program, ty: TyId) -> Option<Holds> {
+    let .Adt(def:, args:) = program.types[ty] else { return None }
+    let of = match program.lang.item_of(def)? {
+        .OptionTy => Fallible.OptionTy,
+        .ResultTy => .ResultTy,
+        _ => return None,
+    }
+    let .Ty(value) = program.types.args[args][0] else { return None }
+    return Some(Holds(of:, value: if program.types[value] is .Unit { None } else { Some(value) }))
+}
+
+/// The form of the value at `node`, whose type is `ty`. `None` of one of another type, and where a branch was not checked.
+export fn form_of(code: &Code, node: NodeId, ty: TyId) -> Result<Option<Form>, OutOfMemory> {
+    let Holds(of:, value:) = (held_by(code.program, ty) else { return None })
+    mut nodes = Vec<NodeId>.new(code.program.heap)
+    push_leaves(code, node, &mut nodes)?
+    mut leaves = Vec<Leaf>.new(code.program.heap)
+    for node in &nodes {
+        leaves.push(Leaf(node: *node, kind: (kind_of(code, *node, of)? else { return None })))?
+    }
+    let is_given = leaves.iter().any(|one| one.kind is .Value | .Tried)
+    return Some(Form(of:, value:, is_given:, leaves: leaves.move()))
+}
+
+/// Pushes what the value at `node` is one of.
+fn push_leaves(code: &Code, node: NodeId, out: &mut Vec<NodeId>) -> Result<(), OutOfMemory> {
+    let ast = code.ast()
+    let node = ast.unwrapped(node)
+    match ast.node(node) {
+        .Block(statements) => match ast.list(statements).last() {
+            Some(last) if !ast.node(*last).is_statement() => push_leaves(code, *last, out)?,
+            _ => out.push(node)?,
+        },
+        .Unsafe(body) | .With(body:, ..) | .Comptime(body) | .Arm(value: body, ..) =>
+            push_leaves(code, body, out)?,
+        .If(then:, otherwise: Some(otherwise), ..) => {
+            push_leaves(code, then, out)?
+            push_leaves(code, otherwise, out)?
+        },
+        .Match(arms:, ..) | .Arms(arms) => for arm in ast.list(arms) {
+            push_leaves(code, *arm, out)?
+        },
+        _ => out.push(node)?,
+    }
+}
+
+fn kind_of(code: &Code, node: NodeId, of: Fallible) -> Result<Option<LeafKind>, OutOfMemory> {
+    let hir = &code.body.hir
+    let ast = code.ast()
+    if ast.node(node) is .Return(_) | .Fail(_) | .Break | .Continue {
+        return Some(.Nothing)
+    }
+    if ast.node(node) is .Try(_) && of == .ResultTy {
+        return Some(.Tried)
+    }
+    // `place.move()` has the node of the place.
+    if code.moved(node) is Some(_) && expr_of(code, node) is None {
+        return Some(.Whole(false))
+    }
+    let expr = expr_of(code, node) else { return None }
+    if code.program.types[hir.tables.tys[expr]] is .NeverTy {
+        return Some(.Nothing)
+    }
+    if of == .OptionTy {
+        return Some(.Whole(hir.tables.exprs[expr] is .Move(_)))
+    }
+    return Some(match hir.tables.exprs[expr] {
+        .Variant(variant:, ..) => if is_made_there(code, node, expr)? {
+            LeafKind.Value
+        } else {
+            match ast.node(node) {
+                .Call(args:, ..) if args.len() == 1 => {
+                    let value = ast.list(args)[0]
+                    if variant == 0 { LeafKind.Present(value) } else { LeafKind.Absent(value) }
+                },
+                _ => return None,
+            }
+        },
+        .Block(..) if is_made_there(code, node, expr)? => .Value,
+        value => .Whole(value is .Move(_)),
+    })
+}
+
+/// The expression at `node` that is a part of none there.
+pub fn expr_of(code: &Code, node: NodeId) -> Option<ExprId> {
+    let nodes = &code.body.hir.tables.nodes
+    return code.body.hir.tables.exprs.ids().find(|expr| {
+        nodes[*expr] == node && match code.parents[*expr] {
+            Some(parent) => nodes[parent] != node,
+            None => true,
+        }
+    })
+}
+
+/// Whether the variant or the block `expr` is what the language makes of the value at `node`.
+fn is_made_there(code: &Code, node: NodeId, expr: ExprId) -> Result<bool, OutOfMemory> {
+    let hir = &code.body.hir
+    mut parts = Vec<Part>.new(code.program.heap)
+    parts_of(hir, expr, &mut parts)?
+    // One that is moved by `place.move()` has the node of the place.
+    return code.moved(node) is Some(_) || parts.iter().any(|one| hir.tables.nodes[one.part] == node)
+}

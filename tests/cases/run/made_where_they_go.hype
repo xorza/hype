@@ -81,7 +81,7 @@ fn named(by: u64, is_given: bool) -> Option<Named> {
     if !is_given {
         return None
     }
-    Some(named.move())
+    return Some(named.move())
 }
 
 // Both go to the result, and one ends after the other went there.

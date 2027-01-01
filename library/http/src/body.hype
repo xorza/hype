@@ -37,7 +37,7 @@ impl<A: Alloc> Body<A> {
             fail error
         }
         let Body(of:, ..) = self.move()
-        Ok(Body(of: of.move(), unpacking: Some(unpacking.move())))
+        return Body(of: of.move(), unpacking: Some(unpacking.move()))
     }
 
     pub fn way(self: &Self) -> Way<A> {
@@ -53,9 +53,9 @@ impl<A: Alloc> Body<A> {
         self: &Self,
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
-        match &self.unpacking {
-            Some(unpacking) => unpacking.read(self.way(), into).await(),
-            None => self.way().read(into).await(),
+        return match &self.unpacking {
+            Some(unpacking) => unpacking.read(self.way(), into).await()?,
+            None => self.way().read(into).await()?,
         }
     }
 
@@ -87,7 +87,7 @@ impl<A: Alloc> Body<A> {
             let count = self.read(&mut bytes[length..]).await()?
             if count == 0 {
                 bytes.truncate(length)
-                return Ok(bytes.move())
+                return bytes.move()
             }
             length += count
             if length > bytes_max {
@@ -98,7 +98,7 @@ impl<A: Alloc> Body<A> {
 
     /// The headers behind the body, most often none. It is an error of the program's to ask before `read` has given 0.
     export async fn trailers<B: Alloc>(self: &Self, alloc: B) -> Result<Headers<B>, HttpError> {
-        self.way().trailers(alloc).await()
+        return self.way().trailers(alloc).await()?
     }
 
     /// Ends it, read or not. It neither waits nor fails.

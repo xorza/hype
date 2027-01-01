@@ -21,11 +21,11 @@ pub enum Given { Missing, Here }
 impl Decode for Given {
     fn decode<S: Source>(from: &mut S) -> Result<Given, ReadError> {
         Json.decode(from)?.drop()
-        Ok(.Here)
+        return .Here
     }
 
     fn where_missing(_heap: Heap) -> Result<Option<Given>, OutOfMemory> {
-        Ok(Some(.Missing))
+        return Some(.Missing)
     }
 }
 
@@ -38,7 +38,7 @@ impl Head {
                 _ => .NoJson,
             }
         }
-        Ok(head.move())
+        return head.move()
     }
 
     /// Whether it answers what the server asked.
@@ -56,7 +56,7 @@ pub fn params<T: Decode>(heap: Heap, message: &Str) -> Result<T, Failure> {
         fail if error.kind() == .OutOfMemory { Failure.OutOfMemory } else { Failure.BadParams }
     }
     let Message(params:) = message.move()
-    Ok(params.move())
+    return params.move()
 }
 
 /// A document, and the editor's number for its text: some say `null`, as

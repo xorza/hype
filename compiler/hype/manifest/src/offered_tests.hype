@@ -24,7 +24,7 @@ fn names_at(heap: Heap, file: ManifestFile, marked: &Str) -> Result<String, OutO
         }
         names.append("${one.name}:${one.form}")?
     }
-    Ok(names.move())
+    return names.move()
 }
 
 test "what may be written in a manifest is offered" fn(heap: Heap) {

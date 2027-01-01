@@ -38,12 +38,12 @@ impl Gatherer {
     fn place(self: &mut Self, place: Place, at: Point) -> Result<TypedPlace, OutOfMemory> {
         if place.projection == WHOLE {
             let ty = self.of.mir.locals[place.local].ty
-            return Ok(TypedPlace(ty:, regions: self.to.regions.of_local(place.local)))
+            return TypedPlace(ty:, regions: self.to.regions.of_local(place.local))
         }
         if self.to.parts.get(&place) is Some(read) {
-            return Ok(*read)
+            return *read
         }
-        self.place_and_derefs(place, at)
+        return self.place_and_derefs(place, at)?
     }
 
     /// Reads a place anew, for the references it is reached through too, which `derefs` has then.
@@ -53,7 +53,7 @@ impl Gatherer {
         at: Point,
     ) -> Result<TypedPlace, OutOfMemory> {
         self.derefs.clear()
-        self.to.place(self.of, place, &mut self.derefs, at)
+        return self.to.place(self.of, place, &mut self.derefs, at)?
     }
 
     fn operand(
@@ -62,7 +62,7 @@ impl Gatherer {
         at: Point,
     ) -> Result<Option<TypedPlace>, OutOfMemory> {
         // A constant's references are to the program's constant data, which outlives every region.
-        Ok(Some(self.place((operand.place() else { return Ok(None) }), at)?))
+        return Some(self.place((operand.place() else { return None }), at)?)
     }
 }
 
@@ -85,7 +85,7 @@ local fn gather(
     for given in &of.lowered.given {
         gatherer.place(given.place, Point(block: ENTRY, statement: 0))?.drop()
     }
-    Ok(gatherer.to.move())
+    return gatherer.to.move()
 }
 
 /// The regions of the type parameters a value of the type `ty` holds.
@@ -100,7 +100,7 @@ fn hidden_in(gatherer: &Gatherer, heap: Heap, ty: TyId) -> Result<Vec<RegionId>,
             }
         }
     }
-    Ok(regions.move())
+    return regions.move()
 }
 
 /// The regions that outlive others, where a value goes to a place, and the loans.
@@ -227,7 +227,6 @@ fn constrain(
             constrain_call(gatherer, heap, callee, args, dest, mir.end_of(block))?
         }
     }
-    Ok(())
 }
 
 /// `operand` goes to `place`, whose regions are `dest`.
@@ -239,14 +238,13 @@ fn relate_use(
     at: Point,
 ) -> Result<(), OutOfMemory> {
     let program = gatherer.of.program
-    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at)? else { return Ok(()) })
+    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at)? else { return })
     let to = gatherer.of.mir.place_ty(program, place)
     if asked_regions(program, ty)?.len() == asked_regions(program, to)?.len() {
         gatherer.to.relate(gatherer.of, ty, value, dest, .Covariant, at)?
     } else {
         relate_narrowed(gatherer, ty, value, to, dest, at)?
     }
-    Ok(())
 }
 
 /// A `dyn` hides the regions of what it refers to, which live as long as the
@@ -267,7 +265,7 @@ fn relate_erased(
     at: Point,
 ) -> Result<(), OutOfMemory> {
     let program = gatherer.of.program
-    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at)? else { return Ok(()) })
+    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at)? else { return })
     let taken = asked_regions(program, gatherer.of.mir.place_ty(program, place))?
     hide(gatherer, heap, ty, dest, taken, at)?
     let from = program.pointee(ty)
@@ -314,7 +312,6 @@ fn relate_erased(
             gatherer.to.outlives(long, reference, at)?
         }
     }
-    Ok(())
 }
 
 /// `statement` makes a value of the type `ty`, whose regions are `dest`, of `fields`.
@@ -351,7 +348,6 @@ fn relate_fields(
         }
         join_same(gatherer, gatherer.of.same.of_call(def, args), &regions, at)?
     }
-    Ok(())
 }
 
 /// What a pointer points to has the regions it had through the reference
@@ -365,7 +361,7 @@ fn relate_pointer(
     at: Point,
 ) -> Result<(), OutOfMemory> {
     let program = gatherer.of.program
-    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at)? else { return Ok(()) })
+    let TypedPlace(ty:, regions: value) = (gatherer.operand(operand, at)? else { return })
     let (pointee:, value:) = match program.types[ty] {
         .Ref(pointee:, ..) => (pointee:, value: value.inner()),
         .Ptr(pointee:, ..) => (pointee:, value:),
@@ -375,7 +371,7 @@ fn relate_pointer(
         .Ptr(mutability: .Shared, ..) => Variance.Covariant,
         _ => .Invariant,
     }
-    gatherer.to.relate(gatherer.of, pointee, value, dest, variance, at)
+    gatherer.to.relate(gatherer.of, pointee, value, dest, variance, at)?
 }
 
 /// `holder = &lent`, whose regions are `dest`: a loan whose region outlives the
@@ -391,7 +387,7 @@ fn lend(
 ) -> Result<TypedPlace, OutOfMemory> {
     let before_pointer = gatherer.of.mir.before_pointer(gatherer.of.program, lent)
     if before_pointer is Some(_) && borrow != .Matched {
-        return gatherer.place(lent, at)
+        return gatherer.place(lent, at)?
     }
     let steps = before_pointer else gatherer.of.mir.projection(lent).len()
     let region = gatherer.to.add()
@@ -417,7 +413,7 @@ fn lend(
             break
         }
     }
-    Ok(TypedPlace(ty:, regions: inner))
+    return TypedPlace(ty:, regions: inner)
 }
 
 /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`, of
@@ -438,7 +434,6 @@ fn hide(
             }
         }
     }
-    Ok(())
 }
 
 /// The closure of the type `closure`, whose captures have the regions `captured`, is taken as the
@@ -463,13 +458,12 @@ fn tie_given(
         _ => panic("a closure is taken as a `fn`"),
     }
     // One whose body is wrong has none.
-    let facts = closures.get(&def) else { return Ok(()) }
+    let facts = closures.get(&def) else { return }
     for ClosureTie(long:, short:) in &facts.ties {
         let long = region_of(gatherer, *long, captured, dest, given)
         let short = region_of(gatherer, *short, captured, dest, given)
         gatherer.to.outlives(long, short, at)?
     }
-    Ok(())
 }
 
 /// The region that stands for `region` where a closure, whose captures have the regions
@@ -538,8 +532,7 @@ fn relate_narrowed(
         let short = gatherer.to.regions.nth(dest, short)
         gatherer.to.relate_one(long, short, variance, at)?
         nth += 1
-        Ok(())
-    })
+    })?
 }
 
 /// Holds the regions of a call to what the signature states of them.
@@ -582,7 +575,7 @@ fn constrain_call(
             )
         },
         // Nothing C returns is held to what it is given.
-        .Pointer(..) => return Ok(()),
+        .Pointer(..) => return,
         .Instance(..) | .Virtual(..) => panic("a body is checked as it is lowered"),
     }
     // The effects that a `fn` uses are passed after what its type writes.
@@ -592,7 +585,7 @@ fn constrain_call(
         for arg in args {
             gatherer.operand(*arg, at)?.drop()
         }
-        return Ok(())
+        return
     }
     mut found = Vec<Option<TypedPlace>>.new(heap)
     for arg in args {
@@ -626,7 +619,6 @@ fn constrain_call(
     }
     gatherer.contract = scratch.move()
     gatherer.stated = stated.move()
-    Ok(())
 }
 
 fn signed_value(
@@ -636,7 +628,7 @@ fn signed_value(
     regions: PlaceRegions,
 ) -> Result<SignedValue, OutOfMemory> {
     let hidden = hidden_in(gatherer, heap, ty)?
-    Ok(SignedValue(ty:, regions: gatherer.to.regions.listed(regions), hidden: hidden.move()))
+    return SignedValue(ty:, regions: gatherer.to.regions.listed(regions), hidden: hidden.move())
 }
 
 /// Gives each generic argument of a call regions of the call's own.
@@ -650,7 +642,6 @@ fn group_args(gatherer: &mut Gatherer, heap: Heap, generics: ArgsId) -> Result<(
         let regions = (0..count).map(|_| gatherer.to.add()).collect(heap)?
         gatherer.groups.push(ArgRegions(arg: *arg, regions: regions.move(), hidden: hidden.move()))?
     }
-    Ok(())
 }
 
 /// Relates each region of a `fn`'s result that is the same at each call, `results` those of
@@ -667,7 +658,7 @@ fn relate_given(
     let TypedPlace(ty:, regions: called) = (gatherer.operand(
         gatherer.of.mir.operands(args)[0],
         at,
-    )? else { return Ok(()) })
+    )? else { return })
     let first = match program.types[ty] {
         .Ref(..) => 2_usize,
         _ => 1,
@@ -686,7 +677,7 @@ fn relate_given(
     }
     let given = &program.types.positions[fn_ty.given_params]
     if given.is_empty() {
-        return Ok(())
+        return
     }
     let params = &program.types.lists[fn_ty.params]
     mut next = 0_usize
@@ -708,7 +699,6 @@ fn relate_given(
             gatherer.to.relate_one(long, short, variances[position - start], at)?
         }
     }
-    Ok(())
 }
 
 /// Has each of `regions` that `same` says is one with another, or with constant data, live as long
@@ -728,5 +718,4 @@ fn join_same(
     for region in &same.constant {
         gatherer.to.outlives(regions[region.index()], CONSTANT, at)?
     }
-    Ok(())
 }

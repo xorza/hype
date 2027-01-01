@@ -61,6 +61,6 @@ impl Section {
         file.put_u32(self.offset)?
         // No relocations and no line numbers, and none of either.
         file.pad_to(end + 28)?
-        file.put_u32(self.flags)
+        file.put_u32(self.flags)?
     }
 }

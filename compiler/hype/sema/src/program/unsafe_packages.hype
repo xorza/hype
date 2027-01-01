@@ -30,5 +30,4 @@ pub fn hold_to_own_words(program: &mut Program) -> Result<(), OutOfMemory> {
     for error in errors.move() {
         program.report(error)?.drop()
     }
-    Ok(())
 }

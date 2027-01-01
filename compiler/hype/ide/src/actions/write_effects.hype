@@ -47,7 +47,7 @@ pub fn write_effect(
         (at: ast.tokens().span(text, before).end(), text: String.from(heap, "{${name}}")?)
     }
     rewrite.put(Span.new(at, at), put.move())?
-    rewrite.name(used)
+    rewrite.name(used)?
 }
 
 /// Names `effects` in the call at `at`, after those that it names.
@@ -79,7 +79,6 @@ pub fn write_call_effects(
         })
         .end()
     rewrite.put(Span.new(end, end), put.move())?
-    Ok(())
 }
 
 /// The first token of the kind `kind` from `from` on, which is there.

@@ -38,7 +38,7 @@ local fn check_kept_pointers(
     let mir = borrowck.of.mir
     let has_pointer = mir.statements.iter().any(|one| *one is .Assign(value: .Pointer(_), ..))
     if !has_pointer {
-        return Ok(())
+        return
     }
     mut kept = KeptPointers(
         borrowck:,
@@ -69,7 +69,6 @@ local fn check_kept_pointers(
             errors.push(kept_past_end(borrowck, at, *loan))?
         }
     }
-    Ok(())
 }
 
 impl KeptPointers {
@@ -85,7 +84,6 @@ impl KeptPointers {
             .StorageDead(local) => self.end(local, at),
             .StorageLive(_) | .Deinit(_) => { },
         }
-        Ok(())
     }
 
     fn assign(self: &mut Self, place: Place, value: Rvalue) -> Result<(), OutOfMemory> {
@@ -133,7 +131,6 @@ impl KeptPointers {
         if value is .Ref(place: of, ..) | .Own(place: of, ..) | .Discriminant(of) {
             self.use_local(of.local)
         }
-        Ok(())
     }
 
     /// The reference `to` leads to what `from` does.
@@ -151,7 +148,6 @@ impl KeptPointers {
         if !is_known {
             self.held.push(Held(holder:, loan:, is_ended: false, left: None, kept: None))?
         }
-        Ok(())
     }
 
     /// `to` holds what `from` does.
@@ -161,7 +157,6 @@ impl KeptPointers {
                 self.hold(to, self.held[nth].loan)?
             }
         }
-        Ok(())
     }
 
     fn read(self: &mut Self, operand: Operand) {

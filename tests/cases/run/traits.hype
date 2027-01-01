@@ -76,7 +76,7 @@ impl<I: Iterator> Paired for I {
 
     fn second(self: &mut Self) -> Option<I.Item> {
         self.next().drop()
-        self.next()
+        return self.next()
     }
 }
 
@@ -95,7 +95,7 @@ fn second_of<P: Paired>(from: &mut P) -> P.Out {
 }
 
 fn given<I: Iterator>(from: &mut I) -> Option<I.Item> {
-    second_of(from)
+    return second_of(from)
 }
 
 // 9, the larger; 1 and 0, two sums that differ and two that do not; 7 from a pair copied;

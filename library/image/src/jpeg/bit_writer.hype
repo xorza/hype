@@ -22,7 +22,6 @@ impl<A: Alloc> BitWriter<A> {
         if self.count >= 32 {
             self.put_word()?
         }
-        Ok(())
     }
 
     fn put_word(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -35,12 +34,11 @@ impl<A: Alloc> BitWriter<A> {
         word.put_be(&mut bytes)
         if is_plain {
             self.file.push_all(&bytes)?
-            return Ok(())
+            return
         }
         for byte in &bytes {
             self.put_byte(*byte)?
         }
-        Ok(())
     }
 
     /// A 0 follows what would be the start of a marker.
@@ -49,7 +47,6 @@ impl<A: Alloc> BitWriter<A> {
         if byte == 0xff {
             self.file.push(0)?
         }
-        Ok(())
     }
 
     /// Fills the last byte with ones, and gives the file.
@@ -61,6 +58,6 @@ impl<A: Alloc> BitWriter<A> {
             writer.held <<= 8
             writer.count -= min(writer.count, 8)
         }
-        Ok(writer.file.move())
+        return writer.file.move()
     }
 }

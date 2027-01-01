@@ -33,7 +33,6 @@ impl<A: Alloc> JsonSink<A> {
             into.truncate(len)
             fail .NotFinite
         }
-        Ok(())
     }
 
     fn number<T: Show>(self: &mut Self, value: T) {

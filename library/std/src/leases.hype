@@ -63,7 +63,7 @@ impl<@must_close T, A: Alloc> Leases<T, A> {
             places.list.len() < self.count_max && places.list.push(place.cast()) is Ok(_)
         })
         if has_room {
-            Ok(unsafe { self.lease(place) })
+            return unsafe { self.lease(place) }
         } else {
             fail unsafe { ended(self.alloc, place) }
         }
@@ -86,7 +86,7 @@ impl<@must_close T, A: Alloc> Leases<T, A> {
             }
             None
         })
-        found.map(|place| unsafe { self.lease(place) })
+        return found.map(|place| unsafe { self.lease(place) })
     }
 
     /// Takes out, of the values that nobody has a lease of, the first of the least `key`. One whose `key` is `None` is not taken.
@@ -112,7 +112,7 @@ impl<@must_close T, A: Alloc> Leases<T, A> {
             places.free_count -= 1
             Some(place)
         })
-        found.map(|place| unsafe { ended(self.alloc, place) })
+        return found.map(|place| unsafe { ended(self.alloc, place) })
     }
 
     /// How many values nobody has a lease of, of which `take` takes one where its `key` is some.
@@ -167,7 +167,7 @@ impl<@must_close T, A: Alloc> Lease<T, A> {
             }
             (*place).is_retired
         })
-        if is_over { Some(unsafe { ended(alloc, place) }) } else { None }
+        return if is_over { Some(unsafe { ended(alloc, place) }) } else { None }
     }
 }
 
@@ -305,7 +305,7 @@ test "who asks for a value is told how many have it" fn(heap: Heap) {
     mut count = 0_u32
     let none: Option<Door> = doors.take(|_| {
         count += 1
-        if count > 2 { Some(count) } else { None }
+        return if count > 2 { Some(count) } else { None }
     })
     if none.move() is Some(door) {
         door.move().end()

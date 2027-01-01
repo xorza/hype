@@ -74,13 +74,13 @@ impl Cache {
         let root = root(heap)?
         of_path(heap, &root, Fs.make_folders(&root))?
         let real = of_path(heap, &root, Fs.real_path(heap, &root))?
-        Ok(Cache(heap:, root: real.move()))
+        return Cache(heap:, root: real.move())
     }
 
     /// What the compiler made.
     export fn made{Fs}(self: &Self) -> Result<MadeStore, LoadError> {
         let folder = join(self.heap, &self.root, MADE)?
-        Ok(MadeStore.new(self.heap, folder.move(), self.limit()?))
+        return MadeStore.new(self.heap, folder.move(), self.limit()?)
     }
 
     /// Keeps as much of what the compiler makes as `limit` from now on, for every project.
@@ -89,18 +89,18 @@ impl Cache {
         let text = String.from(self.heap, "${limit.bytes}\n")?
         let written = whole_file.write(self.heap, &place, text.as_str().as_bytes(), .Write)
         of_path(self.heap, &place, written.move())?.drop()
-        of_path(self.heap, &self.root, self.made()?.trim())
+        of_path(self.heap, &self.root, self.made()?.trim())?
     }
 
     /// The limit of what the compiler makes, or as much as ccache keeps where none was set.
     fn limit{Fs}(self: &Self) -> Result<ByteSize, LoadError> {
         let place = join(self.heap, &self.root, LIMIT)?
-        match Fs.read_text(self.heap, &place) {
+        return match Fs.read_text(self.heap, &place) {
             Ok(text) => match u64.parse(text.as_str().strip_suffix("\n") else "") {
-                Ok(bytes) => Ok(ByteSize(bytes:)),
+                Ok(bytes) => ByteSize(bytes:),
                 Err(_) => fail .CacheLimit(place.move()),
             },
-            Err(.NotFound) => Ok(DEFAULT_LIMIT),
+            Err(.NotFound) => DEFAULT_LIMIT,
             Err(cause) => fail LoadError.of_io(place.move(), cause),
         }
     }
@@ -112,7 +112,7 @@ impl Cache {
             let folder = join(self.heap, &self.root, kind.folder())?
             size += size_of(self.heap, &folder, 0)?
         }
-        Ok(ByteSize(bytes: size))
+        return ByteSize(bytes: size)
     }
 
     /// What a repository holds whose hash is `hash`, where it is here.
@@ -122,7 +122,7 @@ impl Cache {
         // Before its list is read: another run may move the whole folder there at any moment, so a list that was not there says nothing
         // of a folder that is there after.
         if !exists(heap, &folder)? {
-            return Ok(None)
+            return None
         }
         let place = join(heap, &folder, LIST)?
         let bytes = match Fs.read_all(heap, &place) {
@@ -130,8 +130,8 @@ impl Cache {
             Err(.NotFound) => Vec.new(heap),
             Err(cause) => fail LoadError.of_io(place.move(), cause),
         }
-        match ContentList.read(heap, bytes.move(), hash)? {
-            Some(list) => Ok(Some(Kept(folder: folder.move(), list: list.move()))),
+        return match ContentList.read(heap, bytes.move(), hash)? {
+            Some(list) => Some(Kept(folder: folder.move(), list: list.move())),
             None => fail .Changed(path: place.move(), folder: folder.move()),
         }
     }
@@ -156,7 +156,7 @@ impl Cache {
         self.write(&join(heap, &new, LIST)?, list.text.as_str().as_bytes())?
         let name = list.hash.digits(heap)?
         self.keep(&new, .Repository, &name)?
-        Ok(self.place(.Repository, &name)?)
+        return self.place(.Repository, &name)?
     }
 
     /// The folder of the library this compiler holds, whose [`library_hash`] is `hash`. It is written where it is
@@ -170,14 +170,14 @@ impl Cache {
             assert(list.hash == hash)
             self.with_scratch(|scratch| self.keep_files(scratch, &list, &files))?.drop()
         }
-        Ok(folder.move())
+        return folder.move()
     }
 
     /// The commit that the tag of `origin` named when what it holds was fetched, where that is known. A tag may be moved, so
     /// it is of what it held too.
     pub fn commit{Fs}(self: &Self, origin: &Origin) -> Result<Option<CommitId>, OutOfMemory> {
         let name = self.tag_name(&origin.repository, origin.at, origin.hash)?
-        Ok(CommitId.new(&(self.text(.Commit, &name)? else { return Ok(None) })))
+        return CommitId.new(&(self.text(.Commit, &name)? else { return None }))
     }
 
     pub fn keep_commit{Fs}(
@@ -189,7 +189,7 @@ impl Cache {
         commit: CommitId,
     ) -> Result<(), LoadError> {
         let name = self.tag_name(repository, tag, hash)?
-        self.keep_text(scratch, .Commit, &name, &String.from(self.heap, commit)?)
+        self.keep_text(scratch, .Commit, &name, &String.from(self.heap, commit)?)?
     }
 
     /// Whether `commit` has `other` in its history, where it was asked before. It never changes.
@@ -199,11 +199,11 @@ impl Cache {
         other: CommitId,
     ) -> Result<Option<bool>, OutOfMemory> {
         let name = String.from(self.heap, "${commit}-${other}")?
-        let text = self.text(.History, &name)? else { return Ok(None) }
+        let text = self.text(.History, &name)? else { return None }
         if text.as_str() == YES {
-            return Ok(Some(true))
+            return Some(true)
         }
-        Ok(if text.as_str() == NO { Some(false) } else { None })
+        return if text.as_str() == NO { Some(false) } else { None }
     }
 
     pub fn keep_history{Fs}(
@@ -214,7 +214,7 @@ impl Cache {
         holds: bool,
     ) -> Result<(), LoadError> {
         let name = String.from(self.heap, "${commit}-${other}")?
-        self.keep_text(scratch, .History, &name, if holds { YES } else { NO })
+        self.keep_text(scratch, .History, &name, if holds { YES } else { NO })?
     }
 
     /// Runs `work` with a new folder of the cache that no other run writes to, and takes it away after.
@@ -226,25 +226,25 @@ impl Cache {
         let done = work(&scratch)
         // What stays is no more than room taken.
         Fs.remove_all(self.heap, &scratch).drop()
-        done.move()
+        return done.move()?
     }
 
     fn scratch{Clock, Fs}(self: &Self) -> Result<String, LoadError> {
         let above = join(self.heap, &self.root, SCRATCHES)?
         of_path(self.heap, &above, Fs.make_folders(&above))?
         whole_file.sweep_scratch(self.heap, &above, SCRATCH_AGE_S)?
-        of_path(self.heap, &above, whole_file.make_scratch(self.heap, &above))
+        return of_path(self.heap, &above, whole_file.make_scratch(self.heap, &above))?
     }
 
     fn write{Fs}(self: &Self, at: &Str, bytes: &[u8]) -> Result<(), LoadError> {
-        of_path(self.heap, at, Fs.write_all(at, bytes))
+        of_path(self.heap, at, Fs.write_all(at, bytes))?
     }
 
     /// What a small file holds, where there is one: one that cannot be read is asked for again.
     fn text{Fs}(self: &Self, kind: CacheKind, name: &Str) -> Result<Option<String>, OutOfMemory> {
-        match Fs.read_text(self.heap, &self.place(kind, name)?) {
-            Ok(text) => Ok(Some(text.move())),
-            Err(_) => Ok(None),
+        return match Fs.read_text(self.heap, &self.place(kind, name)?) {
+            Ok(text) => Some(text.move()),
+            Err(_) => None,
         }
     }
 
@@ -257,7 +257,7 @@ impl Cache {
     ) -> Result<(), LoadError> {
         let new = join(self.heap, scratch, kind.folder())?
         self.write(&new, text.as_bytes())?
-        self.keep(&new, kind, name)
+        self.keep(&new, kind, name)?
     }
 
     /// Moves `new` to its place, unless another run has put the same there.
@@ -266,13 +266,13 @@ impl Cache {
         of_path(self.heap, &folder, Fs.make_folders(&folder))?
         let place = join(self.heap, &folder, name)?
         match Fs.rename(new, &place) {
-            Ok(_) | Err(.AlreadyExists) => Ok(()),
+            Ok(_) | Err(.AlreadyExists) => { },
             Err(cause) => fail LoadError.of_io(place.move(), cause),
         }
     }
 
     fn place(self: &Self, kind: CacheKind, name: &Str) -> Result<String, OutOfMemory> {
-        String.from(self.heap, "${self.root}/${kind.folder()}/${name}")
+        return String.from(self.heap, "${self.root}/${kind.folder()}/${name}")?
     }
 
     fn tag_name(
@@ -282,13 +282,13 @@ impl Cache {
         hash: ContentHash,
     ) -> Result<String, OutOfMemory> {
         let asked = String.from(self.heap, "${*repository}\n${tag} ${hash}")?
-        String.from(self.heap, hex.of(&digest(asked.as_str().as_bytes())))
+        return String.from(self.heap, hex.of(&digest(asked.as_str().as_bytes())))?
     }
 }
 
 /// The hash of the library this compiler holds, which is worked out from all of its text.
 export fn library_hash(heap: Heap) -> Result<ContentHash, OutOfMemory> {
-    Ok(ContentList.of(heap, &library_contents(heap)?)?.hash)
+    return ContentList.of(heap, &library_contents(heap)?)?.hash
 }
 
 fn library_contents(heap: Heap) -> Result<Vec<ContentFile>, OutOfMemory> {
@@ -297,14 +297,14 @@ fn library_contents(heap: Heap) -> Result<Vec<ContentFile>, OutOfMemory> {
         let bytes = Vec.from_slice(heap, file.text.as_bytes())?
         contents.push(ContentFile(path: String.from(heap, file.path)?, bytes: bytes.move()))?
     }
-    Ok(contents.move())
+    return contents.move()
 }
 
 /// The names of what `folder` holds, and none of what another run took away meanwhile.
 fn list{Fs}(heap: Heap, folder: &Str) -> Result<Vec<String>, LoadError> {
     let entries = match Fs.list(heap, folder) {
         Ok(entries) => entries.move(),
-        Err(.NotFound) => return Ok(Vec.new(heap)),
+        Err(.NotFound) => return Vec.new(heap),
         Err(cause) => fail LoadError.of_io(String.from(heap, folder)?, cause),
     }
     mut kept = Vec<String>.new(heap)
@@ -312,7 +312,7 @@ fn list{Fs}(heap: Heap, folder: &Str) -> Result<Vec<String>, LoadError> {
         let entry = entry.move() catch _ { continue }
         kept.push(entry.name.move())?
     }
-    Ok(kept.move())
+    return kept.move()
 }
 
 /// The room of a file, or of all that a folder holds.
@@ -322,17 +322,17 @@ fn size_of{Fs}(heap: Heap, path: &Str, depth: usize) -> Result<u64, LoadError> {
     }
     let info = match Fs.info(path) {
         Ok(info) => info,
-        Err(.NotFound) => return Ok(0),
+        Err(.NotFound) => return 0,
         Err(cause) => fail LoadError.of_io(String.from(heap, path)?, cause),
     }
     if info.kind != .Folder {
-        return Ok(ByteSize.on_disk(info.size).bytes)
+        return ByteSize.on_disk(info.size).bytes
     }
     mut size = 0_u64
     for name in list(heap, path)? {
         size += size_of(heap, &join(heap, path, &name)?, depth + 1)?
     }
-    Ok(size)
+    return size
 }
 
 comptime YES: &Str = "yes"
@@ -342,12 +342,12 @@ comptime NO: &Str = "no"
 fn root{Env}(heap: Heap) -> Result<String, LoadError> {
     match Env.var(CACHE_VARIABLE) {
         Ok(None | Some("")) => { },
-        Ok(Some(folder)) => return Ok(String.from(heap, folder)?),
+        Ok(Some(folder)) => return String.from(heap, folder)?,
         Err(.OutOfMemory) => fail .OutOfMemory,
         Err(_) => fail .Variable(String.from(heap, CACHE_VARIABLE)?),
     }
-    match Folder.Cache.of{Env}(heap, "hype") {
-        Ok(folder) => Ok(folder.move()),
+    return match Folder.Cache.of{Env}(heap, "hype") {
+        Ok(folder) => folder.move(),
         Err(error) => fail .NoCache(String.from(heap, error)?),
     }
 }

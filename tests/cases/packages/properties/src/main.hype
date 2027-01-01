@@ -21,7 +21,7 @@ enum Sum {
 impl Sum {
     /// What it comes to, wrapping: `None` where it divides by none.
     fn total(self: &Self) -> Option<i32> {
-        match self {
+        return match self {
             .Number(value) => Some(*value),
             .Add(left:, right:) => Some(left.total()?.wrapping_add(right.total()?)),
             .Divide(left:, right:) => {
@@ -127,7 +127,7 @@ struct Five { }
 impl Made for Five {
     fn made{Random}(heap: Heap) -> Result<Self, OutOfMemory> {
         while Random.below(6_u8) != 5 { }
-        Ok(Five())
+        return Five()
     }
 }
 

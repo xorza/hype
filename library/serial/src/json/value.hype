@@ -26,7 +26,7 @@ export enum Json {
 impl Json {
     /// What the member `name` of an object is. `None` where it has none, or is no object.
     export fn get(self: &Self, name: &Str) -> Option<&Json> {
-        match self {
+        return match self {
             .Object(members) => members.get(name),
             _ => None,
         }
@@ -41,10 +41,10 @@ impl JsonNumber {
     /// The number that `text` is by the rules of JSON: `-1.5e3`, and not `+1`, `.5` or `inf`.
     export fn parse(heap: Heap, text: &Str) -> Result<Option<JsonNumber>, OutOfMemory> {
         mut source = JsonSource.new(heap, text, .Refused)
-        match whole_number(&mut source) {
-            Ok(text) => Ok(Some(JsonNumber(text: text.move()))),
+        return match whole_number(&mut source) {
+            Ok(text) => Some(JsonNumber(text: text.move())),
             Err(error) if error.kind() == .OutOfMemory => fail OutOfMemory(),
-            Err(_) => Ok(None),
+            Err(_) => None,
         }
     }
 
@@ -83,22 +83,22 @@ impl Encode for JsonNumber {
 fn whole_number(source: &mut JsonSource) -> Result<String, ReadError> {
     let text = source.digits()?
     source.finish()?
-    Ok(text.move())
+    return text.move()
 }
 
 impl Decode for JsonNumber {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let at = from.at()
         let text = from.digits()?
-        Ok(JsonNumber.parse(from.heap(), &text)? else {
+        return JsonNumber.parse(from.heap(), &text)? else {
             fail ReadError.new(from.heap(), .Malformed, at)
-        })
+        }
     }
 }
 
 impl Shaped for JsonNumber {
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
-        to.plain(.Text)
+        return to.plain(.Text)?
     }
 }
 
@@ -120,14 +120,14 @@ impl Encode for Json {
 
 impl Decode for Json {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        match from.json() {
-            Some(json) => json.move(),
-            None => Self.decode_fields(from),
+        return match from.json() {
+            Some(json) => json.move()?,
+            None => Self.decode_fields(from)?,
         }
     }
 
     fn where_missing(_heap: Heap) -> Result<Option<Self>, OutOfMemory> {
-        Ok(Some(.Null))
+        return Some(.Null)
     }
 
     fn is_like_none() -> bool {

@@ -101,5 +101,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${word} ${le32(&bytes[4..])}")
     // The last bytes of the list.
     Out.print("${le64(&bytes[24..])} ${be32(&bytes[28..])} ${be16(&bytes[30..])}")
-    Ok(())
 }

@@ -55,7 +55,7 @@ comptime HELLO_SERIAL = 1_u32
 impl Portal {
     /// None where the person has no bus.
     pub fn open(heap: Heap) -> Result<Option<Portal>, OutOfMemory> {
-        Ok(Some(Portal.over(heap, (Connection.open(heap)? else { return Ok(None) }))?))
+        return Some(Portal.over(heap, (Connection.open(heap)? else { return None }))?)
     }
 
     fn over(heap: Heap, bus: Connection) -> Result<Portal, OutOfMemory> {
@@ -86,15 +86,13 @@ impl Portal {
             ),
             &body.bytes,
         )?
-        Ok(
-            Portal(
-                heap:,
-                bus: bus.move(),
-                name: None,
-                version_asked:,
-                has_files: None,
-                asked: Vec.new(heap),
-            ),
+        return Portal(
+            heap:,
+            bus: bus.move(),
+            name: None,
+            version_asked:,
+            has_files: None,
+            asked: Vec.new(heap),
         )
     }
 
@@ -106,7 +104,7 @@ impl Portal {
     }
 
     pub fn watch(self: &Self, files: &mut Vec<pollfd>) -> Result<(), OutOfMemory> {
-        files.push(self.bus.watch())
+        files.push(self.bus.watch())?
     }
 
     /// Whether the desktop has dialogs, for which it is waited until `end_ns` the first time that this is asked.
@@ -159,7 +157,7 @@ impl Portal {
         )
         self.asked.reserve(1)?
         let serial = self.bus.call(&method, &body.bytes)?
-        self.asked.push(Asked(window:, serial:, path: path.move(), exported:))
+        self.asked.push(Asked(window:, serial:, path: path.move(), exported:))?
     }
 
     /// Takes away the dialog of a window that is closed.
@@ -209,7 +207,6 @@ impl Portal {
                 _ => { },
             }
         }
-        Ok(())
     }
 }
 
@@ -239,7 +236,7 @@ fn finish_all(heap: Heap, asked: &mut Vec<Asked>, events: &mut EventQueue) {
 fn request_path(heap: Heap, name: &Str, token: &Str) -> Result<String, OutOfMemory> {
     let sender = name.strip_prefix(':') else name
     let sender = sender.replace(heap, '.', "_")?
-    String.from(heap, "${DESKTOP_PATH}/request/${sender}/${token}")
+    return String.from(heap, "${DESKTOP_PATH}/request/${sender}/${token}")?
 }
 
 fn body_of(
@@ -289,7 +286,7 @@ fn body_of(
         body.end(filters)
     }
     body.end(options)
-    Ok(body.move())
+    return body.move()
 }
 
 fn write_filter(heap: Heap, body: &mut Writer, filter: &FileFilter) -> Result<(), OutOfMemory> {
@@ -318,12 +315,11 @@ fn write_filter(heap: Heap, body: &mut Writer, filter: &FileFilter) -> Result<()
         body.text(&pattern)?
     }
     body.end(patterns)
-    Ok(())
 }
 
 fn text_of(heap: Heap, body: &Body) -> Result<Option<String>, OutOfMemory> {
-    mut reader = body.read("s") else { return Ok(None) }
-    Ok(Some(String.from(heap, (reader.text() else { return Ok(None) }))?))
+    mut reader = body.read("s") else { return None }
+    return Some(String.from(heap, (reader.text() else { return None }))?)
 }
 
 /// 0 where it says none.
@@ -348,7 +344,7 @@ fn chosen(heap: Heap, body: &Body) -> Result<Vec<String>, OutOfMemory> {
     if read_chosen(heap, body, &mut paths)? is None {
         paths.clear()
     }
-    Ok(paths.move())
+    return paths.move()
 }
 
 fn read_chosen(
@@ -356,25 +352,25 @@ fn read_chosen(
     body: &Body,
     paths: &mut Vec<String>,
 ) -> Result<Option<()>, OutOfMemory> {
-    mut reader = body.read("ua{sv}") else { return Ok(None) }
-    let is_done = (reader.number() else { return Ok(None) }) == 0
-    let end = reader.list(8) else { return Ok(None) }
+    mut reader = body.read("ua{sv}") else { return None }
+    let is_done = (reader.number() else { return None }) == 0
+    let end = reader.list(8) else { return None }
     while is_done && reader.is_before(end) {
-        (reader.align(8) else { return Ok(None) })
-        let name = reader.text() else { return Ok(None) }
-        let types = reader.signature() else { return Ok(None) }
+        (reader.align(8) else { return None })
+        let name = reader.text() else { return None }
+        let types = reader.signature() else { return None }
         if name == "uris" && types == "as" {
-            let uris_end = reader.list(4) else { return Ok(None) }
+            let uris_end = reader.list(4) else { return None }
             while reader.is_before(uris_end) {
-                if path_of(heap, (reader.text() else { return Ok(None) }))? is Some(path) {
+                if path_of(heap, (reader.text() else { return None }))? is Some(path) {
                     paths.push(path.move())?
                 }
             }
         } else {
-            (reader.skip(types) else { return Ok(None) })
+            (reader.skip(types) else { return None })
         }
     }
-    Ok(Some(()))
+    return Some(())
 }
 
 @when(test)
@@ -402,7 +398,7 @@ fn write_answer(
     writer.end(fields)
     writer.align(8)?
     out.push_all(&writer.bytes)?
-    Ok(out.push_all(&body.bytes)?)
+    out.push_all(&body.bytes)?
 }
 
 test "a desktop that says nothing is waited for once, and is believed once it speaks"

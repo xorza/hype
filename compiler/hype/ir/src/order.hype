@@ -72,6 +72,5 @@ impl Order {
         }
         let old = replace(&mut function.blocks, replace(&mut self.blocks, Table.new(self.heap)))
         self.blocks = old.move()
-        Ok(())
     }
 }

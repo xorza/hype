@@ -37,11 +37,11 @@ impl PadDevices {
         // It is watched first, so none that comes meanwhile is missed.
         mut devices = PadDevices(
             heap:,
-            folder: (watched() else { return Ok(None) }),
+            folder: (watched() else { return None }),
             open: Vec.new(heap),
         )
         devices.find_all(pads, events)?
-        Ok(Some(devices.move()))
+        return Some(devices.move())
     }
 
     pub fn watch(self: &Self, files: &mut Vec<pollfd>) -> Result<(), OutOfMemory> {
@@ -49,7 +49,6 @@ impl PadDevices {
         for device in &self.open {
             files.push(pollfd(fd: device.file.number, events: system.POLLIN))?
         }
-        Ok(())
     }
 
     /// Reads what there is, of a gamepad before what comes in its place.
@@ -65,7 +64,7 @@ impl PadDevices {
             }
             is_there
         })
-        self.read_folder(pads, events)
+        self.read_folder(pads, events)?
     }
 
     fn read_folder(
@@ -78,7 +77,7 @@ impl PadDevices {
             let start: *mut u8 = news.as_mut_slice().as_mut_ptr().cast()
             let count = unsafe { system.read(self.folder.number, start, NEWS_LEN * 8) }
             if count <= 0 {
-                return Ok(())
+                return
             }
             mut at = 0_usize
             while at < usize.from(count) {
@@ -101,14 +100,13 @@ impl PadDevices {
         events: &mut EventQueue,
     ) -> Result<(), OutOfMemory> {
         unsafe {
-            let folder = evdev.opendir(FOLDER.as_bytes().as_ptr()) else { return Ok(()) }
+            let folder = evdev.opendir(FOLDER.as_bytes().as_ptr()) else { return }
             while evdev.readdir(folder) is Some(entry) {
                 let name: *u8 = (&(*entry).d_name).as_slice().as_ptr()
                 self.find(text(name), pads, events)?
             }
             evdev.closedir(folder).drop()
         }
-        Ok(())
     }
 
     /// Opens the device of this name, where it is a gamepad that is not open yet and the system lets the person have it. A new one is
@@ -119,15 +117,14 @@ impl PadDevices {
         pads: &mut Pads,
         events: &mut EventQueue,
     ) -> Result<(), OutOfMemory> {
-        let number = name.strip_prefix("event") else { return Ok(()) }
-        let number = u32.parse(number) catch _ { return Ok(()) }
+        let number = name.strip_prefix("event") else { return }
+        let number = u32.parse(number) catch _ { return }
         if self.open.iter().any(|it| it.number == number) {
-            return Ok(())
+            return
         }
         if Device.open(self.heap, number, pads, events)? is Some(device) {
             self.open.push(device.move())?
         }
-        Ok(())
     }
 }
 
@@ -143,7 +140,7 @@ fn watched() -> Option<File> {
         if evdev.inotify_add_watch(folder.number, FOLDER.as_bytes().as_ptr(), news) < 0 {
             return None
         }
-        Some(folder.move())
+        return Some(folder.move())
     }
 }
 
@@ -169,17 +166,17 @@ impl Device {
         let how = evdev.O_RDONLY | system.O_NONBLOCK | system.O_CLOEXEC
         let file = File(number: unsafe { evdev.open(path.as_str().as_bytes().as_ptr(), how) })
         if file.number < 0 {
-            return Ok(None)
+            return None
         }
         let has = unsafe { abilities(file.number) }
         if !has.is_gamepad() {
-            return Ok(None)
+            return None
         }
         mut raw = Raw()
         unsafe { read_state(file.number, &mut raw) }
         let layout = PadLayout.new(&has)
         let id = pads.plug(unsafe { name_of(heap, file.number)? }, &layout.read(&raw), events)?
-        Ok(Some(Device(id:, number:, file: file.move(), layout:, raw:, has_lost: false)))
+        return Some(Device(id:, number:, file: file.move(), layout:, raw:, has_lost: false))
     }
 
     /// Whether it is still there.
@@ -254,16 +251,16 @@ unsafe fn axis_of(file: i32, axis: u16) -> Option<input_absinfo> {
     mut about = input_absinfo()
     let at: *mut input_absinfo = &mut about
     if unsafe { evdev.ioctl(file, evdev.EVIOCGABS(axis), at.cast()) } < 0 {
-        None
+        return None
     } else {
-        Some(about)
+        return Some(about)
     }
 }
 
 unsafe fn name_of(heap: Heap, file: i32) -> Result<String, OutOfMemory> {
     mut name = Array<u8, NAME_LEN>.filled(0)
-    Ok(unsafe {
+    return unsafe {
         evdev.ioctl(file, evdev.EVIOCGNAME(NAME_LEN - 1), name.as_mut_slice().as_mut_ptr()).drop()
         String.from(heap, text(name.as_slice().as_ptr()))?
-    })
+    }
 }

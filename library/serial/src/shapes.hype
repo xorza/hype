@@ -36,27 +36,27 @@ impl<A: Alloc> Shapes<A> {
             self.nodes.push(node)?
             self.nodes.len() - 1
         }
-        Ok(Shape(at:))
+        return Shape(at:)
     }
 
     pub fn plain(self: &mut Self, form: Form) -> Result<Shape, OutOfMemory> {
-        self.add(.Plain(form))
+        return self.add(.Plain(form))?
     }
 
     pub fn maybe(self: &mut Self, of: Shape) -> Result<Shape, OutOfMemory> {
-        self.add(.Maybe(of.at))
+        return self.add(.Maybe(of.at))?
     }
 
     pub fn list(self: &mut Self, of: Shape) -> Result<Shape, OutOfMemory> {
-        self.add(.List(of.at))
+        return self.add(.List(of.at))?
     }
 
     pub fn row(self: &mut Self, of: Shape, len: usize) -> Result<Shape, OutOfMemory> {
-        self.add(.Row(of: of.at, len:))
+        return self.add(.Row(of: of.at, len:))?
     }
 
     pub fn map(self: &mut Self, key: Shape, value: Shape) -> Result<Shape, OutOfMemory> {
-        self.add(.Map(key: key.at, value: value.at))
+        return self.add(.Map(key: key.at, value: value.at))?
     }
 
     /// The type `id`, where it is told already, or is being told.
@@ -66,36 +66,36 @@ impl<A: Alloc> Shapes<A> {
                 return Some(Shape(at: known.at))
             }
         }
-        None
+        return None
     }
 
     /// Starts the enum `id` of `len` variants, each of which `member` then tells.
     pub fn start_enum(self: &mut Self, id: u64, len: usize) -> Result<Shape, OutOfMemory> {
         self.known.push(Known(id:, at: self.nodes.len()))?
         let start = self.room(len)?
-        self.start(.Variants(start:, len:))
+        return self.start(.Variants(start:, len:))?
     }
 
     pub fn start_struct(self: &mut Self, id: u64, len: usize) -> Result<Shape, OutOfMemory> {
         self.known.push(Known(id:, at: self.nodes.len()))?
-        self.start_fields(len)
+        return self.start_fields(len)?
     }
 
     /// Starts the `len` fields of a variant.
     pub fn start_fields(self: &mut Self, len: usize) -> Result<Shape, OutOfMemory> {
         let start = self.room(len)?
-        self.start(.Fields(start:, len:))
+        return self.start(.Fields(start:, len:))?
     }
 
     fn start(self: &mut Self, node: Node) -> Result<Shape, OutOfMemory> {
         self.nodes.push(node)?
-        Ok(Shape(at: self.nodes.len() - 1))
+        return Shape(at: self.nodes.len() - 1)
     }
 
     fn room(self: &mut Self, len: usize) -> Result<usize, OutOfMemory> {
         let start = self.members.len()
         self.members.resize(start + len, Member(name: "", was: "", of: Shape(at: 0)))?
-        Ok(start)
+        return start
     }
 
     /// Where the member `nth` of `shape` stands in `members`, which was started.

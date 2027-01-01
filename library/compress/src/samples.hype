@@ -17,7 +17,7 @@ pub fn noise_of(heap: Heap, count: usize) -> Result<Vec<u8>, OutOfMemory> {
     for _ in 0..count {
         bytes.push(noise.next())?
     }
-    Ok(bytes.move())
+    return bytes.move()
 }
 
 /// Lines of a server's log.
@@ -32,7 +32,7 @@ pub fn log_of(heap: Heap, count: u32) -> Result<Vec<u8>, OutOfMemory> {
         let line = String.from(heap, "10.0.${at % 4}.${at} GET /${page} ${status} ${nth * at}\n")?
         bytes.push_all(line.as_str().as_bytes())?
     }
-    Ok(bytes.move())
+    return bytes.move()
 }
 
 /// Small numbers around zero, as a filter leaves them of a picture.
@@ -46,5 +46,5 @@ pub fn grain_of(heap: Heap, count: usize) -> Result<Vec<u8>, OutOfMemory> {
         }
         bytes.push(u8.wrapping_from((sum / 64).wrapping_sub(8)))?
     }
-    Ok(bytes.move())
+    return bytes.move()
 }

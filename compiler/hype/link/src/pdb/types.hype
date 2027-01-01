@@ -91,7 +91,7 @@ impl Types {
         for ty in &object.types {
             writing.define(ty)?
         }
-        Ok(Types(records: writing.records.move(), numbers: numbers.move()))
+        return Types(records: writing.records.move(), numbers: numbers.move())
     }
 }
 
@@ -99,7 +99,7 @@ impl Writing {
     /// The number of a type, which is written with those that it names, if it is not.
     fn number(self: &mut Self, id: Id<Type>) -> Result<usize, OutOfMemory> {
         if self.numbers[id.index()] is Some(number) {
-            return Ok(number)
+            return number
         }
         let ty = self.object.types[id]
         let number = match ty.kind {
@@ -129,13 +129,13 @@ impl Writing {
             },
         }
         self.numbers[id.index()] = Some(number)
-        Ok(number)
+        return number
     }
 
     fn declare(self: &mut Self, kind: usize, ty: Type) -> Result<usize, OutOfMemory> {
         self.head(kind, 0, IS_FORWARD, 0, 0)?
         self.records.put_name(self.object.text(ty.name).as_bytes())?
-        self.records.end()
+        return self.records.end()?
     }
 
     /// Begins the record of a struct or a union, up to its name.
@@ -157,7 +157,7 @@ impl Writing {
             file.put_u32(0)?
             file.put_u32(0)?
         }
-        put_number(file, size)
+        put_number(file, size)?
     }
 
     /// Says what a struct or an enum holds.
@@ -199,7 +199,6 @@ impl Writing {
             },
             .Unknown | .Number(_) | .Pointer(_) | .Values(..) => { },
         }
-        Ok(())
     }
 
     fn numbered(self: &Self, ty: Id<Type>) -> usize {
@@ -210,7 +209,6 @@ impl Writing {
         for field in fields {
             self.put_field(self.object.text(field.name), self.numbered(field.ty), field.offset)?
         }
-        Ok(())
     }
 
     fn put_field(self: &mut Self, name: &Str, ty: usize, offset: usize) -> Result<(), OutOfMemory> {
@@ -229,7 +227,6 @@ impl Writing {
         self.fields.put_u8(0)?
         pad(&mut self.fields, start)?
         self.count += 1
-        Ok(())
     }
 
     /// Writes the fields that were put, the last ones first, and what the name has them. Gives its number.
@@ -256,7 +253,7 @@ impl Writing {
         }
         self.fields.bytes.clear()
         self.count = 0
-        self.records.end_by_name(&self.name)
+        return self.records.end_by_name(&self.name)?
     }
 }
 

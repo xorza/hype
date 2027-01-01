@@ -23,7 +23,7 @@ export fn changed(
             changed = Some(out.move())
         }
     }
-    mut out = changed.move() else { return Ok(None) }
+    mut out = changed.move() else { return None }
     out.append(&text[done..])?
-    Ok(Some(out.move()))
+    return Some(out.move())
 }

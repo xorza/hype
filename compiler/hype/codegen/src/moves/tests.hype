@@ -30,7 +30,6 @@ impl Goal {
             .To(to) => moves.push(to, from, class)?,
             .Passed(offset:, bytes:) => moves.pass(offset, bytes, from, class)?,
         }
-        Ok(())
     }
 }
 
@@ -53,7 +52,7 @@ impl World {
         for nth in 0..8_usize {
             world.memory[nth] = 200 + nth
         }
-        Ok(world.move())
+        return world.move()
     }
 
     fn holds(self: &Self, from: From) -> usize {
@@ -93,7 +92,7 @@ impl World {
 fn moves_of_eight(heap: Heap) -> Result<Moves, OutOfMemory> {
     mut moves = Moves.new(heap)
     moves.start(8)?
-    Ok(moves.move())
+    return moves.move()
 }
 
 /// Holds that the steps of moves of values of a class leave each where its move goes, and gives how many they are.
@@ -106,7 +105,7 @@ fn steps_of(
     for (to:, from:) in moves {
         of_class.push((to: *to, from: *from, class:))?
     }
-    steps_of_each(heap, &of_class)
+    return steps_of_each(heap, &of_class)?
 }
 
 /// The same of values each of its own class.
@@ -133,12 +132,11 @@ fn steps_of_each(
         }
         assert(there == before.holds(*from))
     }
-    Ok(actions.len())
+    return actions.len()
 }
 
 fn runs(heap: Heap, moves: &[(to: Goal, from: From)], count: usize) -> Result<(), OutOfMemory> {
     assert(steps_of(heap, .Word, moves)? == count)
-    Ok(())
 }
 
 fn reg(number: u8) -> Goal {
@@ -227,7 +225,7 @@ fn actions_of(heap: Heap, moves: &[(to: Goal, from: From)]) -> Result<Vec<Action
     }
     mut actions = Vec<Action>.new(heap)
     list.write(Scratch(general: r(11), float: f(15)), &mut actions)?
-    Ok(actions.move())
+    return actions.move()
 }
 
 test "a vector goes through no general register" fn(heap: Heap) {

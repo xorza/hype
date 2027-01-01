@@ -343,7 +343,7 @@ impl Parts {
                 out.put("NaN")
             },
         }
-        None
+        return None
     }
 }
 

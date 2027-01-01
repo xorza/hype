@@ -41,18 +41,16 @@ impl<A: Alloc> ZipFile<A> {
             .Deflate => .Deflate(deflate.Unpacker.new(alloc, .Raw)?),
             .Zstd => .Zstd(zstd.Unpacker.new(alloc, window_max)?),
         }
-        Ok(
-            ZipFile(
-                is_done: unpacker is .Stored,
-                unpacker: unpacker.move(),
-                packed:,
-                data: u64.from(data),
-                read: 0,
-                left: listed.len,
-                sum: Crc32.new(),
-                listed_sum: listed.sum,
-                failed: None,
-            ),
+        return ZipFile(
+            is_done: unpacker is .Stored,
+            unpacker: unpacker.move(),
+            packed:,
+            data: u64.from(data),
+            read: 0,
+            left: listed.len,
+            sum: Crc32.new(),
+            listed_sum: listed.sum,
+            failed: None,
         )
     }
 
@@ -69,7 +67,7 @@ impl<A: Alloc> ZipFile<A> {
             if self.sum.finish() != self.listed_sum {
                 fail failed(&mut self.failed, .WrongChecksum)
             }
-            return Ok(None)
+            return None
         }
         let step = match &mut self.unpacker {
             .Stored => Ok(Step(read: self.packed.len(), bytes: self.packed, is_done: true)),
@@ -93,7 +91,7 @@ impl<A: Alloc> ZipFile<A> {
         if self.left == 0 && self.sum.finish() != self.listed_sum {
             fail failed(&mut self.failed, .WrongChecksum)
         }
-        Ok(Some(step.bytes))
+        return Some(step.bytes)
     }
 }
 

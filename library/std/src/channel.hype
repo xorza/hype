@@ -67,17 +67,15 @@ impl<T, A: Alloc> Channel<T, A> {
         for _ in 0..length {
             values.push(None)?
         }
-        Ok(
-            Channel(
-                state: Mutex.new(
-                    State(
-                        values: values.move(),
-                        first: 0,
-                        count: 0,
-                        is_closed: false,
-                        senders: Waiters.new(),
-                        receivers: Waiters.new(),
-                    ),
+        return Channel(
+            state: Mutex.new(
+                State(
+                    values: values.move(),
+                    first: 0,
+                    count: 0,
+                    is_closed: false,
+                    senders: Waiters.new(),
+                    receivers: Waiters.new(),
                 ),
             ),
         )
@@ -101,7 +99,6 @@ impl<T, A: Alloc> Channel<T, A> {
                 fail .Closed
             }
         }
-        Ok(())
     }
 
     /// Puts `value` in if there is room for it now, and else gives it back as the error, as after `close`. It waits for nothing, so a
@@ -111,7 +108,7 @@ impl<T, A: Alloc> Channel<T, A> {
         self.state.lock(|state| unsafe { state.try_send(&mut value, .Other) })
         match value.move() {
             Some(value) => fail value.move(),
-            None => Ok(()),
+            None => { },
         }
     }
 
@@ -131,8 +128,8 @@ impl<T, A: Alloc> Channel<T, A> {
                     || self.state.lock(|state| unsafe { state.receivers.poll(at) }),
                 ).await()?
             }
-            match replace(&mut (*at).value, None) {
-                Some(value) => Ok(value.move()),
+            return match replace(&mut (*at).value, None) {
+                Some(value) => value.move(),
                 None => fail .Closed,
             }
         }
@@ -141,7 +138,7 @@ impl<T, A: Alloc> Channel<T, A> {
     /// The next value, if one is there now: of those in it, or of who waits to put one in. `None` where there is none, closed or
     /// not. It waits for nothing, as `try_send`.
     export fn try_receive(self: &Self) -> Option<T> {
-        self.state.lock(|state| unsafe { state.try_receive(.Other) })
+        return self.state.lock(|state| unsafe { state.try_receive(.Other) })
     }
 
     /// Has it take no more values: who waits to put one in is given `Closed`, and so is who waits to take
@@ -211,7 +208,7 @@ impl<T, A: Alloc> State<T, A> {
                 self.put(&mut (*sender).value)
                 Waiter.end(sender, by)
             }
-            value
+            return value
         }
     }
 

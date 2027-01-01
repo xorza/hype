@@ -22,7 +22,7 @@ fn fill{Fs}(heap: Heap, folder: &Str) -> Result<(), IoError> {
     Fs.make_folder("build/temp/outside")?
     Fs.write_all("build/temp/outside/kept", &[])?
     let outside = Fs.real_path(heap, "build/temp/outside")?
-    unsafe { folders.make_folder_link(&join(heap, folder, "link")?, &outside) }
+    unsafe { folders.make_folder_link(&join(heap, folder, "link")?, &outside)? }
 }
 
 test "a folder is there until it is closed, with all in it" fn{Fs}(heap: Heap) {
@@ -73,7 +73,7 @@ fn place{Fs, Random}(heap: Heap, folder: Option<&Str>) -> Result<String, IoError
     if folder is Some(folder) {
         env.set("TMPDIR", folder)?
     }
-    place_by(heap, &env)
+    return place_by(heap, &env)?
 }
 
 fn place_by{Fs, Random}(heap: Heap, env: &GivenEnv) -> Result<String, IoError> {
@@ -84,7 +84,7 @@ fn place_by{Fs, Random}(heap: Heap, env: &GivenEnv) -> Result<String, IoError> {
         let name = name(work.path()) else ""
         assert(name.len() == 20)
         assert(name.starts_with("tmp-"))
-        Ok(String.from(heap, &work.path()[..work.path().len() - name.len()])?)
+        return String.from(heap, &work.path()[..work.path().len() - name.len()])?
     }
 }
 

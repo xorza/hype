@@ -52,7 +52,7 @@ impl Monitors {
                 mode: none,
                 is_on_side: false,
             ),
-        )
+        )?
     }
 
     /// The monitor of the registry's `name` is gone.
@@ -70,7 +70,7 @@ impl Monitors {
     ) -> Result<bool, OutOfMemory> {
         let heap = self.heap
         let output = self.outputs.iter_mut().find(|it| it.object.is_same(object)) else {
-            return Ok(false)
+            return false
         }
         match *event {
             // A quarter of a turn and three of them, mirrored or not, are the odd ones.
@@ -90,11 +90,11 @@ impl Monitors {
                     output.mode
                 }
                 output.is_known = true
-                return Ok(true)
+                return true
             },
             .Scale(_) => { },
         }
-        Ok(false)
+        return false
     }
 
     pub fn list(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
@@ -113,16 +113,16 @@ impl Monitors {
                 )?
             }
         }
-        Ok(monitors.move())
+        return monitors.move()
     }
 
     pub fn id_of(self: &Self, object: WlOutput) -> Option<MonitorId> {
         let output = self.outputs.iter().find(|it| it.object.is_same(object))?
-        Some(output.monitor.id)
+        return Some(output.monitor.id)
     }
 
     pub fn object_of(self: &Self, id: MonitorId) -> Option<WlOutput> {
         let output = self.outputs.iter().find(|it| it.monitor.id == id)?
-        Some(output.object)
+        return Some(output.object)
     }
 }

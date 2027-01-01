@@ -26,7 +26,7 @@ fn make(n: i64, say: &fn(i64)) -> Option<Loud> {
     if n < 0 {
         return None
     }
-    Some(Loud(n:, say:))
+    return Some(Loud(n:, say:))
 }
 
 fn size(shape: &Shape) -> i64 {

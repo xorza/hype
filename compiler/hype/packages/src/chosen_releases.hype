@@ -57,7 +57,6 @@ pub fn choose{Clock, Env, Fs, Out, Processes}(
     graph.kept = releases.move().into_kept()
     let named = named_repositories(graph, workspace, &members)?
     give_needs(graph, &used, &asked, &nodes, &chosen, &named)?
-    Ok(())
 }
 
 /// The packages in folders that a build takes, those of the pins first, and what the choice goes by of them. What `asked`
@@ -104,7 +103,7 @@ fn used_folders{Fs}(
             }
         }
     }
-    Ok((roots: roots.move(), used: used.move()))
+    return (roots: roots.move(), used: used.move())
 }
 
 /// Gives each package what it takes: those in the folders `used`, and the releases `nodes`, in the order they were read.
@@ -143,7 +142,6 @@ fn give_needs(
             node.chooser = .Root
         }
     }
-    Ok(())
 }
 
 /// Adds the pins of what is built, which the file `by` states, and gives the nodes of those that lie in folders.
@@ -160,7 +158,7 @@ fn add_pins{Fs}(
         Some(workspace) => Stated.Workspace(workspace),
         None => .Package(root),
     }
-    let rules = graph.rules() else { return Ok(Vec.new(heap)) }
+    let rules = graph.rules() else { return Vec.new(heap) }
     for pin in &rules.pins {
         match &pin.source {
             .Folder(path) => paths.push(String.from(heap, path.as_str())?)?,
@@ -175,13 +173,13 @@ fn add_pins{Fs}(
         held(heap, by, roots.add_folder(graph.whole_manifest(node), shown, node, .Pin))?
         nodes.push(node)?
     }
-    Ok(nodes.move())
+    return nodes.move()
 }
 
 /// The name of a package in a folder, where a pin puts another in its place.
 fn replaced_name(graph: &PackageGraph, roots: &Roots, node: usize) -> Option<&Str> from graph {
     let name = graph.nodes[node].manifest()?.name().text.as_str()
-    if roots.is_replaced(name, node) { Some(name) } else { None }
+    return if roots.is_replaced(name, node) { Some(name) } else { None }
 }
 
 /// The repositories that the root names itself: in a member's manifest, in the workspace's file, or
@@ -213,13 +211,13 @@ fn named_repositories(
             }
         }
     }
-    Ok(named.move())
+    return named.move()
 }
 
 /// What the choice says, whose error names `root`, the file whose pins count.
 fn held<T>(heap: Heap, root: &Str, said: Result<T, Conflict>) -> Result<T, LoadError> {
-    match said.move() {
-        Ok(given) => Ok(given.move()),
+    return match said.move() {
+        Ok(given) => given.move(),
         Err(conflict) => fail .Conflict(root: String.from(heap, root)?, conflict: conflict.move()),
     }
 }
@@ -233,7 +231,7 @@ fn settled{Clock, Env, Fs, Out, Processes}(
 ) -> Result<Settled, LoadError> {
     loop {
         match held(heap, root, choice.settle())? {
-            .Settled(chosen) => return Ok(chosen.move()),
+            .Settled(chosen) => return chosen.move(),
             .History(history) => {
                 let (later:, earlier:) = choice.asks_for(history)
                 let holds = releases.holds(later, earlier)?

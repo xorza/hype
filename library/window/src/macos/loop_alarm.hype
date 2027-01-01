@@ -18,7 +18,7 @@ pub unsafe fn open(info: *mut u8, rung: extern fn(*mut u8)) -> Result<isize, Out
             fail OutOfMemory()
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes)
-        Ok(isize.from(source.number))
+        return isize.from(source.number)
     }
 }
 

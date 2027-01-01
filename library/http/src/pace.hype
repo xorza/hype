@@ -62,7 +62,7 @@ impl Pace {
         let result = self.wait_from(start, min(going, GOING_MAX), job).await()
         let end = Clock.now()
         self.measured.lock(|measured| measured.end(end))
-        result
+        return result.move()?
     }
 
     async fn wait_from<T>{Clock, Tasks}(
@@ -77,11 +77,11 @@ impl Pace {
             let result = Tasks.timeout(self.left(start, going, Clock.now()), async || {
                 let result = job().await()
                 is_stopped = (&result) is .Err(error) && *error == .Net(.Stopped)
-                result
+                return result.move()?
             }).await()
             let may_go_on = is_stopped && is_late(&result)
             if !may_go_on || self.left(start, going, Clock.now()) <= Duration(ns: 0) {
-                return result.move()
+                return result.move()?
             }
         }
     }

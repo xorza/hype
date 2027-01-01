@@ -24,11 +24,11 @@ impl CodePoint for ClientCertificateType {
 
 impl<A: Alloc> Codec<A> for ClientCertificateType {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(ClientCertificateType.of(u8.read(r)?))
+        return ClientCertificateType.of(u8.read(r)?)
     }
 }
 
@@ -55,11 +55,11 @@ impl CodePoint for Compression {
 
 impl<A: Alloc> Codec<A> for Compression {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(Compression.of(u8.read(r)?))
+        return Compression.of(u8.read(r)?)
     }
 }
 
@@ -87,11 +87,11 @@ impl CodePoint for AlertLevel {
 
 impl<A: Alloc> Codec<A> for AlertLevel {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(AlertLevel.of(u8.read(r)?))
+        return AlertLevel.of(u8.read(r)?)
     }
 }
 
@@ -144,11 +144,11 @@ impl CodePoint for ExtensionType {
 
 impl<A: Alloc> Codec<A> for ExtensionType {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(ExtensionType.of(u16.read(r)?))
+        return ExtensionType.of(u16.read(r)?)
     }
 }
 
@@ -168,11 +168,11 @@ impl CodePoint for ServerNameType {
 
 impl<A: Alloc> Codec<A> for ServerNameType {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(ServerNameType.of(u8.read(r)?))
+        return ServerNameType.of(u8.read(r)?)
     }
 }
 
@@ -195,11 +195,11 @@ impl CodePoint for NamedGroup {
 
 impl<A: Alloc> Codec<A> for NamedGroup {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(NamedGroup.of(u16.read(r)?))
+        return NamedGroup.of(u16.read(r)?)
     }
 }
 
@@ -226,11 +226,11 @@ impl CodePoint for EcPointFormat {
 
 impl<A: Alloc> Codec<A> for EcPointFormat {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(EcPointFormat.of(u8.read(r)?))
+        return EcPointFormat.of(u8.read(r)?)
     }
 }
 
@@ -257,11 +257,11 @@ impl CodePoint for EcCurveType {
 
 impl<A: Alloc> Codec<A> for EcCurveType {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(EcCurveType.of(u8.read(r)?))
+        return EcCurveType.of(u8.read(r)?)
     }
 }
 
@@ -282,11 +282,11 @@ impl CodePoint for PskKeyExchangeMode {
 
 impl<A: Alloc> Codec<A> for PskKeyExchangeMode {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(PskKeyExchangeMode.of(u8.read(r)?))
+        return PskKeyExchangeMode.of(u8.read(r)?)
     }
 }
 
@@ -313,11 +313,11 @@ impl CodePoint for KeyUpdateRequest {
 
 impl<A: Alloc> Codec<A> for KeyUpdateRequest {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(KeyUpdateRequest.of(u8.read(r)?))
+        return KeyUpdateRequest.of(u8.read(r)?)
     }
 }
 
@@ -337,10 +337,10 @@ impl CodePoint for CertificateStatusType {
 
 impl<A: Alloc> Codec<A> for CertificateStatusType {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.number().encode(bytes)
+        self.number().encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(CertificateStatusType.of(u8.read(r)?))
+        return CertificateStatusType.of(u8.read(r)?)
     }
 }

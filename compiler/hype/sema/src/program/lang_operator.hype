@@ -75,7 +75,7 @@ comptime LANG_OPERATORS: Array<LangOperator, 33> = [
 impl LangOperator {
     /// The trait and the name of its function, where the operator has one.
     pub fn method(self: Self) -> Option<OperatorMethod> {
-        Some(match self {
+        return Some(match self {
             .Binary(.Add) => OperatorMethod(item: .Add, name: "add"),
             .Binary(.Sub) => OperatorMethod(item: .Sub, name: "sub"),
             .Binary(.Mul) => OperatorMethod(item: .Mul, name: "mul"),
@@ -115,7 +115,7 @@ impl LangOperator {
 
     /// The library's function that a call of it on such a type runs, of that type alone, where one does.
     pub fn runs(self: Self) -> Option<LangItem> {
-        match self {
+        return match self {
             .Parse => Some(.ParseNumber),
             .Hash => Some(.HashNumber),
             _ => None,
@@ -129,7 +129,7 @@ impl LangOperator {
                 return Some(*operator)
             }
         }
-        None
+        return None
     }
 
     /// Whether `item` is the trait of an operator, which a number has with no impl, or
@@ -184,7 +184,7 @@ fn all_of<T>(heap: Heap) -> Result<Vec<T>, OutOfMemory> {
     comptime for v in T.variants {
         all.push(v())?
     }
-    Ok(all.move())
+    return all.move()
 }
 
 test "an operator is found by its method" fn(heap: Heap) {

@@ -26,5 +26,4 @@ export async fn answer{Clock, Net, Random, Tasks}(
         Duration.from_s(10),
     ).await()?
     defer stream.move().close{Net}()
-    Ok(())
 }

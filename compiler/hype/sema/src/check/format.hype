@@ -67,18 +67,18 @@ impl Format {
             style = .Hex
             rest = after
         }
-        (rest.is_empty() && !text.is_empty()).then(|| Format(width:, style:))
+        return (rest.is_empty() && !text.is_empty()).then(|| Format(width:, style:))
     }
 }
 
 /// Whether the place an expression is written in states a `Fmt`.
 local fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> Result<bool, OutOfMemory> {
-    let ty = expect.ty() else { return Ok(false) }
+    let ty = expect.ty() else { return false }
     let ty = resolved(checker, ty)?
     let fmt = checker.names.program.lang.get(.FmtTy)
-    match checker.kind(ty) {
-        .Adt(def:, ..) => Ok(Some(def) == fmt),
-        _ => Ok(false),
+    return match checker.kind(ty) {
+        .Adt(def:, ..) => Some(def) == fmt,
+        _ => false,
     }
 }
 
@@ -87,7 +87,7 @@ local fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> Result<bool, 
 local fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Result<ExprId, OutOfMemory> {
     let at = checker.names.at(node)
     let fmt = or_reported(lang_def(&mut checker.names, .FmtTy, .Literal, at))? catch _ {
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let mark = checker.walk.stack.len()
     mut text = String.new(checker.heap)
@@ -108,7 +108,7 @@ local fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Result<Ex
     text_piece(checker, &mut text, node)?
     if !is_whole {
         checker.walk.stack.truncate(mark)
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let len = Value.Int(ty: .Usize, bits: u64.from(checker.walk.stack.len() - mark))
     let items = checker.take_list(mark)?
@@ -122,20 +122,20 @@ local fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Result<Ex
     let value = checker.push(.Unsize(array), ty, node)?
     let inits = checker.push_inits(&[value])?
     let ty = checker.names.intern(.Adt(def: fmt, args: NO_ARGS))?
-    checker.push(.Struct(inits), ty, node)
+    return checker.push(.Struct(inits), ty, node)?
 }
 
 /// Puts the piece of `text`, which is taken, on the stack, where it holds anything.
 fn text_piece(checker: &mut Checker, text: &mut String, node: NodeId) -> Result<(), OutOfMemory> {
     if text.is_empty() {
-        return Ok(())
+        return
     }
     let value = checker.names.program.symbols.intern(text)?
     text.clear()
     let value = constant(checker, .Text(value), checker.text_ref, node)?
     let width = usize_constant(checker, 0, node)?
     let piece = piece(checker, .Text, &[value, width], node)?
-    checker.walk.stack.push(piece)
+    checker.walk.stack.push(piece)?
 }
 
 /// The piece of `${value}` or `${value:spec}`: one of the language's types is copied into
@@ -212,7 +212,7 @@ fn substitution(
             lent
         }
         let lent = held_to(checker, lent, .Ty(shown))?
-        return Ok(piece(checker, kind, &[lent], node)?)
+        return piece(checker, kind, &[lent], node)?
     }
     mut value = value
     // A text has no size to read it by, so it stays behind its last reference.
@@ -235,7 +235,7 @@ fn substitution(
         let value = convert(checker, .Exact, value, .Float(.F64), node)?
         let precision = usize_constant(checker, usize.from(digits), node)?
         let fill = filled(checker, fill, node)?
-        return Ok(piece(checker, .Fixed, &[value, width, fill, precision], node)?)
+        return piece(checker, .Fixed, &[value, width, fill, precision], node)?
     }
     let kind = if format.style is .Hex { PieceKind.Hex } else { kind }
     if format.style is .Hex && checker.kind(shown) is .Int(int) {
@@ -246,15 +246,15 @@ fn substitution(
     if kind.number(&checker.names.program.lang_shapes) is Some(number) {
         value = convert(checker, .Exact, value, number, node)?
         let fill = filled(checker, fill, node)?
-        return Ok(piece(checker, kind, &[value, width, fill], node)?)
+        return piece(checker, kind, &[value, width, fill], node)?
     }
-    Ok(piece(checker, kind, &[value, width], node)?)
+    return piece(checker, kind, &[value, width], node)?
 }
 
 /// The library's `Fill` of the variant `fill`.
 fn filled(checker: &mut Checker, fill: FillKind, node: NodeId) -> Result<ExprId, OutOfMemory> {
     let ty = lang_ty(checker, .Fill)?
-    checker.push(.Variant(variant: fill.variant_index(), inits: NO_RUN), ty, node)
+    return checker.push(.Variant(variant: fill.variant_index(), inits: NO_RUN), ty, node)?
 }
 
 /// The library's `Piece` of the variant `kind`, of the values `fields`.
@@ -267,15 +267,15 @@ fn piece(
     let inits = checker.push_inits(fields)?
     let ty = lang_ty(checker, .Piece)?
     let variant = kind.variant_index()
-    checker.push(.Variant(variant:, inits:), ty, node)
+    return checker.push(.Variant(variant:, inits:), ty, node)?
 }
 
 /// The type of a lang item of no parameter, which another the program has names.
 fn lang_ty(checker: &mut Checker, item: LangItem) -> Result<TyId, OutOfMemory> {
     let def = checker.names.program.lang.get(item)
-    checker.names.intern(
+    return checker.names.intern(
         .Adt(def: def else { panic("the shape of a `Fmt` names it") }, args: NO_ARGS),
-    )
+    )?
 }
 
 /// How many digits `text` starts with.
@@ -286,7 +286,7 @@ fn digit_count(text: &Str) -> usize {
 /// The number of the digits `text` starts with, or `None` where there are none or it is past
 /// 16 bits.
 fn count_of(text: &Str) -> Option<u16> {
-    Some(u16.parse(&text[..digit_count(text)]) catch _ { return None })
+    return Some(u16.parse(&text[..digit_count(text)]) catch _ { return None })
 }
 
 test "a format is a width, a precision and a base" fn() {

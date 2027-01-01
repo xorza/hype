@@ -145,7 +145,7 @@ impl Scope {
         scope.env = program.env_of(.Def(declared), program.defs.bounds[declared])
         scope.generic_scope = program.defs.generics[declared]
         scope.instance_args = instance_args
-        Ok(scope.move())
+        return scope.move()
     }
 
     /// An `impl` block: its parameters, its condition, and its bounds, where they are read. Its
@@ -161,15 +161,15 @@ impl Scope {
 
     /// What has the bounds of `of`.
     pub fn of_bounds(program: &mut Program, of: BoundsOf) -> Result<Scope, OutOfMemory> {
-        match of {
-            .Def(def) => Scope.of_def(program, def),
-            .Impl(block) => Ok(Scope.of_impl(program, block)),
+        return match of {
+            .Def(def) => Scope.of_def(program, def)?,
+            .Impl(block) => Scope.of_impl(program, block),
         }
     }
 
     /// What a name a body declares stands for where the body is being read, if one does.
     pub fn local(self: &Self, name: Symbol) -> Option<Local> {
-        *self.visible.get(&name)?
+        return *self.visible.get(&name)?
     }
 
     /// Declares `name` for `local`: it hides what has the name until the block it is in
@@ -177,7 +177,7 @@ impl Scope {
     pub fn declare_local(self: &mut Self, name: Symbol, local: Local) -> Result<(), OutOfMemory> {
         let before = self.local(name)
         self.visible.insert(name, Some(local))?
-        self.hidden.push((name:, local: before))
+        self.hidden.push((name:, local: before))?
     }
 
     /// Whether this is in a turn of a `comptime for`: a name declared here stands for a field or a
@@ -198,7 +198,7 @@ impl Scope {
             let local = self.local(name) else { panic("a name declared is visible") }
             names.push((name:, local:))?
         }
-        Ok(names.move())
+        return names.move()
     }
 
     /// The names declared where the body being read is, as a comptime value of it sees
@@ -223,7 +223,6 @@ impl Scope {
             }
             out.push(item)?
         }
-        Ok(())
     }
 
     /// Appends the names declared since they were `mark` many, in their order, with what each stands for.
@@ -236,7 +235,6 @@ impl Scope {
             let local = self.local(*name) else { panic("a name declared is visible") }
             out.push((name: *name, local:))?
         }
-        Ok(())
     }
 
     /// Where the names declared from here on start: what [`leave`](Scope.leave) takes.
@@ -250,7 +248,6 @@ impl Scope {
             let (name:, local: before) = (self.hidden.pop() else { panic("longer than the mark") })
             self.visible.insert(name, before)?
         }
-        Ok(())
     }
 }
 
@@ -262,7 +259,7 @@ fn is_turn(local: Option<Local>) -> bool {
 /// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an
 /// effect.
 fn block_self(program: &Program, block: ImplId) -> Option<Result<SelfOf, Reported>> {
-    match program.defs.impls[block].of {
+    return match program.defs.impls[block].of {
         .Ty(target: .Done(target), ..) => match target {
             Ok(OwnerRef(owner: .Effect(..), ..)) => None,
             Ok(each) => Some(Ok(.Ty(each))),

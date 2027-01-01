@@ -11,7 +11,7 @@ use row.Row
 pub fn started(heap: Heap, code: &[u8], caller: Caller) -> Result<Object, OutOfMemory> {
     mut object = Object.new(heap)
     add(&mut object, "start", code, caller)?.drop()
-    Ok(object.move())
+    return object.move()
 }
 
 /// Adds a function that no file has.
@@ -22,5 +22,5 @@ pub fn add(
     caller: Caller,
 ) -> Result<FunctionId, OutOfMemory> {
     object.add_row(Row(offset: object.code_len(), place: None, scope: None))?
-    object.add_function(name, code, caller)
+    return object.add_function(name, code, caller)?
 }

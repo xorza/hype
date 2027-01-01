@@ -193,11 +193,9 @@ fn handed(heap: Heap) -> Result<(of_values: Numbers, of_test: Numbers), OutOfMem
     let count = usize.from(own)
     let of_test = Vec.from_slice(heap, &words[count..])?
     words.truncate(count)
-    Ok(
-        (
-            of_values: Numbers.new(.Handed(words.move())),
-            of_test: Numbers.new(.Handed(of_test.move())),
-        ),
+    return (
+        of_values: Numbers.new(.Handed(words.move())),
+        of_test: Numbers.new(.Handed(of_test.move())),
     )
 }
 

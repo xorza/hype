@@ -38,7 +38,7 @@ export enum Parent {
 impl Parent {
     /// The `impl` block it is, where it is one.
     pub fn block(self: Self) -> Option<ImplId> {
-        match self {
+        return match self {
             .Impl(block) => Some(block),
             .Module | .Trait(..) | .Struct(..) | .Body(..) => None,
         }

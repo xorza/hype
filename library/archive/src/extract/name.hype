@@ -6,7 +6,7 @@ use core.target.Os
 /// `os` takes it for something else than a name. Nothing is mended but a `.`, which says no more.
 pub fn place(heap: Heap, name: &Str, os: Os) -> Result<Option<String>, OutOfMemory> {
     if name.is_empty() || name.starts_with("/") {
-        return Ok(None)
+        return None
     }
     mut place = String.new(heap)
     for part in name.split('/') {
@@ -14,14 +14,14 @@ pub fn place(heap: Heap, name: &Str, os: Os) -> Result<Option<String>, OutOfMemo
             continue
         }
         if part == ".." || !is_name(part, os) {
-            return Ok(None)
+            return None
         }
         if !place.is_empty() {
             place.append("/")?
         }
         place.append(part)?
     }
-    Ok(Some(place.move()))
+    return Some(place.move())
 }
 
 /// Whether a link at this place that says `to` leads to what is in the folder. No `..` may stand behind a name: that name may be a link, and

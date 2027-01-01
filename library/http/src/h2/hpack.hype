@@ -62,7 +62,7 @@ comptime SECRET: Array<&Str, 4> = ["authorization", "cookie", "proxy-authorizati
 
 impl<A: Alloc> Decoder<A> {
     pub fn new(alloc: A) -> Result<Decoder<A>, OutOfMemory> {
-        Ok(Decoder(table: Table.new(alloc)?, name: Vec.new(alloc), value: Vec.new(alloc)))
+        return Decoder(table: Table.new(alloc)?, name: Vec.new(alloc), value: Vec.new(alloc))
     }
 
     /// Gives each header of `block` to `take`, as long as they are `size_max` bytes at most, each counted with `COUNTED_MORE`: a
@@ -111,13 +111,12 @@ impl<A: Alloc> Decoder<A> {
             }
             is_first = false
         }
-        Ok(())
     }
 }
 
 impl<A: Alloc> Encoder<A> {
     pub fn new(alloc: A) -> Result<Encoder<A>, OutOfMemory> {
-        Ok(Encoder(table: Table.new(alloc)?, resized: None))
+        return Encoder(table: Table.new(alloc)?, resized: None)
     }
 
     /// Goes by the size that the other end lets the table have.
@@ -137,7 +136,7 @@ impl<A: Alloc> Encoder<A> {
     /// Makes room to remember headers whose names and values have so many bytes. What is put behind that is remembered, so the other
     /// end has to be sent it.
     pub fn reserve(self: &mut Self, size: usize) -> Result<(), OutOfMemory> {
-        self.table.reserve(size)
+        self.table.reserve(size)?
     }
 
     /// Puts what stands before the headers of a message behind `out`.
@@ -149,7 +148,6 @@ impl<A: Alloc> Encoder<A> {
             put_number(out, 0x20, 5, last)?
             self.resized = None
         }
-        Ok(())
     }
 
     /// Puts a header behind `out`, whose name is in lower case.
@@ -163,7 +161,7 @@ impl<A: Alloc> Encoder<A> {
         let index = match self.table.find(name.as_bytes(), value.as_bytes()) {
             .Header(index) => {
                 put_number(out, 0x80, 7, index)?
-                return Ok(())
+                return
             },
             .Name(index) => index,
             .Nothing => 0,
@@ -180,7 +178,6 @@ impl<A: Alloc> Encoder<A> {
         if way is .Kept {
             self.table.add(name.as_bytes(), value.as_bytes())?
         }
-        Ok(())
     }
 }
 
@@ -191,7 +188,6 @@ fn count(left: &mut usize, name: &[u8], value: &[u8]) -> Result<(), BadHeaders> 
         fail .TooLong
     }
     *left -= size
-    Ok(())
 }
 
 fn way_of(name: &Str) -> Way {
@@ -214,7 +210,7 @@ fn take_number(bytes: &mut &[u8], prefix: u32) -> Result<usize, BadHeaders> {
     mut number = usize.from(bytes[0]) & all_ones
     *bytes = &bytes[1..]
     if number < all_ones {
-        return Ok(number)
+        return number
     }
     // Three more bytes tell a number up to 2 million, and nothing here is as long.
     for nth in 0..3_usize {
@@ -225,7 +221,7 @@ fn take_number(bytes: &mut &[u8], prefix: u32) -> Result<usize, BadHeaders> {
         *bytes = &bytes[1..]
         number += usize.from(byte & 0x7f) << (7 * nth)
         if byte & 0x80 == 0 {
-            return Ok(number)
+            return number
         }
     }
     fail .Broken
@@ -243,12 +239,7 @@ fn take_text<A: Alloc>(bytes: &mut &[u8], out: &mut Vec<u8, A>) -> Result<(), Ba
     }
     let text = &bytes[..length]
     *bytes = &bytes[length..]
-    if !is_coded {
-        out.push_all(text)?
-    } else if !huffman.decode(text, out)? {
-        fail .Broken
-    }
-    Ok(())
+    if !is_coded { out.push_all(text)? } else if !huffman.decode(text, out)? { fail .Broken }
 }
 
 /// Puts a number behind `out`, in `prefix` bits of a byte whose others are those of `first`.
@@ -261,7 +252,7 @@ fn put_number<A: Alloc>(
     let all_ones = (1_usize << usize.from(prefix)) - 1
     if number < all_ones {
         out.push(first | u8.wrapping_from(number))?
-        return Ok(())
+        return
     }
     out.push(first | u8.wrapping_from(all_ones))?
     mut left = number - all_ones
@@ -269,7 +260,7 @@ fn put_number<A: Alloc>(
         out.push(u8.wrapping_from(left & 0x7f) | 0x80)?
         left >>= 7
     }
-    out.push(u8.wrapping_from(left))
+    out.push(u8.wrapping_from(left))?
 }
 
 /// Puts a text behind `out`, by the code where that is shorter.
@@ -282,7 +273,6 @@ fn put_text<A: Alloc>(out: &mut Vec<u8, A>, text: &[u8]) -> Result<(), OutOfMemo
         put_number(out, 0x00, 7, text.len())?
         out.push_all(text)?
     }
-    Ok(())
 }
 
 /// More than a test has.
@@ -302,13 +292,13 @@ fn decoded(heap: Heap, decoder: &mut Decoder, digits: &Str) -> Result<Option<Str
         lines.push_all(name)?
         lines.push_all("=".as_bytes())?
         lines.push_all(value)?
-        lines.push_all("\n".as_bytes())
+        lines.push_all("\n".as_bytes())?
     })
     if result is .Err(_) {
-        return Ok(None)
+        return None
     }
     let text = Str.from_bytes(&lines) else { panic("a text") }
-    Ok(Some(String.from(heap, text)?))
+    return Some(String.from(heap, text)?)
 }
 
 /// What `encoder` writes for headers, a line for each.
@@ -320,7 +310,7 @@ fn encoded(heap: Heap, encoder: &mut Encoder, lines: &Str) -> Result<Vec<u8>, Ou
         let parts = line.split_once("=") else { panic("a header") }
         encoder.put(parts.before, parts.after, &mut out)?
     }
-    Ok(out.move())
+    return out.move()
 }
 
 test "the requests of RFC 7541 are read, and written as it shows them" fn(heap: Heap) {
@@ -455,32 +445,14 @@ fn(heap: Heap) {
         (size_max: 35, result: Err(.TooLong), given: 0),
     ] {
         count = 0
-        assert(
-            decoder.decode(&twice, *size_max, |_, _| {
-                count += 1
-                Ok(())
-            }) ==
-                *result,
-        )
+        assert(decoder.decode(&twice, *size_max, |_, _| { count += 1 }) == *result)
         assert(count == *given)
     }
     // So does one that names a table's name, and one that names none.
     for digits in &["7e027979", "40027878027979"] {
         let once = bytes_of(heap, *digits)
-        assert(
-            decoder.decode(&once, 36, |_, _| {
-                ()
-                Ok(())
-            }) ==
-                Ok(()),
-        )
-        assert(
-            decoder.decode(&once, 35, |_, _| {
-                ()
-                Ok(())
-            }) ==
-                Err(.TooLong),
-        )
+        assert(decoder.decode(&once, 36, |_, _| { () }) == Ok(()))
+        assert(decoder.decode(&once, 35, |_, _| { () }) == Err(.TooLong))
     }
 }
 
@@ -512,10 +484,7 @@ test "the other end is told the least size of the table and the last" fn(heap: H
 test "bytes made by chance are headers or refused" fn(heap: Heap, bytes: Vec<u8>) {
     mut decoder = Decoder.new(heap)?
     mut count = 0_usize
-    let _ = decoder.decode(&bytes, SIZE_MAX, |_, _| {
-        count += 1
-        Ok(())
-    })
+    let _ = decoder.decode(&bytes, SIZE_MAX, |_, _| { count += 1 })
     assert(count <= bytes.len())
 }
 
@@ -539,7 +508,6 @@ test "headers come back as they went out" fn(heap: Heap, values: Vec<u32>, sizes
                 assert(read_name == name.as_bytes())
                 assert(read_value == value.as_str().as_bytes())
                 count += 1
-                Ok(())
             }) is
                 .Ok(_),
         )

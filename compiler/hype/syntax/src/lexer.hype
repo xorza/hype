@@ -108,7 +108,7 @@ impl Lexer {
                             fail OutOfMemory()
                         }
                         lexer.sort_errors()
-                        return Ok(tokens.move())
+                        return tokens.move()
                     }
                 },
             }
@@ -181,7 +181,7 @@ impl Lexer {
     }
 
     fn byte(self: &Self) -> Option<char> {
-        scan.byte_at(self.text, self.pos)
+        return scan.byte_at(self.text, self.pos)
     }
 
     /// Whether `wanted` stands `after` bytes past `pos`.
@@ -284,13 +284,13 @@ impl Lexer {
     /// fourth.
     fn doc_kind(self: &Self) -> Option<TokenKind> {
         if !self.is_at(0, '/') || !self.is_at(1, '/') {
-            None
+            return None
         } else if self.is_at(2, '!') {
-            Some(.ModuleDoc)
+            return Some(.ModuleDoc)
         } else if self.is_at(2, '/') && !self.is_at(3, '/') {
-            Some(.Doc)
+            return Some(.Doc)
         } else {
-            None
+            return None
         }
     }
 
@@ -604,13 +604,17 @@ impl Mark {
     /// The longest that starts at `at`.
     fn at(text: &Str, at: usize) -> Option<Mark> {
         let first = scan.byte_at(text, at) else '\0'
-        Mark.of(first, scan.byte_at(text, at + 1) else '\0', scan.byte_at(text, at + 2) else '\0')
+        return Mark.of(
+            first,
+            scan.byte_at(text, at + 1) else '\0',
+            scan.byte_at(text, at + 2) else '\0',
+        )
     }
 
     /// The longest that starts with these.
     fn of(first: char, second: char, third: char) -> Option<Mark> {
         let is_eq = second == '='
-        match first {
+        return match first {
             '(' => one(.LParen),
             ')' => one(.RParen),
             '[' => one(.LBracket),
@@ -679,13 +683,13 @@ impl Mark {
 }
 
 fn one(kind: TokenKind) -> Option<Mark> {
-    Some(Mark(kind:, len: 1))
+    return Some(Mark(kind:, len: 1))
 }
 
 fn two(kind: TokenKind) -> Option<Mark> {
-    Some(Mark(kind:, len: 2))
+    return Some(Mark(kind:, len: 2))
 }
 
 fn three(kind: TokenKind) -> Option<Mark> {
-    Some(Mark(kind:, len: 3))
+    return Some(Mark(kind:, len: 3))
 }

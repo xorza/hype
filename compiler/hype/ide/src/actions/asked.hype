@@ -19,14 +19,12 @@ pub struct Asked {
 
 impl Asked {
     pub fn new(program: &Program, file: FileId, selection: Span) -> Result<Asked, OutOfMemory> {
-        Ok(
-            Asked(
-                program:,
-                file:,
-                selection:,
-                code: Code.around(program, file, selection)?,
-                parents: Parents.new(program.heap, program.sources.ast(file))?,
-            ),
+        return Asked(
+            program:,
+            file:,
+            selection:,
+            code: Code.around(program, file, selection)?,
+            parents: Parents.new(program.heap, program.sources.ast(file))?,
         )
     }
 

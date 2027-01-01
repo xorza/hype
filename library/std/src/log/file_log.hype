@@ -25,6 +25,6 @@ impl{Fs} Log for FileLog {
     }
 
     fn write(self: &Self, record: &Record) {
-        self.lines.write(record, |bytes| { with Fs = self.file.fs { self.file.write(bytes) } })
+        self.lines.write(record, |bytes| { with Fs = self.file.fs { self.file.write(bytes)? } })
     }
 }

@@ -61,7 +61,7 @@ impl ExtractError {
         if why == .OutOfMemory {
             fail OutOfMemory()
         }
-        Ok(ExtractError.File(path: String.from(heap, path)?, error: why))
+        return ExtractError.File(path: String.from(heap, path)?, error: why)
     }
 }
 

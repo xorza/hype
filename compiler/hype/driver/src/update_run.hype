@@ -112,7 +112,7 @@ pub fn update{Loading, Random}(heap: Heap, labels: &[&Str]) -> Result<bool, Load
         tell{Out}("no dependency has a newer version\n")
     }
     write_all(heap, &edited)?
-    Ok(!edited.is_empty())
+    return !edited.is_empty()
 }
 
 /// Writes each manifest, and prints what moves in those that are written: one that is not leaves those
@@ -132,7 +132,7 @@ fn write_all{Fs, Out, Random}(heap: Heap, edited: &[Edited]) -> Result<(), LoadE
     if failed.move() is Some(error) {
         fail error.move()
     }
-    printed.move()
+    printed.move()?
 }
 
 /// The dependencies that a file states and `labels` name, those that may move. What stays is told to
@@ -182,7 +182,7 @@ fn candidates(
             }
         }
     }
-    Ok(candidates.move())
+    return candidates.move()
 }
 
 test "what is written before a manifest that cannot be is told of" fn{Fs, Random}(heap: Heap) {

@@ -20,31 +20,30 @@ impl Writer {
         while self.bytes.len() % to != 0 {
             self.bytes.push(0)?
         }
-        Ok(())
     }
 
     pub fn byte(self: &mut Self, value: u8) -> Result<(), OutOfMemory> {
-        self.bytes.push(value)
+        self.bytes.push(value)?
     }
 
     pub fn number(self: &mut Self, value: u32) -> Result<(), OutOfMemory> {
         self.align(4)?
         mut bytes = Array<u8, 4>.filled(0)
         value.put_le(&mut bytes)
-        self.bytes.push_all(&bytes)
+        self.bytes.push_all(&bytes)?
     }
 
     pub fn text(self: &mut Self, value: &Str) -> Result<(), OutOfMemory> {
         self.number(u32.from(value.len()))?
         self.bytes.push_all(value.as_bytes())?
-        self.bytes.push(0)
+        self.bytes.push(0)?
     }
 
     /// The types of what follows.
     pub fn signature(self: &mut Self, value: &Str) -> Result<(), OutOfMemory> {
         self.bytes.push(u8.from(value.len()))?
         self.bytes.push_all(value.as_bytes())?
-        self.bytes.push(0)
+        self.bytes.push(0)?
     }
 
     /// Starts a list, whose parts are each at a multiple of `align`.
@@ -52,7 +51,7 @@ impl Writer {
         self.number(0)?
         let len_at = self.bytes.len() - 4
         self.align(align)?
-        Ok(List(len_at:, start: self.bytes.len()))
+        return List(len_at:, start: self.bytes.len())
     }
 
     pub fn end(self: &mut Self, list: List) {
@@ -64,7 +63,7 @@ impl Writer {
     pub fn entry(self: &mut Self, name: &Str, type_: &Str) -> Result<(), OutOfMemory> {
         self.align(8)?
         self.text(name)?
-        self.signature(type_)
+        self.signature(type_)?
     }
 }
 
@@ -79,7 +78,7 @@ pub fn shown(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
             all.append("<${*byte}>")?
         }
     }
-    Ok(all.move())
+    return all.move()
 }
 
 test "values stand at multiples of their sizes" fn(heap: Heap) {

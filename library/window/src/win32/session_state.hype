@@ -193,7 +193,7 @@ impl State {
         if self.has_pads is None {
             self.has_pads = Some(pad_devices.are_there(self.heap)?)
         }
-        Ok(self.has_pads == Some(true))
+        return self.has_pads == Some(true)
     }
 
     /// Has Windows make objects for this thread. What it refuses that with is its error.
@@ -205,7 +205,6 @@ impl State {
             }
             self.has_ole = true
         }
-        Ok(())
     }
 
     /// The screen takes the next picture of each window.

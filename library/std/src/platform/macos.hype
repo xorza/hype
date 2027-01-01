@@ -72,7 +72,7 @@ local unsafe fn map(size: usize) -> Option<*mut u8> {
     if address == -1 {
         return None
     }
-    from_address(usize.wrapping_from(address))
+    return from_address(usize.wrapping_from(address))
 }
 
 /// Gives back the pages `map` gave, of the size it was asked.
@@ -85,9 +85,9 @@ local unsafe fn open_at(folder: i32, path: &[u8], flags: i32, mode: u16) -> Resu
     let path = path.as_slice().as_ptr()
     let (flags:, mode:) = (flags: flags | O_CLOEXEC, mode: i32.from(mode))
     let opened = posix.whole(|| {
-        result(unsafe { isize.from(c.openat(folder, path, flags, mode)) })
+        return result(unsafe { isize.from(c.openat(folder, path, flags, mode)) })?
     })
-    Ok(i32.from(opened?))
+    return i32.from(opened?)
 }
 
 local unsafe fn stat_at(folder: i32, path: &[u8], links: Links) -> Result<Stat, IoError> {
@@ -97,7 +97,7 @@ local unsafe fn stat_at(folder: i32, path: &[u8], links: Links) -> Result<Stat, 
     let into = buffer.as_mut_slice().as_mut_ptr()
     unsafe {
         done(c.fstatat(folder, path.as_slice().as_ptr(), into, flags))?
-        Ok(stat_in(into))
+        return stat_in(into)
     }
 }
 
@@ -106,7 +106,7 @@ local unsafe fn stat_of(file: i32) -> Result<Stat, IoError> {
     let into = buffer.as_mut_slice().as_mut_ptr()
     unsafe {
         done(c.fstat(file, into))?
-        Ok(stat_in(into))
+        return stat_in(into)
     }
 }
 
@@ -133,22 +133,22 @@ unsafe fn stat_in(start: *mut u8) -> Stat {
 /// Fails where the program may not do to what is at a path what `how` asks.
 local unsafe fn access(path: &Str, how: i32) -> Result<(), IoError> {
     let path = posix.zero_ended(path.as_bytes())
-    unsafe { done(c.access(path.as_slice().as_ptr(), how)) }
+    unsafe { done(c.access(path.as_slice().as_ptr(), how))? }
 }
 
 local unsafe fn set_owner(file: i32, owner: u32, group: u32) -> Result<(), IoError> {
-    unsafe { done(c.fchown(file, owner, group)) }
+    unsafe { done(c.fchown(file, owner, group))? }
 }
 
 /// The groups that the program is in.
 @when(test)
 local unsafe fn groups(into: &mut [u32]) -> Result<usize, IoError> {
     let count = unsafe { c.getgroups(i32.from(into.len()), into.as_mut_ptr()) }
-    if count < 0 { fail unsafe { error() } } else { Ok(usize.from(count)) }
+    return if count < 0 { fail unsafe { error() } } else { usize.from(count) }
 }
 
 local unsafe fn set_rights(file: i32, mode: u16) -> Result<(), IoError> {
-    unsafe { done(c.fchmod(file, mode)) }
+    unsafe { done(c.fchmod(file, mode))? }
 }
 
 /// `fsync` gives what was written to the disk, which may keep it for a while in a memory of its own and write what comes later before it.
@@ -158,12 +158,10 @@ local unsafe fn flush(file: i32, until: Flushed) -> Result<(), IoError> {
         .Ordered => F_BARRIERFSYNC,
     }
     match posix.whole(|| result(unsafe { isize.from(c.fcntl(file, how)) })) {
-        Ok(_) => Ok(()),
+        Ok(_) => { },
         // A disk of a network has neither.
-        Err(.Other(code)) if code == ENOTTY || code == EINVAL || code == ENOTSUP => {
-            posix.whole(|| result(unsafe { isize.from(c.fsync(file)) }))?.drop()
-            Ok(())
-        },
+        Err(.Other(code)) if code == ENOTTY || code == EINVAL || code == ENOTSUP =>
+            posix.whole(|| result(unsafe { isize.from(c.fsync(file)) }))?.drop(),
         Err(why) => fail why,
     }
 }
@@ -176,7 +174,7 @@ local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
     // When it was last read stays.
     let times = [0, UTIME_OMIT, time.unix_s(), i64.from(time.ns())]
     let times: *Array<i64, 4> = &times
-    unsafe { done(c.futimens(file, times.cast())) }
+    unsafe { done(c.futimens(file, times.cast()))? }
 }
 
 /// The folder for what is made for a while, of this user alone.
@@ -185,7 +183,7 @@ local unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), OutOfMemory> {
     let start = buffer.as_mut_slice().as_mut_ptr()
     let len = unsafe { c.confstr(CS_DARWIN_USER_TEMP_DIR, start, SIZE) }
     let has_one = len > 0 && len <= SIZE
-    into.push_all(if has_one { posix.text_in(&buffer, 0) } else { "/tmp".as_bytes() })
+    into.push_all(if has_one { posix.text_in(&buffer, 0) } else { "/tmp".as_bytes() })?
 }
 
 /// The path the program was started by.
@@ -197,7 +195,6 @@ local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
         fail .InvalidPath
     }
     into.push_all(posix.text_in(&buffer, 0))?
-    Ok(())
 }
 
 @when(test)
@@ -224,7 +221,7 @@ local unsafe fn names_of(file: i32) -> Result<usize, IoError> {
         unsafe { close(file) }
         fail why
     }
-    Ok(folder)
+    return folder
 }
 
 /// Reads what comes next of the names of a `DIR`, and gives how many bytes of entries that is, 0 at its end.
@@ -241,7 +238,7 @@ local unsafe fn read_entries(
     if code != 0 {
         fail posix.error(code)
     }
-    Ok(if found == 0 { 0 } else { ENTRY_SIZE })
+    return if found == 0 { 0 } else { ENTRY_SIZE }
 }
 
 /// Of a `struct dirent`.
@@ -255,13 +252,13 @@ local fn entry_in(entries: &[u8]) -> RawEntry {
 local unsafe fn unlink_at(folder: i32, path: &[u8], what: Wanted) -> Result<(), IoError> {
     let path = posix.zero_ended(path)
     let flags = if what == .Folder { AT_REMOVEDIR } else { 0 }
-    unsafe { done(c.unlinkat(folder, path.as_slice().as_ptr(), flags)) }
+    unsafe { done(c.unlinkat(folder, path.as_slice().as_ptr(), flags))? }
 }
 
 local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     let to = posix.zero_ended(to.as_bytes())
     let path = posix.zero_ended(path.as_bytes())
-    unsafe { done(c.symlink(to.as_slice().as_ptr(), path.as_slice().as_ptr())) }
+    unsafe { done(c.symlink(to.as_slice().as_ptr(), path.as_slice().as_ptr()))? }
 }
 
 local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
@@ -277,7 +274,6 @@ local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
         fail .InvalidPath
     }
     into.push_all(&buffer.as_slice()[..len])?
-    Ok(())
 }
 
 local unsafe fn close_folder(folder: usize) {
@@ -286,18 +282,18 @@ local unsafe fn close_folder(folder: usize) {
 
 local unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
     let path = posix.zero_ended(path.as_bytes())
-    unsafe { done(c.mkdir(path.as_slice().as_ptr(), u16.from(MODE_RUN))) }
+    unsafe { done(c.mkdir(path.as_slice().as_ptr(), u16.from(MODE_RUN)))? }
 }
 
 local unsafe fn make_own_folder(path: &Str) -> Result<(), IoError> {
     let path = posix.zero_ended(path.as_bytes())
-    unsafe { done(c.mkdir(path.as_slice().as_ptr(), MODE_OWN)) }
+    unsafe { done(c.mkdir(path.as_slice().as_ptr(), MODE_OWN))? }
 }
 
 local unsafe fn rename(from: &Str, to: &Str, flags: u32) -> Result<(), IoError> {
     let from = posix.zero_ended(from.as_bytes())
     let to = posix.zero_ended(to.as_bytes())
-    unsafe { done(c.renamex_np(from.as_slice().as_ptr(), to.as_slice().as_ptr(), flags)) }
+    unsafe { done(c.renamex_np(from.as_slice().as_ptr(), to.as_slice().as_ptr(), flags))? }
 }
 
 /// Whether the disk has what is at a path by this name, to the case of each letter.
@@ -334,22 +330,23 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
         fail unsafe { error() }
     }
     into.push_all(posix.text_in(&buffer, 0))?
-    Ok(())
 }
 
 /// What a call gave that gives 0 where it is done.
 local unsafe fn done(given: i32) -> Result<(), IoError> {
-    if given == 0 { Ok(()) } else { fail unsafe { error() } }
+    if given != 0 {
+        fail unsafe { error() }
+    }
 }
 
 local unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
     let len = into.len()
     let start = into.as_mut_ptr()
-    posix.whole(|| result(unsafe { c.read(file, start, len) }))
+    return posix.whole(|| result(unsafe { c.read(file, start, len) }))?
 }
 
 local unsafe fn write(file: i32, bytes: &[u8]) -> Result<usize, IoError> {
-    posix.whole(|| result(unsafe { c.write(file, bytes.as_ptr(), bytes.len()) }))
+    return posix.whole(|| result(unsafe { c.write(file, bytes.as_ptr(), bytes.len()) }))?
 }
 
 /// Waits until one of the files has something to say, or `ms` have passed, at -1 without an end, and gives whether
@@ -357,9 +354,9 @@ local unsafe fn write(file: i32, bytes: &[u8]) -> Result<usize, IoError> {
 local unsafe fn poll(asked: &mut [u64], ms: i32) -> Result<bool, IoError> {
     unsafe {
         if c.poll(asked.as_mut_ptr(), u32.from(asked.len()), ms) >= 0 {
-            return Ok(true)
+            return true
         }
-        if *c.__error() != EINTR { fail error() } else { Ok(false) }
+        return if *c.__error() != EINTR { fail error() } else { false }
     }
 }
 
@@ -453,19 +450,19 @@ local unsafe fn terminal_size(file: i32) -> Option<Size> {
     mut size = posix.NO_WINDOW
     let into = size.as_mut_slice().as_mut_ptr()
     let given = unsafe { c.ioctl(file, TIOCGWINSZ, into) }
-    (given == 0).then(|| posix.size_of_window(&size))
+    return (given == 0).then(|| posix.size_of_window(&size))
 }
 
 /// The `termios` of a terminal: four words of flags, the characters it goes by, and its speeds.
 local unsafe fn mode_of(file: i32) -> Result<Mode, IoError> {
     mut mode: Mode = Array.filled(0)
     unsafe { done(c.tcgetattr(file, mode.as_mut_slice().as_mut_ptr())) }?
-    Ok(mode)
+    return mode
 }
 
 local unsafe fn set_mode(file: i32, mode: &Mode) -> Result<(), IoError> {
     // The first is `TCSANOW`.
-    unsafe { done(c.tcsetattr(file, 0, mode.as_slice().as_ptr())) }
+    unsafe { done(c.tcsetattr(file, 0, mode.as_slice().as_ptr()))? }
 }
 
 local fn raw_mode(mode: &Mode) -> Mode {
@@ -509,7 +506,7 @@ local unsafe fn memory_max() -> Option<u64> {
     mut usage = Array<i64, 18>.filled(0)
     let at: *mut Array<i64, 18> = &mut usage
     let given = unsafe { c.getrusage(RUSAGE_SELF, at.cast()) }
-    if given == 0 { Some(u64.from(usage[4])) } else { None }
+    return if given == 0 { Some(u64.from(usage[4])) } else { None }
 }
 
 local unsafe fn time() -> Time {
@@ -600,7 +597,7 @@ local unsafe fn halt() -> Never {
 
 /// What a call gave: a failure is -1, and the error's number is kept apart.
 local fn result(given: isize) -> Result<usize, IoError> {
-    if given < 0 { fail unsafe { error() } } else { Ok(usize.from(given)) }
+    return if given < 0 { fail unsafe { error() } } else { usize.from(given) }
 }
 
 local unsafe fn error() -> IoError {

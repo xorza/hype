@@ -82,25 +82,25 @@ impl<T, A: Alloc> SlotMap<T, A> {
     export fn add(self: &mut Self, value: T) -> Result<Id<T>, OutOfMemory> {
         let id = self.next_id()
         self.fill(id, value.move())?
-        Ok(id)
+        return id
     }
 
     /// As `add`, of the value that `make` gives for the id it will have.
     export fn add_with(self: &mut Self, make: fn(Id<T>) -> T) -> Result<Id<T>, OutOfMemory> {
         let id = self.next_id()
         self.fill(id, make(id))?
-        Ok(id)
+        return id
     }
 
     export fn get(self: &Self, id: Id<T>) -> Option<&T> {
-        match self.slots.get(usize.from(id.slot))? {
+        return match self.slots.get(usize.from(id.slot))? {
             .Taken(version:, value:) if *version == id.version => Some(value),
             _ => None,
         }
     }
 
     export fn get_mut(self: &mut Self, id: Id<T>) -> Option<&mut T> {
-        match self.slots.get_mut(usize.from(id.slot))? {
+        return match self.slots.get_mut(usize.from(id.slot))? {
             .Taken(version:, value:) if *version == id.version => Some(value),
             _ => None,
         }
@@ -116,7 +116,7 @@ impl<T, A: Alloc> SlotMap<T, A> {
             return None
         }
         let after = self.freed(id)
-        Some(self.take(id, after.move()))
+        return Some(self.take(id, after.move()))
     }
 
     /// Ends each value for which `holds` is false.
@@ -172,7 +172,7 @@ impl<T, A: Alloc> SlotMap<T, A> {
             self.mark(usize.from(id.slot))
             self.len += 1
         }
-        Some(result.move())
+        return Some(result.move())
     }
 
     /// Whether the value of `id` is lent by `update`.
@@ -219,7 +219,6 @@ impl<T, A: Alloc> SlotMap<T, A> {
         }
         self.mark(number)
         self.len += 1
-        Ok(())
     }
 
     /// The value of `id`, which is there, whose slot is `after` from here on.
@@ -300,7 +299,7 @@ impl<T> Walk<T> {
         }
         let at = usize.from(self.bits.trailing_zeros())
         self.bits &= self.bits - 1
-        Some(Found(number: self.first + at, slot: unsafe { self.start.add(at) }))
+        return Some(Found(number: self.first + at, slot: unsafe { self.start.add(at) }))
     }
 }
 
@@ -312,7 +311,7 @@ impl<T, A: Alloc> Iterator for Iter<T, A> {
     fn next(self: &mut Self) -> Option<(id: Id<T>, value: &T)> {
         let Found(number:, slot:) = self.walk.next(&self.map.slots, &self.map.taken)?
         self.left -= 1
-        match unsafe { &*slot } {
+        return match unsafe { &*slot } {
             .Taken(version:, value:) =>
                 Some((id: Id(slot: u32.from(number), version: *version), value:)),
             _ => unreachable(),
@@ -333,7 +332,7 @@ impl<T, A: Alloc> Iterator for IterMut<T, A> {
         let Found(number:, slot:) = self.walk.next(&self.map.slots, &self.map.taken)?
         self.left -= 1
         // No slot is given twice.
-        match unsafe { &mut *slot } {
+        return match unsafe { &mut *slot } {
             .Taken(version:, value:) =>
                 Some((id: Id(slot: u32.from(number), version: *version), value:)),
             _ => unreachable(),
@@ -383,7 +382,7 @@ impl<T, A: Alloc> Iterator for Drain<T, A> {
             _ => unreachable(),
         }
         let id = Id<T>(slot: u32.from(number), version:)
-        Some((id:, value: self.map.take(id, .Retired)))
+        return Some((id:, value: self.map.take(id, .Retired)))
     }
 
     fn left_min(self: &Self) -> usize {

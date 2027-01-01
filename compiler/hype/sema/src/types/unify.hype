@@ -34,14 +34,12 @@ struct SidedPair { a: Sided, b: Sided }
 
 impl Holes {
     fn new(heap: Heap, a: usize, b: usize) -> Result<Holes, OutOfMemory> {
-        Ok(
-            Holes(
-                a: Vec.filled(heap, a, None)?,
-                b: Vec.filled(heap, b, None)?,
-                seen_a: BitSet.new(heap, a)?,
-                seen_b: BitSet.new(heap, b)?,
-                unified: Set.new(heap),
-            ),
+        return Holes(
+            a: Vec.filled(heap, a, None)?,
+            b: Vec.filled(heap, b, None)?,
+            seen_a: BitSet.new(heap, a)?,
+            seen_b: BitSet.new(heap, b)?,
+            unified: Set.new(heap),
         )
     }
 
@@ -77,14 +75,12 @@ pub fn overlaps(
     let of = Sides(program:, a: .A, b: .B)
     let a = &program.types.args[a]
     let b = &program.types.args[b]
-    Ok(
-        a.len() == b.len() &&
-            (0..a.len()).try_all(|nth| {
-                let a = a[nth]
-                let b = b[nth]
-                of.unify(a, b, &mut holes, 0)
-            })?,
-    )
+    return a.len() == b.len() &&
+        (0..a.len()).try_all(|nth| {
+            let a = a[nth]
+            let b = b[nth]
+            return of.unify(a, b, &mut holes, 0)?
+        })?
 }
 
 /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
@@ -99,16 +95,16 @@ pub fn is_written_alike(
     mut holes = Holes.new(program.heap, count, count)?
     let of = Sides(program:, a: .A, b: .B)
     if !of.unify(.Ty(a), .Ty(b), &mut holes, 0)? {
-        return Ok(false)
+        return false
     }
     // Each parameter stands for itself alone.
     for nth in 0..count {
         if holes.a[nth] is Some(bound) &&
                 (bound.side != .B || param_index(program, bound.arg) != Some(nth)) {
-            return Ok(false)
+            return false
         }
     }
-    Ok(holes.b.iter().all(|bound| bound is None))
+    return holes.b.iter().all(|bound| bound is None)
 }
 
 /// The sides of two headers that are unified.
@@ -127,102 +123,102 @@ impl Sides {
         depth: usize,
     ) -> Result<bool, OutOfMemory> {
         if depth > DEPTH_MAX && a is .Ty(_) {
-            return Ok(false)
+            return false
         }
         let program = self.program
         let a = bound_hole(program, Sided(arg: a, side: self.a), holes)
         let b = bound_hole(program, Sided(arg: b, side: self.b), holes)
         if a == b {
-            return Ok(true)
+            return true
         }
         let of_a = param_index(program, a.arg)
         let of_b = param_index(program, b.arg)
         if of_a is Some(index) && may_stand_for(program, a.arg, b.arg) {
-            return bind(program, index, a.side, b, holes, depth)
+            return bind(program, index, a.side, b, holes, depth)?
         }
         if of_b is Some(index) && may_stand_for(program, b.arg, a.arg) {
-            return bind(program, index, b.side, a, holes, depth)
+            return bind(program, index, b.side, a, holes, depth)?
         }
         if of_a is Some(_) || of_b is Some(_) {
-            return Ok(false)
+            return false
         }
         let (x:, y:) = match a.arg, b.arg {
             .Ty(x), .Ty(y) => (x:, y:),
             // A value that is only named yet may be any.
-            _, _ => return Ok(
-                a.arg == b.arg || names_value(program, a.arg) || names_value(program, b.arg),
-            ),
+            _, _ =>
+                return a.arg == b.arg || names_value(program, a.arg) || names_value(program, b.arg),
         }
         // A type that names a parameter is another type on the other side, whose own it names.
         if x == y && !program.types.facts(x).holds_param {
-            return Ok(true)
+            return true
         }
         if !holes.unified.insert(SidedPair(a:, b:))? {
-            return Ok(true)
+            return true
         }
         let of = Sides(program:, a: a.side, b: b.side)
         let inner = depth + 1
-        match program.types[x], program.types[y] {
+        return match program.types[x], program.types[y] {
             .Adt(def:, args:), .Adt(def: other, args: other_args) =>
-                Ok(def == other && of.unify_args(args, other_args, holes, inner)?),
+                def == other && of.unify_args(args, other_args, holes, inner)?,
             .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: other, args: other_args)) =>
-                Ok(def == other && of.unify_args(args, other_args, holes, inner)?),
-            .Dyn(dyn_ty), .Dyn(other) => Ok(
-                dyn_ty.def == other.def &&
-                    dyn_ty.stated == other.stated &&
-                    dyn_ty.threads == other.threads &&
-                    of.unify_args(dyn_ty.args, other.args, holes, inner)?,
-            ),
+                def == other && of.unify_args(args, other_args, holes, inner)?,
+            .Dyn(dyn_ty), .Dyn(other) => dyn_ty.def == other.def &&
+                dyn_ty.stated == other.stated &&
+                dyn_ty.threads == other.threads &&
+                of.unify_args(dyn_ty.args, other.args, holes, inner)?,
             .Ref(mutability:, pointee:), .Ref(mutability: other, pointee: other_pointee) =>
-                Ok(mutability == other && of.unify_tys(pointee, other_pointee, holes, inner)?),
+                mutability == other && of.unify_tys(pointee, other_pointee, holes, inner)?,
             .Ptr(mutability:, pointee:), .Ptr(mutability: other, pointee: other_pointee) =>
-                Ok(mutability == other && of.unify_tys(pointee, other_pointee, holes, inner)?),
+                mutability == other && of.unify_tys(pointee, other_pointee, holes, inner)?,
             .Tuple(fields), .Tuple(other) => {
                 let fields = &program.types.tuples[fields]
                 let other = &program.types.tuples[other]
                 if fields.len() != other.len() {
-                    return Ok(false)
+                    return false
                 }
                 for nth in 0..fields.len() {
                     if fields[nth].name != other[nth].name ||
                             !of.unify_tys(fields[nth].ty, other[nth].ty, holes, inner)? {
-                        return Ok(false)
+                        return false
                     }
                 }
-                Ok(true)
+                true
             },
-            .ArrayTy(elem:, len:), .ArrayTy(elem: other, len: other_len) => Ok(
-                of.unify_tys(elem, other, holes, inner)? &&
-                    of.unify(.Value(len), .Value(other_len), holes, inner)?,
-            ),
-            .Slice(elem), .Slice(other) => of.unify_tys(elem, other, holes, inner),
+            .ArrayTy(elem:, len:), .ArrayTy(elem: other, len: other_len) => of.unify_tys(
+                elem,
+                other,
+                holes,
+                inner,
+            )? &&
+                of.unify(.Value(len), .Value(other_len), holes, inner)?,
+            .Slice(elem), .Slice(other) => of.unify_tys(elem, other, holes, inner)?,
             .Fn(fn_ty), .Fn(other) => {
                 let params = &program.types.lists[fn_ty.params]
                 let other_params = &program.types.lists[other.params]
                 if fn_ty.head != other.head || params.len() != other_params.len() {
-                    return Ok(false)
+                    return false
                 }
                 for nth in 0..params.len() {
                     if !of.unify_tys(params[nth], other_params[nth], holes, inner)? {
-                        return Ok(false)
+                        return false
                     }
                 }
-                of.unify_tys(fn_ty.ret, other.ret, holes, inner)
+                of.unify_tys(fn_ty.ret, other.ret, holes, inner)?
             },
             .ExternFn(params:, ret:), .ExternFn(params: other, ret: other_ret) => {
                 let params = &program.types.lists[params]
                 let other = &program.types.lists[other]
                 if params.len() != other.len() {
-                    return Ok(false)
+                    return false
                 }
                 for nth in 0..params.len() {
                     if !of.unify_tys(params[nth], other[nth], holes, inner)? {
-                        return Ok(false)
+                        return false
                     }
                 }
-                of.unify_tys(ret, other_ret, holes, inner)
+                of.unify_tys(ret, other_ret, holes, inner)?
             },
-            _, _ => Ok(x == y),
+            _, _ => x == y,
         }
     }
 
@@ -233,7 +229,7 @@ impl Sides {
         holes: &mut Holes,
         depth: usize,
     ) -> Result<bool, OutOfMemory> {
-        self.unify(.Ty(a), .Ty(b), holes, depth)
+        return self.unify(.Ty(a), .Ty(b), holes, depth)?
     }
 
     /// Unifies the arguments of one definition.
@@ -248,10 +244,10 @@ impl Sides {
         let b = &self.program.types.args[b]
         for nth in 0..a.len() {
             if !self.unify(a[nth], b[nth], holes, depth)? {
-                return Ok(false)
+                return false
             }
         }
-        Ok(true)
+        return true
     }
 }
 
@@ -274,7 +270,7 @@ fn names_value(program: &Program, arg: Arg) -> bool {
 
 /// The position of the parameter that an argument is.
 pub fn param_index(program: &Program, arg: Arg) -> Option<usize> {
-    match arg {
+    return match arg {
         .Ty(ty) => match program.types[ty] {
             .Param(param) => Some(param.index),
             _ => None,
@@ -311,10 +307,10 @@ fn bind(
     holes.seen_a.clear()
     holes.seen_b.clear()
     if holds_hole(program, to, (index:, side:), holes, depth)? {
-        return Ok(false)
+        return false
     }
     holes.of(side)[index] = Some(to)
-    Ok(true)
+    return true
 }
 
 fn holds_hole(
@@ -326,23 +322,23 @@ fn holds_hole(
 ) -> Result<bool, OutOfMemory> {
     // As of [`Sides.unify`]: what is so deep fits nothing, and is not bound.
     if depth > DEPTH_MAX && arg.arg is .Ty(_) {
-        return Ok(true)
+        return true
     }
     while param_index(program, arg.arg) is Some(index) {
         if index == wanted.index && arg.side == wanted.side {
-            return Ok(true)
+            return true
         }
         if !holes.see(arg.side, index) {
-            return Ok(false)
+            return false
         }
         match holes.of(arg.side)[index] {
             Some(bound) => arg = bound,
-            None => return Ok(false),
+            None => return false,
         }
     }
-    let .Ty(ty) = arg.arg else { return Ok(false) }
-    program.types.any_part(
+    let .Ty(ty) = arg.arg else { return false }
+    return program.types.any_part(
         ty,
         |part| holds_hole(program, Sided(arg: part, side: arg.side), wanted, holes, depth + 1),
-    )
+    )?
 }

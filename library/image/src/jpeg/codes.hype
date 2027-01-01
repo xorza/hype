@@ -58,7 +58,7 @@ impl Codes {
                 codes.numbers[at] = number << 16 | zeros << 8 | i32.from(len + size)
             }
         }
-        Some(codes.move())
+        return Some(codes.move())
     }
 
     /// The next number of a frequency and how many zeros are before it, if both are short enough to be known at once.
@@ -68,7 +68,7 @@ impl Codes {
             return None
         }
         bits.skip(u32.wrapping_from(known & 0xff))
-        Some((zeros: usize.wrapping_from(known >> 8 & 0xff), number: known >> 16))
+        return Some((zeros: usize.wrapping_from(known >> 8 & 0xff), number: known >> 16))
     }
 
     /// The next symbol. At least 16 bits have to be held. None where no code starts so.
@@ -86,6 +86,6 @@ impl Codes {
                 return Some(self.symbols[usize.from(place)])
             }
         }
-        None
+        return None
     }
 }

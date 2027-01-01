@@ -2,18 +2,18 @@
 
 pub fn at<T>(value: &T) -> Option<*T> {
     let pointer: *T = value
-    Some(pointer)
+    return Some(pointer)
 }
 
 /// As the next one in a chain of structs, each of which says what it is.
 pub fn link<T>(value: &T) -> Option<*u8> {
     let pointer: *T = value
-    Some(pointer.cast())
+    return Some(pointer.cast())
 }
 
 pub fn link_mut<T>(value: &mut T) -> Option<*mut u8> {
     let pointer: *mut T = value
-    Some(pointer.cast())
+    return Some(pointer.cast())
 }
 
 /// As C has it for Vulkan.

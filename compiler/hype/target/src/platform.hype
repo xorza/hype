@@ -21,7 +21,7 @@ export comptime KERNEL32: &Str = "kernel32.dll"
 impl Os {
     /// The library of a function of C that names none. Linux has none that is the system's.
     export fn library(self: Self) -> Option<&Str> {
-        match self {
+        return match self {
             .Linux => None,
             .Macos => Some(LIB_SYSTEM),
             .Windows => Some(KERNEL32),
@@ -50,7 +50,7 @@ impl Target {
             "windows" => (os: .Windows, libc: .Usual),
             _ => return None,
         }
-        Some(Target(arch:, os:, libc:))
+        return Some(Target(arch:, os:, libc:))
     }
 
     /// What the loader is asked for `library` by. One in a folder beside the executable, `$ORIGIN/libfoo.so`, is found by
@@ -72,7 +72,7 @@ impl Target {
         if self.os != .Linux {
             return None
         }
-        Some(match self.libc {
+        return Some(match self.libc {
             .Usual => match self.arch {
                 .Aarch64 => "/lib/ld-linux-aarch64.so.1",
                 .X86_64 => "/lib64/ld-linux-x86-64.so.2",

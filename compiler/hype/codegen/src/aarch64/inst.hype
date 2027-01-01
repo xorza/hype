@@ -353,7 +353,7 @@ impl Mask {
         }
         // The size is told by the ones above the zero bit of `imms`, and by the bit of a whole one.
         let imms = (0_u64.wrapping_sub(2 * size) | (count - 1)) & 0x3f
-        Some(Mask(immr: (size - turns) % size, imms:, is_whole: size == 64))
+        return Some(Mask(immr: (size - turns) % size, imms:, is_whole: size == 64))
     }
 
     fn fields(self: Self) -> u64 {

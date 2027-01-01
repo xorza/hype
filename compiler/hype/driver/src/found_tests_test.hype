@@ -23,7 +23,7 @@ comptime FOLDER: &Str = "build/found-tests"
 fn write{Fs}(heap: Heap, name: &Str, text: &Str) -> Result<(), IoError> {
     let path = join(heap, FOLDER, name)?
     Fs.make_folders(parent(&path) else "")?
-    Fs.write_all(&path, text.as_bytes())
+    Fs.write_all(&path, text.as_bytes())?
 }
 
 fn found{Loading, Metrics, Terminal, Threads}(
@@ -31,9 +31,9 @@ fn found{Loading, Metrics, Terminal, Threads}(
     made: &mut Made,
 ) -> Result<FoundTests, OutOfMemory> from static {
     let options = TestOptions(jobs: None, seed: None, times: 1, is_rerun: false)
-    Ok(FoundTests.find(heap, FOLDER, None, .Test, Some(options), made)? else {
+    return FoundTests.find(heap, FOLDER, None, .Test, Some(options), made)? else {
         panic("nothing is wrong")
-    })
+    }
 }
 
 test "an executable that goes while another package is checked is built by the next run"

@@ -105,7 +105,6 @@ impl Plan {
         self.came_on_stack.clear()
         self.saved.clear()
         self.saved_floats.clear()
-        Ok(())
     }
 
     /// The value has a place in memory from now on.
@@ -114,7 +113,6 @@ impl Plan {
             self.is_in_memory[value.index()] = true
             self.spilled.push(value)?
         }
-        Ok(())
     }
 
     /// Where the next block jumps if a branch can go there directly and fall through to its other arm.
@@ -147,7 +145,7 @@ impl Plan {
                 self.preds.of(next).len() != 1 {
             return None
         }
-        Some(to)
+        return Some(to)
     }
 
     /// The run of one of the ways a block goes on.

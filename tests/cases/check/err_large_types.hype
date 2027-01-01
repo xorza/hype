@@ -98,7 +98,7 @@ trait Of { type Out }
 impl Of for u8 { type Out = u8 }
 struct Wrap<T> { of: T }
 impl<T: Of> Of for Wrap<T> { type Out = (a: T.Out, b: T.Out) }
-fn out<T: Of>(of: &T) -> Option<T.Out> { None }
+fn out<T: Of>(of: &T) -> Option<T.Out> { return None }
 fn fourteen(
     of: &Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<Wrap<u8>>>>>>>>>>>>>>,
 ) {

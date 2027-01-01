@@ -44,7 +44,7 @@ impl Status {
 
     /// The status of a number: `None` where it is none from 200 to 999.
     export fn new(code: u16) -> Option<Status> {
-        (200 <= code && code <= 999).then(|| Status(code:))
+        return (200 <= code && code <= 999).then(|| Status(code:))
     }
 
     export fn code(self: Self) -> u16 {

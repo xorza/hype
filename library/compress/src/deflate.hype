@@ -26,8 +26,8 @@ impl Format {
         bytes: &[u8],
         bytes_max: usize,
     ) -> Result<Vec<u8, A>, UnpackError> {
-        Unpacking.new(alloc, Stream.new(alloc, self)?)
-            .whole(bytes, len_guessed(self, bytes), bytes_max)
+        return Unpacking.new(alloc, Stream.new(alloc, self)?)
+            .whole(bytes, len_guessed(self, bytes), bytes_max)?
     }
 
     /// Packs them. The same bytes give the same everywhere, and may give others by another version of this package.
@@ -37,7 +37,7 @@ impl Format {
         bytes: &[u8],
         effort: Effort,
     ) -> Result<Vec<u8, A>, OutOfMemory> {
-        pack(alloc, self, bytes, effort)
+        return pack(alloc, self, bytes, effort)?
     }
 }
 
@@ -49,13 +49,13 @@ export struct Unpacker<A: Alloc = Heap> { unpacking: Unpacking<Stream<A>, A> }
 
 impl<A: Alloc> Unpacker<A> {
     export fn new(alloc: A, format: Format) -> Result<Unpacker<A>, OutOfMemory> {
-        Ok(Unpacker(unpacking: Unpacking.new(alloc, Stream.new(alloc, format)?)))
+        return Unpacker(unpacking: Unpacking.new(alloc, Stream.new(alloc, format)?))
     }
 
     /// What the next of `input` gives. Where that is nothing and it is not done, it took all of the input and needs more: a program whose input ends there was given
     /// something that is cut short. Else what is left of the input is for the next call, also where nothing is left. After an error each call gives that error.
     export fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> {
-        self.unpacking.step(input)
+        return self.unpacking.step(input)?
     }
 }
 

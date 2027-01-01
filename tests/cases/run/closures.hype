@@ -162,7 +162,6 @@ fn captured{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // 8 1
     say(*reflects(|| &eight))
     say(reflects(|| 1_i64))
-    Ok(())
 }
 
 struct Loud { name: String }
@@ -222,7 +221,6 @@ fn nested{Out}(heap: Heap, players: &[Player]) -> Result<(), OutOfMemory> {
     each(players, |_| each(players, print_player))
     // 8
     say(sums(players, |p| p.hp))
-    Ok(())
 }
 
 fn give<T>(f: &mut fn(T), x: T) {
@@ -270,7 +268,6 @@ fn taken_references{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     for_all(&texts, |text| len += text.len())
     // 1 + 2 + 3 + 3 = 9
     say(i64.from(len))
-    Ok(())
 }
 
 fn once_more(f: &fn() -> i64) -> i64 {
@@ -324,5 +321,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     nested(heap, &players)?
     taken_references(heap)?
     around()
-    Ok(())
 }

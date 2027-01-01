@@ -1,0 +1,165 @@
+//- package.hon
+Package(
+    name: "corpus.returns",
+    dependencies: (std: Compiler),
+    has_unsafe: true,
+)
+//- src/main.hype
+use std.out.Out
+
+@derive(Eq, Show)
+enum Bad { Low, High }
+@derive(Eq, Show)
+enum Other { Worse }
+impl From<Bad> for Other {
+    fn from(bad: Bad) -> Other {
+        Other.Worse
+    }
+}
+
+fn found(x: i32) -> Result<i32, Bad> {
+    if x < 0 {
+        fail .Low
+    }
+    return x
+}
+
+// The same `Result`, handed on as it is, and one of another error, taken apart.
+fn same(x: i32) -> Result<i32, Bad> {
+    return found(x)?
+}
+fn converted(x: i32) -> Result<i32, Other> {
+    return found(x)?
+}
+
+fn saved(x: i32) -> Result<(), Bad> {
+    found(x)?.drop()
+}
+fn ended(x: i32) -> Result<(), Bad> {
+    if x == 0 {
+        return
+    }
+    saved(x)?
+}
+fn by_branch(x: i32) -> Result<(), Other> {
+    match x {
+        0 => { },
+        1 => saved(-1)?,
+        _ => if x > 9 { fail .Worse },
+    }
+}
+
+fn chosen(x: i32) -> Result<i32, Bad> {
+    return match x {
+        0 => found(1)?,
+        1 => 5,
+        2 => unsafe { found(-1)? },
+        3 => (if x > 0 { found(7)? } else { 8 }),
+        _ => fail .High,
+    }
+}
+
+fn first(x: i32) -> Option<i32> {
+    if x > 0 {
+        return Some(x)
+    }
+    return None
+}
+fn both(x: i32) -> Result<Option<i32>, Bad> {
+    if x == 0 {
+        return None
+    }
+    return Some(found(x)?)
+}
+
+fn twice(x: i32) -> Option<Option<i32>> {
+    if x < 0 {
+        return None
+    }
+    return Some(first(x))
+}
+
+// `Ok(v)` is the value of one that holds another.
+fn nested(x: i32) -> Result<Result<i32, Other>, Bad> {
+    if x == 0 {
+        return Err(.Worse)
+    }
+    return Ok(found(x)?)
+}
+
+// What is written as the result decides: a `T` is given as any value is.
+fn itself<T>(x: T) -> T {
+    x.move()
+}
+
+trait Again {
+    fn again(self: Self) -> Self {
+        self.move()
+    }
+}
+impl<T, E> Again for Result<T, E> { }
+impl<T> Again for Option<T> { }
+
+struct Kept { x: i32 }
+impl Kept {
+    fn checked(self: &Self) -> Result<i32, Bad> {
+        return found(self.x)?
+    }
+    fn some(self: &Self) -> Option<i32> {
+        return first(self.x)
+    }
+    fn is_found(self: &Self) -> Result<(), Bad> {
+        self.checked()?.drop()
+    }
+}
+
+comptime fn computed(x: i32) -> Result<i32, Bad> {
+    if x == 0 {
+        fail .High
+    }
+    return found(x)?
+}
+comptime COMPUTED = computed(3)?
+
+fn run<R>(job: &fn() -> R) -> R {
+    job()
+}
+fn tried<T, E: From<Bad>>(job: &fn() -> Result<T, E>) -> Result<T, E> {
+    return job()?
+}
+
+fn closures(x: i32) -> Result<i32, Bad> {
+    let stated = |x: i32| -> Result<i32, Bad> { return found(x)? }
+    let short = |x: i32| found(x)
+    // What the function returns says what these do.
+    return run(|| {
+        if x == 1 {
+            return 10
+        }
+        return stated(short(x)?)?
+    })?
+}
+fn in_closures(x: i32) -> Result<(), Other> {
+    run(|| { tried(|| { saved(x)? })? })?
+}
+
+fn main{Out}() {
+    Out.print("${same(1)} ${same(-1)} ${converted(2)} ${converted(-2)}")
+    Out.print("${ended(0)} ${ended(3)} ${ended(-3)}")
+    Out.print("${by_branch(0)} ${by_branch(1)} ${by_branch(2)} ${by_branch(10)}")
+    for x in 0_i32..5 {
+        Out.print(chosen(x))
+    }
+    Out.print("${first(1)} ${first(0)} ${both(0)} ${both(4)} ${both(-4)}")
+    Out.print("${nested(0)} ${nested(6)} ${nested(-6)}")
+    Out.print("${itself(found(8))} ${itself(first(0))}")
+    Out.print("${twice(-1)} ${twice(0)} ${twice(2)}")
+    Out.print("${found(9).again()} ${first(0).again()}")
+    for x in -1_i32..2 {
+        let kept = Kept(x:)
+        Out.print("${kept.checked()} ${kept.some()} ${kept.is_found()}")
+    }
+    Out.print(COMPUTED)
+    Out.print("${closures(1)} ${closures(2)} ${closures(-2)}")
+    Out.print("${in_closures(1)} ${in_closures(-1)}")
+}

@@ -55,7 +55,7 @@ impl Standing {
             standing.write(&mut known, &edits[next])?
             next += 1
         }
-        Ok(standing.move())
+        return standing.move()
     }
 
     fn write(self: &mut Self, known: &mut Known, edit: &Edit) -> Result<(), OutOfMemory> {
@@ -98,7 +98,6 @@ impl Standing {
                 },
             }
         }
-        Ok(())
     }
 
     fn keep(
@@ -107,7 +106,7 @@ impl Standing {
         file: FileId,
         start: usize,
     ) -> Result<(), OutOfMemory> {
-        self.names.push(.Kept(from: Place(file:, start:), declared: known.declared(file, start)?))
+        self.names.push(.Kept(from: Place(file:, start:), declared: known.declared(file, start)?))?
     }
 
     /// Where a name of `after`, the program with the file in its other form, stands for another thing, if one does.
@@ -121,7 +120,7 @@ impl Standing {
         mut known = Known(program: after, sorted: Vec.new(heap))
         for nth in 0..starts.len() {
             // Another count is of names that the style writes in another way.
-            let expected = self.names.as_slice().get(nth) else { return Ok(Some(starts[nth])) }
+            let expected = self.names.as_slice().get(nth) else { return Some(starts[nth]) }
             let stands = match expected {
                 .Free | .Declares(_) => true,
                 .Reads(name) => {
@@ -147,10 +146,10 @@ impl Standing {
                 },
             }
             if !stands {
-                return Ok(Some(starts[nth]))
+                return Some(starts[nth])
             }
         }
-        Ok(if starts.len() < self.names.len() { Some(0) } else { None })
+        return if starts.len() < self.names.len() { Some(0) } else { None }
     }
 
     /// The first error of `after` whose place, in `file`, names nothing but what an action wrote.
@@ -166,7 +165,7 @@ impl Standing {
         )?
         // Another count is of names that the style writes in another way.
         if starts.len() != self.names.len() {
-            return Ok(None)
+            return None
         }
         for one in diagnostics(after)? {
             let at = match one.place {
@@ -176,10 +175,10 @@ impl Standing {
             let first = starts.as_slice().count_before(|start| *start < at.start())
             let end = starts.as_slice().count_before(|start| *start < at.end())
             if first < end && self.names[first..end].iter().all(|name| name is .Free) {
-                return Ok(Some(String.from(after.heap, one.message.as_str())?))
+                return Some(String.from(after.heap, one.message.as_str())?)
             }
         }
-        Ok(None)
+        return None
     }
 
     /// Where the name that is at `place` of the other form is now. `None` of one that is new.
@@ -189,7 +188,7 @@ impl Standing {
             // The start of a module, or a name in a `use`.
             return Some(place)
         }
-        match &self.names[nth] {
+        return match &self.names[nth] {
             .Kept(from:, ..) => Some(*from),
             _ => None,
         }
@@ -217,7 +216,7 @@ impl Known {
                 }
             }
         }
-        Ok(declared.move())
+        return declared.move()
     }
 }
 
@@ -241,5 +240,5 @@ fn name_starts(heap: Heap, ast: &Ast, text: &Str) -> Result<Vec<usize>, OutOfMem
             starts.push(start)?
         }
     }
-    Ok(starts.move())
+    return starts.move()
 }

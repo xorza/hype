@@ -68,15 +68,13 @@ impl ClientSessionCommon {
     }
 
     fn clone(self: &Self, heap: Heap) -> Result<ClientSessionCommon, OutOfMemory> {
-        Ok(
-            ClientSessionCommon(
-                ticket: Vec.from_slice(heap, &self.ticket)?,
-                secret: self.secret.clone(),
-                epoch_s: self.epoch_s,
-                lifetime_secs: self.lifetime_secs,
-                verified_s: self.verified_s,
-                server_cert_chain: clone_chain(heap, &self.server_cert_chain)?,
-            ),
+        return ClientSessionCommon(
+            ticket: Vec.from_slice(heap, &self.ticket)?,
+            secret: self.secret.clone(),
+            epoch_s: self.epoch_s,
+            lifetime_secs: self.lifetime_secs,
+            verified_s: self.verified_s,
+            server_cert_chain: clone_chain(heap, &self.server_cert_chain)?,
         )
     }
 }
@@ -94,12 +92,10 @@ impl Tls13ClientSessionValue {
 
 impl Tls12ClientSessionValue {
     pub fn clone(self: &Self, heap: Heap) -> Result<Tls12ClientSessionValue, OutOfMemory> {
-        Ok(
-            Tls12ClientSessionValue(
-                suite: self.suite,
-                session_id: self.session_id,
-                common: self.common.clone(heap)?,
-            ),
+        return Tls12ClientSessionValue(
+            suite: self.suite,
+            session_id: self.session_id,
+            common: self.common.clone(heap)?,
         )
     }
 }
@@ -131,7 +127,6 @@ impl<A: Alloc> Codec<A> for ServerSessionValue<A> {
             },
             None => 0_u8.encode(bytes)?,
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -154,50 +149,42 @@ impl<A: Alloc> Codec<A> for ServerSessionValue<A> {
             client_cert_chain = Some(Vec<PayloadU24<A>>.read(r)?)
         }
         r.expect_empty()?
-        Ok(
-            ServerSessionValue(
-                sni: sni.move(),
-                cipher_suite:,
-                master_secret: master_secret.move(),
-                client_cert_chain: client_cert_chain.move(),
-            ),
+        return ServerSessionValue(
+            sni: sni.move(),
+            cipher_suite:,
+            master_secret: master_secret.move(),
+            client_cert_chain: client_cert_chain.move(),
         )
     }
 }
 
 @when(test)
 pub fn session(heap: Heap, ticket: &[u8]) -> Result<Tls13ClientSessionValue, OutOfMemory> {
-    Ok(
-        Tls13ClientSessionValue(
-            suite: .Aes128GcmSha256,
-            age_add: 0xffff_ff00,
-            common: common_of(heap, ticket)?,
-        ),
+    return Tls13ClientSessionValue(
+        suite: .Aes128GcmSha256,
+        age_add: 0xffff_ff00,
+        common: common_of(heap, ticket)?,
     )
 }
 
 @when(test)
 pub fn session_of_tls12(heap: Heap, ticket: &[u8]) -> Result<Tls12ClientSessionValue, OutOfMemory> {
-    Ok(
-        Tls12ClientSessionValue(
-            suite: TLS12_CIPHER_SUITES[0],
-            session_id: SessionId.empty(),
-            common: common_of(heap, ticket)?,
-        ),
+    return Tls12ClientSessionValue(
+        suite: TLS12_CIPHER_SUITES[0],
+        session_id: SessionId.empty(),
+        common: common_of(heap, ticket)?,
     )
 }
 
 @when(test)
 fn common_of(heap: Heap, ticket: &[u8]) -> Result<ClientSessionCommon, OutOfMemory> {
-    Ok(
-        ClientSessionCommon(
-            ticket: Vec.from_slice(heap, ticket)?,
-            secret: SecretBlock.zeros(32),
-            epoch_s: 1000,
-            lifetime_secs: 60,
-            verified_s: 1000,
-            server_cert_chain: Vec.new(heap),
-        ),
+    return ClientSessionCommon(
+        ticket: Vec.from_slice(heap, ticket)?,
+        secret: SecretBlock.zeros(32),
+        epoch_s: 1000,
+        lifetime_secs: 60,
+        verified_s: 1000,
+        server_cert_chain: Vec.new(heap),
     )
 }
 

@@ -50,9 +50,9 @@ impl Show for ServerNameError {
 impl ServerName {
     /// The server that a text names, by its DNS name or by its address. The error is why it is no DNS name.
     export fn parse(text: &Str) -> Result<ServerName, ServerNameError> {
-        match DnsName.parse(text) {
-            Ok(name) => Ok(.DnsName(name)),
-            Err(error) => Ok(.IpAddress(Ip.parse(text) catch _ { fail error })),
+        return match DnsName.parse(text) {
+            Ok(name) => .DnsName(name),
+            Err(error) => .IpAddress(Ip.parse(text) catch _ { fail error }),
         }
     }
 }
@@ -80,9 +80,9 @@ pub enum OwnedServerName<A: Alloc = Heap> { DnsName(text: String<A>), IpAddress(
 
 impl<A: Alloc> OwnedServerName<A> {
     pub fn from(alloc: A, name: ServerName) -> Result<OwnedServerName<A>, OutOfMemory> {
-        match name {
-            .DnsName(name) => Ok(.DnsName(String.from(alloc, name.text)?)),
-            .IpAddress(address) => Ok(.IpAddress(address)),
+        return match name {
+            .DnsName(name) => .DnsName(String.from(alloc, name.text)?),
+            .IpAddress(address) => .IpAddress(address),
         }
     }
 
@@ -102,7 +102,7 @@ impl DnsName {
     /// The name a text is, without a dot at its end.
     export fn parse(text: &Str) -> Result<DnsName, ServerNameError> {
         validate(text.as_bytes())?
-        Ok(DnsName(text: text.strip_suffix(".") else text))
+        return DnsName(text: text.strip_suffix(".") else text)
     }
 
     export fn as_str(self: &Self) -> &Str from inner(self) {
@@ -196,7 +196,6 @@ fn validate(input: &[u8]) -> Result<(), ServerNameError> {
     if state is .AllNumeric | .Zero | .HexNumber {
         fail .EndsInNumber
     }
-    Ok(())
 }
 
 comptime DOT = 0x2e_u8

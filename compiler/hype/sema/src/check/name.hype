@@ -25,30 +25,30 @@ use value.Value
 pub fn name(checker: &mut Checker, node: NodeId, expect: Expect) -> Result<ExprId, OutOfMemory> {
     if built_word(checker, node) is Some(kind) {
         let value = Value.Bool(checker.names.program.builds == Some(kind))
-        return constant(checker, value, checker.bool_ty, node)
+        return constant(checker, value, checker.bool_ty, node)?
     }
     let token = checker.names.first_token(node)
     let name = checker.names.symbol(token)?
     match checker.names.scope.local(name) {
         Some(.Binding(binding)) => {
             capture(checker, binding, node)?
-            return checker.push(.Binding(binding), checker.body.hir.bindings[binding].ty, node)
+            return checker.push(.Binding(binding), checker.body.hir.bindings[binding].ty, node)?
         },
         Some(.Payload(..)) => {
             let at = checker.names.at(node)
             checker.names.error(.Comptime(.PayloadAlone(at)))?.drop()
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         },
         Some(.Comptime(def)) => {
             checker.names.note_def(token, def)?
-            return comptime_value(checker, def, node)
+            return comptime_value(checker, def, node)?
         },
         Some(.Outer) => {
             let at = checker.names.at(node)
             checker.names.error(.Comptime(.NotComptime(at)))?.drop()
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         },
-        Some(.Reflected(reflected)) => return reflected_value(checker, reflected, node),
+        Some(.Reflected(reflected)) => return reflected_value(checker, reflected, node)?,
         None => { },
     }
     if checker.names.generic_named(name) is Some((nth:, param:)) {
@@ -57,18 +57,18 @@ pub fn name(checker: &mut Checker, node: NodeId, expect: Expect) -> Result<ExprI
             .Value(Ok(ty)) => {
                 let value = checker.names.param_value(nth)?
                 let ty = checker.names.program.types.ty_of_value(ty)?
-                checker.push(.Literal(value), ty, node)
+                checker.push(.Literal(value), ty, node)?
             },
-            .Value(Err(_)) => checker.error_expr(node),
+            .Value(Err(_)) => checker.error_expr(node)?,
             .Ty(..) => {
                 checker.expected(.Value, node)?
-                checker.error_expr(node)
+                checker.error_expr(node)?
             },
         }
     }
-    match or_reported(checker.names.name(token))? {
-        Ok(named) => named_value(checker, named, node, expect),
-        Err(_) => checker.error_expr(node),
+    return match or_reported(checker.names.name(token))? {
+        Ok(named) => named_value(checker, named, node, expect)?,
+        Err(_) => checker.error_expr(node)?,
     }
 }
 
@@ -81,22 +81,22 @@ pub fn named_value(
 ) -> Result<ExprId, OutOfMemory> {
     match named {
         .Def(def) => match checker.names.program.defs[def].kind {
-            .Fn | .ExternFn => return function_value(checker, def, .Unstated, node, expect),
+            .Fn | .ExternFn => return function_value(checker, def, .Unstated, node, expect)?,
             .TypeName => if is_wrong_type_name(&mut checker.names, def)? {
-                return checker.error_expr(node)
+                return checker.error_expr(node)?
             },
-            .Effect => return reference_to_effect(checker, def, node),
+            .Effect => return reference_to_effect(checker, def, node)?,
             .Struct | .Enum | .Trait | .EffectSet => { },
-            .Comptime => return comptime_value(checker, def, node),
-            .ExternLet => return library_variable(checker, def, node),
+            .Comptime => return comptime_value(checker, def, node)?,
+            .ExternLet => return library_variable(checker, def, node)?,
             .AssocType => panic("an associated type is named after its type"),
             .Closure => panic("a closure has no name a program writes"),
         },
-        .Variant(def:, variant:) => return unit_variant(checker, def, .Unstated, variant, node),
+        .Variant(def:, variant:) => return unit_variant(checker, def, .Unstated, variant, node)?,
         .Module(..) | .Builtin(..) => { },
     }
     checker.expected(.Value, node)?
-    checker.error_expr(node)
+    return checker.error_expr(node)?
 }
 
 /// `base<args>` at `node` where a value is: a function with the arguments it is generic over.
@@ -111,7 +111,7 @@ pub fn generic_value(
         Some((named: Ok(.Def(def)), ..)) if checker.names.program.defs[def].kind is
                 .Fn | .ExternFn => {
             let stated = StatedArgs.First(WrittenArgs(args:, node:))
-            return function_value(checker, def, stated, node, expect)
+            return function_value(checker, def, stated, node, expect)?
         },
         Some((named: Ok(_), ..)) => checker.expected(.Value, node)?,
         Some((named: Err(_), ..)) => { },
@@ -125,7 +125,7 @@ pub fn generic_value(
             }
         },
     }
-    checker.error_expr(node)
+    return checker.error_expr(node)?
 }
 
 /// The module a name before a dot stands for, where no binding and no parameter has the name.
@@ -135,16 +135,16 @@ pub fn module_before_dot(
 ) -> Result<Option<ModuleId>, OutOfMemory> {
     match checker.names.node(base) {
         .Name => { },
-        _ => return Ok(None),
+        _ => return None,
     }
     let token = checker.names.first_token(base)
     let name = checker.names.symbol(token)?
     if checker.names.scope.local(name) is Some(_) || checker.names.param_named(name) is Some(_) {
-        return Ok(None)
+        return None
     }
-    let module = imported_module(&checker.names, name) else { return Ok(None) }
+    let module = imported_module(&checker.names, name) else { return None }
     checker.names.note(token, .Module(module))?
-    Ok(Some(module))
+    return Some(module)
 }
 
 /// What a name before a dot or a callee stands for, where no value is: an item that is
@@ -154,7 +154,7 @@ pub fn named_before_dot(
     checker: &mut Checker,
     node: NodeId,
 ) -> Result<Option<(named: Result<Named, Reported>, stated: StatedArgs)>, OutOfMemory> {
-    match checker.names.node(node) {
+    return match checker.names.node(node) {
         .Name => {
             let token = checker.names.first_token(node)
             let name = checker.names.symbol(token)?
@@ -162,20 +162,18 @@ pub fn named_before_dot(
             if checker.names.scope.local(name) is Some(_) ||
                     checker.names.param_named(name) is Some(_) ||
                     is_lang_variant(&checker.names, token) {
-                return Ok(None)
+                return None
             }
             let named = or_reported(name_with_args(&mut checker.names, token, node))?
-            Ok(with_own(checker, named))
+            with_own(checker, named)
         },
         .Field(base:, name:) => {
-            let module = module_before_dot(checker, base)? else { return Ok(None) }
+            let module = module_before_dot(checker, base)? else { return None }
             let named = or_reported(member_with_args(&mut checker.names, module, name, node))?
-            Ok(with_own(checker, named))
+            with_own(checker, named)
         },
         .Generic(base:, args:) => {
-            let (named:, stated: written) = (named_before_dot(checker, base)? else {
-                return Ok(None)
-            })
+            let (named:, stated: written) = (named_before_dot(checker, base)? else { return None })
             let named = match written {
                 .Unstated => named,
                 .First(..) => panic("one list follows a name"),
@@ -184,9 +182,9 @@ pub fn named_before_dot(
                     Err(checker.names.error(.Resolve(.NotGeneric(at)))?)
                 },
             }
-            Ok(Some((named:, stated: .First(WrittenArgs(args:, node:)))))
+            Some((named:, stated: .First(WrittenArgs(args:, node:))))
         },
-        _ => Ok(None),
+        _ => None,
     }
 }
 
@@ -196,7 +194,7 @@ fn with_own(
     checker: &Checker,
     named: Result<(named: Named, own: Option<ArgsId>), Reported>,
 ) -> Option<(named: Result<Named, Reported>, stated: StatedArgs)> {
-    match named {
+    return match named {
         Ok((named: .Def(def), ..)) if checker.names.program.defs[def].kind is
                 .Comptime | .ExternLet => None,
         Ok((named:, own:)) => Some((named: Ok(named), stated: StatedArgs.own(own))),

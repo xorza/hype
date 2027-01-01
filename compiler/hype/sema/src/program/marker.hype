@@ -198,7 +198,6 @@ pub fn check_markers(
             }
         }
     }
-    Ok(())
 }
 
 /// Whether the marker `attribute` is `@layout(c)`: `text` is the file's.

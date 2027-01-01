@@ -116,7 +116,7 @@ impl Bytes {
     export fn common(self: Self, other: Self) -> Option<Self> {
         let offset = max(self.offset, other.offset)
         let end = min(self.end(), other.end())
-        (offset < end).then(|| Bytes(offset:, size: end - offset))
+        return (offset < end).then(|| Bytes(offset:, size: end - offset))
     }
 }
 
@@ -136,7 +136,7 @@ impl Variable {
         // A value is told of by its first bytes.
         let is_whole = common.offset == written.offset || shown is .Home | .Nowhere
         let bytes = Bytes(offset: common.offset - home.offset, size: common.size)
-        Some(Told(bytes:, shown: if is_whole { shown } else { Shown.Nowhere }))
+        return Some(Told(bytes:, shown: if is_whole { shown } else { Shown.Nowhere }))
     }
 
     /// The same variable where the address is known that it is reached by: the one `offset` bytes past

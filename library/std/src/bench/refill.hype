@@ -10,8 +10,7 @@ fn refill<T: Copy>(heap: Heap, bench: Bench, count: usize, value: T) -> Result<(
     bench.move().run<Result<(), OutOfMemory>>(|| {
         list.refill(count, value)?
         hidden(list.as_slice()).drop()
-        Ok(())
-    })
+    })?
 }
 
 bench "refill one id" fn(heap: Heap, bench: Bench) {

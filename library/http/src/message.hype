@@ -123,20 +123,20 @@ pub fn has_bad_trailer(trailers: HeaderView) -> bool {
 /// How long the headers say that the body is, where they say so.
 pub fn length_said(headers: HeaderView) -> Result<Option<u64>, Malformed> {
     mut lengths = headers.all("content-length")
-    let length = lengths.next() else { return Ok(None) }
+    let length = lengths.next() else { return None }
     if lengths.next() is Some(_) || length.contains(",") {
         fail .TwoLengths
     }
-    Ok(Some(decimal(length.as_bytes()) else { fail .BadLength }))
+    return Some(decimal(length.as_bytes()) else { fail .BadLength })
 }
 
 /// Whether the client wants to be told that its body is read, before it sends that.
 pub fn expects(headers: HeaderView) -> Result<bool, Malformed> {
-    let expected = headers.get("expect") else { return Ok(false) }
+    let expected = headers.get("expect") else { return false }
     if !expected.eq_ignoring_ascii_case("100-continue") {
         fail .UnknownExpectation
     }
-    Ok(true)
+    return true
 }
 
 /// Whom a request is for, as what stands before its headers names it or they do, which say one thing: `None` where neither does.
@@ -155,11 +155,11 @@ pub fn host_of(
             fail .BadHost
         }
     }
-    let host = named else said else { return Ok(None) }
+    let host = named else said else { return None }
     if !is_host(host) {
         fail .BadHost
     }
-    Ok(Some(host))
+    return Some(host)
 }
 
 /// Whether a text names a machine, with a port or without, or is empty, as that of a request that has no machine is.

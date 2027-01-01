@@ -178,14 +178,14 @@ impl Parser {
         let items = self.list_finish(mark)?
         self.finish_root(&.File(docs:, when:, items:))?
         self.claim_lexed(heap, lexed_count)?
-        self.ast.set_broken(replace(&mut self.broken, Vec.new(heap)))
+        self.ast.set_broken(replace(&mut self.broken, Vec.new(heap)))?
     }
 
     /// `@when(condition) module`, a line above every item: where the whole file is there.
     fn module_when(self: &mut Self) -> Result<Option<NodeId>, OutOfMemory> {
         self.skip_newlines()
         if !self.at_when() {
-            return Ok(None)
+            return None
         }
         // To the `)` that closes the condition, on the one line.
         mut end = 2_usize
@@ -195,7 +195,7 @@ impl Parser {
                 .LParen => depth += 1,
                 .RParen if depth <= 1 => break,
                 .RParen => depth -= 1,
-                .Newline | .Eof => return Ok(None),
+                .Newline | .Eof => return None,
                 _ => { },
             }
             end += 1
@@ -204,11 +204,11 @@ impl Parser {
             self.word(self.pos + end + 1) == "module" &&
             self.nth(end + 2) is .Newline | .Eof
         if !is_module {
-            return Ok(None)
+            return None
         }
         let when = self.when()?
         self.skip()
-        Ok(Some(when))
+        return Some(when)
     }
 
     /// The one value of a `.hon` file. After an error in it nothing is said of what follows, which may be the rest of it.
@@ -223,7 +223,7 @@ impl Parser {
             }
             self.pos = self.limit.at
         }
-        self.finish_root(&.Hon(value))
+        self.finish_root(&.Hon(value))?
     }
 
     /// The index of the token to read next.
@@ -291,15 +291,15 @@ impl Parser {
         if !is_next {
             self.expected(.Token(kind))?
         }
-        Ok(is_next)
+        return is_next
     }
 
     pub fn name(self: &mut Self) -> Result<Option<TokenId>, OutOfMemory> {
         if self.at(.Ident) {
-            return Ok(Some(self.bump()))
+            return Some(self.bump())
         }
         self.expected(.Token(.Ident))?
-        Ok(None)
+        return None
     }
 
     pub fn skip_newlines(self: &mut Self) {
@@ -323,12 +323,12 @@ impl Parser {
             } else {
                 SyntaxErrorKind.Expected(expected:, found:)
             },
-        )
+        )?
     }
 
     /// Reports `kind` at the next token.
     pub fn error(self: &mut Self, kind: SyntaxErrorKind) -> Result<(), OutOfMemory> {
-        self.error_at(TokenId.new(self.pos), kind)
+        self.error_at(TokenId.new(self.pos), kind)?
     }
 
     /// Whether `token` stands before a `{` that nothing closes, or is one.
@@ -348,11 +348,11 @@ impl Parser {
         let is_told = self.last_error == Some(token) || !self.is_sure(token)
         let tokens = self.ast.tokens()
         if self.is_abandoned || is_told || tokens.get(token).kind == .Invalid {
-            return Ok(())
+            return
         }
         let at = tokens.span(self.text, token)
         self.last_error = Some(max(self.last_error else token, token))
-        self.ast.push_error(SyntaxError(kind:, at:))
+        self.ast.push_error(SyntaxError(kind:, at:))?
     }
 
     /// Adds a node that runs from the token `start` to the last one taken, or is `start` alone
@@ -369,11 +369,11 @@ impl Parser {
             SyntaxErrorKind.TooLong
         } else {
             self.nested.push(u8.from(below.nested))?
-            return self.ast.push(&node, below.height + 1, first, last)
+            return self.ast.push(&node, below.height + 1, first, last)?
         }
         self.abandon(refused)?
         self.nested.push(0)?
-        self.ast.push(&.Error, 1, first, last)
+        return self.ast.push(&.Error, 1, first, last)?
     }
 
     /// How many levels the tallest of the nodes `node` holds has, and how many of nesting.
@@ -394,16 +394,15 @@ impl Parser {
                 },
                 .Token(..) | .Node(None) | .Tag(..) => { },
             }
-            Ok(())
         })?
-        Ok((height:, nested:))
+        return (height:, nested:)
     }
 
     /// The link that `node` goes on from in a chain: what stands to the left of an operator where that is one as
     /// tight, what a call, a field, an index or a `?` is of where it is another of these, or the `if` after an
     /// `else`.
     fn link_before(self: &Self, node: &Node) -> Option<NodeId> {
-        match *node {
+        return match *node {
             .Binary(op:, lhs:, ..) => match self.node(lhs) {
                 .Binary(op: before, ..) if Power.of(op) == Power.of(before) => Some(lhs),
                 _ => None,
@@ -433,7 +432,6 @@ impl Parser {
         let last = if self.pos > 0 { self.pos - 1 } else { 0 }
         let height = self.below(root)?.height + 1
         self.ast.push(root, height, TokenId.new(0), TokenId.new(last))?.drop()
-        Ok(())
     }
 
     /// Reports the bound that the text is past, and stops reading it: what is built so far
@@ -443,7 +441,6 @@ impl Parser {
         self.error(kind)?
         self.is_abandoned = true
         self.pos = self.ast.tokens().count() - 1
-        Ok(())
     }
 
     /// The first token of a node already built, where a node that wraps it starts.
@@ -469,7 +466,6 @@ impl Parser {
         if self.block_end == Some(self.pos) {
             self.error(.AfterBlock)?
         }
-        Ok(())
     }
 
     /// Reports the result `ret` of a function where it is `()`, which is what no result is.
@@ -477,7 +473,6 @@ impl Parser {
         if ret is Some(ret) && self.node(ret) == .Unit {
             self.error_at(self.first_token(ret), .UnitResult)?
         }
-        Ok(())
     }
 
     pub fn node(self: &Self, id: NodeId) -> Node {
@@ -485,7 +480,7 @@ impl Parser {
     }
 
     pub fn only_expression(self: &Self, node: NodeId) -> Option<NodeId> {
-        self.ast.only_expression(node)
+        return self.ast.only_expression(node)
     }
 
     pub fn list(self: &Self, list: NodeList) -> &[NodeId] {
@@ -499,7 +494,7 @@ impl Parser {
 
     /// Puts `node` at the end of the list being built.
     pub fn keep(self: &mut Self, node: NodeId) -> Result<(), OutOfMemory> {
-        self.scratch.push(node)
+        self.scratch.push(node)?
     }
 
     /// The list of the nodes kept since `mark`.
@@ -515,14 +510,14 @@ impl Parser {
             }
             self.scratch.truncate(kept)
         }
-        self.list_finish_whole(mark)
+        return self.list_finish_whole(mark)?
     }
 
     /// As [`list_finish`](Parser.list_finish), with what cannot be read in its place.
     pub fn list_finish_whole(self: &mut Self, mark: usize) -> Result<NodeList, OutOfMemory> {
         let list = self.ast.push_list(&self.scratch[mark..])?
         self.scratch.truncate(mark)
-        Ok(list)
+        return list
     }
 
     /// Runs `parse` one level deeper, or abandons the text where that passes the bound.
@@ -532,12 +527,12 @@ impl Parser {
     ) -> Result<NodeId, OutOfMemory> {
         if self.depth == DEPTH_MAX {
             self.abandon(.TooDeep)?
-            return self.finish(self.pos, .Error)
+            return self.finish(self.pos, .Error)?
         }
         self.depth += 1
         let node = parse(self)?
         self.depth -= 1
-        Ok(node)
+        return node
     }
 
     /// Runs `parse`, which reads a `<` after a name by `reads`.
@@ -550,10 +545,8 @@ impl Parser {
 
     /// Whether the `<` that is next, after a name, opens a list of types.
     pub fn at_type_list(self: &mut Self) -> Result<bool, OutOfMemory> {
-        Ok(
-            self.reads is .Type | .TypeGiven ||
-                self.type_lists.has(self.ast.tokens(), self.pos, self.limit.at)?,
-        )
+        return self.reads is .Type | .TypeGiven ||
+            self.type_lists.has(self.ast.tokens(), self.pos, self.limit.at)?
     }
 
     /// Whether the tokens `n` and `n + 1` after the next one have nothing between them.
@@ -569,12 +562,12 @@ impl Parser {
     ) -> Result<NodeId, OutOfMemory> {
         if self.links == HEIGHT_MAX {
             self.abandon(.TooLong)?
-            return self.finish(self.pos, .Error)
+            return self.finish(self.pos, .Error)?
         }
         self.links += 1
         let node = parse(self)?
         self.links -= 1
-        Ok(node)
+        return node
     }
 
     /// Skips to a token `stops` accepts, a line end, a closing bracket whose opener was not
@@ -640,7 +633,7 @@ impl Parser {
     /// statement or an item, which is read as the next one.
     pub fn end_line(self: &mut Self) -> Result<(), OutOfMemory> {
         if self.cut_at == Some(self.pos) || self.kind() is .Newline | .RBrace | .Eof {
-            return Ok(())
+            return
         }
         self.expected(.LineEnd)?
         self.skip_until(
@@ -659,7 +652,6 @@ impl Parser {
                     .KwExtern |
                     .At,
         )
-        Ok(())
     }
 
     /// Every loop of the parser takes a token a turn. Where a turn took none, as on a closing
@@ -669,7 +661,6 @@ impl Parser {
             self.expected(.LineEnd)?
             self.skip()
         }
-        Ok(())
     }
 
     /// Adds items to the list being built, up to a `}` or `Eof`, which it does not take.
@@ -689,18 +680,17 @@ impl Parser {
             }
             self.items.push(item)?
         }
-        Ok(())
     }
 
     /// Has the first `count` errors, which the lexer found and are in the order of the text, be of the items they are in. Where it is not
     /// known which braces pair up, the whole file is one such item, as what stands in what is not either.
     fn claim_lexed(self: &mut Self, heap: Heap, count: usize) -> Result<(), OutOfMemory> {
         if self.ast.errors().is_empty() {
-            return Ok(())
+            return
         }
         if !self.unclosed.is_known {
             self.broken.push(Span.new(0, self.text.len()))?
-            return Ok(())
+            return
         }
         // Where each error starts that no item so far holds. An item is after those in it, so the
         // errors are in the order of their items' ends, and those of an item are the last.
@@ -724,7 +714,6 @@ impl Parser {
                 self.broken.push(span)?
             }
         }
-        Ok(())
     }
 
     /// Whether the braces around what is read end at `kind`.
@@ -740,7 +729,7 @@ impl Parser {
             let docs = self.docs(.Doc)?
             self.stray_docs(docs)?
         }
-        Ok(!Parser.is_end(self.kind()))
+        return !Parser.is_end(self.kind())
     }
 
     /// The lines of documentation here, each a token of `kind`.
@@ -752,16 +741,16 @@ impl Parser {
             let doc = self.finish(start, .Doc)?
             self.scratch.push(doc)?
         }
-        self.list_finish(mark)
+        return self.list_finish(mark)?
     }
 
     /// Reports `docs`, read where nothing below is documented, where there are any.
     pub fn stray_docs(self: &mut Self, docs: NodeList) -> Result<(), OutOfMemory> {
         if docs.is_empty() {
-            return Ok(())
+            return
         }
         let first = self.ast.first_token(self.ast.list(docs)[0])
-        self.error_at(first, .StrayDoc)
+        self.error_at(first, .StrayDoc)?
     }
 
     /// The attributes before what is no item, and takes no condition.
@@ -770,7 +759,7 @@ impl Parser {
         if when is Some(when) {
             self.error_at(self.ast.first_token(when), .WhenPlace)?
         }
-        Ok(attributes)
+        return attributes
     }
 
     /// The attributes before an item, and the `@when` among them.
@@ -796,7 +785,7 @@ impl Parser {
             }
             self.skip_newlines()
         }
-        Ok((attributes: self.list_finish(mark)?, when:))
+        return (attributes: self.list_finish(mark)?, when:)
     }
 
     fn at_when(self: &Self) -> bool {
@@ -810,33 +799,33 @@ impl Parser {
         self.skip()
         if !self.expect(.LParen)? {
             let condition = self.finish(start, .Error)?
-            return self.finish(start, .When(condition))
+            return self.finish(start, .When(condition))?
         }
         let condition = expression.expression(self)?
         self.expect(.RParen)?.drop()
-        self.finish(start, .When(condition))
+        return self.finish(start, .When(condition))?
     }
 
     fn visibility(self: &mut Self) -> Result<Visibility, OutOfMemory> {
         if self.eat(.KwExport) {
-            return Ok(.Exported)
+            return .Exported
         }
         if self.at_local(0) {
             self.skip()
-            return Ok(.Parent)
+            return .Parent
         }
         if !self.eat(.KwPub) {
-            return Ok(.Private)
+            return .Private
         }
         if !self.eat(.LParen) {
-            return Ok(.Package)
+            return .Package
         }
         self.error_at(TokenId.new(self.pos - 1), .PubOfOther)?
         if !(self.kind() is .RParen | .Newline | .Eof) {
             self.skip()
         }
         self.expect(.RParen)?.drop()
-        Ok(Visibility.Package)
+        return Visibility.Package
     }
 
     /// Whether an item starts here, and no statement.
@@ -856,7 +845,7 @@ impl Parser {
         if !self.at(.Ident) || !(self.nth(1) is .StrStart | .BlockStart) {
             return None
         }
-        TestKind.of_word(self.word(self.pos))
+        return TestKind.of_word(self.word(self.pos))
     }
 
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
@@ -914,7 +903,7 @@ impl Parser {
             library: None,
         )
         if !self.at_function() {
-            return Ok(words)
+            return words
         }
         // The place of the word before in `pub comptime async unsafe extern`, the one for who sees it the first.
         mut place_before = 0_usize
@@ -938,7 +927,7 @@ impl Parser {
                     4
                 },
                 _ if self.at_local(0) => 0,
-                _ => return Ok(words),
+                _ => return words,
             }
             if place <= place_before {
                 self.error(.WordOrder)?
@@ -956,7 +945,7 @@ impl Parser {
     }
 
     pub fn item(self: &mut Self) -> Result<NodeId, OutOfMemory> {
-        self.nested(|parser| parser.item_unguarded())
+        return self.nested(|parser| parser.item_unguarded())?
     }
 
     fn item_unguarded(self: &mut Self) -> Result<NodeId, OutOfMemory> {
@@ -968,7 +957,7 @@ impl Parser {
             self.limit = Limit(at: outer.at, sure_end:)
             let item = self.item_after(docs)?
             self.limit = outer
-            return Ok(item)
+            return item
         }
         for lost in self.unclosed.braces_of(self.pos) {
             let at = self.ast.tokens().span(self.text, TokenId.new(lost.brace))
@@ -979,7 +968,7 @@ impl Parser {
         self.limit = outer
         self.pos = max(self.pos, cut.end)
         self.cut_at = Some(self.pos)
-        Ok(item)
+        return item
     }
 
     /// An item, its documentation read.
@@ -1005,7 +994,7 @@ impl Parser {
                 words.linkage == .Extern &&
                 words.asyncness == .Plain &&
                 words.stage == .Any {
-            return self.extern_let(start, marks, words)
+            return self.extern_let(start, marks, words)?
         }
         let is_statement = !has_words && (is_variable || self.at(.KwUse))
         // An item that takes no attribute, and one that takes no `pub` or `export` either.
@@ -1024,38 +1013,38 @@ impl Parser {
         }
 
         if self.at(.KwFn) {
-            return self.function(start, marks, words)
+            return self.function(start, marks, words)?
         }
         // After `extern`, which starts a function or a variable alone.
         if has_words {
             self.expected(.Token(.KwFn))?
-            return self.error_line(start)
+            return self.error_line(start)?
         }
         if is_type_item {
-            return self.assoc_type(start, marks)
+            return self.assoc_type(start, marks)?
         }
         if self.at_test() is Some(kind) {
-            return self.test(kind, start, marks)
+            return self.test(kind, start, marks)?
         }
-        match self.kind() {
+        return match self.kind() {
             .KwStruct | .KwEnum | .KwTrait | .KwEffect =>
-                self.type_item(start, marks, visibility, safety),
-            .KwImpl => self.implementation(start, marks, safety),
+                self.type_item(start, marks, visibility, safety)?,
+            .KwImpl => self.implementation(start, marks, safety)?,
             .KwUse => {
                 self.skip()
-                self.use_path(start)
+                self.use_path(start)?
             },
-            .KwLet | .KwMut => expression.statement(self),
+            .KwLet | .KwMut => expression.statement(self)?,
             .KwComptime => {
                 if !(self.nth(1) is .KwIf | .KwFor | .KwMatch) {
-                    return self.comptime_let(start, marks, visibility)
+                    return self.comptime_let(start, marks, visibility)?
                 }
                 self.expected(.Item)?
-                self.error_line(start)
+                self.error_line(start)?
             },
             _ => {
                 self.expected(.Item)?
-                self.error_line(start)
+                self.error_line(start)?
             },
         }
     }
@@ -1077,10 +1066,10 @@ impl Parser {
         words: FnWords,
     ) -> Result<NodeId, OutOfMemory> {
         let mutability = self.binding_word()
-        let name = self.name()? else { return self.error_line(start) }
+        let name = self.name()? else { return self.error_line(start)? }
         self.expect(.Colon)?.drop()
         let ty = expression.ty(self)?
-        self.finish(
+        return self.finish(
             start,
             .ExternLet(
                 docs: marks.docs,
@@ -1093,20 +1082,20 @@ impl Parser {
                 name:,
                 ty:,
             ),
-        )
+        )?
     }
 
     /// An `Error` node for an item or a statement that cannot be read: the rest of its line.
     pub fn error_line(self: &mut Self, start: usize) -> Result<NodeId, OutOfMemory> {
         self.skip_until(|_| false)
-        self.finish(start, .Error)
+        return self.finish(start, .Error)?
     }
 
     /// What follows `use`: names with dots between them, the last of which may be several in braces.
     fn use_path(self: &mut Self, start: usize) -> Result<NodeId, OutOfMemory> {
         let first = self.pos
         if self.name()? is None {
-            return self.error_line(start)
+            return self.error_line(start)?
         }
         mut path = self.finish(first, .Name)?
         mut names = NO_NODES
@@ -1130,27 +1119,27 @@ impl Parser {
             let field = self.name()? else { break }
             path = self.finish(first, .Field(base: path, name: field))?
         }
-        self.finish(start, .Use(path:, names:))
+        return self.finish(start, .Use(path:, names:))?
     }
 
     fn bare_name(self: &mut Self) -> Result<NodeId, OutOfMemory> {
         let start = self.pos
         let node = if self.name()? is Some(_) { Node.Name } else { Node.Error }
-        self.finish(start, node)
+        return self.finish(start, node)?
     }
 
     /// The type after `mark`, or `None` where the next token is another.
     pub fn ty_after(self: &mut Self, mark: TokenKind) -> Result<Option<NodeId>, OutOfMemory> {
-        Ok(if self.eat(mark) { Some(expression.ty(self)?) } else { None })
+        return if self.eat(mark) { Some(expression.ty(self)?) } else { None }
     }
 
     fn assoc_type(self: &mut Self, start: usize, marks: Marks) -> Result<NodeId, OutOfMemory> {
         self.skip()
-        let name = self.name()? else { return self.error_line(start) }
+        let name = self.name()? else { return self.error_line(start)? }
         let bounds = self.ty_after(.Colon)?
         let ty = self.ty_after(.Eq)?
         let Marks(docs:, attributes:, ..) = marks
-        self.finish(start, .AssocType(docs:, attributes:, name:, bounds:, ty:))
+        return self.finish(start, .AssocType(docs:, attributes:, name:, bounds:, ty:))?
     }
 
     fn function(
@@ -1160,7 +1149,7 @@ impl Parser {
         words: FnWords,
     ) -> Result<NodeId, OutOfMemory> {
         self.skip()
-        let name = self.name()? else { return self.error_line(start) }
+        let name = self.name()? else { return self.error_line(start)? }
         let generics = self.generics()?
         let effects = self.effects()?
         mut variadic: Option<TokenId> = None
@@ -1173,9 +1162,9 @@ impl Parser {
                         parser.error(.VariadicNotLast)?
                     }
                     parser.skip()
-                    Ok(None)
+                    return None
                 } else {
-                    Ok(Some(parser.param()?))
+                    return Some(parser.param()?)
                 }
             })?.nodes
         } else {
@@ -1185,7 +1174,7 @@ impl Parser {
         self.refuse_unit(ret)?
         let from = self.from(ret)?
         let body = if self.at(.LBrace) { Some(expression.block(self)?) } else { None }
-        self.finish(
+        return self.finish(
             start,
             .Fn(
                 docs: marks.docs,
@@ -1206,7 +1195,7 @@ impl Parser {
                 used_effects: effects,
                 body:,
             ),
-        )
+        )?
     }
 
     fn test(
@@ -1237,10 +1226,10 @@ impl Parser {
             if has_fn {
                 self.expected(.Token(.LBrace))?
             }
-            return self.error_line(start)
+            return self.error_line(start)?
         }
         let body = expression.block(self)?
-        self.finish(
+        return self.finish(
             start,
             .Test(
                 kind:,
@@ -1253,7 +1242,7 @@ impl Parser {
                 used_effects:,
                 body:,
             ),
-        )
+        )?
     }
 
     /// Ends the line of a test's name where its `fn` starts the next: one with a name is another item.
@@ -1268,11 +1257,11 @@ impl Parser {
     fn plain_text(self: &mut Self, wrong: SyntaxErrorKind) -> Result<Option<TokenId>, OutOfMemory> {
         if self.nth(1) == .StrText && self.nth(2) == .StrEnd && self.is_plain(self.pos + 1) {
             self.pos += 3
-            return Ok(Some(TokenId.new(self.pos - 2)))
+            return Some(TokenId.new(self.pos - 2))
         }
         self.error(wrong)?
         expression.string(self)?.drop()
-        Ok(None)
+        return None
     }
 
     /// Whether the token at `at`, of a string's text, is printed as it is written, on one line.
@@ -1294,10 +1283,10 @@ impl Parser {
         }
         let start = self.pos
         let mutability = if self.eat(.KwMut) { Mutability.Mutable } else { Mutability.Shared }
-        let name = self.name()? else { return self.finish(start, .Error) }
+        let name = self.name()? else { return self.finish(start, .Error)? }
         self.expect(.Colon)?.drop()
         let ty = expression.ty(self)?
-        self.finish(start, .Param(mutability:, name:, ty:))
+        return self.finish(start, .Param(mutability:, name:, ty:))?
     }
 
     /// The comma right before the `)` that was read, if there is one.
@@ -1306,12 +1295,12 @@ impl Parser {
         let tokens = self.ast.tokens()
         let ends_so = tokens.get(TokenId.new(self.pos - 1)).kind == .RParen &&
             tokens.get(comma).kind == .Comma
-        ends_so.then(|| comma)
+        return ends_so.then(|| comma)
     }
 
     /// `<T, A: Bound = Heap, @must_close U, N: usize>`, or nothing.
     fn generics(self: &mut Self) -> Result<NodeList, OutOfMemory> {
-        self.types(|parser| parser.generic_param())
+        return self.types(|parser| parser.generic_param())?
     }
 
     /// A list of types in `< >`, or nothing. One in `[ ]` is reported and read too.
@@ -1330,15 +1319,13 @@ impl Parser {
                 self.error(.TypesInBrackets)?
                 TokenKind.RBracket
             },
-            _ => return Ok(NO_NODES),
+            _ => return NO_NODES,
         }
         self.skip()
-        Ok(
-            self.reading(
-                .Type,
-                |parser| parser.comma_items(close, |parser| Ok(Some(item(parser)?))),
-            )?.nodes,
-        )
+        return self.reading(
+            .Type,
+            |parser| parser.comma_items(close, |parser| Ok(Some(item(parser)?))),
+        )?.nodes
     }
 
     fn generic_param(self: &mut Self) -> Result<NodeId, OutOfMemory> {
@@ -1348,17 +1335,17 @@ impl Parser {
             self.error(.ComptimeInAngles)?
             self.skip()
         }
-        let name = self.name()? else { return self.finish(start, .Error) }
+        let name = self.name()? else { return self.finish(start, .Error)? }
         let bound = self.ty_after(.Colon)?
         if bound is Some(ty) && self.is_no_trait(ty) {
             // A value parameter takes no marker.
             if !attributes.is_empty() {
                 self.error_at(name, .Unmarkable)?
             }
-            return self.finish(start, .ValueParam(name:, ty:))
+            return self.finish(start, .ValueParam(name:, ty:))?
         }
         let default = self.ty_after(.Eq)?
-        self.finish(start, .TypeParam(attributes:, name:, bound:, default:))
+        return self.finish(start, .TypeParam(attributes:, name:, bound:, default:))?
     }
 
     /// Whether what `node` spells is a type and never a trait: one of the language's names, which no program
@@ -1378,7 +1365,7 @@ impl Parser {
     /// anywhere else.
     pub fn from(self: &mut Self, ret: Option<NodeId>) -> Result<NodeList, OutOfMemory> {
         if ret is None || !self.at_word("from") {
-            return Ok(NO_NODES)
+            return NO_NODES
         }
         self.skip()
         let start = self.pos
@@ -1386,13 +1373,13 @@ impl Parser {
             let mark = self.scratch.len()
             let name = self.borrowed_name()?
             self.scratch.push(name)?
-            return self.list_finish(mark)
+            return self.list_finish(mark)?
         }
         let listed = self.comma_listed(.RParen, |parser| parser.borrowed_name())?
         if listed.written_count < 2 {
             self.error_at(TokenId.new(start), .FromInParens)?
         }
-        Ok(listed.nodes)
+        return listed.nodes
     }
 
     /// `map`, `inner(self)` or `static`, one of what `from` names. `inner` is a name anywhere else.
@@ -1400,22 +1387,22 @@ impl Parser {
         if self.at(.KwStatic) {
             let start = self.pos
             self.skip()
-            return self.finish(start, .Static)
+            return self.finish(start, .Static)?
         }
         if !self.at_word("inner") || self.nth(1) != .LParen {
-            return self.bare_name()
+            return self.bare_name()?
         }
         let start = self.pos
         self.skip()
         self.skip()
         let param = self.bare_name()?
         self.expect(.RParen)?.drop()
-        self.finish(start, .Inner(param))
+        return self.finish(start, .Inner(param))?
     }
 
     /// `{Fs, dyn Net}` before the parameters of a function or the arguments of a call, or nothing.
     pub fn effects(self: &mut Self) -> Result<NodeList, OutOfMemory> {
-        Ok(if self.at_effects() { self.effect_list()? } else { NO_NODES })
+        return if self.at_effects() { self.effect_list()? } else { NO_NODES }
     }
 
     /// Whether the `{` here opens a list of effects: names and their types alone, up to the `}` that a `(` follows.
@@ -1444,7 +1431,7 @@ impl Parser {
         if self.nth(1) == .RBrace {
             self.error(.EmptyEffects)?
         }
-        self.brace_list(|parser| parser.used_effect())
+        return self.brace_list(|parser| parser.used_effect())?
     }
 
     /// `+ Send + Sync`, or nothing: the names that end a `fn` type and a `dyn Trait`. A `+`
@@ -1459,7 +1446,7 @@ impl Parser {
             let name = self.finish(start, .Name)?
             self.scratch.push(name)?
         }
-        self.list_finish(mark)
+        return self.list_finish(mark)?
     }
 
     /// An effect of a list: `dyn` or nothing, then its path.
@@ -1471,7 +1458,7 @@ impl Parser {
             self.skip()
         }
         let path = self.nested(expression.postfix)?
-        self.finish(start, .UsedEffect(form:, effect_path: path))
+        return self.finish(start, .UsedEffect(form:, effect_path: path))?
     }
 
     /// A struct, an enum, a trait or an effect, which has no generics: a name, generics, and members
@@ -1485,7 +1472,7 @@ impl Parser {
     ) -> Result<NodeId, OutOfMemory> {
         let keyword = self.kind()
         self.skip()
-        let name = self.name()? else { return self.error_line(start) }
+        let name = self.name()? else { return self.error_line(start)? }
         if keyword == .KwEffect && self.kind() is .LBracket | .Lt {
             self.error(.GenericEffect)?
         }
@@ -1526,17 +1513,17 @@ impl Parser {
             },
             _ => panic("the caller saw one of the four keywords"),
         }
-        self.finish(start, node)
+        return self.finish(start, node)?
     }
 
     fn item_body(self: &mut Self) -> Result<NodeList, OutOfMemory> {
         if !self.expect(.LBrace)? {
-            return Ok(NO_NODES)
+            return NO_NODES
         }
         let mark = self.scratch.len()
         self.item_run()?
         self.expect(.RBrace)?.drop()
-        self.list_finish(mark)
+        return self.list_finish(mark)?
     }
 
     fn implementation(
@@ -1552,7 +1539,7 @@ impl Parser {
         let first = expression.ty(self)?
         let second = self.ty_after(.KwFor)?
         let items = self.item_body()?
-        self.finish(
+        return self.finish(
             start,
             .Impl(
                 docs: marks.docs,
@@ -1565,7 +1552,7 @@ impl Parser {
                 used_effects:,
                 items:,
             ),
-        )
+        )?
     }
 
     /// A field of a struct or of a variant, or a `comptime if` or `comptime for` over them.
@@ -1574,7 +1561,7 @@ impl Parser {
         let start = self.pos
         if self.at(.KwComptime) {
             self.stray_docs(docs)?
-            return expression.comptime_block(self, .Members)
+            return expression.comptime_block(self, .Members)?
         }
         let attributes = self.attributes()?
         let visibility = self.visibility()?
@@ -1582,24 +1569,27 @@ impl Parser {
         self.expect(.Colon)?.drop()
         let ty = expression.ty(self)?
         let default = if self.eat(.Eq) { Some(expression.expression(self)?) } else { None }
-        self.finish(start, .FieldDecl(docs:, attributes:, visibility:, name:, ty:, default:))
+        return self.finish(
+            start,
+            .FieldDecl(docs:, attributes:, visibility:, name:, ty:, default:),
+        )?
     }
 
     pub fn members_block(self: &mut Self) -> Result<NodeId, OutOfMemory> {
-        self.nested(|parser| parser.members_unguarded())
+        return self.nested(|parser| parser.members_unguarded())?
     }
 
     fn members_unguarded(self: &mut Self) -> Result<NodeId, OutOfMemory> {
         let start = self.pos
         let members = self.brace_list(|parser| parser.member())?
-        self.finish(start, .Members(members))
+        return self.finish(start, .Members(members))?
     }
 
     /// A field in the braces of a `comptime` block in a value of a struct or a variant.
     fn field_value(self: &mut Self) -> Result<NodeId, OutOfMemory> {
         let start = self.pos
         if self.at(.KwComptime) {
-            return expression.comptime_block(self, .Fields)
+            return expression.comptime_block(self, .Fields)?
         }
         let name = expression.postfix(self)?
         let is_short = self.node(name) == .Name &&
@@ -1613,24 +1603,24 @@ impl Parser {
             self.expect(.Colon)?.drop()
             expression.expression(self)?
         }
-        self.finish(start, .FieldValue(name:, value:))
+        return self.finish(start, .FieldValue(name:, value:))?
     }
 
     pub fn fields_block(self: &mut Self) -> Result<NodeId, OutOfMemory> {
-        self.nested(|parser| parser.fields_unguarded())
+        return self.nested(|parser| parser.fields_unguarded())?
     }
 
     fn fields_unguarded(self: &mut Self) -> Result<NodeId, OutOfMemory> {
         let start = self.pos
         let fields = self.brace_list(|parser| parser.field_value())?
-        self.finish(start, .Fields(fields))
+        return self.finish(start, .Fields(fields))?
     }
 
     fn variant(self: &mut Self) -> Result<NodeId, OutOfMemory> {
         let docs = self.docs(.Doc)?
         let start = self.pos
         let attributes = self.attributes()?
-        let name = self.name()? else { return self.finish(start, .Error) }
+        let name = self.name()? else { return self.finish(start, .Error)? }
         let fields = if self.at(.LParen) {
             if self.nth(1) == .RParen {
                 self.error(.EmptyFields)?
@@ -1643,7 +1633,7 @@ impl Parser {
         } else {
             NO_NODES
         }
-        self.finish(start, .Variant(docs:, attributes:, name:, fields:))
+        return self.finish(start, .Variant(docs:, attributes:, name:, fields:))?
     }
 
     /// `comptime name: ty = value` or `comptime _ = value`, at the `comptime`.
@@ -1665,13 +1655,13 @@ impl Parser {
             return self.finish(
                 start,
                 .ComptimeCheck(docs: marks.docs, when: marks.when, name:, value:),
-            )
+            )?
         }
-        let name = self.name()? else { return self.error_line(start) }
+        let name = self.name()? else { return self.error_line(start)? }
         let ty = self.ty_after(.Colon)?
         self.expect(.Eq)?.drop()
         let value = expression.expression(self)?
-        self.finish(
+        return self.finish(
             start,
             .ComptimeLet(
                 docs: marks.docs,
@@ -1682,7 +1672,7 @@ impl Parser {
                 ty:,
                 value:,
             ),
-        )
+        )?
     }
 
     /// After the opening bracket: items between commas up to `close`, which it takes. A line
@@ -1692,7 +1682,7 @@ impl Parser {
         close: TokenKind,
         item: &fn(&mut Parser) -> Result<NodeId, OutOfMemory>,
     ) -> Result<NodeList, OutOfMemory> {
-        Ok(self.comma_listed(close, item)?.nodes)
+        return self.comma_listed(close, item)?.nodes
     }
 
     pub fn comma_listed(
@@ -1700,7 +1690,7 @@ impl Parser {
         close: TokenKind,
         item: &fn(&mut Parser) -> Result<NodeId, OutOfMemory>,
     ) -> Result<Listed, OutOfMemory> {
-        self.comma_listed_with(close, |parser| Ok(Some(item(parser)?)))
+        return self.comma_listed_with(close, |parser| Ok(Some(item(parser)?)))?
     }
 
     /// As `comma_listed`, of items each of which may stand for no node.
@@ -1709,7 +1699,7 @@ impl Parser {
         close: TokenKind,
         item: &mut fn(&mut Parser) -> Result<Option<NodeId>, OutOfMemory>,
     ) -> Result<Listed, OutOfMemory> {
-        self.reading(.Value, |parser| parser.comma_items(close, item))
+        return self.reading(.Value, |parser| parser.comma_items(close, item))?
     }
 
     fn comma_items(
@@ -1741,7 +1731,7 @@ impl Parser {
             break
         }
         self.expect(close)?.drop()
-        self.listed(mark)
+        return self.listed(mark)?
     }
 
     /// Whether the last of the list that starts at `mark` is a `comptime` block of more of it,
@@ -1756,7 +1746,7 @@ impl Parser {
         self: &mut Self,
         item: &fn(&mut Parser) -> Result<NodeId, OutOfMemory>,
     ) -> Result<NodeList, OutOfMemory> {
-        Ok(self.brace_listed(item)?.nodes)
+        return self.brace_listed(item)?.nodes
     }
 
     fn brace_listed(
@@ -1764,9 +1754,9 @@ impl Parser {
         item: &fn(&mut Parser) -> Result<NodeId, OutOfMemory>,
     ) -> Result<Listed, OutOfMemory> {
         if self.expect(.LBrace)? {
-            self.reading(.Value, |parser| parser.brace_items(item))
+            return self.reading(.Value, |parser| parser.brace_items(item))?
         } else {
-            Ok(Listed(nodes: NO_NODES, written_count: 0, first: None))
+            return Listed(nodes: NO_NODES, written_count: 0, first: None)
         }
     }
 
@@ -1794,7 +1784,7 @@ impl Parser {
             self.ensure_progress(before)?
         }
         self.expect(.RBrace)?.drop()
-        self.listed(mark)
+        return self.listed(mark)?
     }
 
     fn listed(self: &mut Self, mark: usize) -> Result<Listed, OutOfMemory> {
@@ -1803,6 +1793,6 @@ impl Parser {
             written_count: written.len(),
             first: written.first().map(|node| *node),
         )
-        Ok(Listed(nodes: self.list_finish(mark)?, written_count:, first:))
+        return Listed(nodes: self.list_finish(mark)?, written_count:, first:)
     }
 }

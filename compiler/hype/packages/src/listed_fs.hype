@@ -36,13 +36,11 @@ impl ListedFs {
                 Listed(path: whole(heap, &folder, *path)?, text: String.from(heap, *text)?),
             )?
         }
-        Ok(
-            ListedFs(
-                heap:,
-                folder: folder.move(),
-                files: listed.move(),
-                opened: Mutex.new(Vec.new(heap)),
-            ),
+        return ListedFs(
+            heap:,
+            folder: folder.move(),
+            files: listed.move(),
+            opened: Mutex.new(Vec.new(heap)),
         )
     }
 
@@ -59,28 +57,28 @@ impl ListedFs {
 
     fn at(self: &Self, path: &Str) -> Result<Option<usize>, OutOfMemory> {
         let whole = self.whole(self.heap, path)?
-        Ok(self.files.iter().position(|file| file.path == whole))
+        return self.files.iter().position(|file| file.path == whole)
     }
 
     /// The one path of what is at `path`.
     fn whole(self: &Self, heap: Heap, path: &Str) -> Result<String, OutOfMemory> {
-        whole(heap, &self.folder, path)
+        return whole(heap, &self.folder, path)?
     }
 
     /// Whether `path` is the current folder, or lies in it.
     pub fn is_inside(self: &Self, path: &Str) -> Result<bool, OutOfMemory> {
         let whole = self.whole(self.heap, path)?
-        Ok(whole == self.folder || is_inside(&self.folder, &whole))
+        return whole == self.folder || is_inside(&self.folder, &whole)
     }
 
     fn has_folder(self: &Self, path: &Str) -> Result<bool, OutOfMemory> {
         let folder = self.whole(self.heap, path)?
-        Ok(self.files.iter().any(|file| is_inside(&folder, &file.path)))
+        return self.files.iter().any(|file| is_inside(&folder, &file.path))
     }
 }
 
 fn whole(heap: Heap, folder: &Str, path: &Str) -> Result<String, OutOfMemory> {
-    folded(heap, &join(heap, folder, path)?)
+    return folded(heap, &join(heap, folder, path)?)?
 }
 
 impl Fs for &ListedFs {
@@ -91,14 +89,14 @@ impl Fs for &ListedFs {
         let file = self.at(path)? else {
             fail if self.has_folder(path)? { IoError.IsAFolder } else { IoError.NotFound }
         }
-        self.opened.lock(|opened| {
+        return self.opened.lock(|opened| {
             opened.push(Opened(file:, read_size: 0))?
-            Ok(i32.wrapping_from(opened.len() - 1))
-        })
+            return i32.wrapping_from(opened.len() - 1)
+        })?
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
-        self.opened.lock(|opened| {
+        return self.opened.lock(|opened| {
             let one = &mut opened[usize.wrapping_from(file)]
             let rest = &self.files[one.file].text.as_str().as_bytes()[one.read_size..]
             let size = if rest.len() < into.len() { rest.len() } else { into.len() }
@@ -106,8 +104,8 @@ impl Fs for &ListedFs {
                 into[nth] = rest[nth]
             }
             one.read_size += size
-            Ok(size)
-        })
+            return size
+        })?
     }
 
     fn close(self: &Self, file: i32) {
@@ -148,10 +146,10 @@ impl Fs for &ListedFs {
         let modified = Time.from_unix(0, 0)
         if self.at(path)? is Some(file) {
             let size = u64.from(self.files[file].text.len())
-            return Ok(FileInfo(kind: .File, size:, modified:))
+            return FileInfo(kind: .File, size:, modified:)
         }
         if self.has_folder(path)? {
-            return Ok(FileInfo(kind: .Folder, size: 0, modified:))
+            return FileInfo(kind: .Folder, size: 0, modified:)
         }
         fail .NotFound
     }
@@ -160,22 +158,22 @@ impl Fs for &ListedFs {
         if self.at(path)? is None && !self.has_folder(path)? {
             fail .NotFound
         }
-        Ok(self.whole(heap, path)?)
+        return self.whole(heap, path)?
     }
 
     fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        with Fs = self { Fs.info(path) }
+        with Fs = self { return Fs.info(path)? }
     }
 
     fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        match with Fs = self { Fs.info(path) } {
+        return match with Fs = self { Fs.info(path) } {
             Ok(_) => fail .NotALink,
             Err(cause) => fail cause,
         }
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
-        Ok(false)
+        return false
     }
 
     fn list(
@@ -210,7 +208,7 @@ impl Fs for &ListedFs {
         for entry in entries.move() {
             listed.push(Ok(entry.move()))?
         }
-        Ok(listed.move())
+        return listed.move()
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {

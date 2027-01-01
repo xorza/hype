@@ -24,11 +24,11 @@ fn read(values: &[i64]) -> Result<i64, ReadError> {
     if values[0] < 0 {
         fail ReadError.Negative(values[0])
     }
-    Ok(values[0])
+    return values[0]
 }
 
 fn apply(f: fn() -> Result<i64, ReadError>) -> Result<i64, ReadError> {
-    f()
+    return f()?
 }
 
 fn named(error: ReadError) -> i64 {
@@ -46,9 +46,9 @@ fn doubled(values: &[i64]) -> i64 {
             fail ReadError.Negative(-7)
         }
         if n == 8 {
-            return Ok(80)
+            return 80
         }
-        Ok(n * 2)
+        return n * 2
     }) catch error { named(error.move()) }
     n + 1
 }
@@ -59,14 +59,14 @@ fn made<T>(f: fn() -> T) -> T {
 
 /// The first of `values` above `least`.
 fn above(values: &[i64], least: i64) -> Option<i64> {
-    made(|| {
+    return made(|| {
         for value in values {
             if *value > least {
                 return Some(*value)
             }
         }
         let last = values.last()?
-        Some(-*last)
+        return Some(-*last)
     })
 }
 
@@ -103,33 +103,26 @@ fn run<T>(n: i64, f: fn(i64) -> T) -> T {
     f(n)
 }
 fn by_return(given: Option<i64>, n: i64) -> Result<i64, ReadError> {
-    run(n, |n| {
+    return run(n, |n| {
         if given is Some(given) {
-            return read(&[given])
+            return read(&[given])?
         }
-        if n > 5 {
-            fail ReadError.Empty
-        } else if n > 4 {
-            return Ok(7)
-        } else {
-            Ok(read(&[n])? + 1)
-        }
-    })
+        if n > 5 { fail ReadError.Empty } else if n > 4 { return 7 } else { return read(&[n])? + 1 }
+    })?
 }
 fn unit_by_return(given: Option<i64>, n: i64) -> Result<(), ReadError> {
     run(n, |n| {
         if given is Some(given) {
-            return negative(given)
+            return negative(given)?
         }
         if n == 1 {
-            return Ok(())
+            return
         }
-        negative(n)
-    })
+        negative(n)?
+    })?
 }
 fn negative(n: i64) -> Result<(), ReadError> {
     read(&[n])?.drop()
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -161,7 +154,7 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
             defer say("deferred")
             let n = read(values.as_slice())?
             say(held.as_str())
-            Ok(n)
+            return n
         }) catch _ { 0 }
         Out.print(n)
     }
@@ -174,5 +167,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         )
         Out.print("${given} ${own} ${is_unit.given} ${is_unit.own}")
     }
-    Ok(())
 }

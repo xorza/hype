@@ -101,7 +101,7 @@ fn passed_on(at: &(a: Half, b: Half), pair: &Pair<Half>) { behind(at, pair) }
 fn a_tuple(at: (a: Half, b: Half)) { }
 fn a_pair(at: Pair<Half>) { }
 fn an_array(at: Array<Pair<Half>, 2>) { }
-fn a_result(at: &Half) -> Option<(a: Half, b: Half)> { None }
+fn a_result(at: &Half) -> Option<(a: Half, b: Half)> { return None }
 fn of_struct(at: OfPair) { }
 fn a_local<T>(at: &T) { let y: Option<Pair<T>> = None }
 fn calls_local(half: &Half) { a_local(half) }

@@ -51,6 +51,6 @@ impl Picked {
                 tried.move()
             },
         }
-        Ok(Picked(tried: tried.move(), answer: answer.move()))
+        return Picked(tried: tried.move(), answer: answer.move())
     }
 }

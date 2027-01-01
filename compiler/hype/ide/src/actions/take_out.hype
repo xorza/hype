@@ -22,11 +22,11 @@ struct Value {
 
 /// The selected value as a `let`, where it may be one.
 fn value(asked: &Asked) -> Result<Option<Value>, OutOfMemory> {
-    let selected = Selected.new(asked.program, asked.file, asked.selection) else { return Ok(None) }
+    let selected = Selected.new(asked.program, asked.file, asked.selection) else { return None }
     let ast = asked.ast()
-    let around = selected.statement() else { return Ok(None) }
+    let around = selected.statement() else { return None }
     let statement = around.nodes(ast)[0]
-    let code = asked.code.as_ref() else { return Ok(None) }
+    let code = asked.code.as_ref() else { return None }
     for node in &selected.nodes()? {
         // It has a name, would be alone where it was, or is written as no value of its own.
         let is_apart = match ast.node(statement) {
@@ -34,21 +34,21 @@ fn value(asked: &Asked) -> Result<Option<Value>, OutOfMemory> {
             _ => statement == *node,
         }
         if is_apart || ast.node(*node) is .Name | .Block(_) | .Labeled(..) {
-            return Ok(None)
+            return None
         }
         if code.read_named(*node, statement, around.block)? is Some(named) {
             let left = unstated(code, *node)?
             let is_open = left.is_placed || !left.numbers.is_empty()
-            return Ok(Some(Value(node: *node, statement:, named:, is_open:)))
+            return Some(Value(node: *node, statement:, named:, is_open:))
         }
     }
-    Ok(None)
+    return None
 }
 
 pub fn take_out_value(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
     let (program:, file:) = (program: asked.program, file: asked.file)
     let heap = program.heap
-    let Value(node:, statement:, named:, is_open:) = (value(asked)? else { return Ok(None) })
+    let Value(node:, statement:, named:, is_open:) = (value(asked)? else { return None })
     let (ast:, text:) = (ast: asked.ast(), text: asked.text())
     let at = ast.span(text, node)
     let statement = ast.span(text, statement)
@@ -57,7 +57,7 @@ pub fn take_out_value(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>
     mut start = String.new(heap)
     if is_open {
         start.append(": ")?
-        start.append((type_text(program, named.ty, rewrite)? else { return Ok(None) }).as_str())?
+        start.append((type_text(program, named.ty, rewrite)? else { return None }).as_str())?
     }
     start.append(" = ")?
     rewrite.write(
@@ -79,5 +79,5 @@ pub fn take_out_value(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>
     }
     let read = [Piece.Reads(name), .Text(String.from(heap, after)?)]
     rewrite.write(at, Vec.from(heap, read.move())?)?
-    Ok(Some(()))
+    return Some(())
 }

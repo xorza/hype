@@ -10,7 +10,7 @@ impl<X> Has for Kept<X> { type Of = X }
 struct Held<T> { it: Option<T> }
 impl<X> Has for Held<X> { type Of = i32 }
 fn first<T, B: Has<Of = T>>(it: &B) { }
-fn give<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn give<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
 fn a() { first(&Made(it: None)) }
 fn b() { first(&Kept(it: None)) }
 fn c() { first(&Held(it: None)) }

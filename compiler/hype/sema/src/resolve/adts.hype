@@ -69,7 +69,7 @@ pub fn structs(resolver: &mut Resolver) -> Result<Vec<DefId>, OutOfMemory> {
         let ty = settled(resolver.program, arg.ty)?
         marked_arg(resolver, MarkedArg(ty:, of: arg.of, marks: arg.marks, at: arg.at))?
     }
-    Ok(nested.move())
+    return nested.move()
 }
 
 /// The fields of a struct, as a run of the program's, read once.
@@ -78,7 +78,7 @@ pub fn struct_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Stopped
         .Done(fields) => {
             let fields = *fields
             settle_fields(resolver.program, def)?
-            return Ok(fields?)
+            return fields?
         },
         // The type of a field names a struct and reads nothing of it, and what asks for those of a shape
         // asks for the shape.
@@ -87,10 +87,12 @@ pub fn struct_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Stopped
         .Pending => { },
     }
     resolver.program.defs.struct_fields[def] = .Running
-    let fields = or_reported(resolver.read_of(def, |resolver| { read_fields(resolver, def) }))?
+    let fields = or_reported(
+        resolver.read_of(def, |resolver| { return read_fields(resolver, def)? }),
+    )?
     resolver.program.defs.struct_fields[def] = .Done(fields)
     note_value_fields(resolver.program, def)?
-    Ok(fields?)
+    return fields?
 }
 
 /// The variants of an enum, as a run of the program's, read once.
@@ -99,30 +101,31 @@ pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result<Run, Stopped
         .Done(variants) => {
             let variants = *variants
             settle_fields(resolver.program, def)?
-            return Ok(variants?)
+            return variants?
         },
         .Running =>
             panic("the variants of `${resolver.program.name(def)}` are asked for as they are read"),
         .Pending => { },
     }
     resolver.program.defs.enum_variants[def] = .Running
-    let variants = or_reported(resolver.read_of(def, |resolver| { read_variants(resolver, def) }))?
+    let variants = or_reported(
+        resolver.read_of(def, |resolver| { return read_variants(resolver, def)? }),
+    )?
     resolver.program.defs.enum_variants[def] = .Done(variants)
     note_value_fields(resolver.program, def)?
-    Ok(variants?)
+    return variants?
 }
 
 /// Keeps that a field of `def`, a struct or an enum just read, names a value, where one does, or may
 /// have before something else was wrong with its type.
 fn note_value_fields(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
-    let run = adt_fields(program, def) else { return Ok(()) }
+    let run = adt_fields(program, def) else { return }
     let is_waiting = fields(program, run)
         .iter()
         .any(|field| program.types.facts(field.ty).names_value || program.types[field.ty] == .Error)
     if is_waiting {
         program.named_values.of_fields.insert(def)?.drop()
     }
-    Ok(())
 }
 
 /// Reads the markers of a struct or an enum: `@must_close`, those of its layout and its variants, and
@@ -149,7 +152,7 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result<
             _ => { },
         }
     }
-    Ok(result?)
+    result?
 }
 
 fn read_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Stopped> {
@@ -195,7 +198,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result<Run, Stopped> {
     }
     let start = resolver.program.adts.fields.len()
     resolver.program.adts.fields.push_all(&resolver.fields)?
-    Ok(Run.new(start, resolver.program.adts.fields.len()))
+    return Run.new(start, resolver.program.adts.fields.len())
 }
 
 /// Reads each of a list of members, or of the markers of one, by `read`, whatever is wrong with another.
@@ -212,7 +215,7 @@ local fn each_member(
             Err(reported) => Err(reported),
         }
     }
-    Ok(result?)
+    result?
 }
 
 /// Whether a field, or a variable of a library, of the type `ty` lies as C lays it out: a number,
@@ -261,7 +264,7 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result<Run, Stopped> {
         )
     }
     resolver.program.adts.variants.push_all(&resolver.variants)?
-    Ok(Run.new(start, resolver.program.adts.variants.len()))
+    return Run.new(start, resolver.program.adts.variants.len())
 }
 
 /// Reads one variant of an enum that `audience` sees, its fields the next of
@@ -368,7 +371,7 @@ fn variant(
     result?
     resolver.note_node(name, node)?
     resolver.program.adts.variant_indices.insert(MemberKey(def: owner, name: symbol), position)?
-    Ok(Variant(name: symbol, fields: Run.new(start, resolver.fields.len()), node:))
+    return Variant(name: symbol, fields: Run.new(start, resolver.fields.len()), node:)
 }
 
 /// Reads one member of a struct, the next of `self.fields`.
@@ -401,7 +404,7 @@ local fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result<
     let ty = stored_ty(resolver, ty, seen)?
     resolver.program.adts.field_indices.insert(MemberKey(def: owner, name: symbol), position)?
     resolver.note_field(token, member, ty)?
-    Ok(Field(name: symbol, ty:, visibility:, node: member))
+    return Field(name: symbol, ty:, visibility:, node: member)
 }
 
 /// Keeps the markers of the field or the variant `member` of `owner`: `@deprecated`, and the
@@ -424,14 +427,13 @@ local fn member_markers(
             _ => { },
         }
     }
-    Ok(result?)
+    result?
 }
 
 /// Reads the field `member` of the struct `def`, beside those read before it.
 fn own_field(resolver: &mut Resolver, def: DefId, member: NodeId) -> Result<(), Stopped> {
     let field = field(resolver, def, member)?
     resolver.fields.push(field)?
-    Ok(())
 }
 
 /// The type a field states at `node`, where a value may be held in one.
@@ -445,7 +447,7 @@ local fn stored_ty(
         let at = resolver.at(node)
         fail .Reported(resolver.error(.Resolve(.FmtField(at)))?)
     }
-    Ok(ty)
+    return ty
 }
 
 /// Whether a value of the type `ty`, as a field states it, holds a `Fmt` or refers to one:
@@ -518,7 +520,7 @@ fn nest(resolver: &mut Resolver) -> Result<Vec<DefId>, OutOfMemory> {
             }
         }
     }
-    Ok(nested.move())
+    return nested.move()
 }
 
 /// Starts the walk of one definition: a struct or an enum with fields goes on the stack,
@@ -533,14 +535,14 @@ fn open(
     let slot = def.index()
     let fields = adt_fields(resolver.program, def) else {
         visits[slot] = .Done
-        return Ok(())
+        return
     }
     visits[slot] = .Open
     let start = edges.len()
     for field in fields {
         held(resolver, field, resolver.program.adts.fields[field].ty, edges)?
     }
-    open.push((def:, edges: Run.new(start, edges.len())))
+    open.push((def:, edges: Run.new(start, edges.len())))?
 }
 
 /// Adds an edge from `field` for each struct or enum a value of `ty` holds by value:
@@ -566,7 +568,6 @@ local fn held(
         .ArrayTy(elem:, ..) => held(resolver, field, elem, edges)?,
         _ => { },
     }
-    Ok(())
 }
 
 /// Where the walk over the structs and enums is with one of them.

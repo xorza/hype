@@ -60,7 +60,7 @@ impl CRules {
             .Windows => match size {
                 0 => { },
                 1 | 2 | 4 | 8 => parts.push(Leaf(offset: 0, access: Access.raw(size)))?,
-                _ => return Ok(false),
+                _ => return false,
             },
             .Aapcs64 => if alike_floats(program, ty, size) is Some(access) {
                 for nth in 0..size / access.bytes() {
@@ -69,17 +69,17 @@ impl CRules {
             } else if size <= WORDS_BYTES_MAX {
                 add_words(size, parts)?
             } else {
-                return Ok(false)
+                return false
             },
             .SystemV => if size <= WORDS_BYTES_MAX {
                 add_eights(program, ty, size, parts)?
             } else if way == .Given {
                 add_words(size, parts)?
             } else {
-                return Ok(false)
+                return false
             },
         }
-        Ok(true)
+        return true
     }
 }
 
@@ -97,7 +97,6 @@ fn add_words(size: u64, parts: &mut Vec<Leaf>) -> Result<(), OutOfMemory> {
     for nth in 0..words(size) {
         parts.push(Leaf(offset: 8 * nth, access: word(size - 8 * nth)))?
     }
-    Ok(())
 }
 
 /// Each 8 bytes of a struct of up to 16: a float where they hold nothing else.
@@ -126,7 +125,6 @@ fn add_eights(
         }
         parts.push(Leaf(offset: 8 * nth, access:))?
     }
-    Ok(())
 }
 
 /// The type of the floats a struct is made of, where it is up to four of one type and nothing else.
@@ -145,7 +143,7 @@ fn alike_floats(program: &Program, ty: TyId, size: u64) -> Option<Access> {
         is_alike = is_alike && scalar.access == access
     })
     let access = first?
-    (is_alike && access.class() != .Word && count <= ALIKE_MAX).then(|| access)
+    return (is_alike && access.class() != .Word && count <= ALIKE_MAX).then(|| access)
 }
 
 /// Runs `then` with each scalar of a value that C lays out.
@@ -226,7 +224,7 @@ fn goes(
         mut parts = Vec<Leaf>.new(program.heap)
         assert(rules.add_parts(program, ty, way, &mut parts)? == !expected.is_empty())
         assert(parts.as_slice() == expected)
-        return Ok(())
+        return
     }
     panic("the program has `${name}`")
 }

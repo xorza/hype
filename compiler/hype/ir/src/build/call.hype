@@ -24,7 +24,6 @@ local fn held_to_library(b: &Building, def: DefId) -> Result<(), Unbuilt> {
     if program.target.os == .Linux && program.library_of(def) is None {
         fail .NoExtern(def)
     }
-    Ok(())
 }
 
 /// A call of a function, or of what the compiler supplies in place of one.
@@ -48,14 +47,14 @@ local fn call_any(
         },
         .Instance(called) => match program.intrinsic_of(called) {
             None => if bodied.call(b, called, args, dest)? {
-                return Ok(())
+                return
             } else if program.is_extern(called) {
                 let def = program.instances[called].def
                 held_to_library(b, def)?
                 if program.defs[def].kind == .ExternLet {
                     let address = b.push(.Name(.Import(def)), .Word)?
                     b.write_scalar(dest, .Pointer, address)?
-                    return Ok(())
+                    return
                 }
                 (callee: .Extern(called), state: None)
             } else {
@@ -67,12 +66,12 @@ local fn call_any(
             },
             Some(intrinsic) => {
                 if instruction(b, called, intrinsic, args, dest)? {
-                    return Ok(())
+                    return
                 }
                 if intrinsic == .PanicText && b.runtime.function(intrinsic) is None {
                     let (params:, ret:) = callee_types(program, callee)
                     call(b, .PanicText(called), None, params, ret, args, dest)?
-                    return Ok(())
+                    return
                 }
                 let runtime = library_function(b.runtime, called, intrinsic)?
                 let state = match intrinsic {
@@ -88,7 +87,6 @@ local fn call_any(
     // The function's address is no argument of it.
     let args = if callee is .Pointer(..) { &args[1..] } else { args }
     call(b, target, state, params, ret, args, dest)?
-    Ok(())
 }
 
 /// An intrinsic that is an instruction: whether `intrinsic`, which `called` is, is one.
@@ -144,33 +142,33 @@ fn instruction(
         .CopyBytes => {
             let size = match args[2] {
                 .Const(value) => bits_of(program.value(value)),
-                _ => return Ok(false),
+                _ => return false,
             }
             let from = b.scalar(args[0])?.value
             let to = b.scalar(args[1])?.value
             let access = match size {
-                0 => return Ok(true),
+                0 => return true,
                 1 => Access.U8,
                 2 => .U16,
                 4 => .U32,
                 8 => .Word,
                 _ => {
                     b.push(.Copy(to:, from:, size:), .Nothing)?.drop()
-                    return Ok(true)
+                    return true
                 },
             }
             let value = b.load_at(from, 0, access)?
             b.store_at(to, 0, access, value)?
-            return Ok(true)
+            return true
         },
         .StartRun => {
             begin(b, args[0])?
-            return Ok(true)
+            return true
         },
         .Resume => {
             let value = resume(b, args[0], args[1])?
             b.write_scalar(dest, .Bool, value)?
-            return Ok(true)
+            return true
         },
         .CurrentTask => TASK,
         .AtomicLoad | .AtomicLoadPointer => {
@@ -181,7 +179,7 @@ fn instruction(
             let at = b.scalar(args[0])?.value
             let value = b.scalar(args[1])?.value
             b.push(.AtomicStore(at:, value:), .Nothing)?.drop()
-            return Ok(true)
+            return true
         },
         .AtomicSwap => {
             let at = b.scalar(args[0])?.value
@@ -194,10 +192,10 @@ fn instruction(
             let new = b.scalar(args[2])?.value
             b.push(.AtomicCompareSwap(at:, old:, new:), .Word)?
         },
-        _ => return Ok(false),
+        _ => return false,
     }
     b.write_scalar(dest, .Pointer, value)?
-    Ok(true)
+    return true
 }
 
 /// A call: each argument apart or by its address, and the result where `dest` is. The first
@@ -269,7 +267,7 @@ fn call(
     }
     let leaves = match result {
         .Apart(leaves) if !leaves.is_empty() => leaves,
-        _ => return Ok(()),
+        _ => return,
     }
     for nth in 0..leaves.len() {
         let class = b.by.leaves.list[leaves.start() + nth].access.class()
@@ -287,11 +285,11 @@ fn call(
             b.write_values(whole(slot, ret), leaves, start)?
             let to = b.place(dest)?
             b.copy(to, whole(slot, ret), ret)?
-            return Ok(())
+            return
         }
     }
     let to = b.place(dest)?
-    b.write_values(to, leaves, start)
+    b.write_values(to, leaves, start)?
 }
 
 /// Adds the leaves of an operand of the type `ty`, as a function called so is passed it.
@@ -310,7 +308,6 @@ local fn read_passed(
     } else {
         b.read(operand, leaves)?
     }
-    Ok(())
 }
 
 /// Whether the last of the leaves a value goes to C in ends past it.
@@ -324,7 +321,7 @@ fn is_past(b: &Building, ty: TyId, leaves: Run) -> bool {
 
 /// Memory for a value with room for the leaves it goes to C in.
 local fn whole_slot(b: &mut Building, ty: TyId) -> Result<ValueId, OutOfMemory> {
-    b.slot_of(8 * words(known_layout(b.program, ty).size), 8)
+    return b.slot_of(8 * words(known_layout(b.program, ty).size), 8)?
 }
 
 /// The address of a copy of an operand, which is C's to write to. Windows asks for
@@ -333,14 +330,14 @@ fn copy_for_c(b: &mut Building, operand: Operand) -> Result<ValueId, OutOfMemory
     let at = b.operand_place(operand)?
     let slot = b.slot_of(known_layout(b.program, at.ty).size, 16)?
     b.copy(whole(slot, at.ty), at, at.ty)?
-    Ok(slot)
+    return slot
 }
 
 /// A value that C passes, which leaves the bits above its type unspecified.
 local fn from_c(b: &mut Building, access: Access, value: ValueId) -> Result<ValueId, OutOfMemory> {
-    match access.int() {
-        Some(ty) => b.push(.Extend(ty:, value:), .Word),
-        None => Ok(value),
+    return match access.int() {
+        Some(ty) => b.push(.Extend(ty:, value:), .Word)?,
+        None => value,
     }
 }
 
@@ -352,12 +349,12 @@ fn lent(b: &mut Building, operand: Operand) -> Result<ValueId, OutOfMemory> {
     if operand is .Move(place) {
         // What a pointer leads to may be read again, as `read` leaves it.
         if !mir.projection(place).iter().any(|step| *step == .Deref) {
-            return b.pointer(at)
+            return b.pointer(at)?
         }
     }
     let to = b.slot(at.ty)?
     b.copy(whole(to, at.ty), at, at.ty)?
-    Ok(to)
+    return to
 }
 
 /// The library's function that `intrinsic`, which `callee` is, runs.
@@ -366,8 +363,8 @@ fn library_function(
     callee: InstanceId,
     intrinsic: Intrinsic,
 ) -> Result<InstanceId, Unbuilt> {
-    match runtime.function(intrinsic) {
-        Some(function) => Ok(function),
+    return match runtime.function(intrinsic) {
+        Some(function) => function,
         None => {
             let program = runtime.program
             let callee = program.instances[callee].def

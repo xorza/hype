@@ -109,7 +109,7 @@ comptime VALUES: Array<&Str, 42> = [
 fn body_of(heap: Heap, place: &Str, value: &Str) -> Result<(ast: Ast, text: String), OutOfMemory> {
     let (before:, after:) = (place.split_once(HOLE) else { panic("a place has a hole") })
     let text = String.from(heap, "fn f() {\n    ${before}${value}${after}\n}\n")?
-    Ok((ast: Ast.parse(heap, &text)?, text: text.move()))
+    return (ast: Ast.parse(heap, &text)?, text: text.move())
 }
 
 /// The one statement of such a body.
@@ -124,7 +124,7 @@ fn statement(ast: &Ast) -> Node {
 /// Appends the kinds of the nodes of `node`, what is in parentheses as what it is.
 fn append_kinds(heap: Heap, ast: &Ast, node: NodeId, out: &mut String) -> Result<(), OutOfMemory> {
     if ast.node(node) is .Paren(inner) {
-        return append_kinds(heap, ast, inner, out)
+        return append_kinds(heap, ast, inner, out)?
     }
     out.append(ast.node(node).name())?
     out.append("(")?
@@ -133,7 +133,7 @@ fn append_kinds(heap: Heap, ast: &Ast, node: NodeId, out: &mut String) -> Result
     for part in &parts {
         append_kinds(heap, ast, *part, out)?
     }
-    out.append(")")
+    out.append(")")?
 }
 
 test "a value takes parentheses where the parser asks for them" fn(heap: Heap) {

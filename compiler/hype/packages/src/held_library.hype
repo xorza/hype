@@ -30,5 +30,5 @@ export fn held_files(heap: Heap) -> Result<Vec<HeldFile>, OutOfMemory> {
         }
         held.push(HeldFile(library:, path:, text: files[nth * 2 + 1]))?
     }
-    Ok(held.move())
+    return held.move()
 }

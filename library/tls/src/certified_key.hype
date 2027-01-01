@@ -62,7 +62,7 @@ impl CertifiedKey {
                 let key = SigningKey.parse(section.kind, &section.der)
                 wipe(&mut section.der)
                 let key = key.move() else { fail .PrivateKey }
-                return CertifiedKey.new(chain.move(), key.move())
+                return CertifiedKey.new(chain.move(), key.move())?
             }
         }
         fail .NoPrivateKey
@@ -79,7 +79,7 @@ impl CertifiedKey {
             chain.push(PayloadU24(bytes: Vec.from_slice(heap, *certificate)?))?
         }
         let key = SigningKey.parse(.PrivateKey, key) else { fail .PrivateKey }
-        CertifiedKey.new(chain.move(), key.move())
+        return CertifiedKey.new(chain.move(), key.move())?
     }
 
     /// Verify the consistency of this `CertifiedKey`'s public and private keys.
@@ -95,7 +95,7 @@ impl CertifiedKey {
                 fail .KeyMismatch
             }
         }
-        Ok(CertifiedKey(cert: cert.move(), key: key.move()))
+        return CertifiedKey(cert: cert.move(), key: key.move())
     }
 }
 

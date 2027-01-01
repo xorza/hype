@@ -65,5 +65,5 @@ pub fn abbreviation(
         file.put_uleb(*form)?
     }
     file.put_uleb(0)?
-    file.put_uleb(0)
+    file.put_uleb(0)?
 }

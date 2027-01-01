@@ -104,7 +104,9 @@ impl MarkedArg {
         if marks.sizing == .Sized && is_unsized(program, ty) {
             return Some(.UnsizedArg(of))
         }
-        (marks.closing == .Dropped && is_must_close(program, ty)).then(|| TyFault.MustCloseArg(of))
+        return (marks.closing == .Dropped && is_must_close(program, ty)).then(
+            || TyFault.MustCloseArg(of),
+        )
     }
 }
 
@@ -174,17 +176,17 @@ impl Resolver {
     /// `ty`, written in the parameters of the scope, with what each stands for in the instance
     /// being read put in, where one is.
     pub fn in_instance(self: &mut Self, ty: TyId) -> Result<TyId, OutOfMemory> {
-        match self.scope.instance_args {
-            Some(args) => subst(self.program, ty, args, .Open),
-            None => Ok(ty),
+        return match self.scope.instance_args {
+            Some(args) => subst(self.program, ty, args, .Open)?,
+            None => ty,
         }
     }
 
     /// Generic arguments, as [`in_instance`](Resolver.in_instance) gives a type.
     pub fn args_in_instance(self: &mut Self, inner: ArgsId) -> Result<ArgsId, OutOfMemory> {
-        match self.scope.instance_args {
-            Some(args) => subst_args(self.program, inner, args, .Open),
-            None => Ok(inner),
+        return match self.scope.instance_args {
+            Some(args) => subst_args(self.program, inner, args, .Open)?,
+            None => inner,
         }
     }
 
@@ -203,7 +205,7 @@ impl Resolver {
 
     /// What the item being read is declared in.
     pub fn current_parent(self: &Self) -> Option<Parent> {
-        match self.scope.reading {
+        return match self.scope.reading {
             Some(.Def(def)) => Some(self.program.defs[def].parent),
             Some(.Impl(..)) | None => None,
         }
@@ -212,11 +214,11 @@ impl Resolver {
     /// The type `Self` is: the type of a block, as its header writes it, or a trait's first
     /// parameter.
     pub fn self_of_ty(self: &mut Self, of: SelfOf) -> Result<TyId, OutOfMemory> {
-        match of {
-            .Ty(target) => target.ty(&mut self.program.types),
-            .Impl(ty) => Ok(ty),
+        return match of {
+            .Ty(target) => target.ty(&mut self.program.types)?,
+            .Impl(ty) => ty,
             .Trait => match or_reported(self.param_arg(0))? {
-                Ok(.Ty(ty)) => Ok(ty),
+                Ok(.Ty(ty)) => ty,
                 _ => panic("a trait's first parameter is its type, `Self`"),
             },
         }
@@ -230,18 +232,18 @@ impl Resolver {
     /// The generic arguments of the struct or enum that `token` names, where it is `Self`.
     pub fn args_of_self(self: &mut Self, token: TokenId) -> Result<Option<ArgsId>, OutOfMemory> {
         if !self.is_self_name(token) {
-            return Ok(None)
+            return None
         }
         let ty = self.self_of_ty(
-            ((match (self.scope.self_of else { return Ok(None) }) {
+            ((match (self.scope.self_of else { return None }) {
                 Ok(value) => Some(value),
                 Err(_) => None,
-            }) else { return Ok(None) }),
+            }) else { return None }),
         )?
         let ty = self.in_instance(ty)?
-        match self.program.types[ty] {
-            .Adt(args:, ..) => Ok(Some(args)),
-            _ => Ok(None),
+        return match self.program.types[ty] {
+            .Adt(args:, ..) => Some(args),
+            _ => None,
         }
     }
 
@@ -268,7 +270,7 @@ impl Resolver {
             self.program.defs.misstated.insert(def)?.drop()
             self.program.told.leave_elsewhere(start)
         }
-        result.move()
+        return result.move()?
     }
 
     /// The generic parameter named `name` in the scope here, by its position in the run of
@@ -281,12 +283,12 @@ impl Resolver {
                 self.node(params[nth].node) is .TypeParam(..) | .ValueParam(..) {
             return None
         }
-        Some((nth:, param: params[nth]))
+        return Some((nth:, param: params[nth]))
     }
 
     /// A generic parameter of the scope here as its definition's argument for itself.
     pub fn param_arg(self: &mut Self, nth: usize) -> Result<Arg, Stopped> {
-        param_arg(self.program, self.scope.generic_scope, nth)
+        return param_arg(self.program, self.scope.generic_scope, nth)?
     }
 
     /// That `goal`, asked at `at` by the bound at `bound_at`, holds in the scope: what is unmet is
@@ -300,7 +302,6 @@ impl Resolver {
         if or_unmet(solve_asked(self.program, asked, self.scope.env))? is Err(unmet) {
             conformance.unmet(self, unmet.move(), at, Some(bound_at))?.drop()
         }
-        Ok(())
     }
 
     /// As [`generic_named`](Resolver.generic_named), of one that a program declares, which the `Self` of a
@@ -308,7 +309,7 @@ impl Resolver {
     pub fn param_named(self: &Self, name: Symbol) -> Option<(nth: usize, param: GenericParam)> {
         let (nth:, param:) = self.generic_named(name)?
         let is_declared = self.node(param.node) is .TypeParam(..) | .ValueParam(..)
-        is_declared.then(|| (nth:, param:))
+        return is_declared.then(|| (nth:, param:))
     }
 
     /// The value parameter at the position `nth` of the scope here, as a body names it.
@@ -317,9 +318,9 @@ impl Resolver {
             Ok(.Value(value)) => value,
             _ => panic("a value parameter of a type is a value"),
         }
-        match self.scope.instance_args {
-            Some(args) => Ok(subst_value(self.program, value, args)),
-            None => Ok(value),
+        return match self.scope.instance_args {
+            Some(args) => subst_value(self.program, value, args),
+            None => value,
         }
     }
 
@@ -340,7 +341,7 @@ impl Resolver {
 
     /// Pushes to `out` the nodes right under `node`.
     pub fn children(self: &Self, node: NodeId, out: &mut Vec<NodeId>) -> Result<(), OutOfMemory> {
-        self.program.sources.ast(self.scope.file).children(node, out)
+        self.program.sources.ast(self.scope.file).children(node, out)?
     }
 
     /// The `nth` node of a list, which has one: a list is read by position, as holding it
@@ -393,33 +394,33 @@ impl Resolver {
     pub fn push_text(self: &Self, token: TokenId, out: &mut String) -> Result<(), OutOfMemory> {
         let text = self.program.sources.files()[self.scope.file].text()
         let tokens = self.program.sources.ast(self.scope.file).tokens()
-        tokens.push_text(text, token, out)
+        tokens.push_text(text, token, out)?
     }
 
     pub fn symbol(self: &mut Self, token: TokenId) -> Result<Symbol, OutOfMemory> {
         let text = self.program.sources.files()[self.scope.file].text()
         let name = token_text(self.program.sources.ast(self.scope.file).tokens(), text, token)
-        self.program.symbols.intern(name)
+        return self.program.symbols.intern(name)?
     }
 
     /// What the source writes at `node`, as the name of what has none of its own.
     pub fn node_symbol(self: &mut Self, node: NodeId) -> Result<Symbol, OutOfMemory> {
         let span = self.at(node).span
         let text = self.program.sources.files()[self.scope.file].text()
-        self.program.symbols.intern(&text[span.start()..span.end()])
+        return self.program.symbols.intern(&text[span.start()..span.end()])?
     }
 
     /// The name of the parameter at a position of the function `def`, as its declaration writes it.
     pub fn param_name(self: &mut Self, def: DefId, nth: usize) -> Result<Symbol, OutOfMemory> {
         let scope = Scope.of_module(self.program, self.program.defs[def].module)
-        self.away(scope.move(), |resolver| {
+        return self.away(scope.move(), |resolver| {
             let node = resolver.program.defs[def].node
             let param = resolver.nth(resolver.function(node).params, nth)
-            match resolver.node(param) {
-                .Param(name:, ..) => resolver.symbol(name),
+            return match resolver.node(param) {
+                .Param(name:, ..) => resolver.symbol(name)?,
                 _ => panic("a tree with no error holds whole parameters"),
             }
-        })
+        })?
     }
 
     pub fn at(self: &Self, node: NodeId) -> Location {
@@ -439,7 +440,7 @@ impl Resolver {
 
     pub fn error(self: &mut Self, error: SemaError) -> Result<Reported, OutOfMemory> {
         self.keep_wrong()
-        self.program.report(error)
+        return self.program.report(error)?
     }
 
     /// Notes that something is wrong with the type being read, where it is one that is kept.
@@ -473,17 +474,17 @@ impl Resolver {
         node: NodeId,
     ) -> Result<Reported, OutOfMemory> {
         let at = self.at(node)
-        self.error(.Resolve(.Expected(what:, at:)))
+        return self.error(.Resolve(.Expected(what:, at:)))?
     }
 
     pub fn intern(self: &mut Self, ty: TyKind) -> Result<TyId, OutOfMemory> {
-        self.program.types.intern(ty)
+        return self.program.types.intern(ty)?
     }
 
     /// Reports a name the language declares, written at `token` to declare something.
     pub fn declarable(self: &mut Self, token: TokenId) -> Result<(), Stopped> {
         if Builtin.from_name(self.token_text(token)) is None {
-            return Ok(())
+            return
         }
         let at = self.at_token(token)
         fail .Reported(self.error(.Resolve(.ReservedName(at)))?)
@@ -496,12 +497,12 @@ impl Resolver {
             return Some(self.program.def_location(*def))
         }
         let import = module.imports.get(&name)?
-        Some(self.at_token(import.name))
+        return Some(self.at_token(import.name))
     }
 
     /// The item that `name` stands for in the module.
     pub fn item_known(self: &Self, name: Symbol) -> Option<DefId> {
-        match self.program.sources.named(self.scope.module, name)? {
+        return match self.program.sources.named(self.scope.module, name)? {
             Ok(.Def(def)) => Some(def),
             _ => None,
         }
@@ -509,14 +510,14 @@ impl Resolver {
 
     /// Whether what is written at `node` names an effect.
     pub fn is_effect_named(self: &mut Self, node: NodeId) -> Result<bool, OutOfMemory> {
-        Ok(self.item_before_args(node)? is Some(def) && is_effect(self.program, def))
+        return self.item_before_args(node)? is Some(def) && is_effect(self.program, def)
     }
 
     /// Whether what is written at `node` names a struct or an enum of `module` itself, and no name for one.
     pub fn is_adt_of(self: &mut Self, node: NodeId, module: ModuleId) -> Result<bool, OutOfMemory> {
-        let def = self.item_before_args(node)? else { return Ok(false) }
+        let def = self.item_before_args(node)? else { return false }
         let Def(kind:, module: declared, ..) = self.program.defs[def]
-        Ok(kind is .Struct | .Enum && declared == module)
+        return kind is .Struct | .Enum && declared == module
     }
 
     /// The item that a single name at `node` stands for, with arguments after it or none.
@@ -526,10 +527,10 @@ impl Resolver {
             _ => node,
         }
         if !(self.node(path) is .Name) {
-            return Ok(None)
+            return None
         }
         let name = self.symbol(self.first_token(path))?
-        Ok(self.item_known(name))
+        return self.item_known(name)
     }
 
     /// Where the constant that the name `name` stands for here is declared: a `comptime` binding of
@@ -546,9 +547,9 @@ impl Resolver {
         }
         let def = self.item_known(name)?
         if self.program.defs[def].kind == .Comptime {
-            Some(self.program.def_location(def))
+            return Some(self.program.def_location(def))
         } else {
-            None
+            return None
         }
     }
 
@@ -556,16 +557,16 @@ impl Resolver {
     /// reader takes it for a test against the value, and it would match anything.
     pub fn is_constant_refused(self: &mut Self, token: TokenId) -> Result<bool, OutOfMemory> {
         let name = self.symbol(token)?
-        let declared = self.constant(name) else { return Ok(false) }
+        let declared = self.constant(name) else { return false }
         let at = self.at_token(token)
         self.error(.Pattern(.ConstantInPattern(at:, declared:)))?.drop()
-        Ok(true)
+        return true
     }
 
     /// Whether the name at `token` is the one an editor asks about.
     pub fn is_cursor(self: &mut Self, token: TokenId) -> Result<bool, OutOfMemory> {
-        let name = self.program.asked_name() else { return Ok(false) }
-        Ok(self.symbol(token)? == name)
+        let name = self.program.asked_name() else { return false }
+        return self.symbol(token)? == name
     }
 
     /// Says which names are declared here, by the body and by the item around it.
@@ -590,7 +591,6 @@ impl Resolver {
         if self.program.offer(.Name(locals: locals.move(), sense:)) {
             self.has_offered = true
         }
-        Ok(())
     }
 
     /// Keeps what the name at `token` stands for, where the program is an editor's.
@@ -599,17 +599,16 @@ impl Resolver {
             let start = self.program.sources.ast(self.scope.file).tokens().get(token).start
             self.program.note(self.scope.file, start, meaning)?
         }
-        Ok(())
     }
 
     /// [`note`](Resolver.note) of a name that is declared nowhere.
     pub fn note_undeclared(self: &mut Self, token: TokenId) -> Result<(), OutOfMemory> {
-        self.note(token, .Undeclared)
+        self.note(token, .Undeclared)?
     }
 
     /// [`note`](Resolver.note) of a name for what `node` of this file declares.
     pub fn note_node(self: &mut Self, token: TokenId, node: NodeId) -> Result<(), OutOfMemory> {
-        self.note(token, .Declared(NodeKey(file: self.scope.file, node:)))
+        self.note(token, .Declared(NodeKey(file: self.scope.file, node:)))?
     }
 
     /// [`note`](Resolver.note) of the name that the field `node` of the type `ty` is declared by.
@@ -623,7 +622,6 @@ impl Resolver {
         if &mut self.program.editor is Some(editor) {
             editor.record.field(NodeKey(file: self.scope.file, node:), ty)?
         }
-        Ok(())
     }
 
     /// [`note`](Resolver.note) of a name for the binding that `declared` is the first name of.
@@ -632,7 +630,7 @@ impl Resolver {
         token: TokenId,
         declared: TokenId,
     ) -> Result<(), OutOfMemory> {
-        self.note(token, .Binding(TokenKey(file: self.scope.file, token: declared)))
+        self.note(token, .Binding(TokenKey(file: self.scope.file, token: declared)))?
     }
 
     /// [`note`](Resolver.note) of the name, declared at `token`, of all that a variant holds.
@@ -641,17 +639,16 @@ impl Resolver {
         if &mut self.program.editor is Some(editor) {
             editor.record.hold(TokenKey(file: self.scope.file, token:), None)?
         }
-        Ok(())
     }
 
     /// [`note`](Resolver.note) of a name for the item `def`.
     pub fn note_def(self: &mut Self, token: TokenId, def: DefId) -> Result<(), OutOfMemory> {
         if self.program.found.name_of(def) is Some(declared) {
             self.note_binding(token, declared)?
-            return Ok(())
+            return
         }
         let node = NodeKey(file: self.program.def_file(def), node: self.program.defs[def].node)
-        self.note(token, .Declared(node))
+        self.note(token, .Declared(node))?
     }
 
     /// [`note`](Resolver.note) of a `Self` for the type `ty`.
@@ -665,7 +662,6 @@ impl Resolver {
             },
             _ => { },
         }
-        Ok(())
     }
 
     /// What the name at `token` stands for in the module, which uses it.
@@ -683,7 +679,7 @@ impl Resolver {
             .Module(module) => self.note(token, .Module(module))?,
             .Builtin(..) => { },
         }
-        Ok(named)
+        return named
     }
 
     /// [`name`](Resolver.name) where no variant stands, as for a type, a trait or a module:
@@ -693,9 +689,9 @@ impl Resolver {
         if self.is_cursor(token)? {
             self.offer_names(.NoValue)?
         }
-        match Builtin.from_name(self.token_text(token)) {
-            Some(.LangVariant(item)) => Ok(.Builtin(.LangVariant(item))),
-            _ => self.name(token),
+        return match Builtin.from_name(self.token_text(token)) {
+            Some(.LangVariant(item)) => .Builtin(.LangVariant(item)),
+            _ => self.name(token)?,
         }
     }
 
@@ -711,7 +707,6 @@ impl Resolver {
             let declared = self.program.def_location(def)
             self.error(.Resolve(.NotKnownThere(at:, declared:, needed:)))?.drop()
         }
-        Ok(())
     }
 
     /// Reads the header of the `impl` block `block` by `read`: the block is there where `stated`
@@ -726,7 +721,7 @@ impl Resolver {
         let result = read(self)
         let gathered = replace(&mut self.scope.gathered, None) else { panic("set above") }
         self.program.conditions.set_impl(block, gathered)?
-        result.move()
+        return result.move()?
     }
 
     /// Reads a header or a bound by `read`.
@@ -747,9 +742,9 @@ impl Resolver {
                 self.scope.in_header &&
                 self.scope.kept is None &&
                 names_value(self.program, ty)? {
-            return Ok(Err(.Value))
+            return Err(.Value)
         }
-        Ok(kept)
+        return kept
     }
 
     /// Reads by `read`, where `scope` stands, a type that is kept wherever it is named: the default of
@@ -775,15 +770,15 @@ impl Resolver {
         let missing = match own.kept {
             Some(.PutOff(what: .Assoc, ..)) => TooEarly.Assoc,
             Some(.PutOff(what:, is_wrong: false)) => what,
-            Some(.PutOff(..)) => return Ok(Ok(self.intern(.Error)?)),
-            _ if self.program.types.facts(ty).holds_error => return Ok(Ok(self.intern(.Error)?)),
-            _ => return Ok(Ok(ty)),
+            Some(.PutOff(..)) => return Ok(self.intern(.Error)?),
+            _ if self.program.types.facts(ty).holds_error => return Ok(self.intern(.Error)?),
+            _ => return Ok(ty),
         }
         // What is wrong with a `fn` type in it is told as it is read again.
         if self.declarations.as_mut() is Some(declarations) {
             declarations.fn_types.truncate(fn_count)
         }
-        Ok(Err(missing))
+        return Err(missing)
     }
 
     /// The error that `error` says: a header or a bound names `what` before it is read. Inside a type that
@@ -809,7 +804,7 @@ impl Resolver {
             },
             None => self.error(.Resolve(error))?.drop(),
         }
-        self.intern(.Error)
+        return self.intern(.Error)?
     }
 
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
@@ -821,7 +816,7 @@ impl Resolver {
         at: Location,
     ) -> Result<(), OutOfMemory> {
         let Variant(node:, name:, ..) = variants(self.program, def)[variant]
-        note_use(self.program, def, node, name, at)
+        note_use(self.program, def, node, name, at)?
     }
 
     /// What the name at `token` stands for in the module.
@@ -829,18 +824,18 @@ impl Resolver {
         let name = self.symbol(token)?
         if self.program.sources.named(self.scope.module, name) is Some(named) {
             return match named {
-                Ok(entity) => Ok(Named.from(entity)),
+                Ok(entity) => Named.from(entity),
                 Err(reported) => fail .Reported(reported),
             }
         }
         let at = self.at_token(token)
-        match Builtin.from_name(self.token_text(token)) {
+        return match Builtin.from_name(self.token_text(token)) {
             Some(.SelfType) => match self.scope.self_of {
                 Some(Ok(of)) => {
                     let ty = self.self_of_ty(of)?
                     let ty = self.in_instance(ty)?
                     match self.program.types[ty] {
-                        .Adt(def:, ..) => Ok(.Def(def)),
+                        .Adt(def:, ..) => .Def(def),
                         // A built-in type's functions are named through the type, and a
                         // trait's through a value.
                         _ => fail .Reported(self.error(.Resolve(.SelfOfNoAdt(ty:, at:)))?),
@@ -860,7 +855,7 @@ impl Resolver {
                 ),
             },
             Some(.Lang(item)) => match or_reported(lang_def(self, item, .Name, at))? {
-                Ok(each) => Ok(.Def(each)),
+                Ok(each) => .Def(each),
                 Err(reported) => fail .Reported(reported),
             },
             Some(.LangVariant(item)) => {
@@ -869,11 +864,11 @@ impl Resolver {
                 // A lang enum of another shape is reported.
                 let variant = self.program.adts.variant_indices.get(&MemberKey(def:, name:))
                 match variant {
-                    Some(variant) => Ok(.Variant(def:, variant: *variant)),
+                    Some(variant) => .Variant(def:, variant: *variant),
                     None => fail .Reported(self.assert_reported()),
                 }
             },
-            Some(builtin) => Ok(.Builtin(builtin)),
+            Some(builtin) => .Builtin(builtin),
             None => {
                 if self.is_cursor(token)? {
                     self.offer_names(.Any)?
@@ -888,7 +883,7 @@ impl Resolver {
         let def = self.item_of(module, token)?
         let at = self.at_token(token)
         self.used(def, at)?
-        Ok(def)
+        return def
     }
 
     /// The item of `module` named at `token`, which this module may name.
@@ -904,7 +899,7 @@ impl Resolver {
         if !sees(self.program, self.scope.module, module, self.program.defs[*def].visibility) {
             fail .Reported(self.unseen(*def, at)?)
         }
-        Ok(*def)
+        return *def
     }
 
     /// The module the expression before a dot names, in a type.
@@ -923,7 +918,7 @@ impl Resolver {
             if !is_own {
                 let named = self.name_of_item(token)?
                 if root == node && named is .Module(module) {
-                    return Ok(module)
+                    return module
                 }
             }
         }
@@ -935,7 +930,7 @@ impl Resolver {
     pub fn unseen(self: &mut Self, def: DefId, at: Location) -> Result<Reported, OutOfMemory> {
         let declared = self.program.def_location(def)
         let seen = audience_of(self.program, def)
-        self.error(.Resolve(.Unseen(at:, declared:, seen:)))
+        return self.error(.Resolve(.Unseen(at:, declared:, seen:)))?
     }
 
     /// Who sees a field of `owner` declared with `visibility`: who sees the struct too.

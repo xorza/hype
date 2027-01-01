@@ -22,7 +22,7 @@ export struct Row {
 /// The row of a function's `rows` that its body begins at, or `None` for one with no body: past what makes the frame,
 /// where a debugger that stops at the function finds its arguments in place.
 pub fn body_row(rows: &[Row]) -> Option<Row> {
-    if rows.len() > 1 { Some(rows[1]) } else { None }
+    return if rows.len() > 1 { Some(rows[1]) } else { None }
 }
 
 /// A part of a function's code that has names of its own.
@@ -51,7 +51,7 @@ export struct InlinedCall {
 
 impl Scope {
     export fn call(self: Self) -> Option<InlinedCall> {
-        match self.kind {
+        return match self.kind {
             .Call(call) => Some(call),
             .Block => None,
         }

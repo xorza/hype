@@ -22,11 +22,11 @@ impl FoundNames {
     /// Keeps the names that `condition` binds, in the order written.
     pub fn bind(self: &mut Self, condition: DefId, tokens: &[TokenId]) -> Result<(), OutOfMemory> {
         if tokens.is_empty() {
-            return Ok(())
+            return
         }
         let start = self.tokens.len()
         self.tokens.push_all(tokens)?
-        self.of_condition.insert(condition, Run.new(start, self.tokens.len()))
+        self.of_condition.insert(condition, Run.new(start, self.tokens.len()))?
     }
 
     /// The places among all names of those that `condition` binds.
@@ -46,11 +46,11 @@ impl FoundNames {
     pub fn stand_for(self: &mut Self, value: DefId, nth: usize) -> Result<TokenId, OutOfMemory> {
         let token = self.tokens[nth]
         self.of_value.insert(value, token)?
-        Ok(token)
+        return token
     }
 
     /// Where the name is written that `value` is what a condition finds for.
     pub fn name_of(self: &Self, value: DefId) -> Option<TokenId> {
-        self.of_value.get(&value).map(|token| *token)
+        return self.of_value.get(&value).map(|token| *token)
     }
 }

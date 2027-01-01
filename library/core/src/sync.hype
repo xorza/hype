@@ -72,7 +72,7 @@ impl<T> Once<T> {
         if !self.is_made.load() {
             return None
         }
-        match unsafe { &*self.value.value.at() } {
+        return match unsafe { &*self.value.value.at() } {
             Some(value) => Some(value),
             None => None,
         }
@@ -95,7 +95,7 @@ impl<T> Once<T> {
     /// The value, once nobody shares it, where it is made.
     export fn into_value(self: Self) -> Option<T> {
         let Once(is_made:, value:) = self.move()
-        value.move().into_value()
+        return value.move().into_value()
     }
 }
 
@@ -117,7 +117,7 @@ impl<T> AtomicPointer<T> {
 
     pub fn load(self: &Self) -> Option<*mut T> {
         let pointer = unsafe { atomic_load_pointer(self.pointer.at().cast()) }?
-        Some(pointer.cast())
+        return Some(pointer.cast())
     }
 
     pub fn store(self: &Self, pointer: Option<*mut T>) {
@@ -163,7 +163,9 @@ impl<T: AtomicValue> Atomic<T> {
     export fn compare_swap(self: &Self, expected: T, new: T) -> Result<(), T> {
         let expected = expected.move().to_word()
         let held = unsafe { atomic_compare_swap(self.word.at(), expected, new.move().to_word()) }
-        if held == expected { Ok(()) } else { fail T.from_word(held) }
+        if held != expected {
+            fail T.from_word(held)
+        }
     }
 }
 

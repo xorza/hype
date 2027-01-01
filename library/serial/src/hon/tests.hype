@@ -22,7 +22,6 @@ fn is_text<T: Encode + Decode + Eq>(heap: Heap, value: &T, line: &Str) -> Result
         let back: T = hon.read(heap, &written) catch error { panic("${written}: ${error}") }
         assert(back == *value)
     }
-    Ok(())
 }
 
 /// `line` is read as `expected`.
@@ -40,7 +39,6 @@ fn is_wrong<T: Decode>(heap: Heap, line: &Str, told: &Str) -> Result<(), OutOfMe
     if error.as_str() != told {
         panic("${line}: it says ${error}")
     }
-    Ok(())
 }
 
 test "a value is what it is in a program" fn(heap: Heap) {
@@ -423,7 +421,7 @@ fn nested(heap: Heap, count: usize) -> Result<String, OutOfMemory> {
     for _ in 0..count - 1 {
         line.append(")")?
     }
-    Ok(line.move())
+    return line.move()
 }
 
 test "128 values in each other are read, and one more is an error" fn(heap: Heap) {
@@ -448,7 +446,7 @@ fn webs(heap: Heap, count: usize) -> Result<String, OutOfMemory> {
     for _ in 0..count - 1 {
         line.append(")])")?
     }
-    Ok(line.move())
+    return line.move()
 }
 
 test "the brackets of an entry count too" fn(heap: Heap) {

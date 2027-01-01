@@ -68,7 +68,7 @@ pub struct Roots {
 }
 
 fn made_store{Env, Fs}(heap: Heap) -> Result<MadeStore, LoadError> {
-    Cache.open{Env, Fs}(heap)?.made{Fs}()
+    return Cache.open{Env, Fs}(heap)?.made{Fs}()?
 }
 
 impl Made {
@@ -79,16 +79,16 @@ impl Made {
 
     pub fn open{Env, Fs}(heap: Heap) -> Result<Made, OutOfMemory> {
         // Before anything else, as the file may be replaced meanwhile.
-        let compiler = of_this_compiler(heap)? else { return Ok(Made.nothing(heap)) }
+        let compiler = of_this_compiler(heap)? else { return Made.nothing(heap) }
         let store = match made_store(heap) {
             Ok(store) => store.move(),
             Err(.OutOfMemory) => fail OutOfMemory(),
-            Err(_) => return Ok(Made.nothing(heap)),
+            Err(_) => return Made.nothing(heap),
         }
         if store.limit.bytes == 0 {
-            return Ok(Made.nothing(heap))
+            return Made.nothing(heap)
         }
-        Ok(Made(heap:, open: Some((store: store.move(), compiler:))))
+        return Made(heap:, open: Some((store: store.move(), compiler:)))
     }
 
     /// The keys of the packages of `texts`, the files of `graph`. `None` where nothing is kept.
@@ -99,8 +99,8 @@ impl Made {
         target: Target,
         tests: Option<TestKind>,
     ) -> Result<Option<PackageKeys>, OutOfMemory> {
-        let compiler = (self.open.as_ref() else { return Ok(None) }).compiler
-        Ok(Some(PackageKeys.of(self.heap, graph, texts, BuildOf(compiler:, target:, tests:))?))
+        let compiler = (self.open.as_ref() else { return None }).compiler
+        return Some(PackageKeys.of(self.heap, graph, texts, BuildOf(compiler:, target:, tests:))?)
     }
 
     /// Whether a check of what is asked for found it right, and had nothing to tell.
@@ -108,8 +108,8 @@ impl Made {
         self: &Self,
         keys: &Option<PackageKeys>,
     ) -> Result<bool, OutOfMemory> {
-        let keys = keys.as_ref() else { return Ok(false) }
-        Ok(self.take(.Package, keys.asked)? is Some(_))
+        let keys = keys.as_ref() else { return false }
+        return self.take(.Package, keys.asked)? is Some(_)
     }
 
     /// Keeps that a check of what is asked for has nothing to tell.
@@ -117,8 +117,8 @@ impl Made {
         self: &mut Self,
         keys: &Option<PackageKeys>,
     ) -> Result<(), OutOfMemory> {
-        let keys = keys.as_ref() else { return Ok(()) }
-        self.keep(.Package, keys.asked, Vec.new(self.heap))
+        let keys = keys.as_ref() else { return }
+        self.keep(.Package, keys.asked, Vec.new(self.heap))?
     }
 
     /// Tells `program`, which is not checked yet, which of its packages are right, `roots` among them, and gives it their bodies
@@ -162,7 +162,6 @@ impl Made {
             start_proven(program, Id.new(keys.roots[*nth].place))
         }
         leave_bodies(program)
-        Ok(())
     }
 
     /// Which of the packages that are asked for are known to be right.
@@ -170,24 +169,24 @@ impl Made {
         self: &Self,
         keys: &Option<PackageKeys>,
     ) -> Result<Vec<Option<KnownRoot>>, OutOfMemory> {
-        let keys = keys.as_ref() else { return Ok(Vec.new(self.heap)) }
+        let keys = keys.as_ref() else { return Vec.new(self.heap) }
         mut roots = Vec<Option<KnownRoot>>.new(self.heap)
         for root in &keys.roots {
             roots.push(self.known_root(root.asked)?)?
         }
-        Ok(roots.move())
+        return roots.move()
     }
 
     fn known_root{Clock, Fs}(self: &Self, key: Key) -> Result<Option<KnownRoot>, OutOfMemory> {
-        let bytes = self.take(.Package, key)? else { return Ok(None) }
-        let kept: KeptRoot = packed.read(self.heap, &bytes, .ByRows) catch _ { return Ok(None) }
+        let bytes = self.take(.Package, key)? else { return None }
+        let kept: KeptRoot = packed.read(self.heap, &bytes, .ByRows) catch _ { return None }
         let KeptRoot(effects:, name:, tests: kept) = kept.move()
         mut tests = Vec<DeclaredTest>.new(self.heap)
         for KeptTest(name:, runs:, has_effects:) in kept.move() {
             tests.push(DeclaredTest(name: name.move(), runs: TestRuns.from(runs), has_effects:))?
         }
         let tests = DeclaredTests(package: name.move(), tests: tests.move())
-        Ok(Some(KnownRoot(proof: RootProof(effects: effects.move()), tests: tests.move())))
+        return Some(KnownRoot(proof: RootProof(effects: effects.move()), tests: tests.move()))
     }
 
     /// Keeps which of the packages that are asked for the check of `program`, which is through, found right with nothing to tell
@@ -198,7 +197,7 @@ impl Made {
         program: &Program,
         declared: &[DeclaredTests],
     ) -> Result<(), OutOfMemory> {
-        let keys = keys.as_ref() else { return Ok(()) }
+        let keys = keys.as_ref() else { return }
         let found = asked_proofs(program)?
         for PackageProof(package:, effects:, ..) in found.move() {
             let nth = keys.roots.iter().position(|root| root.place == package.index()) else {
@@ -223,7 +222,6 @@ impl Made {
             let bytes = packed.write(self.heap, &kept, .ByRows)?
             self.keep(.Package, keys.roots[nth].asked, bytes.move())?
         }
-        Ok(())
     }
 
     /// Tells the `program` of an editor, which is not checked yet, which of its packages are right. `known` are the proofs
@@ -257,7 +255,6 @@ impl Made {
             known.of.insert(key, KeptProof(effects: effects.move(), bodies: bodies.move()))?
         }
         leave_bodies(program)
-        Ok(())
     }
 
     /// Tells a program of an editor that has a change tried in it, or a name completed, which of its packages are right: of
@@ -284,7 +281,6 @@ impl Made {
                 self.give(program, *package, &proof.effects, Vec.new(self.heap))?
             }
         }
-        Ok(())
     }
 
     /// One of each dependency, with no proof yet.
@@ -295,7 +291,7 @@ impl Made {
                 entries.push(Entry(package: Id.new(nth), key:, proof: None))?
             }
         }
-        Ok(entries.move())
+        return entries.move()
     }
 
     /// Reads the proof of each that has none and is kept.
@@ -303,15 +299,14 @@ impl Made {
         // One is some megabytes.
         Threads.each(entries, |entry| {
             if entry.proof is Some(_) {
-                return Ok(())
+                return
             }
-            let bytes = self.take(.Package, entry.key)? else { return Ok(()) }
+            let bytes = self.take(.Package, entry.key)? else { return }
             entry.proof = match packed.read<KeptProof>(self.heap, &bytes, .ByRows) {
                 Ok(proof) => Some(proof.move()),
                 Err(_) => None,
             }
-            Ok(())
-        })
+        })?
     }
 
     fn give(
@@ -329,7 +324,7 @@ impl Made {
             let name = String.from(self.heap, name.as_str())?
             effects.push(ProvenEffect(name: name.move(), at: Location(file:, span:)))?
         }
-        prove(program, PackageProof(package:, effects: effects.move(), bodies: bodies.move()))
+        prove(program, PackageProof(package:, effects: effects.move(), bodies: bodies.move()))?
     }
 
     /// Keeps which dependencies the check of `program`, which is through, found right.
@@ -338,7 +333,7 @@ impl Made {
         keys: &Option<PackageKeys>,
         program: &Program,
     ) -> Result<(), OutOfMemory> {
-        let keys = keys.as_ref() else { return Ok(()) }
+        let keys = keys.as_ref() else { return }
         let found = proofs(program)?
         for PackageProof(package:, effects:, bodies:, ..) in found.move() {
             let effects = self.kept_effects(program, package, &effects)?
@@ -347,7 +342,6 @@ impl Made {
             let key = keys.dependencies[package.index()] else { panic("it is a dependency") }
             self.keep(.Package, key, bytes.move())?
         }
-        Ok(())
     }
 
     fn kept_effects(
@@ -368,7 +362,7 @@ impl Made {
                 ),
             )?
         }
-        Ok(effects.move())
+        return effects.move()
     }
 
     /// The executable at `output`, where it is the one that is built of the package that is the `nth` asked for.
@@ -378,18 +372,17 @@ impl Made {
         nth: usize,
         output: &Str,
     ) -> Result<Option<BuiltProgram>, OutOfMemory> {
-        let of = (keys.as_ref() else { return Ok(None) }).roots[nth].asked
-        let bytes = self.take(
-            .Program,
-            (self.key_of_path(output)? else { return Ok(None) }),
-        )? else { return Ok(None) }
-        let kept: KeptProgram = packed.read(self.heap, &bytes, .ByRows) catch _ { return Ok(None) }
+        let of = (keys.as_ref() else { return None }).roots[nth].asked
+        let bytes = self.take(.Program, (self.key_of_path(output)? else { return None }))? else {
+            return None
+        }
+        let kept: KeptProgram = packed.read(self.heap, &bytes, .ByRows) catch _ { return None }
         let KeptProgram(of: kept_of, files:) = kept.move()
         if kept_of.as_slice() != &of.digest {
-            return Ok(None)
+            return None
         }
         let built = BuiltProgram.new(String.from(self.heap, output)?, files.move())
-        Ok(if built.is_there(self.heap)? { Some(built.move()) } else { None })
+        return if built.is_there(self.heap)? { Some(built.move()) } else { None }
     }
 
     /// Keeps that `built` is of the package that is the `nth` asked for.
@@ -399,11 +392,11 @@ impl Made {
         nth: usize,
         built: &BuiltProgram,
     ) -> Result<(), OutOfMemory> {
-        let keys = keys.as_ref() else { return Ok(()) }
-        let place = self.key_of_path(built.path())? else { return Ok(()) }
+        let keys = keys.as_ref() else { return }
+        let place = self.key_of_path(built.path())? else { return }
         let of = Vec.from_slice(self.heap, &keys.roots[nth].asked.digest)?
         let kept = KeptProgram(of: of.move(), files: built.files().copy(self.heap)?)
-        self.keep(.Program, place, packed.write(self.heap, &kept, .ByRows)?)
+        self.keep(.Program, place, packed.write(self.heap, &kept, .ByRows)?)?
     }
 
     /// The names of the tests that are known to pass by the numbers of `options`, of the package that is the `nth` asked for.
@@ -414,13 +407,13 @@ impl Made {
         options: TestOptions,
     ) -> Result<Vec<String>, OutOfMemory> {
         let none = Vec<String>.new(self.heap)
-        let keys = keys.as_ref() else { return Ok(none.move()) }
+        let keys = keys.as_ref() else { return none.move() }
         let key = self.key_of_passed(keys, nth, options)?
-        let bytes = self.take(.Tests, key)? else { return Ok(none.move()) }
+        let bytes = self.take(.Tests, key)? else { return none.move() }
         let kept: KeptPassed = packed.read(self.heap, &bytes, .ByRows) catch _ {
-            return Ok(none.move())
+            return none.move()
         }
-        Ok(kept.names.move())
+        return kept.names.move()
     }
 
     pub fn keep_passed{Clock, Fs}(
@@ -430,13 +423,13 @@ impl Made {
         options: TestOptions,
         names: &[String],
     ) -> Result<(), OutOfMemory> {
-        let keys = keys.as_ref() else { return Ok(()) }
+        let keys = keys.as_ref() else { return }
         let key = self.key_of_passed(keys, nth, options)?
         mut kept = KeptPassed(names: Vec.new(self.heap))
         for name in names {
             kept.names.push(String.from(self.heap, name.as_str())?)?
         }
-        self.keep(.Tests, key, packed.write(self.heap, &kept, .ByRows)?)
+        self.keep(.Tests, key, packed.write(self.heap, &kept, .ByRows)?)?
     }
 
     /// By the package, wherever it is tested, and what gives its tests their numbers.
@@ -454,7 +447,7 @@ impl Made {
         }
         writer.put_text(&seed)?
         writer.put_count(usize.from(options.times))?
-        Ok(writer.key())
+        return writer.key()
     }
 
     /// Ends the work of a command.
@@ -466,10 +459,10 @@ impl Made {
 
     /// The key of the file at `path`, which is there.
     fn key_of_path{Fs}(self: &Self, path: &Str) -> Result<Option<Key>, OutOfMemory> {
-        let real = or_absent(Fs.real_path(self.heap, path))? else { return Ok(None) }
+        let real = or_absent(Fs.real_path(self.heap, path))? else { return None }
         mut writer = KeyWriter.new(self.heap)
         writer.put_text(&real)?
-        Ok(Some(writer.key()))
+        return Some(writer.key())
     }
 
     fn take{Clock, Fs}(
@@ -477,7 +470,7 @@ impl Made {
         kind: MadeKind,
         key: Key,
     ) -> Result<Option<Vec<u8>>, OutOfMemory> {
-        (self.open.as_ref() else { return Ok(None) }).store.take{Clock, Fs}(kind, key)
+        return (self.open.as_ref() else { return None }).store.take{Clock, Fs}(kind, key)?
     }
 
     fn keep{Clock, Fs}(
@@ -489,6 +482,5 @@ impl Made {
         if self.open.as_mut() is Some(open) {
             open.store.keep{Clock, Fs}(kind, key, bytes.move())?
         }
-        Ok(())
     }
 }

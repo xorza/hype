@@ -80,5 +80,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     say("read_before", Box.new(heap, async || read_before(large).await())?)
     say("unread", Box.new(heap, async || unread(8, large).await())?)
     say("written_again", Box.new(heap, async || written_again(large, 3).await())?)
-    Ok(())
 }

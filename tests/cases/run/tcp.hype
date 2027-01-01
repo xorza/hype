@@ -31,7 +31,7 @@ async fn read_all{Net}(
     loop {
         let len = stream.read{Net}(into).await()?
         if len == 0 {
-            return Ok((count:, sum:))
+            return (count:, sum:)
         }
         for byte in &into[..len] {
             sum += u64.from(*byte)
@@ -44,7 +44,7 @@ async fn echo{Net}(stream: &Stream, into: &mut [u8]) -> Result<(), NetError> {
     loop {
         let len = stream.read{Net}(into).await()?
         if len == 0 {
-            return stream.finish{Net}()
+            return stream.finish{Net}()?
         }
         stream.write{Net}(&into[..len]).await()?
     }
@@ -63,8 +63,8 @@ async fn pair{Net, Tasks}(
         async move || Net.connect_to(to).await(),
         async move || listener.accept{Net}().await(),
     ).await()
-    match left.move(), right.move() {
-        Ok(near), Ok(far) => Ok((near: near.move(), far: far.move())),
+    return match left.move(), right.move() {
+        Ok(near), Ok(far) => (near: near.move(), far: far.move()),
         Ok(near), Err(error) => {
             near.move().close{Net}()
             fail error
@@ -79,7 +79,7 @@ async fn pair{Net, Tasks}(
 
 async fn write_all{Net}(stream: &Stream, bytes: &[u8]) -> Result<(), NetError> {
     stream.write{Net}(bytes).await()?
-    stream.finish{Net}()
+    stream.finish{Net}()?
 }
 
 // More than the systems keep for a connection goes there and back at once, so each side waits to write.
@@ -101,7 +101,6 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), N
     echoed?
     let (count:, sum:) = sides.right?
     tell("large: ${count} bytes, ${sum}")
-    Ok(())
 }
 
 // What is read after a wait that was stopped is all there, and the stopped one writes to its room no more.
@@ -118,16 +117,15 @@ async fn stopped{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
     tell("stopped: ${read}, ${room[0]} ${room[3]}, then ${count}: ${into[0]} ${into[2]}")
     let accepted: Result<u32, NetError> = Tasks.timeout(SHORT, async || {
         listener.accept{Net}().await()?.close{Net}()
-        Ok(1_u32)
+        return 1_u32
     }).await()
     tell("no connection: ${accepted}")
-    Ok(())
 }
 
 async fn write_last{Net}(stream: &Stream, bytes: &[u8]) -> Result<usize, NetError> {
     let count = stream.write_some{Net}(bytes).await()?
     stream.finish{Net}()?
-    Ok(count)
+    return count
 }
 
 // Writes until the system takes no more, in pieces of which each gives how many went, up to the one that is
@@ -165,7 +163,6 @@ async fn in_pieces{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(
     assert(count == written + 3)
     assert(sum == written + 6)
     tell("in pieces: ${written > 0}")
-    Ok(())
 }
 
 // The same with a write that waits for nothing: once there is no room it gives 0, and what it said it wrote comes.
@@ -189,7 +186,6 @@ async fn at_once{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(),
     assert(count == written)
     assert(sum == written)
     tell("at once: ${written > 0}")
-    Ok(())
 }
 
 // Both have what they waited for before either is stopped, or one is stopped: no stream is lost. The
@@ -212,7 +208,6 @@ async fn raced{Net, Tasks, Out}() -> Result<(), NetError> {
         closed += 1
     }
     tell("raced: ${closed > 0}")
-    Ok(())
 }
 
 async fn failures{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
@@ -253,7 +248,6 @@ async fn failures{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> 
         }
     }
     tell("closed: ${error}, and nobody to tell: ${near.finish{Net}() is Ok(_)}")
-    Ok(())
 }
 
 // A listener at every address is told of what comes over IPv4 as that.
@@ -266,7 +260,6 @@ async fn both_kinds{Net, Tasks, Out}() -> Result<(), NetError> {
     let .Tcp(there) = near.peer() else { panic("it is over TCP") }
     let .Tcp(here) = far.peer() else { panic("it is over TCP") }
     tell("any: ${there.ip} ${here.ip} ${there.port == address_of(&listener).port}")
-    Ok(())
 }
 
 comptime SENT = 1000_u32
@@ -277,7 +270,7 @@ async fn write_slowly{Net, Tasks}(stream: &Stream) -> Result<(), NetError> {
         stream.write{Net}(&[u8.from(n % 251)]).await()?
         Tasks.sleep(Duration.from_us(20)).await().drop()
     }
-    stream.finish{Net}()
+    stream.finish{Net}()?
 }
 
 async fn read_hurried{Net, Tasks}(stream: &Stream) -> Result<(count: u32, stopped: u32), NetError> {
@@ -290,7 +283,7 @@ async fn read_hurried{Net, Tasks}(stream: &Stream) -> Result<(count: u32, stoppe
             async || stream.read{Net}(&mut into).await(),
         ).await()
         match len {
-            Ok(0) => return Ok((count:, stopped:)),
+            Ok(0) => return (count:, stopped:),
             Ok(len) => for byte in &into[..len] {
                 assert(*byte == u8.from(count % 251))
                 count += 1
@@ -313,7 +306,6 @@ async fn hurried{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
     left?
     let (count:, stopped:) = right?
     tell("hurried: ${count} bytes, stopped ${stopped > 0}")
-    Ok(())
 }
 
 // What never waits, as there is something to read each time, does not keep a time from passing.
@@ -327,10 +319,9 @@ async fn busy{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
             near.write{Net}(&[1, 2]).await()?
             far.read{Net}(&mut byte).await()?.drop()
         }
-        Ok(0_u32)
+        return 0_u32
     }).await()
     tell("busy: ${ended}")
-    Ok(())
 }
 
 // How often the bytes that come are others than the last.
@@ -340,7 +331,7 @@ async fn count_changes{Net}(stream: &Stream, into: &mut [u8]) -> Result<u32, Net
     loop {
         let len = stream.read{Net}(into).await()?
         if len == 0 {
-            return Ok(changes)
+            return changes
         }
         for byte in &into[..len] {
             if *byte != last {
@@ -354,7 +345,7 @@ async fn count_changes{Net}(stream: &Stream, into: &mut [u8]) -> Result<u32, Net
 async fn read_one{Net}(stream: &Stream) -> Result<u8, NetError> {
     mut byte = [0_u8]
     stream.read{Net}(&mut byte).await()?.drop()
-    Ok(byte[0])
+    return byte[0]
 }
 
 // Two that write one stream do not mix what they write, and two that read it have a turn each.
@@ -387,7 +378,6 @@ async fn turns{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), N
     written?
     let (one:, other:) = (one: readers.left?, other: readers.right?)
     tell("two readers: ${one + other}")
-    Ok(())
 }
 
 comptime CLIENTS = 200_u64
@@ -406,7 +396,7 @@ async fn serve{Net, Tasks}(
         async || {
             let stream = listener.accept{Net}().await() catch _ { return None }
             counts.opened.add(1).drop()
-            Some(stream.move())
+            return Some(stream.move())
         },
         async |stream| {
             mut room = [0_u8, 0, 0, 0, 0, 0, 0, 0]
@@ -414,7 +404,7 @@ async fn serve{Net, Tasks}(
             stream.move().close{Net}()
             counts.closed.add(1).drop()
         },
-    ).await()
+    ).await()?
 }
 
 // One client asks and is answered.
@@ -427,7 +417,6 @@ async fn ask{Net}(to: Address, n: u64, counts: &Counts) -> Result<(), NetError> 
         counts.answers.add(1).drop()
     }
     stream.move().close{Net}()
-    Ok(())
 }
 
 async fn answer{Net}(
@@ -440,11 +429,11 @@ async fn answer{Net}(
     while count < sent.len() {
         let len = stream.read{Net}(&mut back[count..]).await()?
         if len == 0 {
-            return Ok(count)
+            return count
         }
         count += len
     }
-    Ok(count)
+    return count
 }
 
 // A server that is stopped while a client's stream is open: it closes each.
@@ -464,7 +453,7 @@ async fn served{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), 
                     return None
                 }
                 n += 1
-                Some(n)
+                return Some(n)
             },
             async |n| ask(to, n, &counts).await() catch _ { },
         ).await(),
@@ -478,7 +467,6 @@ async fn served{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), 
     tell("served: ${answers} of ${CLIENTS}, ${opened} opened, ${closed} closed")
     // The end of the stream the server closed.
     tell("silent: ${read_one(&silent).await()?}")
-    Ok(())
 }
 
 // Whether each system takes the most and the least there is, on both kinds of end.
@@ -494,7 +482,6 @@ async fn kept_alive{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError
     far.write{Net}("on".as_bytes()).await()?
     mut into = [0_u8, 0]
     tell("kept alive: ${near.read{Net}(&mut into).await()?}")
-    Ok(())
 }
 
 async fn all{Net, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
@@ -512,7 +499,6 @@ async fn all{Net, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     turns(heap, &listener).await()?
     served(heap, &listener).await()?
     kept_alive(&listener).await()?
-    Ok(())
 }
 
 async fn main{Net, Tasks, Out}(heap: Heap) {

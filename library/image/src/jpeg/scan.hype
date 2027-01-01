@@ -101,7 +101,7 @@ pub fn read_scan<A: Alloc>(
             return None
         }
     }
-    Some(state.bits.marker())
+    return Some(state.bits.marker())
 }
 
 impl State {
@@ -137,11 +137,11 @@ impl State {
             } else if self.bits.take_filled(1) == 1 {
                 block[0] |= 1 << i16.from(scan.after)
             }
-            Some(())
+            return Some(())
         } else if scan.before == 0 {
-            self.others(block, scan, tables.ac[part.ac].as_ref()?)
+            return self.others(block, scan, tables.ac[part.ac].as_ref()?)
         } else {
-            self.finer(block, scan, tables.ac[part.ac].as_ref()?)
+            return self.finer(block, scan, tables.ac[part.ac].as_ref()?)
         }
     }
 
@@ -154,7 +154,7 @@ impl State {
         }
         let dc = self.dc[part.component].wrapping_add(self.bits.number(u32.from(len)))
         self.dc[part.component] = dc
-        Some(dc)
+        return Some(dc)
     }
 
     /// A block of a picture that is not progressive, and the last of its frequencies that is there.
@@ -192,7 +192,7 @@ impl State {
             }
             block[usize.from(ZIGZAG[at])] = i16.wrapping_from(self.bits.number(len))
         }
-        if at > 63 { None } else { Some(at) }
+        return if at > 63 { None } else { Some(at) }
     }
 
     fn others<A: Alloc>(
@@ -237,7 +237,7 @@ impl State {
             )
             at += 1
         }
-        Some(())
+        return Some(())
     }
 
     /// How many blocks have nothing more, this one among them.
@@ -293,7 +293,7 @@ impl State {
             }
             self.empty -= 1
         }
-        Some(())
+        return Some(())
     }
 
     fn refine(self: &mut Self, known: &mut i16, bit: i16) {
@@ -323,5 +323,5 @@ pub fn finish<A: Alloc>(alloc: A, frame: &mut Frame<A>) -> Option<()> {
         }
         part.known = Vec.new(alloc)
     }
-    Some(())
+    return Some(())
 }

@@ -13,24 +13,24 @@ use types.solve.solve
 /// tuple and an array of them, and a type that implements the library's `Copy`. Any
 /// other is given away with `.move()`, and a `&mut` is lent or moved.
 pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> Result<bool, OutOfMemory> {
-    match copy_rule(program, ty)? {
-        .Copied => Ok(true),
-        .Moved => Ok(false),
+    return match copy_rule(program, ty)? {
+        .Copied => true,
+        .Moved => false,
         .Parts(parts) => {
             for part in parts.move() {
                 if !is_copy(program, part, env)? {
-                    return Ok(false)
+                    return false
                 }
             }
-            Ok(true)
+            true
         },
         .Impl => match program.lang.get(.Copy) {
             Some(copy) => {
                 let args = program.types.args.intern(&[.Ty(ty)])?
                 let goal = program.trait_ref(copy, args)
-                Ok(or_unmet(solve(program, goal, env))? is Ok(_))
+                or_unmet(solve(program, goal, env))? is Ok(_)
             },
-            None => Ok(false),
+            None => false,
         },
     }
 }
@@ -49,7 +49,7 @@ export fn is_unsized(program: &Program, ty: TyId) -> bool {
 
 /// What the language says of copying a value of the type.
 local fn copy_rule(program: &Program, ty: TyId) -> Result<CopyRule, OutOfMemory> {
-    match program.types[ty] {
+    return match program.types[ty] {
         // A literal with no type yet is a number, and an error is reported once.
         .Bool |
         .Char |
@@ -60,26 +60,24 @@ local fn copy_rule(program: &Program, ty: TyId) -> Result<CopyRule, OutOfMemory>
         .Ptr(..) |
         .ExternFn(..) |
         .Infer(..) |
-        .Error => Ok(.Copied),
+        .Error => .Copied,
         // One whose arguments are not all known is asked of again, as a variable is.
-        .Assoc(..) if program.types.facts(ty).holds_infer => Ok(.Copied),
+        .Assoc(..) if program.types.facts(ty).holds_infer => .Copied,
         .Ref(mutability:, ..) => match mutability {
-            .Shared => Ok(.Copied),
-            .Mutable => Ok(.Moved),
+            .Shared => .Copied,
+            .Mutable => .Moved,
         },
         // A closure is written where a `fn` is taken, and moved there.
-        .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => Ok(.Moved),
-        .Tuple(fields) => Ok(
-            .Parts({
-                let found = program.types.tuples[fields]
-                    .iter()
-                    .map(|field| field.ty)
-                    .collect(program.heap)?
-                found.move()
-            }),
-        ),
-        .ArrayTy(elem:, ..) => Ok(.Parts(Vec.from(program.heap, [elem])?)),
-        .Adt(..) | .Param(..) | .Assoc(..) => Ok(.Impl),
+        .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => .Moved,
+        .Tuple(fields) => .Parts({
+            let found = program.types.tuples[fields]
+                .iter()
+                .map(|field| field.ty)
+                .collect(program.heap)?
+            found.move()
+        }),
+        .ArrayTy(elem:, ..) => .Parts(Vec.from(program.heap, [elem])?),
+        .Adt(..) | .Param(..) | .Assoc(..) => .Impl,
     }
 }
 
@@ -140,7 +138,7 @@ impl Iterator for TypeArgs {
                 return Some(TypeArg(ty:, is_by_value: param.held.by_value))
             }
         }
-        None
+        return None
     }
 }
 
@@ -186,7 +184,7 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
 /// does, for whoever moves it to another place.
 pub fn acts_at_end(program: &Program, ty: TyId) -> Result<bool, OutOfMemory> {
     mut seen = Set<DefId>.new(program.heap)
-    acts_with(program, ty, .AsMarked, &mut seen)
+    return acts_with(program, ty, .AsMarked, &mut seen)?
 }
 
 fn acts_with(
@@ -195,35 +193,35 @@ fn acts_with(
     params: Params,
     seen: &mut Set<DefId>,
 ) -> Result<bool, OutOfMemory> {
-    match program.types[ty] {
+    return match program.types[ty] {
         .Adt(def:, args:) => {
             let own = program.adts.destroys().get(&def) == Some(&.Own)
             let is_of_core = program.sources.core == Some(program.package_of(def))
             if own && !is_of_core {
-                return Ok(true)
+                return true
             }
             // What it holds behind a pointer ends with it, as the elements of a `Vec` do.
             let ends_all = program.adts.destroys().contains(&def)
             if type_args(program, def, args).try_any(|arg| {
-                Ok((ends_all || arg.is_by_value) && acts_with(program, arg.ty, params, seen)?)
+                return (ends_all || arg.is_by_value) && acts_with(program, arg.ty, params, seen)?
             })? {
-                return Ok(true)
+                return true
             }
             if !ends_all || !seen.insert(def)? {
-                return Ok(false)
+                return false
             }
-            let fields = adt_fields(program, def) else { return Ok(false) }
+            let fields = adt_fields(program, def) else { return false }
             adt
                 .fields(program, fields)
                 .iter()
-                .try_any(|field| acts_with(program, field.ty, .Dropped, seen))
+                .try_any(|field| acts_with(program, field.ty, .Dropped, seen))?
         },
         .Tuple(fields) => program.types.tuples[fields]
             .iter()
-            .try_any(|field| acts_with(program, field.ty, params, seen)),
-        .ArrayTy(elem:, ..) | .Slice(elem) => acts_with(program, elem, params, seen),
-        .Closure(..) => acts_with(program, captures(program, ty), params, seen),
-        _ => Ok(destroys_with(program, ty, params)),
+            .try_any(|field| acts_with(program, field.ty, params, seen))?,
+        .ArrayTy(elem:, ..) | .Slice(elem) => acts_with(program, elem, params, seen)?,
+        .Closure(..) => acts_with(program, captures(program, ty), params, seen)?,
+        _ => destroys_with(program, ty, params),
     }
 }
 
@@ -268,7 +266,7 @@ pub fn find_must_close(program: &mut Program) -> Result<(), OutOfMemory> {
             }
         }
         if !is_changed {
-            return Ok(())
+            return
         }
     }
     panic("each round but the last finds a struct or an enum")
@@ -294,7 +292,7 @@ pub fn find_destroys(program: &mut Program) -> Result<(), OutOfMemory> {
             }
         }
         if !is_changed {
-            return Ok(())
+            return
         }
     }
     panic("each round but the last finds a struct or an enum")

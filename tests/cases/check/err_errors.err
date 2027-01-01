@@ -49,6 +49,12 @@ src/main.hype:61:14: error: an error is returned by `fail`, as `fail e` in place
 src/main.hype:62:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
         3 => Result.Err(id),
              ^^^^^^^^^^^^^^
+src/main.hype:63:21: error: a `return` takes the value of a `Result`: write `return inner.move()?`
+        4 => return inner.move(),
+                    ^^^^^
+src/main.hype:64:14: error: a `return` takes the value of a `Result`: write `return inner.move()?`
+        _ => inner.move(),
+             ^^^^^
 src/main.hype:72:5: error: expected `Option<i32>`, found `bool`
     true
     ^^^^
@@ -133,9 +139,9 @@ src/main.hype:177:26: error: `?` on an `Option` returns its `None`, and what it 
 src/main.hype:182:52: error: `Error` does not implement `From<ParseError>`
     let h: Result<i32, Error> = made(|| part(|| Ok(parse(id)? + 1)))
                                                    ^^^^^^^^^^
-src/main.hype:183:16: error: `Error` does not implement `From<ParseError>`
-    part(|| Ok(parse(id)? + 1))
-               ^^^^^^^^^^
+src/main.hype:183:23: error: `Error` does not implement `From<ParseError>`
+    return part(|| Ok(parse(id)? + 1))?
+                      ^^^^^^^^^^
 src/main.hype:191:32: error: this leaves the closure with an error or a `None`, and nothing states what the closure returns: it does itself, as `|| -> Result<i32, Error> { ... }`
     let a = of_held(|| held(id)? + held(id)?)
                                ^

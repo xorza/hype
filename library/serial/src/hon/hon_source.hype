@@ -48,11 +48,10 @@ impl HonSource {
                 fail ReadError.new(self.cursor.heap, .Hidden, at)
             }
         }
-        Ok(())
     }
 
     pub fn finish(self: &mut Self) -> Result<(), ReadError> {
-        self.cursor.finish()
+        self.cursor.finish()?
     }
 
     /// What stands here is no `expected`.
@@ -88,23 +87,20 @@ impl HonSource {
         if !self.eat_name(name) {
             fail self.cursor.broken()
         }
-        self.cursor.pass(0x3a)
+        self.cursor.pass(0x3a)?
     }
 
     fn open(self: &mut Self, bracket: u8, expected: Kind) -> Result<(), ReadError> {
         if !self.cursor.open(bracket)? {
             fail self.other(expected)
         }
-        Ok(())
     }
 
     /// Opens the brackets that hold the fields of what was named.
     fn brackets(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.skip_blank()
         // Past a line's end `open` would find one that follows no name.
-        if self.cursor.peek() == Some(0x28) && self.cursor.open(0x28)? {
-            Ok(())
-        } else {
+        if self.cursor.peek() == Some(0x28) && self.cursor.open(0x28)? { } else {
             fail self.cursor.broken()
         }
     }
@@ -131,7 +127,7 @@ impl HonSource {
             }
             self.plain.append(&self.cursor.text[start..self.cursor.at])?
             if !self.cursor.eat(0x5f) {
-                return Ok(())
+                return
             }
         }
     }
@@ -182,7 +178,7 @@ impl HonSource {
         if self.cursor.peek() is Some(byte) && is_word(byte) {
             fail self.cursor.broken()
         }
-        Ok(Written(at:, is_negative:, is_whole:, base:))
+        return Written(at:, is_negative:, is_whole:, base:)
     }
 
     /// Reads a whole number: how far it is from zero.
@@ -195,7 +191,7 @@ impl HonSource {
         let magnitude = parse_digits(&self.plain, written.base) catch _ {
             fail self.past_range(written)
         }
-        Ok((written:, magnitude:))
+        return (written:, magnitude:)
     }
 
     fn past_range(self: &Self, written: Written) -> ReadError {
@@ -208,7 +204,7 @@ impl HonSource {
         if written.base != 10 {
             fail ReadError.new(self.cursor.heap, .Malformed, written.at)
         }
-        Ok(written)
+        return written
     }
 
     /// Goes past `inf`, `-inf` or `NaN`, where one is next.
@@ -223,7 +219,7 @@ impl HonSource {
             return Some(0.0 / 0.0)
         }
         self.cursor.at = start
-        None
+        return None
     }
 
     /// Goes past a character within `quote`s, and gives it: `None` past the last quote.
@@ -233,14 +229,14 @@ impl HonSource {
         let c = rest.next() else { fail self.cursor.broken() }
         self.cursor.at = self.cursor.text.len() - rest.as_str().len()
         if u32.from(c) == u32.from(quote) {
-            return Ok(None)
+            return None
         }
         let is_name = quote == 0x22 && c == '$' && self.cursor.peek() == Some(0x7b)
         if is_name || c == '\n' || c == '\r' {
             self.cursor.at = start
             fail self.cursor.broken()
         }
-        Ok(Some(if c == '\\' { self.escape()? } else { c }))
+        return Some(if c == '\\' { self.escape()? } else { c })
     }
 
     /// Reads an escape from after its backslash.
@@ -257,7 +253,7 @@ impl HonSource {
             '$' => '$',
             'x' => {
                 self.cursor.at += 1
-                return self.code(2, 0x7f)
+                return self.code(2, 0x7f)?
             },
             'u' => {
                 self.cursor.at += 1
@@ -268,12 +264,12 @@ impl HonSource {
                 if !self.cursor.eat(0x7d) {
                     fail self.cursor.broken()
                 }
-                return Ok(c)
+                return c
             },
             _ => fail self.cursor.broken(),
         }
         self.cursor.at += 1
-        Ok(c)
+        return c
     }
 
     /// The character whose number is next, no more than `max` in hex, of at most `len` digits, and of just two where that is 2.
@@ -290,7 +286,7 @@ impl HonSource {
             fail self.cursor.broken()
         }
         let c = if value <= max { char.checked_from(value) } else { None }
-        Ok(c else { fail ReadError.new(self.cursor.heap, .Malformed, start) })
+        return c else { fail ReadError.new(self.cursor.heap, .Malformed, start) }
     }
 }
 
@@ -313,15 +309,15 @@ impl Source for HonSource {
     }
 
     fn written(self: &Self, start: usize, end: usize) -> Option<&Str> {
-        Some(&self.cursor.text[start..end])
+        return Some(&self.cursor.text[start..end])
     }
 
     fn boolean(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.skip_space()
         if self.eat_name("true") {
-            Ok(true)
+            return true
         } else if self.eat_name("false") {
-            Ok(false)
+            return false
         } else {
             fail self.other(.Bool)
         }
@@ -330,7 +326,7 @@ impl Source for HonSource {
     fn byte(self: &mut Self) -> Result<u8, ReadError> {
         let at = self.at()
         let value = self.unsigned()?
-        Ok(u8.checked_from(value) else { fail ReadError.new(self.cursor.heap, .OutOfRange, at) })
+        return u8.checked_from(value) else { fail ReadError.new(self.cursor.heap, .OutOfRange, at) }
     }
 
     fn unsigned(self: &mut Self) -> Result<u64, ReadError> {
@@ -338,7 +334,7 @@ impl Source for HonSource {
         if written.is_negative && magnitude != 0 {
             fail self.past_range(written)
         }
-        Ok(magnitude)
+        return magnitude
     }
 
     fn signed(self: &mut Self) -> Result<i64, ReadError> {
@@ -348,25 +344,25 @@ impl Source for HonSource {
             fail self.past_range(written)
         }
         let value = i64.wrapping_from(magnitude)
-        Ok(if written.is_negative { 0_i64.wrapping_sub(value) } else { value })
+        return if written.is_negative { 0_i64.wrapping_sub(value) } else { value }
     }
 
     fn float32(self: &mut Self) -> Result<f32, ReadError> {
         if self.past_numbers() is Some(value) {
-            return Ok(value)
+            return value
         }
         let written = self.decimal()?
         let value = f32.parse(&self.plain) catch _ { fail self.past_range(written) }
-        Ok(if written.is_negative { -value } else { value })
+        return if written.is_negative { -value } else { value }
     }
 
     fn float64(self: &mut Self) -> Result<f64, ReadError> {
         if self.past_numbers() is Some(value) {
-            return Ok(f64.from(value))
+            return f64.from(value)
         }
         let written = self.decimal()?
         let value = f64.parse(&self.plain) catch _ { fail self.past_range(written) }
-        Ok(if written.is_negative { -value } else { value })
+        return if written.is_negative { -value } else { value }
     }
 
     fn character(self: &mut Self) -> Result<char, ReadError> {
@@ -379,7 +375,7 @@ impl Source for HonSource {
         if !self.cursor.eat(0x27) {
             fail self.cursor.broken()
         }
-        Ok(c)
+        return c
     }
 
     fn text(self: &mut Self) -> Result<String, ReadError> {
@@ -398,11 +394,11 @@ impl Source for HonSource {
             if self.plain.is_empty() && self.cursor.peek() == Some(0x22) {
                 let text = String.from(self.cursor.heap, run)?
                 self.cursor.at += 1
-                return Ok(text.move())
+                return text.move()
             }
             self.plain.append(run)?
             let c = self.quoted(0x22)? else {
-                return Ok(String.from(self.cursor.heap, self.plain.as_str())?)
+                return String.from(self.cursor.heap, self.plain.as_str())?
             }
             self.plain.append(c)?
         }
@@ -414,25 +410,25 @@ impl Source for HonSource {
             fail ReadError.new(self.cursor.heap, .Malformed, written.at)
         }
         let sign = if written.is_negative { "-" } else { "" }
-        Ok(String.from(self.cursor.heap, "${sign}${self.plain.as_str()}")?)
+        return String.from(self.cursor.heap, "${sign}${self.plain.as_str()}")?
     }
 
     fn is_some(self: &mut Self) -> Result<bool, ReadError> {
         self.cursor.skip_space()
-        Ok(!self.eat_name("None"))
+        return !self.eat_name("None")
     }
 
     fn list(self: &mut Self) -> Result<usize, ReadError> {
         self.open(0x5b, .List)?
-        Ok(0)
+        return 0
     }
 
     fn has_item(self: &mut Self, _count: usize, _len: usize) -> Result<bool, ReadError> {
-        self.cursor.has_next(0x5d)
+        return self.cursor.has_next(0x5d)?
     }
 
     fn map(self: &mut Self) -> Result<usize, ReadError> {
-        self.list()
+        return self.list()?
     }
 
     fn has_key(self: &mut Self, count: usize, _len: usize) -> Result<bool, ReadError> {
@@ -440,31 +436,31 @@ impl Source for HonSource {
             self.entry_end()?
         }
         if !self.cursor.has_next(0x5d)? {
-            return Ok(false)
+            return false
         }
         if !self.cursor.open(0x28)? {
             fail self.cursor.broken()
         }
         self.label("key")?
-        Ok(true)
+        return true
     }
 
     fn value(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.pass(0x2c)?
-        self.label("value")
+        self.label("value")?
     }
 
     fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result<(), ReadError> {
         self.cursor.skip_space()
         let found = self.peek_name()
         if name.own.is_empty() {
-            return self.open(0x28, .Nothing)
+            return self.open(0x28, .Nothing)?
         }
         if !is_type(name, found) {
             fail self.other_type(name)
         }
         self.cursor.at += found.len()
-        self.brackets()
+        self.brackets()?
     }
 
     fn next_field(
@@ -478,10 +474,10 @@ impl Source for HonSource {
             if is_bare {
                 self.bare.pop().drop()
             }
-            return Ok(None)
+            return None
         }
         if is_bare {
-            return if is_first { Ok(Some(0)) } else { fail self.cursor.broken() }
+            return if is_first { Some(0) } else { fail self.cursor.broken() }
         }
         let at = self.cursor.at
         let name = self.peek_name()
@@ -493,7 +489,7 @@ impl Source for HonSource {
             fail error.move().in_field(self.cursor.heap, name)
         }
         self.label(name)?
-        Ok(Some(place))
+        return Some(place)
     }
 
     fn variant(
@@ -509,29 +505,29 @@ impl Source for HonSource {
         }
         let place = place_of(found) else { fail self.cursor.error(.Unknown) }
         self.cursor.at += found.len()
-        Ok(Found(place:, tag_at: None, is_wrapped: false))
+        return Found(place:, tag_at: None, is_wrapped: false)
     }
 
     fn variant_fields(self: &mut Self, _found: &Found, count: usize) -> Result<bool, ReadError> {
         if count == 0 {
-            return Ok(false)
+            return false
         }
         self.brackets()?
         if count == 1 {
             self.bare.push(self.cursor.depth)?
         }
-        Ok(true)
+        return true
     }
 
-    fn variant_end(self: &mut Self, _found: &Found) -> Result<(), ReadError> {
-        Ok(())
-    }
+    fn variant_end(self: &mut Self, _found: &Found) -> Result<(), ReadError> { }
 }
 
 impl HonSource {
     /// The entry of a map ends, whose two values were read.
     fn entry_end(self: &mut Self) -> Result<(), ReadError> {
         self.cursor.is_first = false
-        if self.cursor.has_next(0x29)? { fail self.cursor.broken() } else { Ok(()) }
+        if self.cursor.has_next(0x29)? {
+            fail self.cursor.broken()
+        }
     }
 }

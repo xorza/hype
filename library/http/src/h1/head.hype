@@ -43,7 +43,7 @@ pub struct RequestLine {
 impl Framing {
     /// How long the body is, where the headers say so.
     pub fn length(self: Self) -> Option<u64> {
-        if self is .Length(count) { Some(count) } else { None }
+        return if self is .Length(count) { Some(count) } else { None }
     }
 }
 
@@ -57,7 +57,7 @@ impl Version {
         if major != 1 {
             fail .UnknownVersion
         }
-        if minor == 0 { Ok(.V10) } else { Ok(.V11) }
+        return if minor == 0 { return .V10 } else { return .V11 }
     }
 }
 
@@ -72,7 +72,7 @@ impl StatusLine {
         if code < 100 || !is_value(&line[12..]) {
             fail .BadFirstLine
         }
-        Ok(StatusLine(version:, code: u16.wrapping_from(code)))
+        return StatusLine(version:, code: u16.wrapping_from(code))
     }
 }
 
@@ -92,7 +92,7 @@ impl RequestLine {
         }
         let target = Str.from_bytes(target) else { unreachable() }
         if target.starts_with("/") || target == "*" && method == .Options {
-            return Ok(RequestLine(method:, target:, host: None, version:))
+            return RequestLine(method:, target:, host: None, version:)
         }
         // A whole address, which every server takes.
         let parts = target.split_once("://") else { fail .BadTarget }
@@ -104,20 +104,12 @@ impl RequestLine {
         if path.starts_with("?") {
             fail .BadTarget
         }
-        Ok(
-            RequestLine(
-                method:,
-                // By RFC 9112, section 3.2.4.
-                target: if !path.is_empty() {
-                    path
-                } else if method == .Options {
-                    "*"
-                } else {
-                    "/"
-                },
-                host: Some(&parts.after[..end]),
-                version:,
-            ),
+        return RequestLine(
+            method:,
+            // By RFC 9112, section 3.2.4.
+            target: if !path.is_empty() { path } else if method == .Options { "*" } else { "/" },
+            host: Some(&parts.after[..end]),
+            version:,
         )
     }
 }
@@ -132,7 +124,7 @@ pub fn machine_of(
     if version == .V11 && headers.get("host") is None {
         fail .BadHost
     }
-    Ok(host_of(named, headers)? else "")
+    return host_of(named, headers)? else ""
 }
 
 /// Adds the header of a line, which is not empty, or what it adds to the last one.
@@ -150,7 +142,7 @@ pub fn push_line<A: Alloc>(
             fail .Malformed(.BadHeaderValue)
         }
         headers.fold(more)?
-        return Ok(())
+        return
     }
     let colon = line.position(&0x3a) else { fail .Malformed(.BadHeaderName) }
     let name = &line[..colon]
@@ -162,7 +154,6 @@ pub fn push_line<A: Alloc>(
         fail .Malformed(.BadHeaderValue)
     }
     headers.push(name, value)?
-    Ok(())
 }
 
 /// What the headers say of the body's end, where they say one thing.
@@ -179,9 +170,9 @@ pub fn framing(headers: HeaderView, version: Version) -> Result<Framing, Malform
         if !coding.eq_ignoring_ascii_case("chunked") || codings.next() is Some(_) {
             fail .UnknownCoding
         }
-        return Ok(.Chunks)
+        return .Chunks
     }
-    Ok(.Length(length_said(headers)? else { return Ok(.Unsaid) }))
+    return .Length(length_said(headers)? else { return .Unsaid })
 }
 
 /// The size that a line before a chunk states. What else it says, after a `;`, nobody uses.
@@ -195,7 +186,7 @@ pub fn chunk_size(line: &[u8]) -> Result<u64, Malformed> {
     if end < line.len() && !rest.starts_with(";".as_bytes()) || !is_value(rest) {
         fail .BadChunk
     }
-    Ok(size)
+    return size
 }
 
 /// Writes the lines of the headers.
@@ -204,7 +195,6 @@ pub fn put_headers<A: Alloc>(out: &mut Vec<u8, A>, headers: HeaderView) -> Resul
         let header = headers.raw(nth)
         put_line(out, header.name, header.value)?
     }
-    Ok(())
 }
 
 pub fn put_header<A: Alloc>(
@@ -212,14 +202,14 @@ pub fn put_header<A: Alloc>(
     name: &Str,
     value: &Str,
 ) -> Result<(), OutOfMemory> {
-    put_line(out, name.as_bytes(), value.as_bytes())
+    put_line(out, name.as_bytes(), value.as_bytes())?
 }
 
 fn put_line<A: Alloc>(out: &mut Vec<u8, A>, name: &[u8], value: &[u8]) -> Result<(), OutOfMemory> {
     out.push_all(name)?
     out.push_all(": ".as_bytes())?
     out.push_all(value)?
-    out.push_all("\r\n".as_bytes())
+    out.push_all("\r\n".as_bytes())?
 }
 
 /// Writes a text as it is made.
@@ -228,7 +218,9 @@ pub fn put_shown<A: Alloc>(out: &mut Vec<u8, A>, text: Fmt) -> Result<(), OutOfM
     text.show(
         &mut Writer.new(|piece| if out.push_all(piece.as_bytes()) is Err(_) { is_short = true }),
     )
-    if is_short { fail OutOfMemory() } else { Ok(()) }
+    if is_short {
+        fail OutOfMemory()
+    }
 }
 
 test "the first line of an answer has a version and three digits" fn() {

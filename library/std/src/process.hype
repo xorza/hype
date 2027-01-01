@@ -57,7 +57,7 @@ impl Command {
             }
             fail failed
         }
-        Ok(Output(ended: child.move().wait()?, output: output.move(), error: error.move()))
+        return Output(ended: child.move().wait()?, output: output.move(), error: error.move())
     }
 }
 
@@ -74,7 +74,7 @@ fn read_outputs<A: Alloc>{Processes}(
             .Output(count) => (count:, into: &mut *output),
             .Error(count) => (count:, into: &mut *error),
             .Late => panic("late with no time given"),
-            .Ended => return Ok(()),
+            .Ended => return,
         }
         if count > bytes_max - into.len() {
             fail .TooLarge
@@ -218,7 +218,7 @@ export struct Child { files: ChildFiles, processes: &dyn Processes }
 impl Child {
     /// Starts a program: an error where nothing of it ran.
     export fn start{Processes}(command: &Command) -> Result<Child, IoError> from Processes {
-        Ok(Child(files: Processes.start(command)?, processes: Processes))
+        return Child(files: Processes.start(command)?, processes: Processes)
     }
 
     /// Waits for the next piece of either output, and fills `into`, of 1 byte or more, from its
@@ -229,7 +229,7 @@ impl Child {
         into: &mut [u8],
         until: Option<Instant>,
     ) -> Result<ChildRead, IoError> {
-        self.processes.read(&mut self.files, into, until)
+        return self.processes.read(&mut self.files, into, until)?
     }
 
     /// Waits for its end, and drops what is left to read.
@@ -244,7 +244,7 @@ impl Child {
                 Ok(_) => (),
             }
         }
-        processes.wait(files.move())
+        return processes.wait(files.move())?
     }
 
     /// Kills it at once, and waits for its end. What is left to read is lost. One that may not be
@@ -254,8 +254,8 @@ impl Child {
             fail .NotKilled(child: self.move(), error: why)
         }
         let Child(files:, processes:) = self.move()
-        match processes.wait(files.move()) {
-            Ok(ended) => Ok(ended),
+        return match processes.wait(files.move()) {
+            Ok(ended) => ended,
             Err(why) => fail .Lost(why),
         }
     }
@@ -277,14 +277,14 @@ export fn find_program<A: Alloc>{Env, Fs}(
     name: &Str,
 ) -> Result<Option<String<A>>, IoError> {
     let file = String.from(alloc, "${name}${PROGRAM_END}")?
-    let list = Env.var("PATH")? else { return Ok(None) }
+    let list = Env.var("PATH")? else { return None }
     for folder in &folders_of(alloc, list, FOLDERS_PART)? {
         if path.is_absolute(folder) {
             let whole = path.join(alloc, folder, &file)?
             if Fs.is_program(&whole) == Ok(true) {
-                return Ok(Some(whole.move()))
+                return Some(whole.move())
             }
         }
     }
-    Ok(None)
+    return None
 }

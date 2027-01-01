@@ -19,7 +19,7 @@ impl<T, A: Alloc> Box<T, A> {
     export fn new(alloc: A, value: T) -> Result<Box<T, A>, OutOfMemory> {
         let pointer: *mut T = alloc.alloc(size_of<T>(), align_of<T>())?.cast()
         unsafe { pointer.write(value.move()) }
-        Ok(Box(pointer:, alloc:))
+        return Box(pointer:, alloc:)
     }
 
     /// The value, whose box gives its memory back.

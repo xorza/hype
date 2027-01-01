@@ -48,7 +48,7 @@ export fn diagnostics(program: &Program) -> Result<Vec<Diagnostic>, OutOfMemory>
             shown.push(diagnostic.move())?
         }
     }
-    Ok(shown.move())
+    return shown.move()
 }
 
 /// The names in items with a syntax error, which may declare what is found nowhere else.
@@ -61,7 +61,7 @@ pub fn broken_names(program: &Program) -> Result<Set<&Str>, OutOfMemory> {
             names.insert(name)?.drop()
         }
     }
-    Ok(names.move())
+    return names.move()
 }
 
 /// Whether a place is in an item with a syntax error, where what else is wrong may be so by that.
@@ -88,11 +88,10 @@ fn note_instance(
             location: caller.map(|caller| caller.at),
         ),
     )?
-    let caller = caller else { return Ok(()) }
+    let caller = caller else { return }
     if caller.instance is Some(inside) {
         note_callers(program, inside, notes)?
     }
-    Ok(())
 }
 
 /// Adds the calls on the way to an instance, from the one that makes the first instance,
@@ -123,7 +122,6 @@ pub fn note_callers(
             )?
         }
     }
-    Ok(())
 }
 
 /// Whether the last of `shown` that are at the place of `diagnostic` say what it says.

@@ -57,17 +57,17 @@ local fn check(asm: &mut X64Assembler, lacking: Label) -> Result<(), OutOfMemory
     }
     asm.mov_imm(RCX, 0)?
     asm.push(.Xgetbv)?
-    has(asm, RAX, WIDE_REGISTERS, lacking)
+    has(asm, RAX, WIDE_REGISTERS, lacking)?
 }
 
 fn ask(asm: &mut X64Assembler, leaf: u64) -> Result<(), OutOfMemory> {
     asm.mov_imm(RAX, leaf)?
     asm.mov_imm(RCX, 0)?
-    asm.push(.Cpuid)
+    asm.push(.Cpuid)?
 }
 
 fn has(asm: &mut X64Assembler, answer: Reg, bits: i64, lacking: Label) -> Result<(), OutOfMemory> {
     asm.arith_imm(.And, answer, bits)?
     asm.arith_imm(.Cmp, answer, bits)?
-    asm.branch_if(.Ne, lacking)
+    asm.branch_if(.Ne, lacking)?
 }

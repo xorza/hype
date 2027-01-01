@@ -39,7 +39,7 @@ enum Pseudo { Method, Scheme, Authority, Path, Status }
 impl Pseudo {
     fn of(name: &[u8]) -> Option<Pseudo> {
         // One that is no text is none of them.
-        match Str.from_bytes(name)? {
+        return match Str.from_bytes(name)? {
             ":method" => Some(.Method),
             ":scheme" => Some(.Scheme),
             ":authority" => Some(.Authority),
@@ -101,7 +101,6 @@ impl<A: Alloc> Fields<A> {
         if self.count > self.limits.header_count_max || self.size > self.limits.headers_bytes_max {
             fail .TooLong(.Headers)
         }
-        Ok(())
     }
 
     fn put_pseudo(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), HttpError> {
@@ -122,7 +121,6 @@ impl<A: Alloc> Fields<A> {
             fail .Malformed(.BadFirstLine)
         }
         *kept = Some(String.from(self.alloc, value)?)
-        Ok(())
     }
 
     fn put_header(self: &mut Self, name: &[u8], value: &[u8]) -> Result<(), HttpError> {
@@ -152,7 +150,6 @@ impl<A: Alloc> Fields<A> {
         if name.len() + 1 + length > self.limits.line_bytes_max {
             fail .TooLong(.Headers)
         }
-        Ok(())
     }
 
     /// The request that they are, whose body is still to come where `has_body` says so.
@@ -194,15 +191,13 @@ impl<A: Alloc> Fields<A> {
         let waits = expects(headers.view())? && has_body
         let length = length_said(headers.view())?
         headers.strip_framing()
-        Ok(
-            Asked(
-                method:,
-                target: target.move(),
-                host: host.move(),
-                headers: headers.move(),
-                length:,
-                waits:,
-            ),
+        return Asked(
+            method:,
+            target: target.move(),
+            host: host.move(),
+            headers: headers.move(),
+            length:,
+            waits:,
         )
     }
 
@@ -230,10 +225,10 @@ impl<A: Alloc> Fields<A> {
         if code == 101 {
             fail .Malformed(.BadInterim)
         }
-        let status = Status.new(u16.wrapping_from(code)) else { return Ok(None) }
+        let status = Status.new(u16.wrapping_from(code)) else { return None }
         let length = length_said(headers.view())?
         headers.strip_framing()
-        Ok(Some(AnswerHead(status:, headers: headers.move(), length:)))
+        return Some(AnswerHead(status:, headers: headers.move(), length:))
     }
 
     pub fn trailers(self: Self) -> Result<Headers<A>, HttpError> {
@@ -254,7 +249,7 @@ impl<A: Alloc> Fields<A> {
             fail .Malformed(.BadTrailer)
         }
         headers.strip_framing()
-        Ok(headers.move())
+        return headers.move()
     }
 }
 
@@ -267,7 +262,7 @@ fn whole<A: Alloc>(
     if &cookie is Some(cookie) {
         headers.push("cookie".as_bytes(), cookie)?
     }
-    Ok(headers.move())
+    return headers.move()
 }
 
 fn has_upper(name: &[u8]) -> bool {

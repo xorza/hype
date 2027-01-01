@@ -47,7 +47,7 @@ impl TestLabel {
             Some(package) => String.from(heap, "${package}/${name}")?,
             None => String.from(heap, name.as_str())?,
         }
-        Ok(TestLabel(name: name.move(), shown: shown.move()))
+        return TestLabel(name: name.move(), shown: shown.move())
     }
 }
 

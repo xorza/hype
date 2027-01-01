@@ -74,7 +74,6 @@ impl Keyboard {
                 },
             .RepeatInfo(rate:, delay:) => self.repeat.set_pace(rate, delay),
         }
-        Ok(())
     }
 
     /// Takes the file, whether or not it holds a layout.
@@ -104,11 +103,10 @@ impl Keyboard {
         if self.repeat.take(now_ns) is Some(key) {
             self.tell(key, .Repeated, inbox)?
         }
-        Ok(())
     }
 
     pub fn left_ns(self: &Self, now_ns: u64) -> Option<u64> {
-        self.repeat.left_ns(now_ns)
+        return self.repeat.left_ns(now_ns)
     }
 
     fn tell(
@@ -117,7 +115,7 @@ impl Keyboard {
         key_state: KeyState,
         inbox: &mut Inbox,
     ) -> Result<(), OutOfMemory> {
-        let told = inbox.take_key(number, key_state) else { return Ok(()) }
+        let told = inbox.take_key(number, key_state) else { return }
         let ToldKey(window:, state: key_state) = told
         let events = &mut inbox.events
         match &mut self.layout {
@@ -139,6 +137,5 @@ impl Keyboard {
                 events.push(.Key(window:, press:))
             },
         }
-        Ok(())
     }
 }

@@ -12,18 +12,18 @@ fn run(f: fn() -> Result<i32, u8>) -> i32 { 0 }
 
 fn made<T>(f: fn() -> T) -> T { f() }
 
-fn step() -> Result<i32, u8> { Ok(1) }
+fn step() -> Result<i32, u8> { return 1 }
 
 fn main() {
     let a = run(|| {
         let n = step()?
-        if n > 1 { return Ok(2) }
+        if n > 1 { return 2 }
         if n > 2 { fail 3 }
-        Ok(n)
+        return n
     })
     let b: Option<i32> = made(|| {
         let n: Option<i32> = None
-        n
+        return n
     })
     let c = made(|| {
         if a > 1 { return 2_i64 }

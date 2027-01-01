@@ -89,13 +89,11 @@ impl Held {
             )?
         }
         flow.drop()
-        Ok(
-            Held(
-                waits: waits.move(),
-                lent: lent.move(),
-                written: written.move(),
-                by_address: by_address.move(),
-            ),
+        return Held(
+            waits: waits.move(),
+            lent: lent.move(),
+            written: written.move(),
+            by_address: by_address.move(),
         )
     }
 
@@ -132,7 +130,7 @@ impl Held {
                 }
             }
         }
-        Ok(found.move())
+        return found.move()
     }
 }
 
@@ -152,7 +150,7 @@ fn named_at_end(
                 named.insert(place.local),
         }
     }
-    Ok(named.move())
+    return named.move()
 }
 
 /// Whether a call's result counts as written after its step.
@@ -168,7 +166,7 @@ fn by_address(program: &Program, mir: &Mir) -> Result<BitSet<Local>, OutOfMemory
             found.insert(local)
         }
     }
-    Ok(found.move())
+    return found.move()
 }
 
 /// What the statements of a body do to its locals.
@@ -212,7 +210,7 @@ impl Flow {
                 }
             }
             if !is_grown {
-                return Ok(found.move())
+                return found.move()
             }
         }
     }
@@ -241,13 +239,13 @@ impl Flow {
                 }
             }
             if !is_grown {
-                return Ok(found.move())
+                return found.move()
             }
         }
     }
 
     fn nothing_at_starts(self: &Self) -> Result<Vec<BitSet<Local>>, OutOfMemory> {
-        BitSet.several(self.heap, self.mir.blocks.len(), self.mir.locals.len())
+        return BitSet.several(self.heap, self.mir.blocks.len(), self.mir.locals.len())?
     }
 
     /// What the statement or the block's end at a point does to which locals may hold a value.
@@ -262,12 +260,12 @@ impl Flow {
             match self.mir.statements(at.block)[at.statement] {
                 .StorageLive(local) | .StorageDead(local) => {
                     now.remove(local)
-                    return Ok(())
+                    return
                 },
                 // The closure stays where it is, and the `fn` leads there.
                 .Assign(place:, value: .Own(..)) => {
                     self.write(place, now)
-                    return Ok(())
+                    return
                 },
                 _ => { },
             }
@@ -282,7 +280,6 @@ impl Flow {
                 .Read(..) | .Drop(..) => { },
             }
         }
-        Ok(())
     }
 
     /// What was read after a point, as what is read after the one before it.
@@ -290,13 +287,13 @@ impl Flow {
         if at.statement == self.mir.blocks[at.block].statements.len() {
             if self.mir.blocks[at.block].terminator is .Return {
                 now.insert(RESULT)
-                return Ok(())
+                return
             }
         } else {
             match self.mir.statements(at.block)[at.statement] {
                 .StorageLive(local) | .StorageDead(local) => {
                     now.remove(local)
-                    return Ok(())
+                    return
                 },
                 _ => { },
             }
@@ -310,7 +307,6 @@ impl Flow {
                 .Drop(..) | .Deinit(..) => { },
             }
         }
-        Ok(())
     }
 
     fn write(self: &Self, place: Place, now: &mut BitSet<Local>) {
@@ -337,7 +333,7 @@ fn written_place(mir: &Mir, at: Point) -> Option<Place> {
             _ => None,
         }
     }
-    match mir.statements(at.block)[at.statement] {
+    return match mir.statements(at.block)[at.statement] {
         .Assign(place:, ..) => Some(place),
         _ => None,
     }
@@ -355,7 +351,7 @@ export fn wait_of(
     callee: Callee,
     args: &[Operand],
 ) -> Option<WaitOf> {
-    match callee {
+    return match callee {
         .Instance(instance) => {
             let def = program.instances[instance].def
             if !program.is_async(def) {

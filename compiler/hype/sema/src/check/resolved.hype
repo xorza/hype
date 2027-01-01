@@ -24,28 +24,22 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> Result<TyId, OutOfMemory> {
     let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
     let facts = checker.names.program.types.facts(ty)
     if !(facts.holds_infer || facts.holds_assoc || facts.holds_error) {
-        return Ok(ty)
+        return ty
     }
-    match checker.kind(ty) {
+    return match checker.kind(ty) {
         .Ref(mutability:, pointee:) => {
             let inner = resolved(checker, pointee)?
-            Ok(
-                if inner == pointee {
-                    ty
-                } else {
-                    reference(&mut checker.names, mutability, inner)?
-                },
-            )
+            if inner == pointee { ty } else { reference(&mut checker.names, mutability, inner)? }
         },
         .Ptr(mutability:, pointee:) => {
             // One to an error is the error, as a reference's is.
             let inner = resolved(checker, pointee)?
             if inner == pointee {
-                Ok(ty)
+                ty
             } else if inner == checker.error {
-                Ok(inner)
+                inner
             } else {
-                checker.names.intern(.Ptr(mutability:, pointee: inner))
+                checker.names.intern(.Ptr(mutability:, pointee: inner))?
             }
         },
         .Tuple(fields) => {
@@ -67,83 +61,83 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> Result<TyId, OutOfMemory> {
                 ty
             }
             checker.walk.tuple_fields.truncate(mark)
-            Ok(ty)
+            ty
         },
         .Adt(def:, args:) => match or_reported(resolved_args(checker, args))? {
             Ok(known) => if known == args {
-                Ok(ty)
+                ty
             } else {
-                checker.names.intern(.Adt(def:, args: known))
+                checker.names.intern(.Adt(def:, args: known))?
             },
             // A type with an argument that is an error is the error.
-            Err(_) => Ok(checker.error),
+            Err(_) => checker.error,
         },
         .Dyn(dyn_ty) => match or_reported(resolved_args(checker, dyn_ty.args))? {
             Ok(known) => if known == dyn_ty.args {
-                Ok(ty)
+                ty
             } else {
                 let DynTy(def:, stated:, threads:, ..) = dyn_ty
                 let dyn_ty = DynTy(def:, args: known, stated:, threads:)
-                checker.names.intern(.Dyn(dyn_ty))
+                checker.names.intern(.Dyn(dyn_ty))?
             },
-            Err(_) => Ok(checker.error),
+            Err(_) => checker.error,
         },
         .Fn(FnTy(head:, params:, ret:, given:, given_params:)) => {
             let known = or_reported(resolved_list(checker, params))?
             let given = settled_given(checker, ret, given)?
             let ret = resolved(checker, ret)?
             let declared = params
-            let params = known catch _ { return Ok(checker.error) }
+            let params = known catch _ { return checker.error }
             if ret == checker.error {
-                return Ok(checker.error)
+                return checker.error
             }
             let program = &mut *checker.names.program
             let given_params = given_params_through(program, declared, given_params, params)?
-            checker.names.intern(.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
+            checker.names.intern(.Fn(FnTy(head:, params:, ret:, given:, given_params:)))?
         },
         .ArrayTy(elem:, len:) => {
             let known = resolved(checker, elem)?
             let values = &checker.names.program.types.values
             match checker.body.infer.resolve_value(values, len) {
                 Ok(known_len) => if known == checker.error {
-                    Ok(checker.error)
+                    checker.error
                 } else if known == elem && known_len == len {
-                    Ok(ty)
+                    ty
                 } else {
-                    checker.names.intern(.ArrayTy(elem: known, len: known_len))
+                    checker.names.intern(.ArrayTy(elem: known, len: known_len))?
                 },
-                Err(_) => Ok(checker.error),
+                Err(_) => checker.error,
             }
         },
         .Slice(elem) => match resolved(checker, elem)? {
             known => if known == elem {
-                Ok(ty)
+                ty
             } else if known == checker.error {
-                Ok(checker.error)
+                checker.error
             } else {
-                checker.names.intern(.Slice(known))
+                checker.names.intern(.Slice(known))?
             },
         },
         .ExternFn(params:, ret:) => {
             let known = or_reported(resolved_list(checker, params))?
             let known_ret = resolved(checker, ret)?
             match known {
-                Ok(_) if known_ret == checker.error => Ok(checker.error),
+                Ok(_) if known_ret == checker.error => checker.error,
                 Ok(known) => if known == params && known_ret == ret {
-                    Ok(ty)
+                    ty
                 } else {
-                    checker.names.intern(.ExternFn(params: known, ret: known_ret))
+                    checker.names.intern(.ExternFn(params: known, ret: known_ret))?
                 },
-                Err(_) => Ok(checker.error),
+                Err(_) => checker.error,
             }
         },
         // What its arguments are known as may name the impl that states it.
         .Assoc(AssocTy(item:, args:)) => match or_reported(resolved_args(checker, args))? {
             Ok(known) => {
                 let bounds = Bounds.InForce(checker.names.scope.env)
-                normalize(checker.names.program, AssocTy(item:, args: known), bounds)
+                normalize(checker.names.program, AssocTy(item:, args: known), bounds)?
             },
-            Err(_) => Ok(checker.error),
+            Err(_) => checker.error,
         },
         .Bool |
         .Char |
@@ -156,7 +150,7 @@ pub fn resolved(checker: &mut Checker, ty: TyId) -> Result<TyId, OutOfMemory> {
         // The arguments of a closure are the parameters of what it is written in.
         .Closure(..) |
         .Infer(..) |
-        .Error => Ok(ty),
+        .Error => ty,
     }
 }
 
@@ -170,7 +164,7 @@ fn resolved_list(checker: &mut Checker, tys: TysId) -> Result<TysId, Stopped> {
     if known.contains(&checker.error) {
         fail .Reported(checker.names.assert_reported())
     }
-    Ok(checker.names.program.types.lists.intern(&known)?)
+    return checker.names.program.types.lists.intern(&known)?
 }
 
 /// Generic arguments as far as they are known now, each resolved: an error where one is.
@@ -202,5 +196,5 @@ pub fn resolved_args(checker: &mut Checker, args: ArgsId) -> Result<ArgsId, Stop
         Err(reported) => Err(reported),
     }
     checker.walk.arg_stack.truncate(mark)
-    Ok(known?)
+    return known?
 }

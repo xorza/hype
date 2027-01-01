@@ -57,7 +57,7 @@ impl Releases {
                 self.fetch(&origin.repository, origin.at, Some(hash), by)?.drop()
             }
         }
-        Ok(self.kept.get(&hash) else { panic("it is there or was fetched") })
+        return self.kept.get(&hash) else { panic("it is there or was fetched") }
     }
 
     /// The hash of what a repository holds at a commit, which is in the cache after this.
@@ -67,7 +67,7 @@ impl Releases {
         at: At,
         by: &Str,
     ) -> Result<ContentHash, LoadError> {
-        Ok(self.fetch(repository, at, None, by)?.hash)
+        return self.fetch(repository, at, None, by)?.hash
     }
 
     /// The highest version that a repository has a tag of. `by` is the manifest it is asked for.
@@ -79,8 +79,8 @@ impl Releases {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
         let versions: Vec<Version> = cache.with_scratch(|scratch| {
-            match git.versions(&join(heap, scratch, "git")?, repository) {
-                Ok(versions) => Ok(versions.move()),
+            return match git.versions(&join(heap, scratch, "git")?, repository) {
+                Ok(versions) => versions.move(),
                 Err(cause) => fail unusable(heap, by, repository, None, cause.move())?,
             }
         })?
@@ -90,7 +90,7 @@ impl Releases {
                 newest = Some(*version)
             }
         }
-        Ok(newest)
+        return newest
     }
 
     /// Puts what a repository holds at a commit in the cache, and gives which commit it is and the hash, which is to be
@@ -118,7 +118,7 @@ impl Releases {
                         }
                         let folder = cache.keep_files(scratch, &list, &files)?
                         let kept = Kept(folder: folder.move(), list: list.move())
-                        return Ok((kept: kept.move(), commit:))
+                        return (kept: kept.move(), commit:)
                     }
                     ReleaseError.OtherContent(stated:, found:)
                 },
@@ -129,7 +129,7 @@ impl Releases {
         let (kept:, commit:) = given.move()
         let hash = kept.list.hash
         self.kept.insert(hash, kept.move())?
-        Ok((hash:, commit:))
+        return (hash:, commit:)
     }
 
     /// The commit of `origin`, which holds what is stated: a tag may name another by now.
@@ -139,13 +139,13 @@ impl Releases {
         by: &Str,
     ) -> Result<CommitId, LoadError> {
         if origin.at is .Commit(commit) {
-            return Ok(commit)
+            return commit
         }
         if self.open_cache()?.commit(origin)? is Some(commit) {
-            return Ok(commit)
+            return commit
         }
         self.may_fetch(origin, by)?
-        Ok(self.fetch(&origin.repository, origin.at, Some(origin.hash), by)?.commit)
+        return self.fetch(&origin.repository, origin.at, Some(origin.hash), by)?.commit
     }
 
     /// Whether the commit of `later` has that of `earlier`, of the same repository, in its history.
@@ -160,27 +160,27 @@ impl Releases {
         let commit = self.commit_of(origin, by)?
         let other = self.commit_of(earlier.origin, earlier.by)?
         if self.open_cache()?.history(commit, other)? is Some(holds) {
-            return Ok(holds)
+            return holds
         }
         self.may_fetch(origin, by)?
         let (cache:, git:) = self.fetching()?
-        cache.with_scratch(|scratch| {
+        return cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")?
-            match git.holds(&place, repository, commit, other) {
+            return match git.holds(&place, repository, commit, other) {
                 Ok(holds) => {
                     cache.keep_history(scratch, commit, other, holds)?
-                    Ok(holds)
+                    holds
                 },
                 Err(cause) => fail unusable(heap, by, repository, Some(origin.at), cause.move())?,
             }
-        })
+        })?
     }
 
     /// Holds that what is not in the cache may be asked of the repository: an editor would wait for it, and
     /// ask again at each change where it is not there.
     fn may_fetch(self: &Self, origin: &Origin, by: &Str) -> Result<(), LoadError> {
         match self.reader {
-            .Command | .Formatter => Ok(()),
+            .Command | .Formatter => { },
             .Editor(..) =>
                 fail unusable(self.heap, by, &origin.repository, Some(origin.at), .NotKept)?,
         }
@@ -190,7 +190,7 @@ impl Releases {
         if self.cache is None {
             self.cache = Some(Cache.open(self.heap)?)
         }
-        Ok(self.cache.as_ref() else { panic("it is open") })
+        return self.cache.as_ref() else { panic("it is open") }
     }
 
     /// What a repository is fetched with.
@@ -201,7 +201,7 @@ impl Releases {
         }
         let cache = self.cache.as_ref() else { panic("it is open") }
         let git = self.git.as_ref() else { panic("it is found") }
-        Ok((cache:, git:))
+        return (cache:, git:)
     }
 }
 
@@ -216,12 +216,10 @@ pub fn unusable(
     if cause is .OutOfMemory {
         fail OutOfMemory()
     }
-    Ok(
-        LoadError.Release(
-            by: String.from(heap, by)?,
-            repository: String.from(heap, repository.as_str())?,
-            at:,
-            cause: cause.move(),
-        ),
+    return LoadError.Release(
+        by: String.from(heap, by)?,
+        repository: String.from(heap, repository.as_str())?,
+        at:,
+        cause: cause.move(),
     )
 }

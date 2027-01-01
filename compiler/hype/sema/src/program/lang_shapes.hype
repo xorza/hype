@@ -120,7 +120,7 @@ impl LangShapes {
         mut shapes = ShapeBuilder.new(heap)
         shapes.declare()?
         declare_intrinsics(&mut shapes)?
-        Ok(shapes.move().finish())
+        return shapes.move().finish()
     }
 
     /// The lang item at a position in the order declared.
@@ -131,7 +131,7 @@ impl LangShapes {
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
     pub fn from_marker(self: &Self, name: &Str) -> Option<LangItem> {
         let marker = self.names.find(name)?
-        Some(self.specs.iter().find(|spec| spec.marker == marker)?.item)
+        return Some(self.specs.iter().find(|spec| spec.marker == marker)?.item)
     }
 
     /// What `@lang(…)` names an item by.
@@ -189,7 +189,7 @@ impl LangShapes {
         let found = self.intrinsics.iter().find(|row| {
             row.shape.name == name && row.place.holds(owner)
         })
-        Some(found?.intrinsic)
+        return Some(found?.intrinsic)
     }
 
     /// How the library declares `intrinsic`.

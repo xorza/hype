@@ -87,7 +87,7 @@ impl<A: Alloc> DeframerVecBuffer<A> {
             self.start = 0
         }
         if self.end >= allow_max {
-            return Ok(None)
+            return None
         }
         if self.end == 0 && self.buf.len() > MAX_WIRE_SIZE {
             self.buf = Vec.new(self.alloc)
@@ -96,7 +96,7 @@ impl<A: Alloc> DeframerVecBuffer<A> {
         if self.end == room {
             self.buf.resize(min(max(2 * room, FIRST_ROOM), allow_max), 0)?
         }
-        Ok(Some(&mut self.buf[self.end..min(self.buf.len(), allow_max)]))
+        return Some(&mut self.buf[self.end..min(self.buf.len(), allow_max)])
     }
 
     /// `count` bytes were written to what `unfilled` gave.
@@ -108,9 +108,9 @@ impl<A: Alloc> DeframerVecBuffer<A> {
 
 @when(test)
 fn room_of(buffer: &mut DeframerVecBuffer, in_handshake: bool) -> Result<usize, OutOfMemory> {
-    match buffer.unfilled(in_handshake)? {
-        Some(room) => Ok(room.len()),
-        None => Ok(0),
+    return match buffer.unfilled(in_handshake)? {
+        Some(room) => room.len(),
+        None => 0,
     }
 }
 

@@ -2,8 +2,8 @@
 Package(name: "corpus.err_beside_wrong_moves")
 //- src/main.hype
 // What is moved is told of where the move stands, also where what it is lent to ends with it.
-fn held(vec: &mut Vec<&Str>, text: String) -> Result<(), OutOfMemory> { vec.push(text.move().as_str()) }
-fn held2(vec: &mut Vec<&Str>, text: String) -> Result<(), OutOfMemory> { vec.push(text.as_str()) }
+fn held(vec: &mut Vec<&Str>, text: String) -> Result<(), OutOfMemory> { vec.push(text.move().as_str())? }
+fn held2(vec: &mut Vec<&Str>, text: String) -> Result<(), OutOfMemory> { vec.push(text.as_str())? }
 fn gives(text: String) -> &Str { text.move().as_str() }
 fn lets(text: String) -> usize {
     let a = text.move().as_str()

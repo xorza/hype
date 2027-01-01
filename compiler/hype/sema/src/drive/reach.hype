@@ -62,7 +62,7 @@ pub fn reach_instances(program: &mut Program, root: InstanceId) -> Result<(), St
             program.instances.set_runnable(*instance)
         }
     }
-    Ok(reached?)
+    reached?
 }
 
 /// The walk of [`reach_instances`], which can stop between two bodies, and goes on from other roots.
@@ -157,7 +157,7 @@ pub fn reached_of(program: &mut Program, package: PackageId) -> Result<ReachedOf
         }
     }
     let instances = queue.iter().map(|one| one.instance).collect(heap)?
-    Ok(ReachedOf(instances: instances.move(), is_reached: queued.move(), tables: tables.move()))
+    return ReachedOf(instances: instances.move(), is_reached: queued.move(), tables: tables.move())
 }
 
 @derive(Copy)
@@ -202,35 +202,33 @@ impl Reach {
         for (instance: root, ..) in &roots {
             queued.insert(*root)?.drop()
         }
-        Ok(
-            Reach(
-                queue: roots.move(),
-                cursor: 0,
-                queued: queued.move(),
-                run_by:,
-                reached: Ok(()),
-                is_full: false,
-                is_backend_next: false,
-                looked_at: 0,
-                calls: Vec.new(program.heap),
-                tables: Vec.new(program.heap),
-                upcasts: Vec.new(program.heap),
-                functions: Vec.new(program.heap),
-                reaches: Vec.new(program.heap),
-                slots: Vec.new(program.heap),
-                own_tables: None,
-            ),
+        return Reach(
+            queue: roots.move(),
+            cursor: 0,
+            queued: queued.move(),
+            run_by:,
+            reached: Ok(()),
+            is_full: false,
+            is_backend_next: false,
+            looked_at: 0,
+            calls: Vec.new(program.heap),
+            tables: Vec.new(program.heap),
+            upcasts: Vec.new(program.heap),
+            functions: Vec.new(program.heap),
+            reaches: Vec.new(program.heap),
+            slots: Vec.new(program.heap),
+            own_tables: None,
         )
     }
 
     /// Takes each instance that was made since the last time and is not walked for a root of `part`.
     local fn begin(self: &mut Self, program: &mut Program, part: Part) -> Result<(), OutOfMemory> {
         if self.is_full {
-            return Ok(())
+            return
         }
         self.reached = Ok(())
         self.is_backend_next = part is .Built
-        self.take_made(program)
+        self.take_made(program)?
     }
 
     /// Checks what the backend starts at, for its roots. It comes after all that the program reaches, or which of its calls is past the
@@ -246,7 +244,7 @@ impl Reach {
                 check_body(program, def)?
             }
         }
-        self.take_made(program)
+        self.take_made(program)?
     }
 
     fn take_made(self: &mut Self, program: &Program) -> Result<(), OutOfMemory> {
@@ -258,7 +256,6 @@ impl Reach {
             }
         }
         self.looked_at = made.len()
-        Ok(())
     }
 
     /// Goes on until every body is walked, or `pause` says to stop, asked before each: `None` then. What has
@@ -270,17 +267,17 @@ impl Reach {
     ) -> Result<Option<Result<(), Reported>>, OutOfMemory> {
         loop {
             if self.is_full {
-                return Ok(Some(self.reached))
+                return Some(self.reached)
             }
             if self.cursor == self.queue.len() {
                 if !self.is_backend_next {
-                    return Ok(Some(self.reached))
+                    return Some(self.reached)
                 }
                 self.begin_backend(program)?
                 continue
             }
             if pause() {
-                return Ok(None)
+                return None
             }
             let (instance: caller, depth:) = self.queue[self.cursor]
             self.cursor += 1
@@ -328,7 +325,7 @@ impl Reach {
                     Err(.Full(reported)) => {
                         self.break_at(program, caller, reported)?
                         self.is_full = true
-                        return Ok(Some(self.reached))
+                        return Some(self.reached)
                     },
                     Err(.OutOfMemory) => fail OutOfMemory(),
                 }
@@ -347,7 +344,6 @@ impl Reach {
         if self.run_by == .Executable {
             program.frames.fail_of(caller)?
         }
-        Ok(())
     }
 
     /// Finds what the body of `caller` calls and makes, or that it cannot run.
@@ -403,7 +399,6 @@ impl Reach {
                 }
             }
         }
-        Ok(())
     }
 
     /// Reaches a function that the body of `caller` takes the address of, which has none as the program is
@@ -421,7 +416,6 @@ impl Reach {
         }
         let instance = reached_by(program, Instance(def:, args: NO_ARGS), caller, node)?
         self.reaches.push((instance:, node:))?
-        Ok(())
     }
 
     /// Writes what a call in the body of `caller` runs, and reaches it.
@@ -461,14 +455,13 @@ impl Reach {
             },
             .Instance(instance) => {
                 self.reaches.push((instance:, node:))?
-                return Ok(())
+                return
             },
-            .Virtual(..) | .Pointer(..) => return Ok(()),
+            .Virtual(..) | .Pointer(..) => return,
         }
         let mir = program.instances.mir_mut(caller)
         let .Call(callee:, ..) = &mut mir.blocks[block].terminator else { panic("found as a call") }
         *callee = written
-        Ok(())
     }
 
     /// Makes a table where it is not made yet, and reaches each instance it holds, which it calls wherever
@@ -485,7 +478,7 @@ impl Reach {
             for instance in program.tables.slots(made) {
                 self.reaches.push((instance: *instance, node:))?
             }
-            return Ok(())
+            return
         }
         self.slots.clear()
         if program.intrinsics.drop_in_place() is Some(def) {
@@ -524,7 +517,6 @@ impl Reach {
         for to in program.tables.upcasts(&program.types, of) {
             self.tables.push(Made(ty:, of: *to, node:))?
         }
-        Ok(())
     }
 
     /// Has `reached`, which the body of `caller` calls at `node`, walked once it is made. `depth` is how deep
@@ -540,23 +532,23 @@ impl Reach {
         let instance = match program.intrinsic_of(reached) {
             Some(intrinsic) => {
                 if self.run_by == .Compiler {
-                    return Ok(())
+                    return
                 }
                 if intrinsic.of_core() is Some(item) && program.lang.get(item) is Some(def) {
                     let of_core = reached_by(program, Instance(def:, args: NO_ARGS), caller, node)?
                     self.enqueue(program, caller, depth, of_core, node)?
                 }
-                let runtime = program.lang.get(intrinsic.runtime() else { return Ok(()) })
-                let runtime = Instance(def: runtime else { return Ok(()) }, args: NO_ARGS)
+                let runtime = program.lang.get(intrinsic.runtime() else { return })
+                let runtime = Instance(def: runtime else { return }, args: NO_ARGS)
                 reached_by(program, runtime, caller, node)?
             },
             None => reached,
         }
         if self.queued.contains(&instance) || program.is_extern(instance) {
-            return Ok(())
+            return
         }
         if self.run_by == .Compiler && program.instances.is_runnable(instance) {
-            return Ok(())
+            return
         }
         let called = program.instances[instance]
         if !is_supplied(program, called)? {
@@ -586,7 +578,6 @@ impl Reach {
         let depth = if is_generic { depth + 1 } else { depth }
         self.queued.insert(instance)?.drop()
         self.queue.push((instance:, depth:))?
-        Ok(())
     }
 }
 
@@ -612,7 +603,7 @@ fn called_of(
         let at = program.location(program.instances[caller].def, node)
         fail .Reported(program.report(.Instance(.InstanceTooLarge(def:, caller:, at:)))?)
     }
-    instance_of(program, def, args)
+    return instance_of(program, def, args)?
 }
 
 /// The instance `called` is, which the body of `caller` calls at `node`.
@@ -627,7 +618,7 @@ fn reached_by(
         let at = program.location(program.instances[caller].def, node)
         program.instances.reach(instance, Caller(instance: Some(caller), at:))
     }
-    Ok(instance)
+    return instance
 }
 
 /// Checks the function `def`, called at `node` of `caller`, where it is not yet.
@@ -646,7 +637,7 @@ fn check_called(
     match program.defs.bodies[def] {
         .Pending => unreachable(),
         .Running => fail .Reported(needs_itself(program, node, caller)?),
-        .Done(Ok(_)) => Ok(()),
+        .Done(Ok(_)) => { },
         .Done(Err(reported)) => fail .Reported(reported),
     }
 }
@@ -660,7 +651,7 @@ fn needs_itself(
 ) -> Result<Reported, OutOfMemory> {
     let at = program.location(program.instances[caller].def, node)
     let computed = program.comptimes.innermost() else { panic("a body is run by a comptime value") }
-    program.comptime_cycle(computed, at)
+    return program.comptime_cycle(computed, at)?
 }
 
 /// Whether `statement` reads the size or the alignment of a type that has no layout.

@@ -98,7 +98,7 @@ impl Iterator for Indexes {
             return None
         }
         self.next += 1
-        Some(usize.from(self.next - 1))
+        return Some(usize.from(self.next - 1))
     }
 }
 

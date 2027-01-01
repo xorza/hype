@@ -163,7 +163,7 @@ impl ReadError {
 
     /// The same as a line and a column, of what is read from a text.
     export fn line_column(self: &Self) -> Option<LineColumn> {
-        match &self.told {
+        return match &self.told {
             Some(told) => told.line_column,
             None => None,
         }

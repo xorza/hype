@@ -31,5 +31,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         "quoted" ${"text"} ${named("a \t b")}
         ${words.len() == 2 && words[1] == "two"}
     ")
-    Ok(())
 }

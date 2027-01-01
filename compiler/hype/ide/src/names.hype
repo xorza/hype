@@ -19,18 +19,18 @@ pub struct Named { pub at: Span, pub meanings: Vec<Meaning> }
 
 /// The name at `offset` in a file of `program`. `None` where there is none, or one that nothing is known of.
 pub fn named(program: &Program, file: FileId, offset: usize) -> Result<Option<Named>, OutOfMemory> {
-    let token = name_token(program.sources.ast(file), offset) else { return Ok(None) }
+    let token = name_token(program.sources.ast(file), offset) else { return None }
     let at = program.token_location(file, token).span
     if offset > at.end() {
-        return Ok(None)
+        return None
     }
     mut meanings = Vec<Meaning>.new(program.heap)
-    for name in (names_of(program, file) else { return Ok(None) }) {
+    for name in (names_of(program, file) else { return None }) {
         if name.start == at.start() && name.meaning != .Undeclared {
             meanings.push(name.meaning)?
         }
     }
-    Ok(if meanings.is_empty() { None } else { Some(Named(at:, meanings: meanings.move())) })
+    return if meanings.is_empty() { None } else { Some(Named(at:, meanings: meanings.move())) }
 }
 
 /// The name that `selection` is in, or all of.
@@ -39,12 +39,12 @@ pub fn named_whole(
     file: FileId,
     selection: Span,
 ) -> Result<Option<Named>, OutOfMemory> {
-    let named = named(program, file, selection.start())? else { return Ok(None) }
-    Ok(if selection.end() <= named.at.end() { Some(named.move()) } else { None })
+    let named = named(program, file, selection.start())? else { return None }
+    return if selection.end() <= named.at.end() { Some(named.move()) } else { None }
 }
 
 pub fn names_of(program: &Program, file: FileId) -> Option<&Set<NameUse>> {
-    program.editor.as_ref()?.record.names_of(file)
+    return program.editor.as_ref()?.record.names_of(file)
 }
 
 /// The names of a file in the order of their places.
@@ -59,7 +59,7 @@ impl FileNames {
             }
         }
         names.as_mut_slice().sort_by_key(|it| it.start)
-        Ok(FileNames(names: names.move()))
+        return FileNames(names: names.move())
     }
 
     /// The name that starts at `start`: two where it is short for two.
@@ -86,7 +86,7 @@ fn name_token(ast: &Ast, offset: usize) -> Option<TokenId> {
         return None
     }
     let before = TokenId.new(token.index() - 1)
-    (tokens.get(before).kind == .Ident).then(|| before)
+    return (tokens.get(before).kind == .Ident).then(|| before)
 }
 
 /// Where each thing that is meant at `offset` is declared: the name of it, or the start of a module.
@@ -96,17 +96,17 @@ export fn definitions(
     offset: usize,
 ) -> Result<Vec<Location>, OutOfMemory> {
     mut places = Vec<Location>.new(program.heap)
-    let named = named(program, file, offset)? else { return Ok(places.move()) }
+    let named = named(program, file, offset)? else { return places.move() }
     for meaning in &named.meanings {
         if declared_at(program, *meaning) is Some(place) {
             places.push(place)?
         }
     }
-    Ok(places.move())
+    return places.move()
 }
 
 pub fn declared_at(program: &Program, meaning: Meaning) -> Option<Location> {
-    Some(match meaning {
+    return Some(match meaning {
         .Declared(node) => {
             let name = program.sources.ast(node.file).declared_name(node.node)
             program.token_location(node.file, name else { panic("what is meant has a name") })
@@ -126,13 +126,13 @@ export fn type_definitions(
     offset: usize,
 ) -> Result<Vec<Location>, OutOfMemory> {
     mut places = Vec<Location>.new(program.heap)
-    let named = named(program, file, offset)? else { return Ok(places.move()) }
+    let named = named(program, file, offset)? else { return places.move() }
     for meaning in &named.meanings {
         let ty = ty_of(program, *meaning) else { continue }
         let def = item_of(program, ty) else { continue }
         places.push(program.def_location(def))?
     }
-    Ok(places.move())
+    return places.move()
 }
 
 /// The type of the value that a name stands for, or that a call of it gives.
@@ -147,7 +147,7 @@ fn ty_of(program: &Program, meaning: Meaning) -> Option<TyId> {
         return field
     }
     let def = def_of(program, node)?
-    match program.defs.signatures[def], program.defs[def].kind {
+    return match program.defs.signatures[def], program.defs[def].kind {
         .Done(Ok(signature)), .Fn | .ExternFn => Some(signature.ret),
         .Done(Ok(signature)), .ExternLet => Some(program.pointee(signature.ret)),
         // Its declaration has something wrong, or it is no function.
@@ -157,7 +157,7 @@ fn ty_of(program: &Program, meaning: Meaning) -> Option<TyId> {
 
 /// The item that a node declares, or the first of its instances.
 pub fn def_of(program: &Program, node: NodeKey) -> Option<DefId> {
-    program.editor.as_ref()?.record.def_of(node)
+    return program.editor.as_ref()?.record.def_of(node)
 }
 
 pub fn is_field(program: &Program, meaning: Meaning) -> bool {
@@ -191,7 +191,7 @@ export fn uses_in_file(
     offset: usize,
 ) -> Result<Vec<Span>, OutOfMemory> {
     mut places = Vec<Span>.new(program.heap)
-    let named = named(program, file, offset)? else { return Ok(places.move()) }
+    let named = named(program, file, offset)? else { return places.move() }
     mut tokens = Vec<TokenId>.new(program.heap)
     mut meant = Set<Meaning>.new(program.heap)
     for meaning in &named.meanings {
@@ -201,7 +201,7 @@ export fn uses_in_file(
     for token in &tokens {
         places.push(program.token_location(file, *token).span)?
     }
-    Ok(places.move())
+    return places.move()
 }
 
 /// Has `places` be the names of a file that stand for one of `meant`, in the order they are in.
@@ -212,7 +212,7 @@ pub fn places_of(
     places: &mut Vec<TokenId>,
 ) -> Result<(), OutOfMemory> {
     places.clear()
-    let names = names_of(program, file) else { return Ok(()) }
+    let names = names_of(program, file) else { return }
     let tokens = program.sources.ast(file).tokens()
     for name in names {
         if meant.contains(&name.meaning) {
@@ -230,7 +230,6 @@ pub fn places_of(
         }
     }
     places.truncate(count)
-    Ok(())
 }
 
 /// The colon after a name that is short for a field and what it holds, or is taken apart to: `Point(x:)`.
@@ -243,7 +242,7 @@ pub fn colon_of_short(tokens: &Tokens, name: TokenId) -> Option<TokenId> {
     while tokens.kind_at(after) == .Newline {
         after += 1
     }
-    (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))
+    return (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))
 }
 
 /// How a statement starts that declares a name.

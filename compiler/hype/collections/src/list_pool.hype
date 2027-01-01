@@ -48,7 +48,7 @@ impl<@unsized T> ListPool<T> {
     export fn push(self: &mut Self, ids: &[Id<T>]) -> Result<IdList<T>, OutOfMemory> {
         let start = self.ids.len()
         self.ids.push_all(ids)?
-        Ok(IdList(run: Run.new(start, self.ids.len())))
+        return IdList(run: Run.new(start, self.ids.len()))
     }
 
     export fn get(self: &Self, list: IdList<T>) -> &[Id<T>] {

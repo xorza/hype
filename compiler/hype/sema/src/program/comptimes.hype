@@ -52,7 +52,7 @@ impl Comptimes {
 
     /// The one that waits on no other.
     pub fn innermost(self: &Self) -> Option<DefId> {
-        self.chain.last().map(|waited| waited.def)
+        return self.chain.last().map(|waited| waited.def)
     }
 
     /// Whether one was begun after `depth` others were, and is not done: what was begun then waits on it.
@@ -85,7 +85,6 @@ impl Comptimes {
     pub fn enter(self: &mut Self, waited: Waited, height: usize) -> Result<(), OutOfMemory> {
         self.chain.push(waited)?
         self.levels += height
-        Ok(())
     }
 
     pub fn hold(self: &mut Self, circular: Circular) -> Result<(), OutOfMemory> {
@@ -94,15 +93,15 @@ impl Comptimes {
                 if circular.at.order(held.at) == .Less {
                     held.at = circular.at
                 }
-                return Ok(())
+                return
             }
         }
-        self.held.push(circular)
+        self.held.push(circular)?
     }
 
     /// One that is to be told of, taken from them.
     pub fn take_held(self: &mut Self) -> Option<Circular> {
-        self.held.pop()
+        return self.held.pop()
     }
 
     pub fn holds_circular(self: &Self) -> bool {
@@ -111,7 +110,7 @@ impl Comptimes {
 
     /// Whether `def`, which needs itself, is told of for the first time.
     pub fn note_circular(self: &mut Self, def: DefId) -> Result<bool, OutOfMemory> {
-        self.circular.insert(def)
+        return self.circular.insert(def)?
     }
 
     pub fn leave(self: &mut Self, height: usize) {

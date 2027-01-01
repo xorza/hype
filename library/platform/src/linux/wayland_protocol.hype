@@ -303,20 +303,18 @@ impl Object for WlCompositor {
 
 impl WlCompositor {
     export unsafe fn create_surface(self: Self) -> Result<WlSurface, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlSurface(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            0,
-                            some(&WL_SURFACE),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlSurface(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_SURFACE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
@@ -514,20 +512,18 @@ impl Object for WlDataDeviceManager {
 
 impl WlDataDeviceManager {
     export unsafe fn create_data_source(self: Self) -> Result<WlDataSource, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlDataSource(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            0,
-                            some(&WL_DATA_SOURCE),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlDataSource(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_DATA_SOURCE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
@@ -536,21 +532,19 @@ impl WlDataDeviceManager {
         self: Self,
         seat: WlSeat,
     ) -> Result<WlDataDevice, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlDataDevice(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&WL_DATA_DEVICE),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            seat.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlDataDevice(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WL_DATA_DEVICE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        seat.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -846,39 +840,35 @@ impl Object for WlDisplay {
 
 impl WlDisplay {
     export unsafe fn sync(self: Self) -> Result<WlCallback, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlCallback(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            0,
-                            some(&WL_CALLBACK),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlCallback(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_CALLBACK),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
 
     export unsafe fn get_registry(self: Self) -> Result<WlRegistry, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlRegistry(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&WL_REGISTRY),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlRegistry(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WL_REGISTRY),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
@@ -1378,58 +1368,52 @@ impl Object for WlSeat {
 
 impl WlSeat {
     export unsafe fn get_pointer(self: Self) -> Result<WlPointer, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlPointer(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            0,
-                            some(&WL_POINTER),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlPointer(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_POINTER),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
 
     export unsafe fn get_keyboard(self: Self) -> Result<WlKeyboard, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlKeyboard(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&WL_KEYBOARD),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlKeyboard(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WL_KEYBOARD),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
 
     export unsafe fn get_touch(self: Self) -> Result<WlTouch, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlTouch(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            2,
-                            some(&WL_TOUCH),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlTouch(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        2,
+                        some(&WL_TOUCH),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
@@ -1500,22 +1484,20 @@ impl Object for WlShm {
 
 impl WlShm {
     export unsafe fn create_pool(self: Self, fd: i32, size: i32) -> Result<WlShmPool, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlShmPool(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            0,
-                            some(&WL_SHM_POOL),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            fd,
-                            size,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlShmPool(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_SHM_POOL),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        fd,
+                        size,
+                    ),
+                )?,
             )
         }
     }
@@ -1581,25 +1563,23 @@ impl WlShmPool {
         stride: i32,
         format: u32,
     ) -> Result<WlBuffer, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlBuffer(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            0,
-                            some(&WL_BUFFER),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            offset,
-                            width,
-                            height,
-                            stride,
-                            format,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlBuffer(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_BUFFER),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        offset,
+                        width,
+                        height,
+                        stride,
+                        format,
+                    ),
+                )?,
             )
         }
     }
@@ -1677,22 +1657,20 @@ impl WlSubcompositor {
         surface: WlSurface,
         parent: WlSurface,
     ) -> Result<WlSubsurface, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlSubsurface(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&WL_SUBSURFACE),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            surface.proxy,
-                            parent.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlSubsurface(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WL_SUBSURFACE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                        parent.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -1888,20 +1866,18 @@ impl WlSurface {
     }
 
     export unsafe fn frame(self: Self) -> Result<WlCallback, OutOfMemory> {
-        unsafe {
-            Ok(
-                WlCallback(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            3,
-                            some(&WL_CALLBACK),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WlCallback(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        3,
+                        some(&WL_CALLBACK),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
@@ -2213,21 +2189,19 @@ impl WpCursorShapeManagerV1 {
         self: Self,
         pointer: WlPointer,
     ) -> Result<WpCursorShapeDeviceV1, OutOfMemory> {
-        unsafe {
-            Ok(
-                WpCursorShapeDeviceV1(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&WP_CURSOR_SHAPE_DEVICE_V1),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            pointer.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WpCursorShapeDeviceV1(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WP_CURSOR_SHAPE_DEVICE_V1),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        pointer.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -2286,21 +2260,19 @@ impl WpFractionalScaleManagerV1 {
         self: Self,
         surface: WlSurface,
     ) -> Result<WpFractionalScaleV1, OutOfMemory> {
-        unsafe {
-            Ok(
-                WpFractionalScaleV1(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&WP_FRACTIONAL_SCALE_V1),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            surface.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WpFractionalScaleV1(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WP_FRACTIONAL_SCALE_V1),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -2570,21 +2542,19 @@ impl WpViewporter {
         self: Self,
         surface: WlSurface,
     ) -> Result<WpViewport, OutOfMemory> {
-        unsafe {
-            Ok(
-                WpViewport(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&WP_VIEWPORT),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            surface.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            WpViewport(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WP_VIEWPORT),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -2644,20 +2614,18 @@ impl XdgSurface {
     }
 
     export unsafe fn get_toplevel(self: Self) -> Result<XdgToplevel, OutOfMemory> {
-        unsafe {
-            Ok(
-                XdgToplevel(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&XDG_TOPLEVEL),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            XdgToplevel(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&XDG_TOPLEVEL),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                )?,
             )
         }
     }
@@ -2987,21 +2955,19 @@ impl XdgWmBase {
         self: Self,
         surface: WlSurface,
     ) -> Result<XdgSurface, OutOfMemory> {
-        unsafe {
-            Ok(
-                XdgSurface(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            2,
-                            some(&XDG_SURFACE),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            surface.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            XdgSurface(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        2,
+                        some(&XDG_SURFACE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -3080,21 +3046,19 @@ impl ZwpTextInputManagerV3 {
         self: Self,
         seat: WlSeat,
     ) -> Result<ZwpTextInputV3, OutOfMemory> {
-        unsafe {
-            Ok(
-                ZwpTextInputV3(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&ZWP_TEXT_INPUT_V3),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            seat.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            ZwpTextInputV3(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&ZWP_TEXT_INPUT_V3),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        seat.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -3331,21 +3295,19 @@ impl ZxdgDecorationManagerV1 {
         self: Self,
         toplevel: XdgToplevel,
     ) -> Result<ZxdgToplevelDecorationV1, OutOfMemory> {
-        unsafe {
-            Ok(
-                ZxdgToplevelDecorationV1(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&ZXDG_TOPLEVEL_DECORATION_V1),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            toplevel.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            ZxdgToplevelDecorationV1(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&ZXDG_TOPLEVEL_DECORATION_V1),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        toplevel.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -3466,21 +3428,19 @@ impl ZxdgExporterV2 {
         self: Self,
         surface: WlSurface,
     ) -> Result<ZxdgExportedV2, OutOfMemory> {
-        unsafe {
-            Ok(
-                ZxdgExportedV2(
-                    proxy: made(
-                        wl_proxy_marshal_flags(
-                            self.proxy,
-                            1,
-                            some(&ZXDG_EXPORTED_V2),
-                            wl_proxy_get_version(self.proxy),
-                            0,
-                            0_u32,
-                            surface.proxy,
-                        ),
-                    )?,
-                ),
+        return unsafe {
+            ZxdgExportedV2(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&ZXDG_EXPORTED_V2),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                    ),
+                )?,
             )
         }
     }
@@ -3587,7 +3547,7 @@ export trait Object: Copy {
 }
 
 fn proxy_of<T: Object>(object: Option<T>) -> Option<*mut u8> {
-    match object {
+    return match object {
         Some(object) => Some(object.proxy()),
         None => None,
     }

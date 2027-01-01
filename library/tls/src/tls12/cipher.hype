@@ -71,7 +71,7 @@ impl Tls12MessageEncrypter {
         out.push_all(payload)?
         let aad = make_tls12_aad(seq, typ, version, payload.len())
         let tag = self.enc_key.seal(&nonce, &mut out[start..], &aad)
-        out.push_all(&tag)
+        out.push_all(&tag)?
     }
 }
 
@@ -108,7 +108,7 @@ impl Tls12MessageDecrypter {
         if end - start > MAX_FRAGMENT_LEN {
             fail .PeerSentOversizedRecord
         }
-        Ok(MessageSpan(typ:, version:, start:, end:))
+        return MessageSpan(typ:, version:, start:, end:)
     }
 }
 

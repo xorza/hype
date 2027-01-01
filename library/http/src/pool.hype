@@ -128,7 +128,7 @@ impl<A: Alloc> Pool<A> {
                         fail error
                     }
                     if is_open {
-                        return Ok(held.move())
+                        return held.move()
                     }
                     held.move().end_for_good()
                 },
@@ -156,7 +156,7 @@ impl<A: Alloc> Pool<A> {
                             state.end_trial(id)
                         }
                     })
-                    return Ok(Held(lease: made?, state: &self.state, place: 0, is_worn: false))
+                    return Held(lease: made?, state: &self.state, place: 0, is_worn: false)
                 },
             }
         }
@@ -173,7 +173,7 @@ impl<A: Alloc> Pool<A> {
     ) -> Result<Option<Turn<A>>, OutOfMemory> {
         // Each answer has all that wait ask again, so one that finds nothing does so at once.
         if state.free_count == 0 && state.two_count == 0 && self.kept.free_count() == 0 {
-            return Ok(None)
+            return None
         }
         mut has_one = false
         mut has_two = false
@@ -199,12 +199,10 @@ impl<A: Alloc> Pool<A> {
                 }
             })
             if found.move() is Some(lease) {
-                return Ok(
-                    Some(match place {
-                        Some(place) => .Use(lease: lease.move(), place:),
-                        None => .Settle(lease.move()),
-                    }),
-                )
+                return Some(match place {
+                    Some(place) => .Use(lease: lease.move(), place:),
+                    None => .Settle(lease.move()),
+                })
             }
         }
         // One of HTTP/1.1 is for a request alone, so nobody waits to see what others lead to.
@@ -214,7 +212,7 @@ impl<A: Alloc> Pool<A> {
         let is_alone = running is Some(id) && *waited is Some(before) && before != id && !has_two
         if running is Some(id) && !is_alone {
             *waited = Some(id)
-            return Ok(None)
+            return None
         }
         let trial = if is_tried && running is None {
             Some(state.begin_trial(origin.copied(self.alloc)?)?)
@@ -229,14 +227,14 @@ impl<A: Alloc> Pool<A> {
                 if trial is Some(id) {
                     state.end_trial(id)
                 }
-                return Ok(None)
+                return None
             }
             if kept.is_of_two() {
                 state.two_count -= 1
             }
             Some(kept.move())
         }
-        Ok(Some(.Connect(idle: idle.move(), trial:)))
+        return Some(.Connect(idle: idle.move(), trial:))
     }
 
     pub fn close{Net}(self: Self) {
@@ -258,10 +256,10 @@ impl<A: Alloc> Pool<A> {
             assert(place == Some(0))
         }
         // There is a place for each connection, so what may lack is memory.
-        Ok(self.kept.put(kept.move()) catch kept {
+        return self.kept.put(kept.move()) catch kept {
             kept.move().close()
             fail .OutOfMemory
-        })
+        }
     }
 
     async fn transport{Web}(
@@ -270,18 +268,18 @@ impl<A: Alloc> Pool<A> {
     ) -> Result<Transport<A>, HttpError> from inner(self) {
         let host = origin.host
         if origin.scheme == .Http {
-            return Ok(.Plain(self.tcp(host, origin.port).await()?))
+            return .Plain(self.tcp(host, origin.port).await()?)
         }
         // What is no name of a server has no address either.
         let name = ServerName.parse(host) catch _ { fail .Net(.NameNotFound) }
         let tcp = self.tcp(host, origin.port).await()?
-        Transport.connect(
+        return Transport.connect(
             self.alloc,
             tcp.move(),
             self.config,
             name,
             self.limits.handshake_time,
-        ).await()
+        ).await()?
     }
 
     async fn tcp{Web}(
@@ -289,10 +287,10 @@ impl<A: Alloc> Pool<A> {
         host: &Str,
         port: u16,
     ) -> Result<Stream, NetError> from inner(self) {
-        Tasks.timeout(
+        return Tasks.timeout(
             self.limits.connect_time,
             async || self.connector.connect{Net, Tasks}(self.heap, host, port).await(),
-        ).await()
+        ).await()?
     }
 
     /// Closes those that nobody used for as long as one is kept.
@@ -301,7 +299,7 @@ impl<A: Alloc> Pool<A> {
         loop {
             let kept = self.kept.take(|kept| {
                 let heard_at = kept.http.heard_at()
-                (now - heard_at > self.limits.quiet_time).then(|| heard_at)
+                return (now - heard_at > self.limits.quiet_time).then(|| heard_at)
             }) else { return }
             close_kept(kept.move(), &self.state)
         }
@@ -315,13 +313,13 @@ impl<A: Alloc> PoolState<A> {
                 return Some(trial.id)
             }
         }
-        None
+        return None
     }
 
     fn begin_trial(self: &mut Self, origin: Origin<A>) -> Result<u64, OutOfMemory> {
         self.trial_count += 1
         self.trials.push(Trial(origin: origin.move(), id: self.trial_count))?
-        Ok(self.trial_count)
+        return self.trial_count
     }
 
     fn end_trial(self: &mut Self, id: u64) {

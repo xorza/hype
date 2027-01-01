@@ -120,7 +120,7 @@ export fn run{Clock, Out, Processes, Threads}(
         print_all{Out}(heap, &report.ended(at, end.move())?)?
     }
     print_all{Out}(heap, &report.summary()?)?
-    Ok(TestsRan(has_failed: report.move().into_failed()))
+    return TestsRan(has_failed: report.move().into_failed())
 }
 
 /// A test and where it runs.
@@ -144,18 +144,17 @@ impl Listed {
         } else {
             case.start(heap, 0, case.count)?
         }
-        match run.move().read(Some(slow))? {
-            .Ended(outcome) => Ok(outcome.move()),
+        return match run.move().read(Some(slow))? {
+            .Ended(outcome) => outcome.move(),
             .Late(run) => {
                 let done: Result<(), OutOfMemory> = report.lock(|report| {
                     tell{Out}(&report.slow(at, SLOW_S)?)
-                    Ok(())
                 })
                 if done is Err(_) {
                     run.move().stop()
                     fail .OutOfMemory
                 }
-                run.move().to_end()
+                run.move().to_end()?
             },
         }
     }
@@ -204,12 +203,10 @@ fn package_of(heap: Heap, names: &[&Str], runs: TestRuns) -> Result<PackageTests
             ),
         )?
     }
-    Ok(
-        PackageTests(
-            tests: tests.move(),
-            executable: String.from(heap, "x")?,
-            folder: String.from(heap, ".")?,
-        ),
+    return PackageTests(
+        tests: tests.move(),
+        executable: String.from(heap, "x")?,
+        folder: String.from(heap, ".")?,
     )
 }
 
@@ -222,7 +219,7 @@ impl Script for OneMissing {
         if command.args[0] == "c" {
             fail .NotFound
         }
-        Ok(ChildScript(ended: Some(.Exited(0))))
+        return ChildScript(ended: Some(.Exited(0)))
     }
 }
 
@@ -283,7 +280,7 @@ fn ends(text: &Str, heap: Heap) -> Result<String, OutOfMemory> {
             ends.append("${line}\n")?
         }
     }
-    Ok(ends.move())
+    return ends.move()
 }
 
 /// Each fails, and where `a` and `b` run at once `a` ends last.
@@ -293,7 +290,7 @@ struct SecondFirst { }
 impl Script for SecondFirst {
     fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let after = if command.args[0] == "a" { 1_usize } else { 0 }
-        Ok(ChildScript(ended: Some(.Exited(1)), after:))
+        return ChildScript(ended: Some(.Exited(1)), after:)
     }
 }
 

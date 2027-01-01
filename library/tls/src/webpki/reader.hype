@@ -21,7 +21,7 @@ impl Reader {
     pub fn read_byte(self: &mut Self) -> Option<u8> {
         let byte = *self.bytes.first()?
         self.bytes = &self.bytes[1..]
-        Some(byte)
+        return Some(byte)
     }
 
     pub fn read_bytes(self: &mut Self, count: usize) -> Option<&[u8]> from inner(self) {
@@ -30,7 +30,7 @@ impl Reader {
         }
         let read = &self.bytes[..count]
         self.bytes = &self.bytes[count..]
-        Some(read)
+        return Some(read)
     }
 
     /// What is not read yet, which stays so.
@@ -49,7 +49,6 @@ impl Reader {
         if !self.at_end() {
             fail error
         }
-        Ok(())
     }
 }
 

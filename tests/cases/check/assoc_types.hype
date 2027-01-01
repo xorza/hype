@@ -44,7 +44,7 @@ struct Down { left: i32 }
 
 impl Iterator for Down {
     type Item = i32
-    fn next(self: &mut Self) -> Option<i32> { None }
+    fn next(self: &mut Self) -> Option<i32> { return None }
 }
 
 struct Bag { left: i32 }
@@ -56,7 +56,7 @@ impl IntoIterator for Bag {
 
 fn first<I: IntoIterator>(from: I) -> Option<I.IntoIter.Item> {
     mut iter = from.move().into_iter()
-    iter.next()
+    return iter.next()
 }
 
 fn counted<I: IntoIterator>(from: I) {
@@ -76,7 +76,7 @@ trait Steps: Iterator { }
 
 fn stepped<I: Steps>(from: I) -> Option<I.Item> {
     mut iter = begin(from.move())
-    iter.next()
+    return iter.next()
 }
 
 // So is the associated type that a trait bounds by it, and one that an impl's holds.
@@ -88,7 +88,7 @@ struct Walk<W> { held: W }
 
 impl<W: Iterator> Iterator for Walk<W> {
     type Item = W.Item
-    fn next(self: &mut Self) -> Option<W.Item> { self.held.next() }
+    fn next(self: &mut Self) -> Option<W.Item> { return self.held.next() }
 }
 
 impl<I: IntoIterator> IntoIterator for Pair<I> {
@@ -172,7 +172,7 @@ impl Stored for Row {
     type Slot = Option<Self.Held>
     type Held = (key: Self.Key, value: i64)
     type Key = i32
-    fn slot(self: &Self) -> Self.Slot { Option.Some((key: self.cells[0], value: 1)) }
+    fn slot(self: &Self) -> Self.Slot { return Option.Some((key: self.cells[0], value: 1)) }
 }
 
 fn key_of(row: &Row) -> i32 {

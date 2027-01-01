@@ -97,7 +97,7 @@ main.picked() -> ()
         Block: ()
       Literal (): ()
 main.read(given: Result<i32, Failed>) -> Result<i32, Failed>
-  Block: Result<i32, Failed>
+  Block: Never
     Let: Result<i32, Failed>
       Wild: Result<i32, Failed>
       Call save: Result<i32, Failed>
@@ -159,8 +159,9 @@ main.read(given: Result<i32, Failed>) -> Result<i32, Failed>
     Let returned: Result<i32, Failed>
       Call save: Result<i32, Failed>
         Literal 1: i32
-    value: Move: Result<i32, Failed>
-      Binding returned: Result<i32, Failed>
+    value: Return: Never
+      Move: Result<i32, Failed>
+        Binding returned: Result<i32, Failed>
 main.read.{closure#0}() -> bool
   captures &held
   Is: bool
@@ -170,18 +171,19 @@ main.read.{closure#0}() -> bool
 main.read.{closure#1}(result: Result<i32, Failed>) -> ()
   Block: ()
 main.save(n: i32) -> Result<i32, Failed>
-  Block: Result<i32, Failed>
-    value: If: Result<i32, Failed>
-      cond: Gt: bool
-        Binding n: i32
-        Literal 0: i32
-      then: Block: Result<i32, Failed>
-        value: Variant Ok: Result<i32, Failed>
-          value: Binding n: i32
-      else: Block: Never
-        value: Return: Never
-          Variant Err: Result<i32, Failed>
-            error: Struct: Failed
+  Block: Never
+    value: Return: Never
+      If: Result<i32, Failed>
+        cond: Gt: bool
+          Binding n: i32
+          Literal 0: i32
+        then: Block: Result<i32, Failed>
+          value: Variant Ok: Result<i32, Failed>
+            value: Binding n: i32
+        else: Block: Never
+          value: Return: Never
+            Variant Err: Result<i32, Failed>
+              error: Struct: Failed
 main.told(x: T) -> T
   Block: T
     Let ignored: Result<i32, Failed>

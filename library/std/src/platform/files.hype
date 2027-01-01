@@ -14,10 +14,10 @@ use time.Time
 
 pub unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
     check_path(path)?
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.open(path, mode),
-            .Windows => windows.open(path, mode),
+            .Linux | .Macos => posix_files.open(path, mode)?,
+            .Windows => windows.open(path, mode)?,
         }
     }
 }
@@ -27,10 +27,10 @@ pub unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
 pub unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
     check_path(path)?
     check_path(like)?
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.open_like(path, like),
-            .Windows => windows.open_like(path, like),
+            .Linux | .Macos => posix_files.open_like(path, like)?,
+            .Windows => windows.open_like(path, like)?,
         }
     }
 }
@@ -38,27 +38,27 @@ pub unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
 /// Makes a file and opens it to write, for it to take the place of `old`: as `open_like` where there is one, else as a new one.
 pub unsafe fn open_for(path: &Str, old: &Str) -> Result<i32, IoError> {
     let there = match unsafe { itself(old) } {
-        Err(.NotFound) => return unsafe { open(path, .WriteNew) },
+        Err(.NotFound) => return unsafe { open(path, .WriteNew)? },
         there => there?,
     }
     let kind = if there.info.kind == .Link { unsafe { info(old) }?.kind } else { there.info.kind }
     if kind != .File {
         fail .AlreadyExists
     }
-    match unsafe { open_like(path, old) } {
+    return match unsafe { open_like(path, old) } {
         // `old` was taken away since, so there is none to be like. One that comes again is not looked for, as that may go on
         // for ever.
-        Err(.NotFound) => unsafe { open(path, .WriteNew) },
-        opened => opened.move(),
+        Err(.NotFound) => unsafe { open(path, .WriteNew)? },
+        opened => opened.move()?,
     }
 }
 
 pub unsafe fn flush(file: i32, until: Flushed) -> Result<(), IoError> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.flush(file),
-            .Macos => macos.flush(file, until),
-            .Windows => windows.flush(file),
+            .Linux => linux.flush(file)?,
+            .Macos => macos.flush(file, until)?,
+            .Windows => windows.flush(file)?,
         }
     }
 }
@@ -67,9 +67,9 @@ pub unsafe fn flush(file: i32, until: Flushed) -> Result<(), IoError> {
 pub unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.set_modified(file, time),
-            .Macos => macos.set_modified(file, time),
-            .Windows => windows.set_modified(file, time),
+            .Linux => linux.set_modified(file, time)?,
+            .Macos => macos.set_modified(file, time)?,
+            .Windows => windows.set_modified(file, time)?,
         }
     }
 }
@@ -79,19 +79,17 @@ pub unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
     comptime match target.os {
         .Linux => into.push_all("/tmp".as_bytes())?,
         .Macos => unsafe { macos.temp_folder(into)? },
-        .Windows => return unsafe { windows.temp_folder(into) },
+        .Windows => return unsafe { windows.temp_folder(into)? },
     }
-    Ok(())
 }
 
 /// Writes a path to the file that the program runs from, which may be a link.
 pub unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
     comptime match target.os {
         .Linux => into.push_all("/proc/self/exe".as_bytes())?,
-        .Macos => return unsafe { macos.executable(into) },
-        .Windows => return unsafe { windows.executable(into) },
+        .Macos => return unsafe { macos.executable(into)? },
+        .Windows => return unsafe { windows.executable(into)? },
     }
-    Ok(())
 }
 
 pub unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
@@ -102,7 +100,7 @@ pub unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
             .Windows => windows.info(path),
         }
     }?
-    Ok(sized(info))
+    return sized(info)
 }
 
 /// Each system has a number of its own for the size of what is no file.
@@ -115,16 +113,16 @@ fn sized(info: FileInfo) -> FileInfo {
 }
 
 unsafe fn is_folder(path: &Str) -> Result<bool, IoError> {
-    Ok(unsafe { info(path) }?.kind == .Folder)
+    return unsafe { info(path) }?.kind == .Folder
 }
 
 pub unsafe fn is_program(path: &Str) -> Result<bool, IoError> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux | .Macos => Ok(!is_folder(path)? && posix_files.may_run(path)?),
+            .Linux | .Macos => !is_folder(path)? && posix_files.may_run(path)?,
             .Windows => {
                 check_path(path)?
-                windows.may_run(path)
+                windows.may_run(path)?
             },
         }
     }
@@ -134,8 +132,8 @@ pub unsafe fn remove(path: &Str) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), .File),
-            .Windows => windows.remove(path),
+            .Linux | .Macos => posix_files.remove_at(CURRENT, path.as_bytes(), .File)?,
+            .Windows => windows.remove(path)?,
         }
     }
 }
@@ -160,7 +158,7 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result<(), IoError> {
             .Windows => windows.rename_new(from, to)?,
         }
         if tried == .Moved {
-            return Ok(())
+            return
         }
         let moved = itself(from)?
         match itself(to) {
@@ -180,7 +178,7 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result<(), IoError> {
         match replaced {
             // Another put a folder there since.
             Err(.IsAFolder) => fail .AlreadyExists,
-            replaced => replaced,
+            replaced => replaced?,
         }
     }
 }
@@ -195,17 +193,17 @@ pub unsafe fn itself(path: &Str) -> Result<Seen, IoError> {
         }
     }?
     seen.info = sized(seen.info)
-    Ok(seen)
+    return seen
 }
 
 /// As `itself`, but where the disk has the last name by letters of another case it is
 /// `NotFound`, so of a file that is renamed so the old name is gone.
 pub unsafe fn look(path: &Str) -> Result<Seen, IoError> {
     check_path(path)?
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.look(path),
-            .Windows => windows_folder.look(path),
+            .Linux | .Macos => posix_files.look(path)?,
+            .Windows => windows_folder.look(path)?,
         }
     }
 }
@@ -220,9 +218,9 @@ pub unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
     }
     unsafe {
         comptime match target.os {
-            .Linux => linux.make_link(path, to),
-            .Macos => macos.make_link(path, to),
-            .Windows => windows.make_link(path, to),
+            .Linux => linux.make_link(path, to)?,
+            .Macos => macos.make_link(path, to)?,
+            .Windows => windows.make_link(path, to)?,
         }
     }
 }
@@ -232,9 +230,9 @@ pub unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux => linux.read_link(path, into),
-            .Macos => macos.read_link(path, into),
-            .Windows => windows_folder.read_link(path, into),
+            .Linux => linux.read_link(path, into)?,
+            .Macos => macos.read_link(path, into)?,
+            .Windows => windows_folder.read_link(path, into)?,
         }
     }
 }
@@ -242,10 +240,10 @@ pub unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
 /// The mode of what is at a path.
 @when(test && target.os != .Windows)
 pub unsafe fn permissions_of(path: &Str) -> Result<u16, IoError> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.permissions_of(path),
-            .Windows => Ok(0),
+            .Linux | .Macos => posix_files.permissions_of(path)?,
+            .Windows => 0,
         }
     }
 }
@@ -266,9 +264,9 @@ pub unsafe fn set_mode_of(path: &Str, mode: usize) {
 pub unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.make_odd_name(folder),
-            .Macos => Ok(()),
-            .Windows => windows.make_odd_name(folder),
+            .Linux => linux.make_odd_name(folder)?,
+            .Macos => { },
+            .Windows => windows.make_odd_name(folder)?,
         }
     }
 }
@@ -304,9 +302,9 @@ pub unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
     check_path(path)?
     unsafe {
         comptime match target.os {
-            .Linux => linux.real_path(path, into),
-            .Macos => macos.real_path(path, into),
-            .Windows => windows.real_path(path, into),
+            .Linux => linux.real_path(path, into)?,
+            .Macos => macos.real_path(path, into)?,
+            .Windows => windows.real_path(path, into)?,
         }
     }
 }
@@ -316,10 +314,10 @@ pub unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError> {
 pub unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
     let len = min(into.len(), PIECE_MAX)
     let into = &mut into[..len]
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.read(file, into),
-            .Windows => windows.read(file, into),
+            .Linux | .Macos => posix_files.read(file, into)?,
+            .Windows => windows.read(file, into)?,
         }
     }
 }
@@ -354,7 +352,6 @@ pub unsafe fn write(file: i32, bytes: &[u8]) -> Result<(), IoError> {
         }
         written += count
     }
-    Ok(())
 }
 
 pub unsafe fn close(file: i32) {

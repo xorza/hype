@@ -53,7 +53,7 @@ impl Decode for Percent {
         if read.of > 100 {
             fail ReadError.new(from.heap(), .OutOfRange, at)
         }
-        Ok(read)
+        return read
     }
 }
 
@@ -94,7 +94,7 @@ pub fn save(heap: Heap) -> Result<Save, OutOfMemory> {
         heap,
         [Item.Key, .Potion(20), .Map(of: String.from(heap, "north")?, folds: None)],
     )?
-    Ok(Save(level: 7, name: String.from(heap, "Ann")?, items: items.move(), place: None))
+    return Save(level: 7, name: String.from(heap, "Ann")?, items: items.move(), place: None)
 }
 
 pub fn error_of<T>(read: Result<T, ReadError>) -> ReadError {

@@ -17,12 +17,14 @@ impl Usage for SystemUsage {
     }
 
     fn memory_max(self: &Self) -> Option<u64> {
-        unsafe { memory.memory_max() }
+        return unsafe { memory.memory_max() }
     }
 
     fn heap(self: &Self) -> Option<HeapUsage> {
         let counts = unsafe { heap_counts() }?
-        Some(HeapUsage(blocks: counts.blocks, bytes: counts.bytes, mapped_max: counts.mapped_max))
+        return Some(
+            HeapUsage(blocks: counts.blocks, bytes: counts.bytes, mapped_max: counts.mapped_max),
+        )
     }
 
     fn limit_heap(self: &Self, bytes: u64) {
@@ -57,7 +59,7 @@ test "the heap and the system tell of what a program takes" fn{Usage}(heap: Heap
 fn room(heap: Heap, size: usize) -> Result<Vec<u8>, OutOfMemory> {
     mut bytes = Vec<u8>.new(heap)
     bytes.reserve(size)?
-    Ok(bytes.move())
+    return bytes.move()
 }
 
 test "a program goes on after its heap was at the limit" fn{Threads, Usage}(heap: Heap) {
@@ -80,7 +82,6 @@ test "a program goes on after its heap was at the limit" fn{Threads, Usage}(heap
             held.push(block.move())?
         }
         *count = held.len()
-        Ok(())
     })?
     for count in &seen {
         assert(*count < 16)

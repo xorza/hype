@@ -98,7 +98,7 @@ test "a path loses the mark that keeps a `/` from parting names" fn() {
 
 @when(test)
 fn wide(heap: Heap, text: &Str) -> Result<Vec<u16>, OutOfMemory> {
-    Ok(Units.new(text.as_bytes()).collect(heap)?)
+    return Units.new(text.as_bytes()).collect(heap)?
 }
 
 test "a path that says where it is goes to the system as it is, but for a long one" fn(heap: Heap) {
@@ -141,7 +141,6 @@ fn check_mark(heap: Heap, start: &Str, mark: &Str, replaced: usize) -> Result<()
     let marked = mark_of(&path)
     assert(marked.mark == wide(heap, mark)?.as_slice())
     assert(marked.replaced == replaced)
-    Ok(())
 }
 
 test "a long path is marked by what it starts with" fn(heap: Heap) {
@@ -155,7 +154,7 @@ test "a long path is marked by what it starts with" fn(heap: Heap) {
 
 @when(test)
 fn start_of(heap: Heap, path: &Str) -> Result<usize, OutOfMemory> {
-    Ok(start_of_names(&wide(heap, path)?))
+    return start_of_names(&wide(heap, path)?)
 }
 
 test "the names of a marked path start after its root" fn(heap: Heap) {

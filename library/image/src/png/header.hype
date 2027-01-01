@@ -59,7 +59,7 @@ impl Header {
         if !is_depth || data[10] != 0 || data[11] != 0 || data[12] > 1 {
             return None
         }
-        Some(Header(width:, height:, depth:, kind:, is_interlaced: data[12] == 1))
+        return Some(Header(width:, height:, depth:, kind:, is_interlaced: data[12] == 1))
     }
 
     /// How many bits a pixel takes.

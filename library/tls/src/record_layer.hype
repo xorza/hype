@@ -85,12 +85,10 @@ impl RecordLayer {
         payload: &mut [u8],
     ) -> Result<Option<Opened>, Error> {
         let decrypter = self.message_decrypter.as_ref() else {
-            return Ok(
-                Some(
-                    Opened(
-                        want_close_before_decrypt: false,
-                        plaintext: MessageSpan(typ:, version:, start: 0, end: payload.len()),
-                    ),
+            return Some(
+                Opened(
+                    want_close_before_decrypt: false,
+                    plaintext: MessageSpan(typ:, version:, start: 0, end: payload.len()),
                 ),
             )
         }
@@ -107,13 +105,13 @@ impl RecordLayer {
         }
         let plaintext = opened catch error {
             if error is .DecryptError && self.doing_trial_decryption(encrypted_len) {
-                return Ok(None)
+                return None
             }
             fail error
         }
         self.read_seq += 1
         self.has_decrypted = true
-        Ok(Some(Opened(want_close_before_decrypt:, plaintext:)))
+        return Some(Opened(want_close_before_decrypt:, plaintext:))
     }
 
     /// Writes the record of a TLS message to the end of `out`, encrypted once there is a key.
@@ -131,7 +129,7 @@ impl RecordLayer {
         if encrypter is None || typ == .ChangeCipherSpec {
             out.reserve(HEADER_SIZE + payload.len())?
             out.push_all(&encode_header(typ, version, payload.len()))?
-            return out.push_all(payload)
+            return out.push_all(payload)?
         }
         let encrypter = encrypter else { unreachable() }
         assert(self.pre_encrypt_action(0) != .Refuse)
@@ -142,7 +140,6 @@ impl RecordLayer {
         }
         // One that there was no memory for was not sent, and the other end counts them.
         self.write_seq += 1
-        Ok(())
     }
 
     /// Set and start using the given `MessageEncrypter` for future outgoing message encryption.

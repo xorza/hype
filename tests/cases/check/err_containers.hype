@@ -29,7 +29,6 @@ fn changed(heap: Heap) -> Result<(), OutOfMemory> {
     mut values = set.iter()
     set.insert(1)?.drop()
     values.next().drop()
-    Ok(())
 }
 
 fn outlived(heap: Heap) -> ordered_map.Iter<i32, i32, Heap> {

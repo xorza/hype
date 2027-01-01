@@ -24,7 +24,7 @@ pub fn mut_of(
     mut statement: Option<NodeId> = None
     for node in ast.ids() {
         match ast.node(node) {
-            .Param(name: declared, ..) if declared == token => return Ok(Some(before.move())),
+            .Param(name: declared, ..) if declared == token => return Some(before.move()),
             .Let(pattern:, ..) if ast.first_token(node).index() <= token.index() &&
                     token.index() <= ast.last_token(pattern).index() => statement = Some(pattern),
             _ => { },
@@ -33,24 +33,24 @@ pub fn mut_of(
     let is_alone = statement is Some(pattern) && ast.node(pattern) == .Name
     if !is_alone {
         // What a pattern binds to a reference is no place of its own.
-        let held = (program.editor.as_ref() else { return Ok(None) }).record.holds_of(
+        let held = (program.editor.as_ref() else { return None }).record.holds_of(
             TokenKey(file:, token:),
-        ) else { return Ok(None) }
+        ) else { return None }
         if program.types[held.ty] is .Ref(..) {
-            return Ok(None)
+            return None
         }
     }
     let pattern = statement else {
         let is_pattern = ast.ids().any(|node| {
             ast.node(node) == .Name && ast.first_token(node) == token
         })
-        return Ok(if is_pattern { Some(before.move()) } else { None })
+        return if is_pattern { Some(before.move()) } else { None }
     }
-    let word = word_of(tokens, token) else { return Ok(None) }
+    let word = word_of(tokens, token) else { return None }
     let last = last_covered(tokens, word)
     // Each side of a `|` names what the first binds.
     mut names = Vec<(start: usize, is_wanted: bool)>.new(heap)
-    for one in (names_of(program, file) else { return Ok(None) }) {
+    for one in (names_of(program, file) else { return None }) {
         let at = tokens.at(one.start).index()
         if one.meaning is .Binding(bound) && word < at && at <= last {
             names.push((start: one.start, is_wanted: bound == TokenKey(file:, token:)))?
@@ -58,12 +58,12 @@ pub fn mut_of(
     }
     let word_at = tokens.span(text, TokenId.new(word))
     if names.iter().all(|one| one.is_wanted) {
-        return Ok(Some((at: word_at, text: String.from(heap, "mut")?)))
+        return Some((at: word_at, text: String.from(heap, "mut")?))
     }
     // With no word before it, a `.` would go on with the line above.
     let after = TokenId.new(word + 1)
     if after == ast.first_token(pattern) && tokens.kind_at(word + 1) == .Dot {
-        return Ok(None)
+        return None
     }
     names.as_mut_slice().sort_by_key(|it| it.start)
     mut done = tokens.get(after).start
@@ -73,7 +73,7 @@ pub fn mut_of(
         put.append(if *is_wanted { "mut " } else { "let " })?
         done = *start
     }
-    Ok(Some((at: Span.new(word_at.start(), done), text: put.move())))
+    return Some((at: Span.new(word_at.start(), done), text: put.move()))
 }
 
 /// The `let` that says of the name at `name`, in a statement's pattern, that it does not change: before it, or
@@ -96,7 +96,7 @@ fn word_of(tokens: &Tokens, name: TokenId) -> Option<usize> {
             _ => return None,
         }
     }
-    None
+    return None
 }
 
 /// The last token of what the word at `word` stands before.

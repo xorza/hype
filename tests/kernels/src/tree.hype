@@ -21,7 +21,7 @@ impl Tree {
         while at < new {
             let node = &mut self.nodes[at]
             if key == node.key {
-                return Ok(false)
+                return false
             }
             let next = if key < node.key { &mut node.less } else { &mut node.greater }
             match *next {
@@ -33,7 +33,7 @@ impl Tree {
             }
         }
         self.nodes.push(Node(key:, less: None, greater: None))?
-        Ok(true)
+        return true
     }
 
     pub fn contains(self: &Self, key: u64) -> bool {
@@ -65,7 +65,7 @@ pub fn found(heap: Heap, count: usize) -> Result<usize, OutOfMemory> {
             found += 1
         }
     }
-    Ok(found)
+    return found
 }
 
 test "a key is found where it was put in" fn(heap: Heap) {

@@ -116,13 +116,12 @@ impl Layouts {
     ) -> Result<(), OutOfMemory> {
         if is_open(types, ty) {
             self.open.insert(OpenTy(ty:, env: *env), filled)?
-            return Ok(())
+            return
         }
         while self.filled.len() <= ty.index() {
             self.filled.push(.Not)?.drop()
         }
         self.filled[ty] = filled
-        Ok(())
     }
 
     /// Keeps the types of the fields of one type.
@@ -131,7 +130,7 @@ impl Layouts {
         for ty in tys {
             self.field_tys.push(*ty)?
         }
-        Ok(Run.new(start, self.field_tys.len()))
+        return Run.new(start, self.field_tys.len())
     }
 
     /// The type of the field at a position among those of every type.
@@ -153,12 +152,12 @@ impl Layouts {
             self.field_offsets.push(*offset)?
         }
         let field_offsets = Run.new(start, self.field_offsets.len())
-        self.laid.push(Laid(ty:, layout:, field_offsets:, spare:, tag:))
+        return self.laid.push(Laid(ty:, layout:, field_offsets:, spare:, tag:))?
     }
 
     /// How the values of `ty` lie, or `None` where nobody asked or they have no layout.
     pub fn laid(self: &Self, ty: TyId) -> Option<&Laid> {
-        match self.get(ty) {
+        return match self.get(ty) {
             .Held(lies: .At(laid), ..) => Some(&self.laid[laid]),
             _ => None,
         }

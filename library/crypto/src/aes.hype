@@ -138,5 +138,4 @@ fn held_to(
     }
     block.encrypt_8(&mut blocks)
     assert(blocks == alone)
-    Ok(())
 }

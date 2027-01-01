@@ -104,20 +104,20 @@ impl Asked {
         let what = match method {
             "workspace/symbol" => {
                 let OfSearch(query:) = params(heap, message)?
-                return Ok(Some(.Symbols(query.move())))
+                return Some(.Symbols(query.move()))
             },
             "textDocument/semanticTokens/full" => {
                 let OfDocument(text_document:) = params(heap, message)?
-                return here(text_document.move(), .Colors)
+                return here(text_document.move(), .Colors)?
             },
             "textDocument/inlayHint" => {
                 let OfRange(text_document:, range:) = params(heap, message)?
-                return here(text_document.move(), .Hints(range))
+                return here(text_document.move(), .Hints(range))?
             },
             "textDocument/codeAction" => {
                 let OfActions(text_document:, range:, context:) = params(heap, message)?
                 let ActionContext(only:) = context.move()
-                return here(text_document.move(), .Actions(range:, only: only.move()))
+                return here(text_document.move(), .Actions(range:, only: only.move()))?
             },
             "codeAction/resolve" => {
                 let PickedAction(title:, kind:, data:) = params(heap, message)?
@@ -129,17 +129,17 @@ impl Asked {
                 return changes(
                     text_document.move(),
                     .Action(range:, title: title.move(), version:, reach:),
-                )
+                )?
             },
             "textDocument/rename" => {
                 let OfPlace(text_document:, position: at) = params(heap, message)?
                 let OfRename(new_name: name) = params(heap, message)?
-                return changes(text_document.move(), .Rename(at:, name: name.move()))
+                return changes(text_document.move(), .Rename(at:, name: name.move()))?
             },
             "textDocument/completion" => {
                 let OfPlace(text_document:, position: at) = params(heap, message)?
                 let TextDocument(uri: name, ..) = text_document.move()
-                return Ok(Some(.Completion(name: name.move(), at:)))
+                return Some(.Completion(name: name.move(), at:))
             },
             "textDocument/hover" => PlaceQuestion.Hover,
             "textDocument/definition" => .Definition,
@@ -151,15 +151,15 @@ impl Asked {
                 let OfReferences(context:) = params(heap, message)?
                 PlaceQuestion.References(context.include_declaration)
             },
-            _ => return Ok(None),
+            _ => return None,
         }
         let OfPlace(text_document:, position: at) = params(heap, message)?
-        here(text_document.move(), .OfPlace(at:, what: what.move()))
+        return here(text_document.move(), .OfPlace(at:, what: what.move()))?
     }
 
     /// The document it is of.
     pub fn name(self: &Self) -> Option<&Str> {
-        match self {
+        return match self {
             .Here(name:, ..) | .Completion(name:, ..) => Some(name),
             .Changes(asked) => Some(&asked.name),
             .Symbols(_) => None,
@@ -169,13 +169,13 @@ impl Asked {
 
 fn here(document: TextDocument, what: HereQuestion) -> Result<Option<Asked>, Failure> {
     let TextDocument(uri: name, ..) = document.move()
-    Ok(Some(.Here(name: name.move(), what: what.move())))
+    return Some(.Here(name: name.move(), what: what.move()))
 }
 
 fn changes(document: TextDocument, picked: PickedChanges) -> Result<Option<Asked>, Failure> {
     let TextDocument(uri: name, ..) = document.move()
     let asked = AskedChanges(name: name.move(), picked: picked.move(), outdated_count: 0)
-    Ok(Some(.Changes(asked.move())))
+    return Some(.Changes(asked.move()))
 }
 
 /// A `Hover`.
@@ -217,13 +217,13 @@ impl HereQuestion {
                 let colors = colors(program, file)?
                 let drawn = drawn_colors(heap, source, &colors, encoding)?
                 answer(heap, id, drawn.move(), out)?
-                return Ok(())
+                return
             },
             .Hints(range) => {
                 let hints = hints(program, file, span_of(source, *range, encoding))?
                 let drawn = drawn_hints(heap, source, &hints, encoding)?
                 answer(heap, id, drawn.move(), out)?
-                return Ok(())
+                return
             },
             .Actions(range:, only:) => {
                 let actions = actions(program, file, span_of(source, *range, encoding))?
@@ -234,7 +234,7 @@ impl HereQuestion {
                     only: only.as_ref(),
                 )
                 answer(heap, id, offered(heap, &actions, &asked)?, out)?
-                return Ok(())
+                return
             },
             .OfPlace(at:, what:) => (at: offset(source, *at, encoding), what:),
         }
@@ -280,7 +280,6 @@ impl HereQuestion {
                 answer(heap, id, places.move(), out)?
             },
         }
-        Ok(())
     }
 }
 
@@ -297,5 +296,5 @@ fn file_places(
         let uri = documents.name_of(source)? else { continue }
         all.push(FilePlace(uri: uri.move(), range: range(source, place.span, encoding)))?
     }
-    Ok(all.move())
+    return all.move()
 }

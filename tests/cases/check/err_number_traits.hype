@@ -68,7 +68,7 @@ impl<T> Mul<T> for T {
 }
 impl Parse for f64 {
     type Error = ParseError
-    fn parse(text: &Str) -> Result<f64, ParseError> { Ok(0.0) }
+    fn parse(text: &Str) -> Result<f64, ParseError> { return 0.0 }
 }
 impl Hash for u7 { fn hash(self: &Self, into: &mut Hasher) { } }
 impl Hash for bool { fn hash(self: &Self, into: &mut Hasher) { } }
@@ -80,7 +80,7 @@ impl Mul<Vec2> for f32 {
 }
 impl Parse for bool {
     type Error = Vec2
-    fn parse(text: &Str) -> Result<bool, Vec2> { Ok(true) }
+    fn parse(text: &Str) -> Result<bool, Vec2> { return true }
 }
 impl Neg for u8 {
     type Output = i32

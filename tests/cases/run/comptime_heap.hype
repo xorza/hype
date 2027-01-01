@@ -87,10 +87,10 @@ comptime fn joined(words: &[&Str]) -> Result<&Str, OutOfMemory> from static {
     for word in words {
         text.append(*word)?
     }
-    Ok(text.move().into_box()?.leak())
+    return text.move().into_box()?.leak()
 }
 comptime fn doubled<T: Copy>(value: T) -> Result<&[T], OutOfMemory> {
-    Ok(Vec.from(Heap.at_comptime(), [value, value])?.into_box()?.leak())
+    return Vec.from(Heap.at_comptime(), [value, value])?.into_box()?.leak()
 }
 impl Mark {
     comptime fn first() -> char {
@@ -128,7 +128,7 @@ fn print_ranges<T>{Out}() {
 }
 
 fn parsed(is_right: bool) -> Result<u32, &Str> {
-    if is_right { Ok(1) } else { fail "not right" }
+    return if is_right { 1 } else { fail "not right" }
 }
 
 struct Table<T> { value: T }
@@ -154,7 +154,7 @@ fn longest(heap: Heap, words: &[&Str]) -> Result<usize, &Str> {
             longest = *length
         }
     }
-    Ok(longest)
+    return longest
 }
 
 comptime SQUARES: &[i64] = squares(Heap.at_comptime(), 5)?
@@ -168,7 +168,7 @@ fn squares(heap: Heap, count: i64) -> Result<&[i64], OutOfMemory> {
     // No value past the end is kept.
     list.push(-1)?
     list.pop().drop()
-    Ok(list.move().into_box()?.leak())
+    return list.move().into_box()?.leak()
 }
 
 // A list of texts, of the heap and of the program, and one of lists.
@@ -238,7 +238,6 @@ fn print_leaked{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         sum += node.value
     }
     Out.print(sum)
-    Ok(())
 }
 
 // Each value that is kept is asked, and no type that none is of.
@@ -314,7 +313,6 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${Table<u8>.BYTES} ${Table<u64>.ROOM} ${Table<u32>.bytes()}")
     let _ = KEPT catch error {
         Out.print(error)
-        return Ok(())
+        return
     }
-    Ok(())
 }

@@ -57,18 +57,16 @@ enum Next {
 
 impl<A: Alloc> Reader<A> {
     pub fn new(alloc: A, limits: MessageLimits) -> Result<Reader<A>, OutOfMemory> {
-        Ok(
-            Reader(
-                alloc:,
-                input: Input.new(alloc, limits.line_bytes_max + LINE_END)?,
-                next: .Nothing,
-                limits:,
-                is_last: false,
-                count: 0,
-                framing_excess: 0,
-                named: String.new(alloc),
-                trailers: Headers.new(alloc),
-            ),
+        return Reader(
+            alloc:,
+            input: Input.new(alloc, limits.line_bytes_max + LINE_END)?,
+            next: .Nothing,
+            limits:,
+            is_last: false,
+            count: 0,
+            framing_excess: 0,
+            named: String.new(alloc),
+            trailers: Headers.new(alloc),
         )
     }
 
@@ -84,7 +82,7 @@ impl<A: Alloc> Reader<A> {
 
     /// How many bytes of the body are to be read yet, where that is known.
     pub fn left(self: &Self) -> Option<u64> {
-        match self.next {
+        return match self.next {
             .Nothing => Some(0),
             .Length(left) => Some(left),
             _ => None,
@@ -130,7 +128,7 @@ impl<A: Alloc> Reader<A> {
             length: framing.length(),
             waits:,
         )
-        Ok((asked: asked.move(), version: line.version))
+        return (asked: asked.move(), version: line.version)
     }
 
     /// The answer, up to its body, or `None` where what came says that it is still to come. It is read once, and after an error not at
@@ -149,7 +147,7 @@ impl<A: Alloc> Reader<A> {
             // Some of its lines may be read.
             self.next = .Failed(*error)
         }
-        result
+        return result.move()?
     }
 
     async fn read_answer{Clock, Net, Random}(
@@ -167,7 +165,7 @@ impl<A: Alloc> Reader<A> {
                 fail .Malformed(.BadInterim)
             }
             self.next = .Answer(to: method, interim_count:)
-            return Ok(None)
+            return None
         }
         let framing = framing(headers.view(), first.version)?
         let next = if method == .Head || status.is_bare() {
@@ -181,7 +179,7 @@ impl<A: Alloc> Reader<A> {
         self.named.clear()
         self.strip(&mut headers)?
         self.is_last = first.version == .V10 || next is .ToEnd || is_listed(&self.named, "close")
-        Ok(Some(AnswerHead(status:, headers: headers.move(), length: framing.length())))
+        return Some(AnswerHead(status:, headers: headers.move(), length: framing.length()))
     }
 
     /// Takes out what is for this end alone: what frames the message, and what it names in `connection`, by
@@ -190,7 +188,6 @@ impl<A: Alloc> Reader<A> {
         headers.put_lists("connection", &mut self.named)?
         headers.strip_listed(&self.named)
         headers.strip_framing()
-        Ok(())
     }
 
     fn start_body(self: &mut Self, next: Next) {
@@ -208,7 +205,7 @@ impl<A: Alloc> Reader<A> {
         if result is .Err(error) && !error.is_of_wait() {
             self.next = .Failed(error)
         }
-        result
+        return result?
     }
 
     async fn read_piece{Clock, Net, Random}(
@@ -218,19 +215,19 @@ impl<A: Alloc> Reader<A> {
     ) -> Result<usize, HttpError> {
         loop {
             match self.next {
-                .Nothing => return Ok(0),
+                .Nothing => return 0,
                 .Answer(..) => panic("a body is read after its answer"),
                 .Failed(error) => fail error,
                 .Length(left) => {
                     let count = self.some(transport, into, left).await()?
                     self.next = next_of(.Length(left - u64.from(count)))
-                    return Ok(count)
+                    return count
                 },
                 .Chunk(left) => {
                     let count = self.some(transport, into, left).await()?
                     let left = left - u64.from(count)
                     self.next = if left == 0 { Next.ChunkEnd } else { Next.Chunk(left) }
-                    return Ok(count)
+                    return count
                 },
                 .ChunkEnd => {
                     if !self.line(transport, BAD_CHUNK).await()?.is_empty() {
@@ -265,7 +262,7 @@ impl<A: Alloc> Reader<A> {
                     if count == 0 && !into.is_empty() {
                         self.next = .Nothing
                     }
-                    return Ok(count)
+                    return count
                 },
             }
         }
@@ -280,7 +277,6 @@ impl<A: Alloc> Reader<A> {
             let count = transport.read(self.input.unfilled()).await()?
             self.input.filled(count)
         }
-        Ok(())
     }
 
     /// Waits until a request has begun to come, or the connection ended. An empty line may stand before one, as some clients send one
@@ -298,11 +294,11 @@ impl<A: Alloc> Reader<A> {
             } else if there.is_empty() || may_be_empty && there == "\r".as_bytes() {
                 let count = transport.read(self.input.unfilled()).await()?
                 if count == 0 {
-                    return Ok(())
+                    return
                 }
                 self.input.filled(count)
             } else {
-                return Ok(())
+                return
             }
         }
     }
@@ -320,7 +316,7 @@ impl<A: Alloc> Reader<A> {
             let count = min(end - self.count, 4096)
             self.read(transport, &mut room[..usize.wrapping_from(count)]).await()?.drop()
         }
-        Ok(self.is_body_read())
+        return self.is_body_read()
     }
 
     /// Passes over whatever comes until the connection ends, or for `bytes_max` bytes.
@@ -330,7 +326,7 @@ impl<A: Alloc> Reader<A> {
         bytes_max: usize,
     ) -> Result<(), HttpError> {
         self.input.clear()
-        transport.skip(self.input.unfilled(), bytes_max).await()
+        transport.skip(self.input.unfilled(), bytes_max).await()?
     }
 
     /// The next of a body that has `left` more: one byte at least, where `into` has room.
@@ -346,7 +342,7 @@ impl<A: Alloc> Reader<A> {
         if count == 0 && !into.is_empty() {
             fail .CutOff
         }
-        Ok(count)
+        return count
     }
 
     /// What has come, or comes next, and 0 where the connection has ended.
@@ -356,7 +352,7 @@ impl<A: Alloc> Reader<A> {
         into: &mut [u8],
     ) -> Result<usize, HttpError> {
         if into.is_empty() {
-            return Ok(0)
+            return 0
         }
         let count = if self.input.is_empty() && into.len() >= self.input.capacity() {
             transport.read(into).await()?
@@ -368,7 +364,7 @@ impl<A: Alloc> Reader<A> {
             self.input.take(into)
         }
         self.count += u64.from(count)
-        Ok(count)
+        return count
     }
 
     /// The headers up to the empty line behind them.
@@ -382,7 +378,7 @@ impl<A: Alloc> Reader<A> {
             let limits = self.limits
             let line = self.line(transport, .TooLong(.Headers)).await()?
             if line.is_empty() {
-                return Ok(headers.move())
+                return headers.move()
             }
             push_line(&mut headers, line, folding)?
             if headers.len() > limits.header_count_max ||
@@ -416,7 +412,7 @@ impl<A: Alloc> Reader<A> {
         }
         let line = self.input.line()
         self.count += u64.from(line.len() + LINE_END)
-        Ok(line)
+        return line
     }
 }
 

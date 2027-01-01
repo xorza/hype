@@ -33,7 +33,7 @@ unsafe impl<A: Alloc> Alloc for &Limited<A> {
         if block is Err(_) {
             self.left.add(size).drop()
         }
-        block
+        return block?
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {

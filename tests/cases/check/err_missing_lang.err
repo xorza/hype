@@ -14,11 +14,11 @@ src/main.hype:22:37: error: the value of a `Box` is changed by the item marked `
 fn set(held: &mut Box<i32, i32>) { **held = 3 }
                                     ^^^^^
 src/main.hype:24:4: error: the error `main` returns is printed by the item marked `@lang(show)`, which no package of the program declares
-fn main() -> Result<(), i32> { Ok(()) }
+fn main() -> Result<(), i32> { }
    ^^^^
-src/main.hype:26:63: error: this operator calls the trait marked `@lang(from)`, which no package of the program declares
-fn converted(input: Result<i32, u8>) -> Result<i32, u32> { Ok(input?) }
-                                                              ^^^^^^
+src/main.hype:26:67: error: this operator calls the trait marked `@lang(from)`, which no package of the program declares
+fn converted(input: Result<i32, u8>) -> Result<i32, u32> { return input? }
+                                                                  ^^^^^^
 src/main.hype:28:31: error: a literal with a substitution is the item marked `@lang(fmt)`, which no package of the program declares
 fn shown(n: i32) { let text = "${n}" }
                               ^^^^^^

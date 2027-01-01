@@ -126,7 +126,7 @@ fn name16(file: &mut File, name: &Str) -> Result<(), OutOfMemory> {
     assert(name.len() <= 16)
     let end = file.len() + 16
     file.put_bytes(name.as_bytes())?
-    file.pad_to(end)
+    file.pad_to(end)?
 }
 
 /// Which power of two `align` is.
@@ -144,7 +144,7 @@ impl Commands {
         let start = self.file.len()
         self.file.put_u32(command)?
         self.file.put_u32(0)?
-        Ok(start)
+        return start
     }
 
     /// Ends the command that began at `start`: its length is a multiple of 8.
@@ -153,7 +153,6 @@ impl Commands {
         self.file.pad_to(end)?
         u32.from(end - start).put_le(&mut self.file.bytes[start + 4..])
         self.count += 1
-        Ok(())
     }
 
     pub fn segment(
@@ -188,7 +187,7 @@ impl Commands {
             file.put_u32(0)?
             file.put_u32(0)?
         }
-        self.end(start)
+        self.end(start)?
     }
 
     /// `LC_UUID`: what the system tells one image from another by, in a crash report and in
@@ -197,13 +196,13 @@ impl Commands {
         let start = self.begin(LC_UUID)?
         self.uuid_at = self.file.len()
         self.file.pad_to(self.uuid_at + ID_LEN)?
-        self.end(start)
+        self.end(start)?
     }
 
     /// The system it is for. No tool is named.
     pub fn build_version(self: &mut Self, macos: Option<u16>) -> Result<(), OutOfMemory> {
         let version = usize.from(max(macos else 0, MACOS_VERSION)) << 16
-        self.numbers(LC_BUILD_VERSION, &[PLATFORM_MACOS, version, version, 0])
+        self.numbers(LC_BUILD_VERSION, &[PLATFORM_MACOS, version, version, 0])?
     }
 
     /// A command of a few numbers.
@@ -212,12 +211,12 @@ impl Commands {
         for number in numbers {
             self.file.put_u32(*number)?
         }
-        self.end(start)
+        self.end(start)?
     }
 
     /// A command that names a run of `__LINKEDIT`.
     local fn linkedit(self: &mut Self, command: usize, part: Part) -> Result<(), OutOfMemory> {
-        self.numbers(command, &[part.offset, part.size])
+        self.numbers(command, &[part.offset, part.size])?
     }
 
     /// A command of a few numbers and a text after them.
@@ -232,14 +231,14 @@ impl Commands {
             self.file.put_u32(*number)?
         }
         self.file.put_text(name)?
-        self.end(start)
+        self.end(start)?
     }
 }
 
 /// A name of a C function as a library has it: after an underscore.
 local fn put_c_name(names: &mut File, name: &Str) -> Result<(), OutOfMemory> {
     names.put_bytes("_".as_bytes())?
-    names.put_text(name)
+    names.put_text(name)?
 }
 
 /// Puts the header of a file of the kind `kind`, and its commands.
@@ -259,7 +258,7 @@ pub fn put_header(
     file.put_u32(flags)?
     file.put_u32(0)?
     assert(file.len() == HEADER_LEN)
-    file.put_bytes(&commands.file.bytes)
+    file.put_bytes(&commands.file.bytes)?
 }
 
 impl Symbols {
@@ -267,7 +266,7 @@ impl Symbols {
         mut names = File.new(heap)
         // A blank and an end first, as Apple's linker starts the names.
         names.put_text(" ")?
-        Ok(Symbols(table: File.new(heap), names: names.move()))
+        return Symbols(table: File.new(heap), names: names.move())
     }
 
     /// A symbol an import, for the loader.
@@ -286,6 +285,6 @@ impl Symbols {
             table.put_u64(0)?
             put_c_name(&mut names, object.text(import.name))?
         }
-        Ok(Symbols(table: table.move(), names: names.move()))
+        return Symbols(table: table.move(), names: names.move())
     }
 }

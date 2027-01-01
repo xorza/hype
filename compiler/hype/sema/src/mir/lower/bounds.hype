@@ -29,7 +29,7 @@ local fn range_of(
         let zero = usize_const(lowerer, 0)?
         usize_local(lowerer, .Use(zero), node)?
     }
-    Ok(Projection.Range(start:, end: end else len))
+    return Projection.Range(start:, end: end else len)
 }
 
 /// Checks a range of the array, the slice or the text `of`, of `len`, at the ends that are
@@ -57,24 +57,23 @@ fn check_range(
             check_edge(lowerer, of, end, len, node)?
         }
     }
-    Ok(())
 }
 
 /// The number of values of the array or the slice `of`, or of the bytes of a text.
 fn len_of(lowerer: &mut Lowerer, of: Place, node: NodeId) -> Result<LocalId, OutOfMemory> {
     lowerer.builder.note_read(of, node)?
-    usize_local(lowerer, .Len(of), node)
+    return usize_local(lowerer, .Len(of), node)?
 }
 
 /// A local of its own that holds `value`, a `usize`.
 fn usize_local(lowerer: &mut Lowerer, value: Rvalue, node: NodeId) -> Result<LocalId, OutOfMemory> {
     let place = temp(lowerer, interned(lowerer, .Int(.Usize)), node)?
     lowerer.builder.push(place, value, node)?
-    Ok(place.local)
+    return place.local
 }
 
 fn usize_const(lowerer: &mut Lowerer, bits: u64) -> Result<Operand, OutOfMemory> {
-    Ok(Operand.Const(lowerer.program.types.values.intern(.Int(ty: .Usize, bits:))?))
+    return Operand.Const(lowerer.program.types.values.intern(.Int(ty: .Usize, bits:))?)
 }
 
 /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
@@ -91,7 +90,6 @@ local fn check_step(
         .Range(start:, end:) => check_range(lowerer, of, Some(start), Some(end), len, node)?,
         .Field(..) | .VariantField(..) | .Deref => panic("only an index or a range is checked"),
     }
-    Ok(())
 }
 
 fn is_text(lowerer: &Lowerer, place: Place) -> bool {
@@ -150,7 +148,7 @@ fn check_edge(
     lowerer.builder.push(cond, value, node)?
     let assert = Terminator.Assert(cond: .Copy(cond), kind: .InsideCharacter, next:)
     lowerer.builder.end(assert, node)?
-    lowerer.builder.enter(next)
+    lowerer.builder.enter(next)?
 }
 
 /// Checks each index and range of a slice in `place` again, written at `node`: where code
@@ -170,7 +168,6 @@ local fn check_again(lowerer: &mut Lowerer, place: Place, node: NodeId) -> Resul
         ty = Projection.ty_of(lowerer.program, ty, &[step], &lowerer.env)
     }
     lowerer.builder.resume_reads(outer)
-    Ok(())
 }
 
 /// A type the check of the body interned.
@@ -197,7 +194,7 @@ fn check(
     let next = lowerer.builder.block()?
     let cond = Operand.Copy(cond)
     lowerer.builder.end(.Assert(cond:, kind:, next:), node)?
-    lowerer.builder.enter(next)
+    lowerer.builder.enter(next)?
 }
 
 /// The end of a range whose last position is `last`, which is checked to be one of the `len`
@@ -211,5 +208,5 @@ fn end_after(
     check(lowerer, .Lt, last, len, .RangeOutOfBounds, node)?
     let lhs = Operand.Copy(Place.whole(last))
     let one = usize_const(lowerer, 1)?
-    usize_local(lowerer, .Binary(op: .Add, lhs:, rhs: one), node)
+    return usize_local(lowerer, .Binary(op: .Add, lhs:, rhs: one), node)?
 }

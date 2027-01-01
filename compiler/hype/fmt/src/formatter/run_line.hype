@@ -16,7 +16,7 @@ impl RunLine {
         f.trailing()?
         mut trailing = Vec<Op>.new(f.heap)
         f.layout.take_from(start, &mut trailing)?
-        Ok(RunLine(ops: ops.move(), trailing: trailing.move()))
+        return RunLine(ops: ops.move(), trailing: trailing.move())
     }
 
     /// Whether it stays a line of its own: a comment is of what it stands beside.
@@ -41,7 +41,7 @@ impl RunLine {
         } else {
             write(f)?
         }
-        push_all(f, &self.trailing)
+        push_all(f, &self.trailing)?
     }
 }
 
@@ -49,5 +49,4 @@ fn push_all(f: &mut Formatter, ops: &[Op]) -> Result<(), OutOfMemory> {
     for op in ops {
         f.layout.push(*op)?
     }
-    Ok(())
 }

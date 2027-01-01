@@ -27,7 +27,7 @@ pub fn result_variants(program: &Program) -> (first: usize, second: usize) {
 
 /// The fields of a struct or of an enum's every variant, one run, where they are read.
 pub fn adt_fields(program: &Program, def: DefId) -> Option<Run> {
-    match program.defs[def].kind {
+    return match program.defs[def].kind {
         .Struct => match &program.defs.struct_fields[def] {
             .Done(Ok(fields)) => Some(*fields),
             _ => None,
@@ -173,7 +173,7 @@ export fn is_enum(program: &Program, ty: TyId) -> bool {
 
 /// What an `Option` is of, `None` for any other type.
 pub fn option_inner(program: &Program, ty: TyId) -> Option<TyId> {
-    match program.types[ty] {
+    return match program.types[ty] {
         .Adt(def:, args:) if program.lang.get(.OptionTy) == Some(def) =>
             match program.types.args[args][0] {
                 .Ty(inner) => Some(inner),

@@ -15,12 +15,10 @@ impl Sizes {
         mut shapes = Shapes.new(heap)
         let root = tell(&mut shapes)?
         let schema = shapes.schema(root)
-        Ok(
-            Sizes(
-                nodes: schema.nodes.len(),
-                members: schema.members.len(),
-                bytes: schema.bytes(heap)?.len(),
-            ),
+        return Sizes(
+            nodes: schema.nodes.len(),
+            members: schema.members.len(),
+            bytes: schema.bytes(heap)?.len(),
         )
     }
 }
@@ -51,7 +49,7 @@ impl<NODES: usize, MEMBERS: usize, LEN: usize> Stated<NODES, MEMBERS, LEN> {
         nodes.as_mut_slice().copy_from(&shapes.nodes)
         members.as_mut_slice().copy_from(&shapes.members)
         bytes.as_mut_slice().copy_from(&schema.bytes(heap)?)
-        Ok(Stated(root: schema.root, nodes:, members:, bytes:))
+        return Stated(root: schema.root, nodes:, members:, bytes:)
     }
 
     pub fn schema(self: &Self) -> Schema {

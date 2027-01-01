@@ -2,19 +2,19 @@ src/main.hype:7:16: error: `Good` does not implement `Gives<_>`
     let kept = by(Good(n: 1))
                ^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { return None }
             ^^^^^^^^
 src/main.hype:12:16: error: `Good` does not implement `Gives<_>`
     let kept = by(Good(n: 1))
                ^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { return None }
             ^^^^^^^^
 src/main.hype:16:16: error: `Good` does not implement `Gives<_>`
     let kept = by(Good(n: 1))
                ^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { return None }
             ^^^^^^^^
 src/main.hype:17:7: error: `nope` is not declared
     *(nope else &0_i32)
@@ -23,7 +23,7 @@ src/main.hype:20:16: error: `Good` does not implement `Gives<_>`
     let kept = by(Good(n: 1))
                ^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { return None }
             ^^^^^^^^
 src/main.hype:26:21: error: nothing here states the argument of `T`: a call states it in `< >`
 fn some() { let k = by(Some_(n: 1)) }
@@ -32,7 +32,7 @@ src/main.hype:27:40: error: `Some_` does not implement `Gives<u16>`
 fn some_other() { let k: Option<u16> = by(Some_(n: 1)) }
                                        ^^^^^^^^^^^^^^^
 src/main.hype:5:13: note: required by this bound
-fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { return None }
             ^^^^^^^^
 src/main.hype:32:40: error: `Nope` is not declared
 fn plain<T, B: Plain>(it: B) -> Option<Nope> { None }
@@ -56,7 +56,7 @@ src/main.hype:39:41: error: `Other` does not implement `Plain`
 fn wrong_g() { let k: Option<Missing> = sound(Other()) }
                                         ^^^^^^^^^^^^^^
 src/main.hype:38:16: note: required by this bound
-fn sound<T, B: Plain>(it: B) -> Option<T> { None }
+fn sound<T, B: Plain>(it: B) -> Option<T> { return None }
                ^^^^^
 src/main.hype:40:23: error: `Missing` is not declared
 fn wrong_h() { let k: Missing = sound(Other()) }
@@ -65,13 +65,13 @@ src/main.hype:40:33: error: `Other` does not implement `Plain`
 fn wrong_h() { let k: Missing = sound(Other()) }
                                 ^^^^^^^^^^^^^^
 src/main.hype:38:16: note: required by this bound
-fn sound<T, B: Plain>(it: B) -> Option<T> { None }
+fn sound<T, B: Plain>(it: B) -> Option<T> { return None }
                ^^^^^
 src/main.hype:41:24: error: `Other` does not implement `Plain`
 fn wrong_i() { let k = sound(Other()) }
                        ^^^^^^^^^^^^^^
 src/main.hype:38:16: note: required by this bound
-fn sound<T, B: Plain>(it: B) -> Option<T> { None }
+fn sound<T, B: Plain>(it: B) -> Option<T> { return None }
                ^^^^^
 src/main.hype:46:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
     fn of<U>(self: &i32) { }

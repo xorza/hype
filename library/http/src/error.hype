@@ -111,7 +111,7 @@ impl HttpError {
             .Net(.TimedOut) => Status.REQUEST_TIMEOUT,
             _ => return None,
         }
-        Some(status)
+        return Some(status)
     }
 
     /// Whether the request is a message, and one that is not taken. HTTP/2 answers no other.

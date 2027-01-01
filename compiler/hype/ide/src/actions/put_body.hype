@@ -10,7 +10,7 @@ use edit.{Edit, NewName, Piece, splice}
 use names.{FileNames, Named, binding_word, def_of, named_whole, past_modules}
 use no_edit.is_made
 use references.trait_of
-use sema.code.called.{Argument, Called, called}
+use sema.code.called.{Argument, Called, Given, called}
 use sema.program.Program
 use sema.program.audience.sees
 use sema.program.member_key.NodeKey
@@ -49,22 +49,22 @@ pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutO
     )
     let heap = program.heap
     let (ast:, text:) = (ast: asked.ast(), text: asked.text())
-    let Named(at:, ..) = (named_whole(program, file, asked.selection)? else { return Ok(None) })
-    let code = asked.code.as_ref() else { return Ok(None) }
-    let call = call_of(ast, at.start()) else { return Ok(None) }
-    let called = called(code, call)? else { return Ok(None) }
+    let Named(at:, ..) = (named_whole(program, file, asked.selection)? else { return None })
+    let code = asked.code.as_ref() else { return None }
+    let call = call_of(ast, at.start()) else { return None }
+    let called = called(code, call)? else { return None }
     // It takes a call alone.
     if parents.of(call) is Some(above) && ast.node(above) is .Defer(_) {
-        return Ok(None)
+        return None
     }
     // One among the arguments would be lost, or stand where it says nothing.
     if has_comment(ast, text, ast.first_token(call), ast.last_token(call)) {
-        return Ok(None)
+        return None
     }
     let of = program.def_file(called.def)
     let .Fn(body: Some(body), ..) = program.sources
         .ast(of)
-        .node(program.defs[called.def].node) else { return Ok(None) }
+        .node(program.defs[called.def].node) else { return None }
     let among = [
         Location(file:, span: rewrite.item_around(ast.span(text, call))),
         Location(
@@ -85,15 +85,15 @@ pub fn put_body(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutO
         this:,
         this_text: String.from(heap, rewrite.text_of(this))?,
     )
-    (put.place()? else { return Ok(None) })
+    (put.place()? else { return None })
     mut changes = Vec<Edit>.new(heap)
-    (put.rename(program.defs[code.def].module, &mut changes, rewrite)? else { return Ok(None) })
+    (put.rename(program.defs[code.def].module, &mut changes, rewrite)? else { return None })
     let pieces = match put.expression() {
-        Some(one) => (put.in_expression(one, changes.move())? else { return Ok(None) }),
-        None => (put.in_block(changes.move(), rewrite)? else { return Ok(None) }),
+        Some(one) => (put.in_expression(one, changes.move())? else { return None }),
+        None => (put.in_block(changes.move(), rewrite)? else { return None }),
     }
     rewrite.write(ast.span(text, call), pieces.move())?
-    Ok(Some(()))
+    return Some(())
 }
 
 /// The call whose function's name starts at `start`.
@@ -104,7 +104,7 @@ fn call_of(ast: &Ast, start: usize) -> Option<NodeId> {
             return Some(node)
         }
     }
-    None
+    return None
 }
 
 impl PutBody {
@@ -128,11 +128,11 @@ impl PutBody {
             for before in 0..nth {
                 if !self.placed[before] &&
                         self.names_in(nth, self.written_name(self.called.bound[before])) {
-                    return Ok(None)
+                    return None
                 }
             }
         }
-        Ok(Some(()))
+        return Some(())
     }
 
     /// Whether an argument names what the body has another meaning for.
@@ -174,7 +174,23 @@ impl PutBody {
     }
 
     fn word(self: &Self, text: &Str) -> Result<Piece, OutOfMemory> {
-        Ok(Piece.Text(String.from(self.program.heap, text)?))
+        return Piece.Text(String.from(self.program.heap, text)?)
+    }
+
+    /// Adds what leaves the value alone of what the body ends with. `None` where a comment would be lost.
+    fn take_value(self: &Self, changes: &mut Vec<Edit>) -> Result<Option<()>, OutOfMemory> {
+        let Given(statement:, value:, ..) = (self.called.given else { return Some(()) })
+        let ast = self.program.sources.ast(self.of)
+        let text = self.program.sources.files()[self.of].text()
+        if has_comment(ast, text, ast.first_token(statement), ast.first_token(value)) ||
+                has_comment(ast, text, ast.last_token(value), ast.last_token(statement)) {
+            return None
+        }
+        let (all:, kept:) = (all: ast.span(text, statement), kept: ast.span(text, value))
+        for at in &[Span.new(all.start(), kept.start()), Span.new(kept.end(), all.end())] {
+            changes.push(Edit(at: *at, pieces: Vec.new(self.program.heap)))?
+        }
+        return Some(())
     }
 
     /// What the body is alone, where that may stand for the call with no block around it.
@@ -185,7 +201,8 @@ impl PutBody {
             .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
             _ => return None,
         }
-        if ast.node(statement).is_statement() ||
+        let value = if self.called.given is Some(given) { given.value } else { statement }
+        if ast.node(value).is_statement() ||
                 has_comment(ast, text, ast.first_token(self.body), ast.last_token(self.body)) ||
                 self.placed.iter().any(|one| !*one) {
             return None
@@ -194,7 +211,7 @@ impl PutBody {
         let gives = ast.node(self.program.defs[self.called.def].node) is .Fn(ret: Some(_), ..)
         let is_statement = self.parents.of(self.call) is Some(above) &&
             self.program.sources.ast(self.file).node(above) is .Block(_)
-        (gives || is_statement).then(|| ast.unwrapped(statement))
+        return (gives || is_statement).then(|| ast.unwrapped(value))
     }
 
     /// Adds what stands where the body names its parameters. The node that is written for all of `one`, where one is.
@@ -222,7 +239,7 @@ impl PutBody {
                 if self.placed[nth] {
                     let place = read_at(ast, parents, read)
                     let Placed(edit:, node:) = (value.at(self.of, parents, place)? else {
-                        return Ok(None)
+                        return None
                     })
                     if one is Some(one) && edit.at == ast.span(text, one) {
                         written = Some(node)
@@ -251,7 +268,7 @@ impl PutBody {
             changes.push(number.move())?
         }
         changes.as_mut_slice().sort_by_key(|it| it.at.start())
-        Ok(Some(written))
+        return Some(written)
     }
 
     /// The call as `one`, the expression that the body is.
@@ -266,9 +283,9 @@ impl PutBody {
         let text = self.program.sources.files()[self.of].text()
         let at = of.span(text, one)
         if self.parents.is_in_text(ast, self.call) && text[at.start()..at.end()].contains("\n") {
-            return Ok(None)
+            return None
         }
-        let written = self.place_reads(Some(one), &mut changes)? else { return Ok(None) }
+        let written = self.place_reads(Some(one), &mut changes)? else { return None }
         mut out = Vec<Piece>.new(heap)
         let is_apart = Slot.of(ast, self.parents, self.call).is_apart(written else of.node(one))
         if is_apart {
@@ -278,7 +295,7 @@ impl PutBody {
         if is_apart {
             out.push(self.word(")")?)?
         }
-        Ok(Some(out.move()))
+        return Some(out.move())
     }
 
     /// The call as a block of the body, after a `let` for each argument that is one.
@@ -291,15 +308,16 @@ impl PutBody {
         let of = self.program.sources.ast(self.of)
         let text = self.program.sources.files()[self.of].text()
         if self.parents.is_in_text(ast, self.call) {
-            return Ok(None)
+            return None
         }
-        (self.place_reads(None, &mut changes)? else { return Ok(None) }).drop()
+        (self.take_value(&mut changes)? else { return None })
+        (self.place_reads(None, &mut changes)? else { return None }).drop()
         mut out = Vec<Piece>.new(self.program.heap)
         let is_apart = Slot.of(ast, self.parents, self.call).is_apart(of.node(self.body))
         out.push(self.word(if is_apart { "({\n" } else { "{\n" })?)?
         for nth in 0..self.placed.len() {
             if !self.placed[nth] {
-                (self.bind(&self.called.args[nth], rewrite, &mut out)? else { return Ok(None) })
+                (self.bind(&self.called.args[nth], rewrite, &mut out)? else { return None })
             }
         }
         let whole = of.span(text, self.body)
@@ -311,7 +329,7 @@ impl PutBody {
             splice(self.of, Span.new(start, end), changes.move(), &mut out)?
         }
         out.push(self.word(if is_apart { "\n})" } else { "\n}" })?)?
-        Ok(Some(out.move()))
+        return Some(out.move())
     }
 
     /// Writes an argument as a `let` of its parameter's name.
@@ -334,7 +352,7 @@ impl PutBody {
             out.push(.Kept(file: self.of, at:))?
         }
         if arg.is_taken_for_another || !arg.numbers.is_empty() {
-            let ty = type_text(program, arg.ty, rewrite)? else { return Ok(None) }
+            let ty = type_text(program, arg.ty, rewrite)? else { return None }
             out.push(.Text(String.from(heap, ": ${ty.as_str()}")?))?
         }
         out.push(self.word(" = ")?)?
@@ -342,7 +360,7 @@ impl PutBody {
             out,
         )?
         out.push(self.word("\n")?)?
-        Ok(Some(()))
+        return Some(())
     }
 
     /// Has the names of the body stand for what they do where the call is, in `module`.
@@ -364,20 +382,18 @@ impl PutBody {
             let is_member = tokens.kind_at(nth - 1) == .Dot
             let word = token_text(tokens, text, TokenId.new(nth))
             match meaning {
-                .Declared(_) if word == "Self" => if !self.called.is_of_one_type {
-                    return Ok(None)
-                },
+                .Declared(_) if word == "Self" => if !self.called.is_of_one_type { return None },
                 .Declared(node) => {
                     // What it stands for is stated by the call alone.
                     if program.sources.ast(node.file).node(node.node) is
                             .TypeParam(..) | .ValueParam(..) {
-                        return Ok(None)
+                        return None
                     }
                     if is_here {
                         continue
                     }
                     if !self.is_seen(*node, module) {
-                        return Ok(None)
+                        return None
                     }
                     let def = def_of(program, *node) else { continue }
                     let def = match program.defs[def].parent {
@@ -385,27 +401,27 @@ impl PutBody {
                         parent => trait_of(program, parent) else { continue },
                     }
                     if !is_made(rewrite.name(def))? {
-                        return Ok(None)
+                        return None
                     }
                 },
                 .Module(_) if !is_here && !is_member => {
                     let past = TokenId.new(past_modules(ast, &names, nth))
                     let end = tokens.get(past).start
                     changes.push(Edit(at: Span.new(*start, end), pieces: Vec.new(program.heap)))?
-                    match (names.at(end).first() else { return Ok(None) }).meaning {
+                    match (names.at(end).first() else { return None }).meaning {
                         .Declared(node) => {
-                            let def = def_of(program, node) else { return Ok(None) }
+                            let def = def_of(program, node) else { return None }
                             if !is_made(rewrite.name(def))? {
-                                return Ok(None)
+                                return None
                             }
                         },
-                        _ => return Ok(None),
+                        _ => return None,
                     }
                 },
                 _ => { },
             }
         }
-        Ok(Some(()))
+        return Some(())
     }
 
     /// Whether code of `module` may name what `node` declares.

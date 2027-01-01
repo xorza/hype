@@ -1,0 +1,20 @@
+Ok(1) Err(Low) Ok(2) Err(Worse)
+Ok(()) Ok(()) Err(Low)
+Ok(()) Err(Worse) Ok(()) Err(Worse)
+Ok(1)
+Ok(5)
+Err(Low)
+Ok(7)
+Err(High)
+Some(1) None Ok(None) Ok(Some(4)) Err(Low)
+Ok(Err(Worse)) Ok(Ok(6)) Err(Low)
+Ok(8) None
+None Some(None) Some(Some(2))
+Ok(9) None
+Err(Low) None Err(Low)
+Ok(0) None Ok(())
+Ok(1) Some(1) Ok(())
+3
+Ok(10) Ok(2) Err(Low)
+Ok(()) Err(Worse)
+--- status 0

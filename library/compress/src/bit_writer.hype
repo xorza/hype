@@ -25,7 +25,6 @@ impl<A: Alloc> BitWriter<A> {
         if len > self.bytes.len() {
             self.bytes.resize(len, 0)?
         }
-        Ok(())
     }
 
     /// Writes the low `count` bits, 56 at the most, above which are none.

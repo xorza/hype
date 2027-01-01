@@ -57,6 +57,5 @@ test "what finds no memory to unpack gives that error from there on" fn(heap: He
             }
         }
         assert(given.as_slice() == bytes.as_slice())
-        Ok(())
     })
 }

@@ -19,7 +19,7 @@ fn of_f32(bench: Bench, from: f32, to: f32, function: &fn(f32) -> f32) -> Result
             sum += function(from + (to - from) * f32.from(part(nth)))
         }
         sum
-    })
+    })?
 }
 
 fn of_f64(bench: Bench, from: f64, to: f64, function: &fn(f64) -> f64) -> Result<(), OutOfMemory> {
@@ -29,7 +29,7 @@ fn of_f64(bench: Bench, from: f64, to: f64, function: &fn(f64) -> f64) -> Result
             sum += function(from + (to - from) * part(nth))
         }
         sum
-    })
+    })?
 }
 
 bench "no function of an `f64`" fn(bench: Bench) {

@@ -29,12 +29,11 @@ pub fn run<M: Machine>(asm: &mut M, main: Main, result: AnyReg) -> Result<(), Ou
     if status == .Zero {
         asm.constant(result, 0)?
     }
-    Ok(())
 }
 
 /// Writes what the C library calls as its `main`, on Linux: the program's, whose status it returns.
 pub fn write_main<M: Machine>(asm: &mut M, main: Main, result: AnyReg) -> Result<(), OutOfMemory> {
     asm.enter(&[], 0)?
     run(asm, main, result)?
-    asm.leave(&[], 0)
+    asm.leave(&[], 0)?
 }

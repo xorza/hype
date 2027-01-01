@@ -19,5 +19,5 @@ pub fn free_name(
         free = String.from(heap, "${wanted}_${number}")?
         number += 1
     }
-    Ok(free.move())
+    return free.move()
 }

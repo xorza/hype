@@ -33,7 +33,7 @@ fn halved(number: u8) -> Result<u8, Wrong> {
     if number == 0 {
         fail .Zero
     }
-    Ok(number / 2)
+    return number / 2
 }
 
 fn count(heap: Option<Heap>) -> u8 {

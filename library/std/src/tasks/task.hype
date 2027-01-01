@@ -105,7 +105,9 @@ pub async fn this_task() -> *mut Task {
 pub async unsafe fn begin(task: *mut Task) -> Result<(), WaitError> {
     unsafe {
         spend(task).await()
-        if Task.is_stopped(task) { fail .Stopped } else { Ok(()) }
+        if Task.is_stopped(task) {
+            fail .Stopped
+        }
     }
 }
 

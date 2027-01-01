@@ -69,7 +69,6 @@ impl Clipboard {
                 _ => { },
             }
         }
-        Ok(())
     }
 
     unsafe fn send(self: &mut Self, source: WlDataSource, pipe: File) -> Result<(), OutOfMemory> {
@@ -80,7 +79,6 @@ impl Clipboard {
             let text = String.from(self.heap, given.text.as_str())?
             self.sendings.push(Sending(pipe: pipe.move(), text: text.move(), at: 0))?
         }
-        Ok(())
     }
 
     /// Gives `text` to the other programs, by a new `source`.
@@ -105,7 +103,6 @@ impl Clipboard {
                 earlier.source.destroy()
             }
         }
-        Ok(())
     }
 
     /// Has `Event.ClipboardRead` told, once the text is there. One that is still being read is given up for it.
@@ -114,18 +111,17 @@ impl Clipboard {
         if &self.given is Some(given) {
             let text = String.from(self.heap, given.text.as_str())?
             events.push(.ClipboardRead(Some(text.move())))
-            return Ok(())
+            return
         }
         self.reading = unsafe { self.start_reading() }
         if self.reading is None {
             events.push(.ClipboardRead(None))
         }
-        Ok(())
     }
 
     unsafe fn start_reading(self: &Self) -> Option<Reading> {
         let offer = self.selection?
-        unsafe { offer.read(self.heap, KINDS[offer.kind?]) }
+        return unsafe { offer.read(self.heap, KINDS[offer.kind?]) }
     }
 
     /// Adds the pipes that something is to be done with to what `poll` waits for.
@@ -136,7 +132,6 @@ impl Clipboard {
         for sending in &self.sendings {
             files.push(pollfd(fd: sending.pipe.number, events: system.POLLOUT))?
         }
-        Ok(())
     }
 
     /// Goes on with each pipe that is ready.
@@ -150,7 +145,6 @@ impl Clipboard {
             events.push(.ClipboardRead(text.move()))
         }
         self.sendings.keep(|sending| unsafe { sending.go_on() } is None)
-        Ok(())
     }
 }
 
@@ -168,6 +162,6 @@ impl Sending {
         if count > 0 {
             self.at += usize.from(count)
         }
-        if self.at == self.text.len() { Some(.Whole) } else { None }
+        return if self.at == self.text.len() { Some(.Whole) } else { None }
     }
 }

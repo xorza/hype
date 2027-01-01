@@ -12,5 +12,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     for end in 2..=4_usize {
         Out.print((&v[1..end]).len())
     }
-    Ok(())
 }

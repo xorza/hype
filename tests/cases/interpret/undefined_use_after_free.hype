@@ -15,5 +15,4 @@ fn main(heap: Heap) -> Result<(), OutOfMemory> {
     let again: *mut i64 = heap.alloc(8, 8)?.cast()
     unsafe { *again = 2 }
     unsafe { *block }.drop()
-    Ok(())
 }

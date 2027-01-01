@@ -180,7 +180,7 @@ impl Scheduler {
     /// As `open`, of a file that is no socket.
     @when(target.os != .Macos)
     pub unsafe fn open_file(self: &Self, number: usize) -> Result<*mut Source, i32> {
-        unsafe { self.open(number, .V4) }
+        return unsafe { self.open(number, .V4)? }
     }
 
     /// The record of an open socket, which the poller tells of from here on. It gives the system's error.
@@ -215,7 +215,7 @@ impl Scheduler {
                 self.close(source)
                 fail code
             }
-            Ok(source)
+            return source
         }
     }
 
@@ -440,7 +440,7 @@ impl Scheduler {
         self.kept_until_ns.store(until)
         // Of a timer set meanwhile either this sees the time, or who set it sees that the keeper waits longer.
         let first = min(until, self.first_ns())
-        if first == NEVER { None } else { Some(first - self.known_ns(now)) }
+        return if first == NEVER { None } else { Some(first - self.known_ns(now)) }
     }
 
     fn known_ns(self: &Self, now: &mut Option<i64>) -> i64 {

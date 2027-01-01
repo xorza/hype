@@ -29,16 +29,16 @@ local fn write_arm(
     let (ctor:, ty:, fields:) = match witness {
         .Wild | .Later(_) => {
             out.append('_')?
-            return Ok(Some(()))
+            return Some(())
         },
-        .Unlisted | .Ctor(ctor: .Int(_), ..) => return Ok(None),
+        .Unlisted | .Ctor(ctor: .Int(_), ..) => return None,
         .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
     }
     mut is_of_another = false
     match ctor, program.types[ty] {
         .Truth(value), _ => {
             out.append("${value}")?
-            return Ok(Some(()))
+            return Some(())
         },
         .Variant(variant), .Adt(def:, ..) => {
             let name = variant_name(program, ty, variant)
@@ -49,20 +49,20 @@ local fn write_arm(
             }
             out.append(name)?
             if fields.is_empty() {
-                return Ok(Some(()))
+                return Some(())
             }
             if fields.len() == 1 {
                 out.append('(')?
-                (write_arm(of, &fields[0], out, named)? else { return Ok(None) })
+                (write_arm(of, &fields[0], out, named)? else { return None })
                 out.append(')')?
-                return Ok(Some(()))
+                return Some(())
             }
         },
         .Single, .Unit => {
             out.append("()")?
-            return Ok(Some(()))
+            return Some(())
         },
-        .Single, .Ref(..) => return write_arm(of, &fields[0], out, named),
+        .Single, .Ref(..) => return write_arm(of, &fields[0], out, named)?,
         .Single, .Adt(def:, ..) => {
             is_of_another = program.package_of(def) != of.package
             out.append(&program.symbols[program.defs[def].name])?
@@ -86,14 +86,14 @@ local fn write_arm(
             _ => field_name(program, ty, nth),
         }
         out.append("${separator}${name}: ")?
-        (write_arm(of, &fields[nth], out, named)? else { return Ok(None) })
+        (write_arm(of, &fields[nth], out, named)? else { return None })
         separator = ", "
     }
     if has_rest {
         out.append("${separator}..")?
     }
     out.append(')')?
-    Ok(Some(()))
+    return Some(())
 }
 
 /// A witness as a pattern is written, and the first enum in it that may gain a variant.
@@ -107,26 +107,26 @@ local fn write_witness(
         .Ctor(ctor:, ty:, fields:) => (ctor: *ctor, ty: *ty, fields: fields.as_slice()),
         .Wild | .Unlisted => {
             out.append('_')?
-            return Ok(())
+            return
         },
         .Later(def) => {
             if grows is None {
                 *grows = Some(*def)
             }
             out.append('_')?
-            return Ok(())
+            return
         },
     }
     let kind = program.types[ty]
     match ctor {
         .Truth(value) => {
             out.append("${value}")?
-            return Ok(())
+            return
         },
         .Int(bits) => match kind {
             .Int(int_ty) => {
                 out.append("${int.value(int_ty, bits)}")?
-                return Ok(())
+                return
             },
             _ => panic("only an integer has an integer's constructor"),
         },
@@ -135,7 +135,7 @@ local fn write_witness(
                 let enum_name = &program.symbols[program.defs[def].name]
                 out.append("${enum_name}.${variant_name(program, ty, variant)}")?
                 if fields.is_empty() {
-                    return Ok(())
+                    return
                 }
             },
             _ => panic("only an enum has variants"),
@@ -143,12 +143,12 @@ local fn write_witness(
         .Single => match kind {
             .Unit => {
                 out.append("()")?
-                return Ok(())
+                return
             },
             // It is matched by what it refers to.
             .Ref(..) => {
                 write_witness(program, &fields[0], out, grows)?
-                return Ok(())
+                return
             },
             .Adt(def:, ..) => out.append(&program.symbols[program.defs[def].name])?,
             .Tuple(..) => { },
@@ -180,5 +180,5 @@ local fn write_witness(
     if has_rest {
         out.append("${separator}..")?
     }
-    out.append(')')
+    out.append(')')?
 }

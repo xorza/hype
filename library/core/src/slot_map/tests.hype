@@ -12,7 +12,7 @@ use sync.Atomic
 struct Item { name: String, health: i32, own: Option<Id<Item>> }
 
 fn made(heap: Heap, name: &Str, health: i32) -> Result<Item, OutOfMemory> {
-    Ok(Item(name: String.from(heap, name)?, health:, own: None))
+    return Item(name: String.from(heap, name)?, health:, own: None)
 }
 
 test "an id finds its value alone, also once its slot has another" fn(heap: Heap) {
@@ -134,7 +134,7 @@ test "a value is changed beside the others" fn(heap: Heap) {
         let shield = others.add(made(heap, "shield", 7)?)?
         assert(shield.slot == sword.slot)
         assert(others.add(made(heap, "ring", 1)?)?.slot == 18)
-        Ok(item.health)
+        return item.health
     })
     assert(left is Some(Ok(6)))
     assert(items[orc].health == 6)
@@ -173,7 +173,6 @@ test "a value ends where its map is cleared or replaced as it is lent" fn(heap: 
         let third = others.add(Ended.new(&ends, 4))?
         assert(third.slot == first.slot)
         assert(third != first)
-        Ok(())
     })
     assert(done is Some(Ok(_)))
     assert(ends.load() == 3)
@@ -186,7 +185,6 @@ test "a value ends where its map is cleared or replaced as it is lent" fn(heap: 
         assert(ends.load() == 7)
         others.add(Ended.new(&ends, 16))?.drop()
         others.add(Ended.new(&ends, 32))?.drop()
-        Ok(())
     })
     assert(done is Some(Ok(_)))
     assert(ends.load() == 15)

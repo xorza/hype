@@ -38,5 +38,4 @@ fn main(heap: Heap) -> Result<(), OutOfMemory> {
     last.all.push(Beside(of: Last(all: Vec.new(heap), n: 2), other: 3))?
     assert(last.all[0].of.n == 2)
     assert(last.all[0].other == 3)
-    Ok(())
 }

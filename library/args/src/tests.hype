@@ -25,8 +25,8 @@ struct Count { n: u32 }
 
 impl Value for Count {
     fn read(_heap: Heap, text: &Str) -> Result<Option<Count>, OutOfMemory> {
-        let n = u32.parse(text) catch _ { return Ok(None) }
-        Ok(if n == 0 { None } else { Some(Count(n:)) })
+        let n = u32.parse(text) catch _ { return None }
+        return if n == 0 { None } else { Some(Count(n:)) }
     }
 
     fn takes(out: &mut Writer) {
@@ -64,16 +64,16 @@ comptime ABOUT: About = About(name: "tool", version: "1.2.0", says: "Tests thing
 
 /// Reads `args`, and shows what comes of it.
 fn read<T: Args + Show>(heap: Heap, args: &[&Str]) -> Result<String, OutOfMemory> {
-    match T.parse(heap, &ABOUT, args) {
-        Ok(value) => String.from(heap, &value),
-        Err(stop) => told(heap, stop.move()),
+    return match T.parse(heap, &ABOUT, args) {
+        Ok(value) => String.from(heap, &value)?,
+        Err(stop) => told(heap, stop.move())?,
     }
 }
 
 fn told(heap: Heap, stop: Stop) -> Result<String, OutOfMemory> {
-    match stop.move() {
-        .Help(text) | .Version(text) => Ok(text.move()),
-        .Wrong(error:, command:) => String.from(heap, "${command}: ${error}"),
+    return match stop.move() {
+        .Help(text) | .Version(text) => text.move(),
+        .Wrong(error:, command:) => String.from(heap, "${command}: ${error}")?,
         .OutOfMemory => fail OutOfMemory(),
     }
 }
@@ -103,96 +103,57 @@ fn gives(
         Ok(test) => assert(test == wanted),
         Err(stop) => panic("${told(heap, stop.move())?}"),
     }
-    Ok(())
 }
 
 test "a field is what its option or its place says" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
-    gives(heap, &[], |_| { Ok(()) })?
-    gives(heap, &["here"], |it| {
-        it.package = Some(text("here")?)
-        Ok(())
-    })?
-    gives(heap, &["--jobs", "8"], |it| {
-        it.jobs = 8
-        Ok(())
-    })?
-    gives(heap, &["--jobs=8"], |it| {
-        it.jobs = 8
-        Ok(())
-    })?
-    gives(heap, &["-j", "8"], |it| {
-        it.jobs = 8
-        Ok(())
-    })?
-    gives(heap, &["-j8"], |it| {
-        it.jobs = 8
-        Ok(())
-    })?
-    gives(heap, &["-j=8"], |it| {
-        it.jobs = 8
-        Ok(())
-    })?
+    gives(heap, &[], |_| { })?
+    gives(heap, &["here"], |it| { it.package = Some(text("here")?) })?
+    gives(heap, &["--jobs", "8"], |it| { it.jobs = 8 })?
+    gives(heap, &["--jobs=8"], |it| { it.jobs = 8 })?
+    gives(heap, &["-j", "8"], |it| { it.jobs = 8 })?
+    gives(heap, &["-j8"], |it| { it.jobs = 8 })?
+    gives(heap, &["-j=8"], |it| { it.jobs = 8 })?
     gives(heap, &["--verbose", "here", "--is-short"], |it| {
         it.verbose = true
         it.is_short = true
         it.package = Some(text("here")?)
-        Ok(())
     })?
     // Letters in one argument, the last of which may take a value.
     gives(heap, &["-vxj8"], |it| {
         it.verbose = true
         it.is_short = true
         it.jobs = 8
-        Ok(())
     })?
     gives(heap, &["-xvj", "8"], |it| {
         it.verbose = true
         it.is_short = true
         it.jobs = 8
-        Ok(())
     })?
     gives(heap, &["--only", "a", "b", "--only=c=d"], |it| {
         it.only.push(text("a")?)?
         it.only.push(text("c=d")?)?
         it.package = Some(text("b")?)
-        Ok(())
     })?
-    gives(heap, &["--style", "plain"], |it| {
-        it.style = .Plain
-        Ok(())
-    })?
-    gives(heap, &["--style", "dry-run", "--times", "3"], |it| {
-        it.times = Some(Count(n: 3))
-        Ok(())
-    })?
-    gives(heap, &["--inner"], |it| {
-        it.inner = true
-        Ok(())
-    })?
+    gives(heap, &["--style", "plain"], |it| { it.style = .Plain })?
+    gives(heap, &["--style", "dry-run", "--times", "3"], |it| { it.times = Some(Count(n: 3)) })?
+    gives(heap, &["--inner"], |it| { it.inner = true })?
 }
 
 test "what starts with a dash" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     // Alone it is a value, and so is a number.
-    gives(heap, &["-"], |it| {
-        it.package = Some(text("-")?)
-        Ok(())
-    })?
-    gives(heap, &["-5"], |it| {
-        it.package = Some(text("-5")?)
-        Ok(())
-    })?
-    gives(heap, &["--only", "-.5"], |it| { it.only.push(text("-.5")?) })?
+    gives(heap, &["-"], |it| { it.package = Some(text("-")?) })?
+    gives(heap, &["-5"], |it| { it.package = Some(text("-5")?) })?
+    gives(heap, &["--only", "-.5"], |it| { it.only.push(text("-.5")?)? })?
     // What else does is given by `=`, or after `--`.
-    gives(heap, &["--only=--verbose"], |it| { it.only.push(text("--verbose")?) })?
-    gives(heap, &["--only="], |it| { it.only.push(text("")?) })?
+    gives(heap, &["--only=--verbose"], |it| { it.only.push(text("--verbose")?)? })?
+    gives(heap, &["--only="], |it| { it.only.push(text("")?)? })?
     gives(heap, &["-v", "--", "--jobs"], |it| {
         it.verbose = true
         it.package = Some(text("--jobs")?)
-        Ok(())
     })?
-    gives(heap, &["--"], |_| { Ok(()) })?
+    gives(heap, &["--"], |_| { })?
 }
 
 test "a line that is wrong says why" fn(heap: Heap) {
@@ -522,11 +483,11 @@ impl Out for World {
         if self.is_full {
             fail .NoSpace
         }
-        Ok(self.text.lock(|all| all.append(printed(bytes)))?)
+        self.text.lock(|all| all.append(printed(bytes)))?
     }
 
     fn write_error(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        Ok(self.errors.lock(|all| all.append(printed(bytes)))?)
+        self.errors.lock(|all| all.append(printed(bytes)))?
     }
 }
 
@@ -537,7 +498,7 @@ fn printed(bytes: &[u8]) -> &Str {
 /// Of `columns`, with color, or none where they are 0.
 impl Terminal for World {
     fn size(self: &Self, _stream: StandardStream) -> Option<Size> {
-        (self.columns > 0).then(|| Size(columns: self.columns, rows: 1))
+        return (self.columns > 0).then(|| Size(columns: self.columns, rows: 1))
     }
 
     fn colors(self: &Self, _stream: StandardStream) -> Colors {
@@ -550,11 +511,11 @@ impl Env for World {
         if self.nth == STARTS.len() {
             fail .NotUtf8(2)
         }
-        Ok(STARTS[self.nth])
+        return STARTS[self.nth]
     }
 
     fn var(self: &Self, _name: &Str) -> Result<Option<&Str>, VarError> from static {
-        Ok(None)
+        return None
     }
 
     fn executable(self: &Self, _heap: Heap) -> Result<String, IoError> {
@@ -571,7 +532,7 @@ fn ends(
     text: &Str,
     errors: &Str,
 ) -> Result<(), OutOfMemory> {
-    ends_on(heap, nth, is_full, 0, status, text, errors)
+    ends_on(heap, nth, is_full, 0, status, text, errors)?
 }
 
 /// The same on a terminal of `columns`.
@@ -604,7 +565,6 @@ fn ends_on(
     assert(ended == status)
     world.text.lock(|all| assert(all.as_str() == text))
     world.errors.lock(|all| assert(all.as_str() == errors))
-    Ok(())
 }
 
 test "a program that has nothing to run says so and ends" fn(heap: Heap) {

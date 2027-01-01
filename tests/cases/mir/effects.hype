@@ -17,7 +17,7 @@ impl Clock for Fake {
 struct Quiet {}
 
 impl Out for Quiet {
-    fn put(self: &Self, x: i64) -> Result<(), OutOfMemory> { Ok(()) }
+    fn put(self: &Self, x: i64) -> Result<(), OutOfMemory> { }
 }
 
 impl Clock {
@@ -30,17 +30,15 @@ impl Clock {
 fn both{dyn Out, Clock}(x: i64) -> Result<(), OutOfMemory> {
     Out.put(x)?
     let t = Clock.tick()
-    Ok(())
 }
 
-fn call{Out}(f: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> { f{Out}(1) }
+fn call{Out}(f: &fn{dyn Out}(i64) -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> { f{Out}(1)? }
 
 fn start() -> Result<(), OutOfMemory> {
     with Out = Quiet() {
         with Clock = Fake(t: 1) { both(2)? }
         call(|x| Out.put(x))?
     }
-    Ok(())
 }
 
 // A closure holds an effect of another package by its path.

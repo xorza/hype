@@ -76,7 +76,6 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         sum += area(shape)
     }
     Out.print("${shapes.len()} shapes of ${sum} in all")
-    Ok(())
 } // The shapes are freed here.
 
 test "the largest square has no more area than the rectangle" fn() {

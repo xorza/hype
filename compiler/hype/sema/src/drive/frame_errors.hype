@@ -29,21 +29,20 @@ impl FrameErrors {
     /// Adds the ring that `steps` make, but where it has an instance of one that is there.
     pub fn add_ring(self: &mut Self, steps: &[RingStep]) -> Result<(), OutOfMemory> {
         if steps.iter().any(|step| self.in_ring.contains(&step.instance)) {
-            return Ok(())
+            return
         }
         let start = self.steps.len()
         for step in steps {
             self.steps.push(*step)?
             self.in_ring.insert(step.instance)?.drop()
         }
-        self.rings.push(Run.new(start, self.steps.len()))
+        self.rings.push(Run.new(start, self.steps.len()))?
     }
 
     pub fn add_too_large(self: &mut Self, at: Location) -> Result<(), OutOfMemory> {
         if !self.too_large.contains(&at) {
             self.too_large.push(at)?
         }
-        Ok(())
     }
 
     pub fn is_empty(self: &Self) -> bool {
@@ -59,6 +58,5 @@ impl FrameErrors {
         for at in &self.too_large {
             program.report(.Instance(.FrameTooLarge(*at)))?.drop()
         }
-        Ok(())
     }
 }

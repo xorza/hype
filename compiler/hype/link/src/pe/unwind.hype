@@ -71,7 +71,7 @@ impl Unwind {
             places.push(at)?
             records.put_bytes(bytes)?
         }
-        Ok(Unwind(records: records.bytes.move(), places: places.move()))
+        return Unwind(records: records.bytes.move(), places: places.move())
     }
 }
 
@@ -121,13 +121,13 @@ fn record(heap: Heap, saved: &[SavedReg]) -> Result<File, OutOfMemory> {
     file.put_bytes(&codes.bytes)?
     let end = next_multiple(file.len(), 4)
     file.pad_to(end)?
-    Ok(file.move())
+    return file.move()
 }
 
 /// What the instruction that ends at `at` did.
 fn code(codes: &mut File, at: u8, op: u8, info: u8) -> Result<(), OutOfMemory> {
     codes.put_u8(at)?
-    codes.put_u8(op | info << 4)
+    codes.put_u8(op | info << 4)?
 }
 
 @when(test)

@@ -33,12 +33,12 @@ impl Stop {
     /// Prints it, what is wrong on the standard error, and gives the status that `main` ends with: 0, 2 for a line that is
     /// wrong, or 1 where nothing could be printed.
     export fn tell<A: Alloc>{Out, Terminal}(self: &Self, alloc: A) -> Result<u8, OutOfMemory> {
-        match self {
+        return match self {
             .Help(text) | .Version(text) => match Out.write(text.as_str().as_bytes()) {
-                Ok(_) => Ok(0),
+                Ok(_) => 0,
                 Err(cause) => {
                     Out.print_error("<stdout>: ${error_label()}: ${cause}")
-                    Ok(1)
+                    1
                 },
             },
             .Wrong(error:, command:) => {
@@ -46,8 +46,8 @@ impl Stop {
                     alloc,
                     "${error_label()}: ${error}\nfor more: ${command} --help\n",
                 )?
-                Out.write_error(text.as_str().as_bytes()) catch _ { return Ok(1) }
-                Ok(2)
+                Out.write_error(text.as_str().as_bytes()) catch _ { return 1 }
+                2
             },
             .OutOfMemory => fail OutOfMemory(),
         }

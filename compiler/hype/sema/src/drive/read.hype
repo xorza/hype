@@ -45,13 +45,13 @@ export fn read_program(program: &mut Program, limits: Limits) -> Result<(), OutO
             program.sources.module_of(file) is None
         if is_whole && !program.sources.ast(file).errors().is_empty() {
             program.progress = .Stopped
-            return Ok(())
+            return
         }
     }
     // Each pass starts at the first module, and a program with none has nothing in it.
     let first = program.sources.modules.ids().next() else {
         program.progress = .Done(Checking.new(program, 0, Vec.new(program.heap))?)
-        return Ok(())
+        return
     }
     Collector(program:).run()?
     set_options(program)?
@@ -77,7 +77,7 @@ export fn read_program(program: &mut Program, limits: Limits) -> Result<(), OutO
     tell_circular(program)?
     if program.lang.wrong is Some(_) {
         program.progress = .Stopped
-        return Ok(())
+        return
     }
     let left = in_order(program, |package| {
         // The compiler's `std` is checked whole where that leaves its bodies for the programs after this one. Nothing is told of
@@ -90,7 +90,6 @@ export fn read_program(program: &mut Program, limits: Limits) -> Result<(), OutO
             !program.is_taken(package)
     })?
     program.progress = .Checking(Checking.new(program, program.defs.len(), left.move())?)
-    Ok(())
 }
 
 /// The packages that `is_left` says are to be checked, each before those it depends on, as they are taken from the end.
@@ -111,7 +110,7 @@ local fn in_order(
         }) else { panic("the packages depend on each other in no circle") }
         left.as_mut_slice().swap(done, next)
     }
-    Ok(left.move())
+    return left.move()
 }
 
 fn depends_on(program: &Program, package: PackageId, other: PackageId) -> bool {
@@ -138,5 +137,5 @@ fn read_declarations(program: &mut Program, first: ModuleId) -> Result<Vec<DefId
     lang_shapes(&mut resolver)?
     trait_signatures(&mut resolver)?
     trait_impls(&mut resolver)?
-    Ok(nested.move())
+    return nested.move()
 }

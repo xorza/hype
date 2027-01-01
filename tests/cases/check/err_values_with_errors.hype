@@ -26,7 +26,7 @@ fn e() { let x: f32 = 1e99_f32 }
 fn f() { let x: f32 = 1.0_f64 }
 fn g() { let x: bool = -(1_u8) }
 fn h() { let x: Option<bool> = 256_u8 }
-fn i() -> Option<u8> { Some(256) }
+fn i() -> Option<u8> { return Some(256) }
 fn j() -> Option<bool> { 256_u8 }
 fn k(x: u8) { match x { 256 => { }, 256_i8 => { }, _ => { } } }
 fn k2() { match missing { 256 => { }, 256_i8 => { }, _ => { } } }
@@ -82,7 +82,7 @@ fn j() {
 // wrong place.
 struct Row<T> { a: Option<T> }
 struct Held<T> { it: T }
-fn none<T>() -> Option<T> { None }
+fn none<T>() -> Option<T> { return None }
 fn a() { let row = Row<u8>(a: None)
  let bytes: Row<u8> = row }
 fn b() { let row = Row(a: None)

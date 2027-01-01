@@ -67,7 +67,7 @@ enum Wrong { Missing, Bad(at: u8) }
 
 fn checked(at: u8) -> Result<u8, Wrong> {
     if at == 3 { fail .Bad(at) }
-    Ok(at)
+    return at
 }
 
 test "one error or another leaves it, of what it holds itself"
@@ -167,7 +167,7 @@ impl Encode for Told {
 
 impl Shaped for Told {
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
-        shape_of<OrderedMap<u8, Vec<u8>>, A>(to)
+        return shape_of<OrderedMap<u8, Vec<u8>>, A>(to)?
     }
 }
 

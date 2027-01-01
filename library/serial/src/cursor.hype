@@ -36,7 +36,9 @@ impl Cursor {
     /// Nothing but space follows the value.
     pub fn finish(self: &mut Self) -> Result<(), ReadError> {
         self.skip_space()
-        if self.at == self.text.len() { Ok(()) } else { fail self.error(.MoreAfter) }
+        if self.at != self.text.len() {
+            fail self.error(.MoreAfter)
+        }
     }
 
     pub fn error(self: &Self, kind: ReadErrorKind) -> ReadError {
@@ -50,7 +52,7 @@ impl Cursor {
     }
 
     pub fn peek(self: &Self) -> Option<u8> {
-        Some(*self.text.as_bytes().get(self.at)?)
+        return Some(*self.text.as_bytes().get(self.at)?)
     }
 
     /// Where what is not space is next.
@@ -100,7 +102,9 @@ impl Cursor {
             .Json => self.skip_space(),
             .Hon => self.skip_blank(),
         }
-        if self.eat(byte) { Ok(()) } else { fail self.broken() }
+        if !self.eat(byte) {
+            fail self.broken()
+        }
     }
 
     pub fn word(self: &mut Self, word: &Str) -> Result<(), ReadError> {
@@ -109,14 +113,13 @@ impl Cursor {
                 fail self.broken()
             }
         }
-        Ok(())
     }
 
     /// Goes past `bracket`, whose values `has_next` then tells. `false` where it is not next.
     pub fn open(self: &mut Self, bracket: u8) -> Result<bool, ReadError> {
         self.skip_space()
         if self.peek() != Some(bracket) {
-            return Ok(false)
+            return false
         }
         if self.depth == DEPTH_MAX {
             fail self.error(.TooDeep)
@@ -124,7 +127,7 @@ impl Cursor {
         self.at += 1
         self.depth += 1
         self.is_first = true
-        Ok(true)
+        return true
     }
 
     /// Whether something follows before `bracket`, which it goes past, as past the comma between two.
@@ -133,15 +136,15 @@ impl Cursor {
         self.skip_space()
         let is_first = replace(&mut self.is_first, false)
         if self.close(bracket) {
-            return Ok(false)
+            return false
         }
         if is_first {
-            return Ok(true)
+            return true
         }
         self.at = end
         self.pass(0x2c)?
         self.skip_space()
-        Ok(self.rules == .Json || !self.close(bracket))
+        return self.rules == .Json || !self.close(bracket)
     }
 
     fn close(self: &mut Self, bracket: u8) -> bool {

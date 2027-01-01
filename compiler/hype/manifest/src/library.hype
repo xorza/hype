@@ -11,7 +11,7 @@ export enum Library {
 impl Library {
     /// The one that declares `name`, `hype.std`.
     export fn named(name: &Str) -> Option<Library> {
-        match name {
+        return match name {
             "hype.core" => Some(.Core),
             "hype.std" => Some(.Std),
             _ => None,
@@ -20,7 +20,7 @@ impl Library {
 
     /// The one that a path starts in by `label`, `std`. Its folder is named so too.
     export fn labelled(label: &Str) -> Option<Library> {
-        match label {
+        return match label {
             "core" => Some(.Core),
             "std" => Some(.Std),
             _ => None,

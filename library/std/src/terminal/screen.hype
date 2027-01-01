@@ -22,7 +22,7 @@ impl Screens {
         heap: Heap,
         options: ScreenOptions,
     ) -> Result<Screen, OpenError> from Screens {
-        Ok(Screen(number: Screens.start(heap, options)?, screens: Screens))
+        return Screen(number: Screens.start(heap, options)?, screens: Screens)
     }
 }
 
@@ -118,7 +118,7 @@ export struct Screen { number: usize, screens: &dyn Screens }
 impl Screen {
     /// Waits for the next event. One that is stopped, as by a `timeout`, loses none: the next call gives it.
     export async fn next{Screens}(self: &mut Self) -> Result<Event, InputError> {
-        self.screens.next(self.number).await()
+        return self.screens.next(self.number).await()?
     }
 
     /// What was typed and no `next` gave is left to whoever reads there next.
@@ -134,11 +134,11 @@ struct SystemScreens { }
 impl Screens for SystemScreens {
     fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<usize, OpenError> {
         unsafe { Shown.open(heap, options) }?
-        Ok(0)
+        return 0
     }
 
     async fn next(self: &Self, _number: usize) -> Result<Event, InputError> {
-        unsafe { Shown.next().await() }
+        return unsafe { Shown.next().await()? }
     }
 
     fn end(self: &Self, _number: usize) {

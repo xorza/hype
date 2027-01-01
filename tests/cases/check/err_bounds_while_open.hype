@@ -5,7 +5,7 @@ Package(name: "corpus.err_bounds_while_open")
 // the type for any argument is told of there, and not that nothing states the argument.
 trait Gives<T> { fn next(mut self: Self) -> Option<T> }
 struct Good { n: i32 }
-fn by<T, I: Gives<T>>(it: I) -> Option<T> { None }
+fn by<T, I: Gives<T>>(it: I) -> Option<T> { return None }
 fn open_a() -> i32 {
     let kept = by(Good(n: 1))
     let b: &i32 = kept else return 1
@@ -25,7 +25,7 @@ fn open_d() -> i32 {
 }
 
 struct Some_ { n: i32 }
-impl Gives<u8> for Some_ { fn next(mut self: Self) -> Option<u8> { None } }
+impl Gives<u8> for Some_ { fn next(mut self: Self) -> Option<u8> { return None } }
 fn some() { let k = by(Some_(n: 1)) }
 fn some_other() { let k: Option<u16> = by(Some_(n: 1)) }
 
@@ -38,7 +38,7 @@ fn wrong_b() { let k: Option<i32> = plain<i32>(Other()) }
 fn wrong_c() { let k: Option<Missing> = plain(Other()) }
 fn wrong_d() { let k: Missing = plain(Other()) }
 fn wrong_e() { let k = plain(Other()) }
-fn sound<T, B: Plain>(it: B) -> Option<T> { None }
+fn sound<T, B: Plain>(it: B) -> Option<T> { return None }
 fn wrong_g() { let k: Option<Missing> = sound(Other()) }
 fn wrong_h() { let k: Missing = sound(Other()) }
 fn wrong_i() { let k = sound(Other()) }

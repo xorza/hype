@@ -125,7 +125,7 @@ impl Variables {
             let start = begin_record(symbols, S_CONSTANT)?
             symbols.put_u32(ty)?
             put_constant(encoding, size, *bits, symbols)?
-            return end_record(symbols, start, name)
+            return end_record(symbols, start, name)?
         }
         self.find_parts()?
         let returns = items_of(&object.returns, function.returns)
@@ -144,7 +144,7 @@ impl Variables {
         let is_gone = if self.records.len() == 0 { IS_OPTIMIZED_OUT } else { 0 }
         symbols.put_u16(is_given | is_gone)?
         end_record(symbols, start, name)?
-        symbols.put_bytes(&self.records.bytes)
+        symbols.put_bytes(&self.records.bytes)?
     }
 
     fn find_parts(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -154,7 +154,6 @@ impl Variables {
                 self.parts.push(*bytes)?
             }
         }
-        Ok(())
     }
 
     /// Tells of some bytes of a variable of `size`.
@@ -185,7 +184,7 @@ impl Variables {
                 self.add(start, end)?
             }
         }
-        self.end_ranges(function, last, part, size)
+        self.end_ranges(function, last, part, size)?
     }
 
     /// Adds code but for that in which the frame pointer is the caller's.
@@ -208,7 +207,6 @@ impl Variables {
         if start < end {
             self.add(start, end)?
         }
-        Ok(())
     }
 
     /// Adds code after that of the ranges.
@@ -218,7 +216,6 @@ impl Variables {
         } else {
             self.ranges.push(Range(start:, end:))?
         }
-        Ok(())
     }
 
     /// Writes that the part is in one place in the code of the ranges, and ends them.
@@ -266,14 +263,13 @@ impl Variables {
             }
         }
         self.ranges.clear()
-        Ok(())
     }
 }
 
 /// What the records say of a place, or `None` for one they have no form for, as a number or an address
 /// that the program makes again wherever it reads it.
 fn said(place: Place) -> Option<Said> {
-    match place {
+    return match place {
         .Reg(kind: .General, number:) => Some(.General(number)),
         .Reg(kind: .Float, number:) => Some(.Float(number)),
         .At(Address(base:, offset:, loads:, load_count:)) => {
@@ -322,7 +318,7 @@ impl Said {
                 if !is_whole {
                     file.put_u32(offset)?
                 }
-                return Ok(start)
+                return start
             },
             .Past(offset:, ..) | .Behind(offset:, ..) => offset,
         }
@@ -342,7 +338,7 @@ impl Said {
         if behind is Some(past) {
             file.put_u32(usize.from(u32.wrapping_from(past)))?
         }
-        Ok(start)
+        return start
     }
 }
 
@@ -360,7 +356,6 @@ fn put_constant(
     } else {
         put_number(file, usize.from(high >> unused))?
     }
-    Ok(())
 }
 
 test "a variable is told of by each place of each part" fn(heap: Heap) {

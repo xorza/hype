@@ -372,6 +372,11 @@ void check_body(Checked *checked, Function *f) {
     const Type given = is_run(f) ? unit_type() : f->result;
     Expect returned = expects(given, given.kind == UNIT ? DISCARD : RETURNED);
     returned.state = f->result.kind == UNKNOWN ? MISPLACED : SOUND;
+    // A `T` that an instance has a `Result` for is none as it is written.
+    f->gives = is_run(f) ? LI_NONE : form_of(f->origin ? f->origin->result : f->result);
+    if (f->gives) {
+        returned = end_expect(c);
+    }
     f->body = check_as(c, body, returned);
     if (is_run(f)) {
         f->body->next = run_status(c, body, 0);

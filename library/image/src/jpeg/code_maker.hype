@@ -58,7 +58,7 @@ impl<A: Alloc> MadeCodes<A> {
             }
             code <<= 1
         }
-        Ok(made.move())
+        return made.move()
     }
 }
 

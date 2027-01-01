@@ -45,7 +45,7 @@ impl Reader {
         if !self.ast.errors().is_empty() {
             return None
         }
-        match self.ast.node(self.ast.root()) {
+        return match self.ast.node(self.ast.root()) {
             .Hon(value) => Some(value),
             _ => panic("the tree is `Ast.parse_hon`'s"),
         }
@@ -54,13 +54,12 @@ impl Reader {
     pub fn error(self: &mut Self, error: ManifestError) -> Result<(), OutOfMemory> {
         self.errors.push(error)?
         self.is_wrong = true
-        Ok(())
     }
 
     /// Reports that `value` is not of the form it should be.
     pub fn expected(self: &mut Self, form: Form, value: NodeId) -> Result<(), OutOfMemory> {
         let at = self.ast.span(self.text, value)
-        self.error(.Expected(form:, at:))
+        self.error(.Expected(form:, at:))?
     }
 
     pub fn text_at(self: &Self, at: Span) -> &Str {
@@ -82,7 +81,7 @@ impl Reader {
             _ => return None,
         }
         let name_at = self.ast.span(self.text, name)
-        Some(Named(name_at:, args:))
+        return Some(Named(name_at:, args:))
     }
 
     /// Whether `value` is the name `name` alone.
@@ -99,7 +98,7 @@ impl Reader {
         let is_it = self.text_at(name_at) == name &&
             args.len() == 1 &&
             !(self.ast.node(args[0]) is .Labeled(..))
-        is_it.then(|| args[0])
+        return is_it.then(|| args[0])
     }
 
     /// The field that `node` is. One with no name is reported, as not of `form`.
@@ -110,10 +109,10 @@ impl Reader {
     ) -> Result<Option<NamedField>, OutOfMemory> {
         let .Labeled(name:, value:) = self.ast.node(node) else {
             self.expected(form, node)?
-            return Ok(None)
+            return None
         }
         let name_at = self.ast.tokens().span(self.text, name)
-        Ok(Some(NamedField(name_at:, value:, field: node)))
+        return Some(NamedField(name_at:, value:, field: node))
     }
 
     /// The text of a string on one line that is text alone. A value of another form is reported.
@@ -124,15 +123,15 @@ impl Reader {
             let pieces = self.ast.list(pieces)
             mut read = String.new(self.heap)
             if pieces.is_empty() {
-                return Ok(Some(read.move()))
+                return Some(read.move())
             }
             if pieces.len() == 1 && self.ast.node(pieces[0]) == .StrText {
                 tokens.push_text(self.text, self.ast.first_token(pieces[0]), &mut read)?
-                return Ok(Some(read.move()))
+                return Some(read.move())
             }
         }
         self.expected(.Text, value)?
-        Ok(None)
+        return None
     }
 
     /// What the text `value` says by `read`. One that says nothing is reported as not of `form`.
@@ -142,11 +141,11 @@ impl Reader {
         form: Form,
         read: &fn(&Str) -> Result<Option<T>, OutOfMemory>,
     ) -> Result<Option<T>, OutOfMemory> {
-        let written = self.string(value)? else { return Ok(None) }
+        let written = self.string(value)? else { return None }
         let given = read(&written)?
         if given is None {
             self.expected(form, value)?
         }
-        Ok(given.move())
+        return given.move()
     }
 }

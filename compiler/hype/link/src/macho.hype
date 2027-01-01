@@ -191,25 +191,23 @@ impl Layout {
         let slot_addrs = (0..import_count)
             .map(|nth| BASE + slots.offset + SLOT_LEN * nth)
             .collect(heap)?
-        Ok(
-            Layout(
-                text:,
-                read_only:,
-                text_segment_size:,
-                data_const:,
-                slots:,
-                addresses:,
-                data: writable,
-                fixups:,
-                symbols:,
-                indirect:,
-                names:,
-                signature:,
-                slot_addrs: slot_addrs.move(),
-                filled: filled.move(),
-                fixups_file: fixups_file.move(),
-                symbols_files: symbols_files.move(),
-            ),
+        return Layout(
+            text:,
+            read_only:,
+            text_segment_size:,
+            data_const:,
+            slots:,
+            addresses:,
+            data: writable,
+            fixups:,
+            symbols:,
+            indirect:,
+            names:,
+            signature:,
+            slot_addrs: slot_addrs.move(),
+            filled: filled.move(),
+            fixups_file: fixups_file.move(),
+            symbols_files: symbols_files.move(),
         )
     }
 
@@ -280,7 +278,7 @@ impl Layout {
         // The file ends where the signature does, short of the page's end.
         segment.file_size = linkedit.size
         segments.push(Loaded(segment:, sections: Vec.new(heap)))?
-        Ok(segments.move())
+        return segments.move()
     }
 
     /// The load commands of an executable laid out so, in the order Apple's linker writes
@@ -341,7 +339,7 @@ impl Layout {
             commands.named(LC_LOAD_DYLIB, &[24, 0, 0, 0], *library)?
         }
         commands.linkedit(LC_CODE_SIGNATURE, self.signature)?
-        Ok(commands.move())
+        return commands.move()
     }
 }
 
@@ -412,7 +410,7 @@ pub fn link{Threads}(
     assert(file.len() == layout.signature.end())
     let DebugFile(bytes:, ..) = debug.move()
     let debug_path = String.from(heap, "${name}.dSYM/Contents/Resources/DWARF/${name}")?
-    Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_path.move()))
+    return Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_path.move())
 }
 
 test "the names of the imports fit the bits an import has for them" fn{Threads}(heap: Heap) {

@@ -18,9 +18,9 @@ use types.ownership.is_copy
 /// leaves the place.
 local fn read(lowerer: &mut Lowerer, place: Place, ty: TyId) -> Result<Operand, OutOfMemory> {
     if is_copy(lowerer.program, ty, lowerer.env)? {
-        Ok(Operand.Copy(place))
+        return Operand.Copy(place)
     } else {
-        Ok(Operand.Move(place))
+        return Operand.Move(place)
     }
 }
 
@@ -37,7 +37,7 @@ local fn named_data(lowerer: &mut Lowerer, expr: ExprId) -> Result<Place, OutOfM
         .Constant(def:, generics:) => .LendConstant(def:, args: generics),
         _ => panic("another expression names no data"),
     }
-    data_place(lowerer, lent, lowerer.ty(expr), lowerer.hir.tables.nodes[expr])
+    return data_place(lowerer, lent, lowerer.ty(expr), lowerer.hir.tables.nodes[expr])?
 }
 
 /// The operand that reads the place a place expression names, for the statement or the
@@ -54,26 +54,26 @@ local fn read_named(
             let place = lower_place(lowerer, heap, moved)?
             lowerer.builder.note_read(place, lowerer.hir.tables.nodes[moved])?
             return if is_of_data(lowerer, moved)? {
-                Ok(Operand.Copy(place))
+                Operand.Copy(place)
             } else {
-                Ok(Operand.Move(place))
+                Operand.Move(place)
             }
         },
         _ => { },
     }
     let place = lower_place(lowerer, heap, expr)?
     lowerer.builder.note_read(place, lowerer.hir.tables.nodes[expr])?
-    read(lowerer, place, lowerer.ty(expr))
+    return read(lowerer, place, lowerer.ty(expr))?
 }
 
 /// Whether an expression reads a place where it stands: a binding, a part of one, what a
 /// reference refers to, a value or a range of an array, one of them moved, or the program's data, whose
 /// name is a copy of its own where its type is not `Copy`.
 local fn is_read(lowerer: &mut Lowerer, expr: ExprId) -> Result<bool, OutOfMemory> {
-    match lowerer.hir.tables.exprs[expr] {
-        .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Slice(..) | .Move(..) => Ok(true),
-        .Global(..) | .Constant(..) => is_copy(lowerer.program, lowerer.ty(expr), lowerer.env),
-        _ => Ok(false),
+    return match lowerer.hir.tables.exprs[expr] {
+        .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Slice(..) | .Move(..) => true,
+        .Global(..) | .Constant(..) => is_copy(lowerer.program, lowerer.ty(expr), lowerer.env)?,
+        _ => false,
     }
 }
 
@@ -129,12 +129,12 @@ local fn is_written_once(lowerer: &Lowerer, expr: ExprId) -> bool {
 
 /// Whether a place is a part of what a name of the program's data is a copy of.
 local fn is_of_copied_name(lowerer: &mut Lowerer, expr: ExprId) -> Result<bool, OutOfMemory> {
-    Ok(data_named(lowerer, expr) is Some(name) && !is_read(lowerer, name)?)
+    return data_named(lowerer, expr) is Some(name) && !is_read(lowerer, name)?
 }
 
 /// Whether a place is a part of the program's data where that stands, which stays as it is.
 local fn is_of_data(lowerer: &mut Lowerer, expr: ExprId) -> Result<bool, OutOfMemory> {
-    Ok(data_named(lowerer, expr) is Some(name) && is_read(lowerer, name)?)
+    return data_named(lowerer, expr) is Some(name) && is_read(lowerer, name)?
 }
 
 /// The name of the program's data that `expr` is, or that it is a part of.
@@ -167,9 +167,9 @@ local fn operand_apart(
     expr: ExprId,
 ) -> Result<Operand, OutOfMemory> {
     if is_read(lowerer, expr)? && is_behind_loan(lowerer, expr) {
-        operand_in_temp(lowerer, heap, expr)
+        return operand_in_temp(lowerer, heap, expr)?
     } else {
-        lower_operand(lowerer, heap, expr)
+        return lower_operand(lowerer, heap, expr)?
     }
 }
 
@@ -181,7 +181,7 @@ local fn operand_in_temp(
     let ty = lowerer.ty(expr)
     let value = temp(lowerer, ty, lowerer.hir.tables.nodes[expr])?
     lowerer.lower(heap, expr, .Init(value))?
-    read(lowerer, value, ty)
+    return read(lowerer, value, ty)?
 }
 
 /// Whether evaluating the expression writes to no place: a literal, a binding, a part of
@@ -231,15 +231,13 @@ local fn is_of_other(lowerer: &Lowerer, expr: ExprId, place: ExprId) -> bool {
 /// Whether the statement or the call that writes the expression's value reads through a loan
 /// made in this body, which may be of the place the value is written to.
 local fn reads_loan(lowerer: &Lowerer, expr: ExprId) -> Result<bool, OutOfMemory> {
-    match lowerer.hir.tables.exprs[expr] {
-        .Field(..) | .Index(..) | .Deref(..) | .Move(..) => Ok(is_behind_loan(lowerer, expr)),
+    return match lowerer.hir.tables.exprs[expr] {
+        .Field(..) | .Index(..) | .Deref(..) | .Move(..) => is_behind_loan(lowerer, expr),
         // What a call is given a reference to, it reads until it has given its result.
         .Call(args:, ..) =>
-            lowerer.hir.tables.lists.get(args).iter().try_any(|arg| lends(lowerer, *arg)),
-        .CallFn(callee:, args:) => Ok(
-            lends(lowerer, callee)? ||
-                lowerer.hir.tables.lists.get(args).iter().try_any(|arg| lends(lowerer, *arg))?,
-        ),
+            lowerer.hir.tables.lists.get(args).iter().try_any(|arg| lends(lowerer, *arg))?,
+        .CallFn(callee:, args:) => lends(lowerer, callee)? ||
+            lowerer.hir.tables.lists.get(args).iter().try_any(|arg| lends(lowerer, *arg))?,
         .Unary(operand: value, ..) |
         .Convert(value:, ..) |
         .Len(value) |
@@ -247,27 +245,27 @@ local fn reads_loan(lowerer: &Lowerer, expr: ExprId) -> Result<bool, OutOfMemory
         .Unsize(value) |
         .Unmark(value) |
         .Implementation(value) |
-        .Pointer(value) => Ok(is_behind_loan(lowerer, value)),
-        .Binary(lhs:, rhs:, ..) => Ok(is_behind_loan(lowerer, lhs) || is_behind_loan(lowerer, rhs)),
-        .MulAdd(floats) => Ok(floats.iter().any(|float| is_behind_loan(lowerer, *float))),
+        .Pointer(value) => is_behind_loan(lowerer, value),
+        .Binary(lhs:, rhs:, ..) => is_behind_loan(lowerer, lhs) || is_behind_loan(lowerer, rhs),
+        .MulAdd(floats) => floats.iter().any(|float| is_behind_loan(lowerer, *float)),
         // What it refers to is not read, only the reference that leads there.
         .Ref(place:, ..) => {
             mut place = place
             loop {
                 place = match lowerer.hir.tables.exprs[place] {
                     .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
-                    .Deref(reference) => return Ok(is_behind_loan(lowerer, reference)),
-                    _ => return Ok(false),
+                    .Deref(reference) => return is_behind_loan(lowerer, reference),
+                    _ => return false,
                 }
             }
         },
-        _ => Ok(false),
+        _ => false,
     }
 }
 
 /// Whether an argument is read through a loan or may hold one.
 fn lends(lowerer: &Lowerer, arg: ExprId) -> Result<bool, OutOfMemory> {
-    Ok(region_count(lowerer.program, lowerer.ty(arg))? > 0 || is_behind_loan(lowerer, arg))
+    return region_count(lowerer.program, lowerer.ty(arg))? > 0 || is_behind_loan(lowerer, arg)
 }
 
 /// Whether a place is behind a reference made in this body, and so behind a loan that lasts
@@ -312,7 +310,7 @@ local fn push_operands(
             break
         }
     }
-    push_values(lowerer, heap, count, early, expr)
+    push_values(lowerer, heap, count, early, expr)?
 }
 
 local fn push_values(
@@ -372,7 +370,6 @@ local fn push_values(
         lowerer.lent_late.truncate(first_late)
     }
     lowerer.builder.resume_reads(outer)
-    Ok(())
 }
 
 /// Whether one of the `count` operands is lent of a place that is put off, in the binding that `read` is in too.
@@ -394,7 +391,7 @@ local fn operand_pair(
     push_operands(lowerer, heap, 2, |nth| [lhs, rhs][nth])?
     let pair = [lowerer.operand_stack[mark], lowerer.operand_stack[mark + 1]]
     lowerer.operand_stack.truncate(mark)
-    Ok(pair)
+    return pair
 }
 
 /// The place of the program's data of the type `ty` that `lent` refers to.
@@ -407,7 +404,7 @@ local fn data_place(
     let ty = lowerer.lent_ty(ty)?
     let place = temp(lowerer, ty, node)?
     lowerer.builder.push(place, lent, node)?
-    lowerer.builder.part(place, .Deref)
+    return lowerer.builder.part(place, .Deref)?
 }
 
 /// The value of an expression as an operand, read where it is or from a local of its own.
@@ -416,12 +413,12 @@ local fn lower_operand(
     heap: Heap,
     expr: ExprId,
 ) -> Result<Operand, OutOfMemory> {
-    match lowerer.hir.tables.exprs[expr] {
-        .Literal(value) => Ok(.Const(value)),
+    return match lowerer.hir.tables.exprs[expr] {
+        .Literal(value) => .Const(value),
         _ => if is_read(lowerer, expr)? {
-            read_named(lowerer, heap, expr)
+            read_named(lowerer, heap, expr)?
         } else {
-            operand_in_temp(lowerer, heap, expr)
+            operand_in_temp(lowerer, heap, expr)?
         },
     }
 }

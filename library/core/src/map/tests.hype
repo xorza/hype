@@ -22,7 +22,7 @@ unsafe impl Alloc for &Counted {
             fail OutOfMemory()
         }
         self.asked.add(size).drop()
-        self.heap.alloc(size, align)
+        return self.heap.alloc(size, align)?
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {

@@ -116,7 +116,6 @@ pub fn generics(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             _ => { },
         }
     }
-    Ok(())
 }
 
 /// Reads a list of generic parameters, the next of the run that starts at `start`, each
@@ -191,7 +190,6 @@ fn generic_list(
             GenericParam(name: symbol, kind:, node:, origin: .Written, held: NOT_HELD),
         )?
     }
-    Ok(())
 }
 
 /// Reads the markers of a type parameter, the next of the program's: `@must_close` and
@@ -223,7 +221,7 @@ fn param_markers(
         }
         declarations.exact_params.push(ExactParam(param:, at:))?
     }
-    Ok(marks)
+    return marks
 }
 
 /// Reads the marker of `def`, an associated type of a trait: it takes `@unsized` alone.
@@ -239,7 +237,6 @@ fn assoc_markers(
             resolver.program.traits.unsized_assocs.insert(def)?.drop()
         }
     }
-    Ok(())
 }
 
 /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
@@ -271,10 +268,10 @@ fn value_param_ty(resolver: &mut Resolver, node: NodeId, of: ParamsOf) -> Result
         None
     }
     match builtin {
-        Some(.Number(.Int(ty))) if !is_lent => return Ok(.Int(ty)),
+        Some(.Number(.Int(ty))) if !is_lent => return .Int(ty),
         Some(.StrTy) if is_lent => {
             if of == .Fn {
-                return Ok(.Text)
+                return .Text
             }
             fail .Reported(resolver.error(.Resolve(.TextParam(at)))?)
         },

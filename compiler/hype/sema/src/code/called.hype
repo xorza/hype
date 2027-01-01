@@ -1,6 +1,7 @@
 //! What a call does, where the body of its function may stand for it.
 
 use code.Code
+use code.form.{Holds, expr_of, held_by}
 use code.reads.{Read, Uses, is_taken_for_another}
 use code.unstated.{OpenNumber, Unstated, unstated}
 use hir.{BindingId, ExprId}
@@ -13,6 +14,8 @@ use syntax.token.TokenId
 /// A call whose function gives the value that its body ends with.
 export struct Called {
     export def: DefId,
+    /// Where its body ends with a `return` or a `?`, which the call has no use for.
+    export given: Option<Given>,
     /// Of each parameter, in their order.
     export args: Vec<Argument>,
     /// The places that the body gives away by ending with them. One written with no `.move()` takes it anywhere else.
@@ -24,6 +27,10 @@ export struct Called {
     /// Whether `Self` is the same type in the body as where the call is.
     export is_of_one_type: bool,
 }
+
+/// What a body ends with, and the value that is all of what the function returns.
+@derive(Copy)
+export struct Given { export statement: NodeId, export value: NodeId }
 
 /// How a value that is written is given, which nothing says but its place: that before the dot of a method.
 @derive(Copy, Eq)
@@ -60,39 +67,41 @@ export fn called(code: &Code, node: NodeId) -> Result<Option<Called>, OutOfMemor
     for expr in hir.tables.exprs.ids() {
         if hir.tables.nodes[expr] == node && hir.tables.exprs[expr] is .Call(..) {
             if found is Some(_) {
-                return Ok(None)
+                return None
             }
             found = Some(expr)
         }
     }
-    let (def:, given:) = match hir.tables.exprs[(found else { return Ok(None) })] {
+    let (def:, given:) = match hir.tables.exprs[(found else { return None })] {
         .Call(callee:, args:, ..) => (def: callee, given: hir.tables.lists.get(args)),
-        _ => return Ok(None),
+        _ => return None,
     }
     // Another's names what is its own, and may be another with its next release.
     if !code.is_of_package(def) {
-        return Ok(None)
+        return None
     }
     match program.defs[def].parent {
         .Module => { },
         // One that a trait gives is another for each type.
         .Impl(block) if program.defs.impls[block].of is .Ty(..) => { },
-        _ => return Ok(None),
+        _ => return None,
     }
     let .Fn(asyncness: .Plain, safety: .Safe, linkage: .Own, body: Some(body), ..) = program.sources
         .ast(program.def_file(def))
-        .node(program.defs[def].node) else { return Ok(None) }
-    let of = Code.of(program, def)? else { return Ok(None) }
+        .node(program.defs[def].node) else { return None }
+    let of = Code.of(program, def)? else { return None }
     if !of.is_whole() {
-        return Ok(None)
+        return None
     }
+    let End(expr: end, given: taken) = (end_of(&of, body) else { return None })
     mut ends = Vec<ExprId>.new(program.heap)
-    push_ends(&of, of.body.hir.root, &mut ends)?
-    if leaves(&of) ||
-            is_kept(&of)? ||
+    push_ends(&of, end, &mut ends)?
+    if leaves(&of, end) ||
+            // It would live on where the value is a part of another.
+            of.lends_ended(end)? ||
             asks_a_bound(&of) ||
             ends.iter().any(|one| is_made_of(&of, *one)) {
-        return Ok(None)
+        return None
     }
     mut moved = Vec<NodeId>.new(program.heap)
     for end in &ends {
@@ -100,31 +109,33 @@ export fn called(code: &Code, node: NodeId) -> Result<Option<Called>, OutOfMemor
             moved.push(of.body.hir.tables.nodes[*end])?
         }
     }
-    let Unstated(numbers:, is_placed:) = unstated(&of, body)?
+    let Unstated(numbers:, is_placed:) = unstated(
+        &of,
+        if taken is Some(taken) { taken.value } else { body },
+    )?
     if is_placed {
-        return Ok(None)
+        return None
     }
     // Those for its effects come after what is written.
     let count = (0..of.body.hir.param_count)
         .filter(|nth| of.body.hir.tables.bindings[BindingId.new(*nth)].role is .Named | .Made)
         .count()
-    let written = written(code, node, count)? else { return Ok(None) }
+    let written = written(code, node, count)? else { return None }
     mut args = Vec<Argument>.new(program.heap)
     for nth in 0..written.len() {
-        args.push((argument(code, &of, nth, written[nth], given[nth])? else { return Ok(None) }))?
+        args.push((argument(code, &of, nth, written[nth], given[nth])? else { return None }))?
     }
     let is_of_one_type = program.defs[def].parent == program.defs[code.def].parent &&
         !is_generic(program, def)
-    Ok(
-        Some(
-            Called(
-                def:,
-                args: args.move(),
-                moved: moved.move(),
-                numbers: numbers.move(),
-                bound: &of.body.hir.tables.binding_tokens,
-                is_of_one_type:,
-            ),
+    return Some(
+        Called(
+            def:,
+            given: taken,
+            args: args.move(),
+            moved: moved.move(),
+            numbers: numbers.move(),
+            bound: &of.body.hir.tables.binding_tokens,
+            is_of_one_type:,
         ),
     )
 }
@@ -134,19 +145,19 @@ fn written(code: &Code, node: NodeId, count: usize) -> Result<Option<Vec<NodeId>
     let ast = code.ast()
     let (callee:, args:) = match ast.node(node) {
         .Call(callee:, args:, ..) => (callee:, args: ast.list(args)),
-        _ => return Ok(None),
+        _ => return None,
     }
     mut written = Vec<NodeId>.new(code.program.heap)
     if args.len() < count {
         match ast.node(callee) {
             .Field(base:, ..) => written.push(base)?,
-            _ => return Ok(None),
+            _ => return None,
         }
     }
     for arg in args {
         written.push(*arg)?
     }
-    Ok(if written.len() == count { Some(written.move()) } else { None })
+    return if written.len() == count { Some(written.move()) } else { None }
 }
 
 /// `given`, which is written at `node`, for the parameter `nth` of the body `of`.
@@ -160,7 +171,7 @@ fn argument(
     let hir = &code.body.hir
     // It would end as the block does, and not after the call.
     if code.lends_ended(given)? {
-        return Ok(None)
+        return None
     }
     let binding = BindingId.new(nth)
     let param = of.body.hir.tables.bindings[binding]
@@ -178,21 +189,19 @@ fn argument(
         (read_at.exprs.is_empty() || read_at.may_be(moved)?)
     // What a `let` refers to is there after it.
     if !is_free && code.refers_to_made(given)? {
-        return Ok(None)
+        return None
     }
-    Ok(
-        Some(
-            Argument(
-                token: of.body.hir.tables.binding_tokens[nth],
-                ty: hir.tables.tys[given],
-                mutability: param.mutability,
-                node:,
-                meant: meant(code, node, given),
-                numbers: numbers.move(),
-                is_taken_for_another:,
-                reads: read_at.reads()?,
-                is_free:,
-            ),
+    return Some(
+        Argument(
+            token: of.body.hir.tables.binding_tokens[nth],
+            ty: hir.tables.tys[given],
+            mutability: param.mutability,
+            node:,
+            meant: meant(code, node, given),
+            numbers: numbers.move(),
+            is_taken_for_another:,
+            reads: read_at.reads()?,
+            is_free:,
         ),
     )
 }
@@ -215,11 +224,38 @@ fn meant(code: &Code, node: NodeId, given: ExprId) -> Meant {
     }
 }
 
-/// Whether a body is left before its end, and not only a closure in it.
-fn leaves(code: &Code) -> bool {
+/// What a body has the value of.
+@derive(Copy)
+struct End { expr: ExprId, given: Option<Given> }
+
+/// That of `body`. `None` where it is the value or the error of a `Result`, which only a function makes one of.
+fn end_of(code: &Code, body: NodeId) -> Option<End> {
+    let hir = &code.body.hir
+    let ast = code.ast()
+    let .Block(tail: Some(tail), ..) = hir.tables.exprs[hir.root] else {
+        return Some(End(expr: hir.root, given: None))
+    }
+    let .Block(statements) = ast.node(body) else { return None }
+    let statement = *ast.list(statements).last()?
+    let (expr:, value:) = match hir.tables.exprs[tail], ast.node(ast.unwrapped(statement)) {
+        .Return(Some(expr)), .Return(Some(value)) => (expr:, value:),
+        _, _ => (expr: tail, value: statement),
+    }
+    if held_by(code.program, hir.tables.tys[expr]) is Some(Holds(of: .ResultTy, ..)) {
+        let tried = ast.unwrapped(value)
+        let .Try(value) = ast.node(tried) else { return None }
+        let is_whole = expr_of(code, tried) is None
+        return is_whole.then(|| End(expr:, given: Some(Given(statement:, value:))))
+    }
+    let given = (value != statement).then(|| Given(statement:, value:))
+    return Some(End(expr:, given:))
+}
+
+/// Whether a body is left before its `end`, and not only a closure in it.
+fn leaves(code: &Code, end: ExprId) -> bool {
     let hir = &code.body.hir
     hir.tables.exprs.ids().any(|expr| {
-        if !(hir.tables.exprs[expr] is .Return(_)) {
+        if !(hir.tables.exprs[expr] is .Return(_)) || hir.tables.exprs[expr] == .Return(Some(end)) {
             return false
         }
         mut child = expr
@@ -253,14 +289,6 @@ fn asks_a_bound(code: &Code) -> bool {
     })
 }
 
-/// Whether something ends by a destructor once a body has its value, which would live on where that is a part of another.
-fn is_kept(code: &Code) -> Result<bool, OutOfMemory> {
-    match code.body.hir.tables.exprs[code.body.hir.root] {
-        .Block(tail: Some(tail), ..) => code.lends_ended(tail),
-        _ => Ok(false),
-    }
-}
-
 /// Pushes the expressions that `expr` has the value of one of.
 fn push_ends(code: &Code, expr: ExprId, out: &mut Vec<ExprId>) -> Result<(), OutOfMemory> {
     let hir = &code.body.hir
@@ -275,7 +303,6 @@ fn push_ends(code: &Code, expr: ExprId, out: &mut Vec<ExprId>) -> Result<(), Out
         },
         _ => out.push(expr)?,
     }
-    Ok(())
 }
 
 /// Whether `expr`, which a body ends with, is made of the value written there because it is returned.

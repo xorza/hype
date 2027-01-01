@@ -20,7 +20,6 @@ use types.subst.{is_concrete, subst}
 pub fn fill(program: &mut Program, ty: TyId, env: &Run) -> Result<(), OutOfMemory> {
     mut open = Vec<TyId>.new(program.heap)
     let _ = fill_in(program, ty, env, &mut open)?
-    Ok(())
 }
 
 /// How a walk of what a type holds by value ended.
@@ -41,13 +40,13 @@ fn fill_in(
 ) -> Result<FillEnd, OutOfMemory> {
     match program.types[ty] {
         .Adt(..) | .Tuple(_) | .Closure(..) => { },
-        .ArrayTy(elem:, ..) | .Slice(elem) => return fill_in(program, elem, env, open),
-        _ => return Ok(.Filled),
+        .ArrayTy(elem:, ..) | .Slice(elem) => return fill_in(program, elem, env, open)?,
+        _ => return .Filled,
     }
     match program.layouts.get_in(&program.types, ty, env) {
         .Not => { },
         .Held(fields:, lies:) => {
-            let .Filling(depth:, ..) = lies else { return Ok(.Filled) }
+            let .Filling(depth:, ..) = lies else { return .Filled }
             // A value that a field of it needs, or of what it holds, needs it.
             let is_needed = program.comptimes.has_begun_after(depth)
             if is_needed {
@@ -59,19 +58,19 @@ fn fill_in(
                 let lies = Lies.Filling(depth:, is_broken: true)
                 program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))?
             }
-            return Ok(.Filled)
+            return .Filled
         },
-        .Unknown | .Derived => return Ok(.Filled),
+        .Unknown | .Derived => return .Filled,
     }
     // The body of a generic function hands on a value of one, and each instance has its fields.
     if waits_for_args(program, ty) {
         program.layouts.set(&program.types, ty, env, .Derived)?
-        return Ok(.Filled)
+        return .Filled
     }
     let fields = field_tys(program, ty, env)?
     let fields = fields.move() else {
         program.layouts.set(&program.types, ty, env, .Unknown)?
-        return Ok(.Filled)
+        return .Filled
     }
     let fields = program.layouts.push_fields(&fields)?
     let lies = Lies.Filling(depth: program.comptimes.depth(), is_broken: false)
@@ -104,7 +103,7 @@ fn fill_in(
         Lies.Open
     }
     program.layouts.set(&program.types, ty, env, .Held(fields:, lies:))?
-    Ok(end)
+    return end
 }
 
 /// The types of the fields of a struct, an enum, a tuple or a closure where the bounds `env` hold, or `None`
@@ -116,8 +115,8 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Result<Option<Vec<Ty
             fill_closure_met(program, ty)?
             // One that captures nothing holds `()`.
             return match program.types[captures(program, ty)] {
-                .Tuple(_) => field_tys(program, captures(program, ty), env),
-                _ => Ok(Some(Vec.new(program.heap))),
+                .Tuple(_) => field_tys(program, captures(program, ty), env)?,
+                _ => Some(Vec.new(program.heap)),
             }
         },
         .Tuple(fields) => {
@@ -125,15 +124,15 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Result<Option<Vec<Ty
             for field in &program.types.tuples[fields] {
                 found.push(field.ty)?
             }
-            return Ok(Some(found.move()))
+            return Some(found.move())
         },
         _ => panic("only a struct, an enum, a tuple and a closure have fields"),
     }
     // One too large is told of where it is written or made.
     if program.types.facts(ty).is_too_large() {
-        return Ok(None)
+        return None
     }
-    let fields = held_fields(program, ty)? else { return Ok(None) }
+    let fields = held_fields(program, ty)? else { return None }
     // To find one may compute a value, which fills types of its own.
     mut found = Vec<TyId>.new(program.heap)
     let are_concrete = program.types.args_facts(args).is_concrete()
@@ -155,7 +154,7 @@ fn field_tys(program: &mut Program, ty: TyId, env: &Run) -> Result<Option<Vec<Ty
             },
         )?
     }
-    Ok(Some(found.move()))
+    return Some(found.move())
 }
 
 /// How many structs and enums may hold one another by value where an impl gives one of them: past it, they
@@ -192,10 +191,10 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> Result<bool, OutOfMemor
             if !is_reported {
                 program.report(.Instance(.HoldsItself(ty:, at:)))?.drop()
             }
-            return Ok(true)
+            return true
         }
     }
-    Ok(false)
+    return false
 }
 
 /// Whether the fields of `ty`, a type [`fill`] has met, or of one it holds by value, are an error where the
@@ -269,13 +268,13 @@ test "a type has its fields and how it lies once a body holds it" fn(heap: Heap)
 @when(test)
 fn state(program: &Program, ty: TyId, env: &Run) -> Result<String, OutOfMemory> {
     let fields = match program.layouts.get_in(&program.types, ty, env) {
-        .Not => return String.from(program.heap, "not"),
-        .Unknown => return String.from(program.heap, "unknown"),
-        .Derived => return String.from(program.heap, "derived"),
-        .Held(lies: .Open | .Filling(..), ..) => return String.from(program.heap, "open"),
-        .Held(lies: .Nowhere, ..) => return String.from(program.heap, "nowhere"),
-        .Held(lies: .TooLarge, ..) => return String.from(program.heap, "too large"),
-        .Held(lies: .Broken, ..) => return String.from(program.heap, "broken"),
+        .Not => return String.from(program.heap, "not")?,
+        .Unknown => return String.from(program.heap, "unknown")?,
+        .Derived => return String.from(program.heap, "derived")?,
+        .Held(lies: .Open | .Filling(..), ..) => return String.from(program.heap, "open")?,
+        .Held(lies: .Nowhere, ..) => return String.from(program.heap, "nowhere")?,
+        .Held(lies: .TooLarge, ..) => return String.from(program.heap, "too large")?,
+        .Held(lies: .Broken, ..) => return String.from(program.heap, "broken")?,
         .Held(fields:, lies: .At(_)) => fields,
     }
     let laid = program.layouts.laid(ty) else { panic("it is laid out") }
@@ -283,5 +282,5 @@ fn state(program: &Program, ty: TyId, env: &Run) -> Result<String, OutOfMemory> 
     for nth in 0..fields.len() {
         text.append(" ${program.layouts.offset(laid, nth)}")?
     }
-    Ok(text.move())
+    return text.move()
 }

@@ -62,16 +62,14 @@ fn first(format: Format) -> Stage {
 
 impl<A: Alloc> Stream<A> {
     pub fn new(alloc: A, format: Format) -> Result<Stream<A>, OutOfMemory> {
-        Ok(
-            Stream(
-                format:,
-                stage: first(format),
-                held: Held.new(alloc)?,
-                inflate: Inflate.new(alloc)?,
-                crc: Crc32.new(),
-                adler: Adler32.new(),
-                len: 0,
-            ),
+        return Stream(
+            format:,
+            stage: first(format),
+            held: Held.new(alloc)?,
+            inflate: Inflate.new(alloc)?,
+            crc: Crc32.new(),
+            adler: Adler32.new(),
+            len: 0,
         )
     }
 
@@ -100,7 +98,7 @@ impl<A: Alloc> Stages for Stream<A> {
             match self.stage {
                 Stage.ZlibHead => {
                     if !self.held.hold(input, read, 2)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     let head = u32.from(u16.from_be(&[self.held.byte(0), self.held.byte(1)]))
                     // Deflate with a history of 32 KiB at the most.
@@ -115,7 +113,7 @@ impl<A: Alloc> Stages for Stream<A> {
                 },
                 Stage.GzipHead => {
                     if !self.held.hold(input, read, 4)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     let flags = self.held.byte(3)
                     if self.held.number_at(0, 3) != MAGIC || flags & UNKNOWN != 0 {
@@ -126,7 +124,7 @@ impl<A: Alloc> Stages for Stream<A> {
                 },
                 Stage.GzipTime(flags) => {
                     if !self.held.hold(input, read, 6)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.crc.add(self.held.first(6))
                     self.stage = .GzipMore(flags)
@@ -145,7 +143,7 @@ impl<A: Alloc> Stages for Stream<A> {
                 },
                 Stage.GzipExtraLen(flags) => {
                     if !self.held.hold(input, read, 2)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.crc.add(self.held.first(2))
                     self.stage = .GzipExtra(flags:, left: usize.from(self.held.number_at(0, 2)))
@@ -156,7 +154,7 @@ impl<A: Alloc> Stages for Stream<A> {
                     *read += len
                     if len < left {
                         self.stage = .GzipExtra(flags:, left: left - len)
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.stage = .GzipMore(flags)
                 },
@@ -165,7 +163,7 @@ impl<A: Alloc> Stages for Stream<A> {
                     let end = rest.position(&0) else {
                         self.crc.add(rest)
                         *read = input.len()
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.crc.add(&rest[..=end])
                     *read += end + 1
@@ -173,7 +171,7 @@ impl<A: Alloc> Stages for Stream<A> {
                 },
                 Stage.GzipSum(flags) => {
                     if !self.held.hold(input, read, 2)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     if self.held.number_at(0, 2) != u64.from(self.crc.finish() & 0xffff) {
                         fail .WrongChecksum
@@ -207,7 +205,7 @@ impl<A: Alloc> Stages for Stream<A> {
                     *place = place.moved(at)
                     let stop = stop?
                     if !(stop is Stop.End) {
-                        return Ok(stop)
+                        return stop
                     }
                     self.stage = match self.format {
                         Format.Raw => .End,
@@ -217,7 +215,7 @@ impl<A: Alloc> Stages for Stream<A> {
                 },
                 Stage.Adler => {
                     if !self.held.hold(input, read, 4)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     // Alone of all numbers here its highest byte comes first.
                     mut sum = 0_u32
@@ -231,7 +229,7 @@ impl<A: Alloc> Stages for Stream<A> {
                 },
                 Stage.Crc => {
                     if !self.held.hold(input, read, 4)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     if self.held.number_at(0, 4) != u64.from(self.crc.finish()) {
                         fail .WrongChecksum
@@ -240,14 +238,14 @@ impl<A: Alloc> Stages for Stream<A> {
                 },
                 Stage.Len => {
                     if !self.held.hold(input, read, 4)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     if self.held.number_at(0, 4) != u64.from(self.len) {
                         fail .WrongChecksum
                     }
                     self.stage = .End
                 },
-                Stage.End => return Ok(.End),
+                Stage.End => return .End,
             }
         }
     }
@@ -257,6 +255,6 @@ impl<A: Alloc> Stages for Stream<A> {
     }
 
     fn len_stated(self: &Self) -> Option<u64> {
-        None
+        return None
     }
 }

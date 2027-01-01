@@ -195,16 +195,14 @@ impl Bits {
 
 impl<A: Alloc> Lzma<A> {
     pub fn new(alloc: A) -> Result<Lzma<A>, OutOfMemory> {
-        Ok(
-            Lzma(
-                odds: Vec.filled(alloc, LITERALS + 16 * LITERAL_COUNT, EVEN)?,
-                bits: Bits(range: 0, code: 0, at: 0),
-                state: 0,
-                distances: [0, 0, 0, 0],
-                before_bits: 0,
-                literal_mask: 0,
-                step_mask: 0,
-            ),
+        return Lzma(
+            odds: Vec.filled(alloc, LITERALS + 16 * LITERAL_COUNT, EVEN)?,
+            bits: Bits(range: 0, code: 0, at: 0),
+            state: 0,
+            distances: [0, 0, 0, 0],
+            before_bits: 0,
+            literal_mask: 0,
+            step_mask: 0,
         )
     }
 
@@ -350,6 +348,6 @@ impl<A: Alloc> Lzma<A> {
         self.bits = bits
         self.state = state
         self.distances = distances
-        Some(place.moved(at))
+        return Some(place.moved(at))
     }
 }

@@ -99,7 +99,7 @@ impl Plan {
             steps.push(planner.step(steps.len())?)?
         }
         let Planner(moves:, ..) = planner.move()
-        Ok(Plan(steps: steps.move(), moves: moves.move()))
+        return Plan(steps: steps.move(), moves: moves.move())
     }
 
     pub fn step(self: &Self, at: usize) -> Step {
@@ -120,12 +120,12 @@ impl Planner {
         found: Found,
     ) -> Result<usize, OutOfMemory> {
         if self.known.get(&pair) is Some(at) {
-            return Ok(*at)
+            return *at
         }
         let at = self.planned.len()
         self.planned.push(Planned(pair:, held:, found:))?
         self.known.insert(pair, at)?
-        Ok(at)
+        return at
     }
 
     fn step(self: &mut Self, at: usize) -> Result<Step, ReadError> {
@@ -133,7 +133,7 @@ impl Planner {
         let from = self.was.nodes[was]
         let to = self.now.nodes[now]
         let held = Some(at)
-        Ok(match (from:, to:) {
+        return match (from:, to:) {
             (from: .Maybe(a), to: .Maybe(b)) =>
                 .Maybe(self.step_of(Pair(was: a, now: b), held, .Itself)?),
             (from: _, to: .Maybe(b)) => .Always(self.step_of(Pair(was:, now: b), held, .Itself)?),
@@ -151,7 +151,7 @@ impl Planner {
             (from: .Variants(start: a, len:), to: .Variants(start: b, len: count)) =>
                 .Variants(start: self.members(at, a, len, b, count)?, len:),
             _ => fail self.other_type(at, from.form(), to.form()),
-        })
+        }
     }
 
     fn other_type(self: &Self, at: usize, was: Form, now: Form) -> ReadError {
@@ -193,7 +193,7 @@ impl Planner {
             let step = self.step_of(pair, Some(at), .Member(now + place))?
             self.moves[start + found].to = Some(Target(place:, step:))
         }
-        Ok(start)
+        return start
     }
 
     /// The place of the member `name` among those that were there. None was there without a name.
@@ -206,7 +206,7 @@ impl Planner {
                 return Some(at)
             }
         }
-        None
+        return None
     }
 }
 

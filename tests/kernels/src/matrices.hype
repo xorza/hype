@@ -13,7 +13,7 @@ pub fn product(heap: Heap, a: &[f64], b: &[f64], n: usize) -> Result<Vec<f64>, O
             }
         }
     }
-    Ok(out.move())
+    return out.move()
 }
 
 /// A matrix of the numbers from `first` on.
@@ -22,7 +22,7 @@ pub fn counted(heap: Heap, n: usize, first: usize) -> Result<Vec<f64>, OutOfMemo
     for nth in 0..n * n {
         out.push(f64.from(u32.from(first + nth)))?
     }
-    Ok(out.move())
+    return out.move()
 }
 
 test "a product is the sums of the products of rows and columns" fn(heap: Heap) {

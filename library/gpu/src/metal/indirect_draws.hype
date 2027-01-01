@@ -184,19 +184,19 @@ impl IndirectDraws {
         let found = self.rooms.iter().position(|room| !room.is_used && room.count >= count)
         if found is Some(at) {
             self.rooms[at].is_used = true
-            return Ok(self.rooms[at].commands)
+            return self.rooms[at].commands
         }
         let count = 1_u32 << (32 - (max(count, ROOM_MIN) - 1).leading_zeros())
         self.rooms.reserve(1)?
         let commands = unsafe { new_commands(driver, count)? }
         self.rooms.push(Room(commands:, count:, is_used: true))?
-        Ok(commands)
+        return commands
     }
 
     /// The encoder of what goes before the pass.
     unsafe fn encoder(self: &mut Self, driver: &MetalDriver) -> Result<Id, GpuError> {
         if self.open is Some(open) {
-            return Ok(open.encoder)
+            return open.encoder
         }
         let methods = &driver.methods
         let (device:, commands:) = (device: &methods.device, commands: &methods.commands)
@@ -246,18 +246,18 @@ impl IndirectDraws {
                 driver.list_state,
             )
             self.open = Some(Open(buffer:, encoder:))
-            Ok(encoder)
+            return encoder
         }
     }
 
     /// Ends what goes before the pass, and gives it, if there is any.
     pub unsafe fn finish(self: &mut Self, driver: &MetalDriver) -> Option<Id> {
         unsafe { self.close(driver) }
-        self.take_finished()
+        return self.take_finished()
     }
 
     pub fn take_finished(self: &mut Self) -> Option<Id> {
-        mem.replace(&mut self.finished, None)
+        return mem.replace(&mut self.finished, None)
     }
 
     pub unsafe fn close(self: &mut Self, driver: &MetalDriver) {
@@ -290,9 +290,9 @@ pub unsafe fn draw_list(
     write: fn(ListRoot) -> Option<u64>,
 ) -> Result<(), GpuError> {
     let ListPlaces(draws:, count:, count_max:) = list
-    let pass = commands.pass() else { return Ok(()) }
+    let pass = commands.pass() else { return }
     if count_max == 0 {
-        return Ok(())
+        return
     }
     let methods = &driver.methods
     unsafe {
@@ -318,7 +318,7 @@ pub unsafe fn draw_list(
             index_size:,
         )
         // Where there is no memory, the recording knows.
-        let address = write(root) else { return Ok(()) }
+        let address = write(root) else { return }
         let (encoding:, drawing:) = (encoding: &methods.commands, drawing: &methods.pass)
         (encoding.setAddress_atIndex_.call)(
             commands.indirect.arguments,
@@ -332,7 +332,6 @@ pub unsafe fn draw_list(
         let execute = drawing.executeCommandsInBuffer_indirectBuffer_
         (execute.call)(pass, execute.name, room, address + RANGE_AT)
     }
-    Ok(())
 }
 
 /// Where `ListRoot.range` is.
@@ -384,6 +383,6 @@ unsafe fn new_commands(driver: &MetalDriver, count: u32) -> Result<Id, GpuError>
             metal.MTLResourceStorageModePrivate | metal.MTLResourceHazardTrackingModeUntracked,
         )
         objc_release(info)
-        metal_memory.keep(driver, commands)
+        return metal_memory.keep(driver, commands)?
     }
 }

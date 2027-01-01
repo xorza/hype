@@ -43,11 +43,11 @@ impl CaseTest {
         left: &mut Duration,
     ) -> Result<TestEnd, OutOfMemory> {
         let case = match self.alone(heap) {
-            Ok(Some(alone)) => return self.smaller(heap, alone.move(), left),
+            Ok(Some(alone)) => return self.smaller(heap, alone.move(), left)?,
             Ok(None) => FailedCase.Unsteady,
             Err(cause) => .NotFound(cause),
         }
-        Ok(TestEnd.Ran(outcome: first.move(), case: Some(case)))
+        return TestEnd.Ran(outcome: first.move(), case: Some(case))
     }
 
     /// Makes the case smaller that fails `alone`.
@@ -72,7 +72,7 @@ impl CaseTest {
         *left = if taken < *left { *left - taken } else { Duration(ns: 0) }
         let Tries(least:, is_cut:, ..) = tries.move()
         let case = FailedCase.Found(nth:, count: self.count, end:, is_cut:)
-        Ok(TestEnd.Ran(outcome: least.move(), case: Some(case)))
+        return TestEnd.Ran(outcome: least.move(), case: Some(case))
     }
 
     /// The first case that fails, how it ends alone and how long that takes. `None` where it passes there.
@@ -91,13 +91,11 @@ impl CaseTest {
         let start = Clock.now()
         let outcome = self.start(heap, low, end)?.to_end()?
         let took = Clock.now() - start
-        Ok(
-            if outcome.is_passed() {
-                None
-            } else {
-                Some(Alone(nth: low, outcome: outcome.move(), took:))
-            },
-        )
+        return if outcome.is_passed() {
+            None
+        } else {
+            Some(Alone(nth: low, outcome: outcome.move(), took:))
+        }
     }
 
     /// Starts the cases from `first` to the one before `end`.
@@ -113,7 +111,7 @@ impl CaseTest {
             String.from(heap, "${end}")?,
         ]
         let args = [self.name, &words[0], &words[1], &words[2]]
-        Run.start(heap, self.place, &args, &[])
+        return Run.start(heap, self.place, &args, &[])?
     }
 }
 
@@ -164,12 +162,12 @@ impl Tries {
         mut numbers = Numbers.of_case(heap, self.test.seed, nth)?
         match self.run(heap, &[numbers.copy(heap)?]) {
             .Fails(_) => { },
-            .Passes => return Ok(.NotRepeated),
-            .Stopped(why) => return Ok(.Stopped(why)),
+            .Passes => return .NotRepeated,
+            .Stopped(why) => return .Stopped(why),
         }
-        match CaseSearch.run(heap, &mut numbers, width, |tried| Ok(self.run(heap, tried))) {
-            Ok(_) => Ok(.Least),
-            Err(why) => Ok(.Stopped(why)),
+        return match CaseSearch.run(heap, &mut numbers, width, |tried| Ok(self.run(heap, tried))) {
+            Ok(_) => .Least,
+            Err(why) => .Stopped(why),
         }
     }
 
@@ -242,19 +240,19 @@ impl Tries {
             }
         }
         if stops(now) is Some(why) {
-            return Ok(.Stopped(why))
+            return .Stopped(why)
         }
         mut run = Run.start(heap, self.test.place, &[self.test.name, "numbers"], &input)?
         loop {
             let asked = min(now + Duration.from_ms(ASKED_MS), min(self.until, own_end))
             match run.move().read(Some(asked))? {
-                .Ended(outcome) => return Ok(.Ended(outcome.move())),
+                .Ended(outcome) => return .Ended(outcome.move()),
                 .Late(same) => run = same.move(),
             }
             now = Clock.now()
             if stops(now) is Some(why) {
                 run.move().stop()
-                return Ok(.Stopped(why))
+                return .Stopped(why)
             }
         }
     }
@@ -289,7 +287,7 @@ fn word(input: &[u8], at: usize) -> u64 {
 /// The first number of the values of a try, where it has one.
 @when(test)
 fn first_number(command: &Command) -> Option<u64> {
-    match command.streams {
+    return match command.streams {
         .Read(input) => (word(input, 0) > 0).then(|| word(input, 1)),
         _ => panic("it is read"),
     }
@@ -311,10 +309,10 @@ fn scripted(
         }
         return match script {
             .NotStarted => fail .NoSpace,
-            .Hangs => Ok(ChildScript(ended: None)),
-            .Other => exited(4),
-            .Loops if !is_high => Ok(ChildScript(ended: None)),
-            .Steady | .Loops | .Unsteady | .Lost => exited(if is_high { 3 } else { 0 }),
+            .Hangs => ChildScript(ended: None),
+            .Other => exited(4)?,
+            .Loops if !is_high => ChildScript(ended: None),
+            .Steady | .Loops | .Unsteady | .Lost => exited(if is_high { 3 } else { 0 })?,
         }
     }
     if script == .Lost && started == 2 {
@@ -325,7 +323,7 @@ fn scripted(
     let end = u64.parse(command.args[3]) catch _ { panic("a number") }
     let is_there = first <= 37 && 37 < end
     let is_steady = end - first > 1 || script != .Unsteady
-    exited(if is_there && is_steady { 3 } else { 0 })
+    return exited(if is_there && is_steady { 3 } else { 0 })?
 }
 
 @when(test)
@@ -343,7 +341,7 @@ impl Script for CaseRuns {
             let number = first_number(command) else 0
             self.least.lock(|least| *least = min(*least, number))
         }
-        Ok(does)
+        return does
     }
 }
 
@@ -416,7 +414,7 @@ impl Script for Statuses {
         }
         let ended = if number == 3 { None } else { Some(Ended.Exited(u32.wrapping_from(number))) }
         // The second ends after the first where both run, so what it ends has begun.
-        Ok(ChildScript(ended:, after: if number == 1 { 1 } else { 0 }))
+        return ChildScript(ended:, after: if number == 1 { 1 } else { 0 })
     }
 }
 

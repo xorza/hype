@@ -1,0 +1,28 @@
+//- package.hon
+Package(
+    name: "corpus.returns",
+)
+//- src/main.hype
+@derive(Copy)
+enum Bad { Low }
+enum Worse { Bad(bad: Bad) }
+impl From<Bad> for Worse { fn from(bad: Bad) -> Worse { Worse.Bad(bad) } }
+
+@cold
+fn found(x: i32) -> Result<i32, Bad> {
+    if x < 0 { fail .Low }
+    return x
+}
+
+// Nothing is taken apart that is the whole result: of a call, of a place that is copied, and of one that is moved.
+fn called(x: i32) -> Result<i32, Bad> { return found(x)? }
+fn copied(x: i32) -> Result<i32, Bad> {
+    let first = found(x)
+    return first?
+}
+fn moved(of: Result<Worse, Worse>) -> Result<Worse, Worse> { return of.move()? }
+
+// The error of this is made into another.
+fn converted(x: i32) -> Result<i32, Worse> { return found(x)? }
+
+fn main() { }

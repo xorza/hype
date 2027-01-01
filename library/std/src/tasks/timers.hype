@@ -73,7 +73,7 @@ impl Timers {
     }
 
     pub fn first(self: &Self) -> Option<*mut Timer> {
-        self.first
+        return self.first
     }
 
     /// The time of the first, or `NEVER`.

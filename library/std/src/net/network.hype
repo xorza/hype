@@ -169,24 +169,24 @@ impl<A: Alloc> Network<A> {
         for known in &mut self.names {
             if known.name.as_str().eq_ignoring_ascii_case(plain) {
                 known.ips = ips
-                return Ok(())
+                return
             }
         }
-        self.names.push(Name(name: String.from(self.alloc, plain)?, ips:))
+        self.names.push(Name(name: String.from(self.alloc, plain)?, ips:))?
     }
 
     pub fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
         if Ip.parse(name) is Ok(ip) {
-            return Ok(Vec.from(heap, [ip])?)
+            return Vec.from(heap, [ip])?
         }
         let plain = name.strip_suffix(".") else name
         for known in &self.names {
             if known.name.as_str().eq_ignoring_ascii_case(plain) {
-                return Ok(Vec.from_slice(heap, known.ips.as_slice())?)
+                return Vec.from_slice(heap, known.ips.as_slice())?
             }
         }
         if is_local(name) {
-            return Ok(Vec.from(heap, LOCAL)?)
+            return Vec.from(heap, LOCAL)?
         }
         fail .NameNotFound
     }
@@ -212,7 +212,7 @@ impl<A: Alloc> Network<A> {
 
     /// Makes room for one more to be sent, beside the end of what each stream writes and the end of the stream.
     fn make_room(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.sent.reserve(1 + 2 * (self.sockets.len() + 1))
+        self.sent.reserve(1 + 2 * (self.sockets.len() + 1))?
     }
 
     fn open(self: &mut Self, kind: Kind<A>) -> Result<usize, OutOfMemory> {
@@ -222,23 +222,23 @@ impl<A: Alloc> Network<A> {
         for nth in 0..self.sockets.len() {
             if self.sockets[nth] is None {
                 self.sockets[nth] = socket.move()
-                return Ok(nth)
+                return nth
             }
         }
         self.sockets.push(socket.move())?
-        Ok(self.sockets.len() - 1)
+        return self.sockets.len() - 1
     }
 
     pub fn listen(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, false)?
         let socket = self.open(.Listener(place: .Port(address), waiting: Deque.new(self.alloc)))?
-        Ok(Bound(socket:, address:))
+        return Bound(socket:, address:)
     }
 
     pub fn bind(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, true)?
         let socket = self.open(.Messages(address:, inbox: Vec.new(self.alloc)))?
-        Ok(Bound(socket:, address:))
+        return Bound(socket:, address:)
     }
 
     pub fn listen_at(self: &mut Self, path: &Str) -> Result<usize, NetError> {
@@ -249,7 +249,7 @@ impl<A: Alloc> Network<A> {
         if self.listener_of(&place) is Some(_) {
             fail .AddressInUse
         }
-        Ok(self.open(.Listener(place: place.move(), waiting: Deque.new(self.alloc)))?)
+        return self.open(.Listener(place: place.move(), waiting: Deque.new(self.alloc)))?
     }
 
     /// The address with a port of its own where it names none, unless it is taken.
@@ -258,12 +258,12 @@ impl<A: Alloc> Network<A> {
             if self.is_taken(at, is_of_messages) {
                 fail .AddressInUse
             }
-            return Ok(at)
+            return at
         }
         for _ in FREE_PORT_MIN..=0xffff_u16 {
             let address = Address(ip: at.ip, port: self.next_port())
             if !self.is_taken(address, is_of_messages) {
-                return Ok(address)
+                return address
             }
         }
         fail .AddressInUse
@@ -303,7 +303,7 @@ impl<A: Alloc> Network<A> {
                 return Some(nth)
             }
         }
-        None
+        return None
     }
 
     /// Asks for a connection to an address, which `connected` tells of.
@@ -311,10 +311,10 @@ impl<A: Alloc> Network<A> {
         for late in &self.late {
             if late.ip == to.ip {
                 let at_ns = if late.after_ns == NEVER { NEVER } else { now + late.after_ns }
-                return self.open(.Asked(to: .Port(to), at_ns:))
+                return self.open(.Asked(to: .Port(to), at_ns:))?
             }
         }
-        self.ask(.Port(to))
+        return self.ask(.Port(to))?
     }
 
     /// Has an address answer who asks for a connection after so long each time, or `NEVER`.
@@ -323,10 +323,10 @@ impl<A: Alloc> Network<A> {
         for late in &mut self.late {
             if late.ip == ip {
                 late.after_ns = after_ns
-                return Ok(())
+                return
             }
         }
-        self.late.push(Late(ip:, after_ns:))
+        self.late.push(Late(ip:, after_ns:))?
     }
 
     @when(test)
@@ -344,20 +344,20 @@ impl<A: Alloc> Network<A> {
         if RawAddress.at_path(path) is None {
             fail .BadPath
         }
-        Ok(self.ask(.Path(String.from(self.alloc, path)?))?)
+        return self.ask(.Path(String.from(self.alloc, path)?))?
     }
 
     fn ask(self: &mut Self, to: Place<A>) -> Result<usize, OutOfMemory> {
         let socket = self.open(.Asked(to: to.move(), at_ns: NEVER))?
         self.sent.push(.Asked(socket))?
-        Ok(socket)
+        return socket
     }
 
     /// Whether the connection is there that a socket asked for, which it is an end of from then on.
     pub fn connected(self: &mut Self, near: usize, now: i64) -> Result<Answer<()>, NetError> {
         let alloc = self.alloc
         let (is_of_path:, peer:, listener:) = match &self.socket(near).kind {
-            .Asked(at_ns:, ..) if *at_ns > now => return Ok(.NotBefore(*at_ns)),
+            .Asked(at_ns:, ..) if *at_ns > now => return .NotBefore(*at_ns),
             .Asked(to:, ..) => {
                 let to = match to {
                     .Port(to) => Place.Port(*to),
@@ -392,7 +392,7 @@ impl<A: Alloc> Network<A> {
         stream.peer = Some(far)
         self.socket(near).kind = .Stream(stream.move())
         self.tell(listener)
-        Ok(.Done(()))
+        return .Done(())
     }
 
     pub fn fail_accepts(self: &mut Self, errors: &[NetError]) -> Result<(), OutOfMemory> {
@@ -400,7 +400,6 @@ impl<A: Alloc> Network<A> {
         for error in errors {
             self.accept_errors.push_back(*error)?
         }
-        Ok(())
     }
 
     pub fn accept(self: &mut Self, listener: usize) -> Result<Answer<Accepted>, NetError> {
@@ -414,7 +413,7 @@ impl<A: Alloc> Network<A> {
             },
             _ => panic("it takes connections"),
         }
-        Ok(answer.move())
+        return answer.move()
     }
 
     pub fn read(
@@ -428,19 +427,19 @@ impl<A: Alloc> Network<A> {
             fail .Reset
         }
         if into.is_empty() {
-            return Ok(.Done(0))
+            return .Done(0)
         }
         let peer = stream.peer
-        let first = stream.pieces.first() else { return Ok(.NotBefore(NEVER)) }
+        let first = stream.pieces.first() else { return .NotBefore(NEVER) }
         if first.at_ns > now {
-            return Ok(.NotBefore(first.at_ns))
+            return .NotBefore(first.at_ns)
         }
         let count = stream.take(into, now)
         // There is room for so many more.
         if count > 0 && peer is Some(peer) {
             self.tell(peer)
         }
-        Ok(.Done(count))
+        return .Done(count)
     }
 
     /// Takes the first of the bytes, as many as there is room for, and gives how many: one at least where there
@@ -456,7 +455,7 @@ impl<A: Alloc> Network<A> {
             fail .Reset
         }
         if bytes.is_empty() {
-            return Ok(.Done(0))
+            return .Done(0)
         }
         let peer = stream.peer else {
             // Until it is known here that nobody reads them, so many are taken as there was room for.
@@ -469,14 +468,14 @@ impl<A: Alloc> Network<A> {
             }
             let count = min(bytes.len(), UNREAD_MAX - stream.lost_count)
             stream.lost_count += count
-            return Ok(if count > 0 { Answer.Done(count) } else { Answer.NotBefore(told_ns) })
+            return if count > 0 { Answer.Done(count) } else { Answer.NotBefore(told_ns) }
         }
         self.make_room()?
         let sent_count = self.sent.len()
         let far = self.stream(peer)
         let count = min(bytes.len(), UNREAD_MAX - far.unread.len())
         if count == 0 {
-            return Ok(.NotBefore(NEVER))
+            return .NotBefore(NEVER)
         }
         far.make_room(sent_count + 1)?
         far.unread.reserve(count)?
@@ -484,7 +483,7 @@ impl<A: Alloc> Network<A> {
             far.unread.push_back(*byte)?
         }
         self.sent.push(.Piece(to: peer, holds: .Bytes(count:, is_split: false)))?
-        Ok(.Done(count))
+        return .Done(count)
     }
 
     pub fn finish(self: &mut Self, socket: usize) {
@@ -518,7 +517,6 @@ impl<A: Alloc> Network<A> {
                 break
             }
         }
-        Ok(())
     }
 
     pub fn receive(
@@ -531,10 +529,10 @@ impl<A: Alloc> Network<A> {
             panic("it receives messages")
         }
         if inbox.is_empty() {
-            return Ok(.NotBefore(NEVER))
+            return .NotBefore(NEVER)
         }
         if inbox[0].at_ns > now {
-            return Ok(.NotBefore(inbox[0].at_ns))
+            return .NotBefore(inbox[0].at_ns)
         }
         let message = inbox.remove(0)
         let count = message.bytes.len()
@@ -542,7 +540,7 @@ impl<A: Alloc> Network<A> {
             fail .TooLong
         }
         into[..count].copy_from(&message.bytes)
-        Ok(.Done(Received(count:, from: message.from)))
+        return .Done(Received(count:, from: message.from))
     }
 
     pub fn close(self: &mut Self, socket: usize) {
@@ -679,7 +677,7 @@ impl<A: Alloc> Network<A> {
 }
 
 fn kind_of<A: Alloc>(socket: &Option<Box<Socket<A>, A>>) -> Option<&Kind<A>> {
-    match socket {
+    return match socket {
         Some(socket) => Some(&socket.kind),
         None => None,
     }
@@ -702,12 +700,12 @@ impl<A: Alloc> Stream<A> {
             lost_count: 0,
         )
         stream.make_room(0)?
-        Ok(stream.move())
+        return stream.move()
     }
 
     /// Makes room for so many pieces, each of which chance may split, beside the end of what the other end writes and its own.
     fn make_room(self: &mut Self, count: usize) -> Result<(), OutOfMemory> {
-        self.pieces.reserve(2 * count + 2)
+        self.pieces.reserve(2 * count + 2)?
     }
 
     /// Puts a piece back that was the first.

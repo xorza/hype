@@ -38,7 +38,7 @@ pub unsafe fn start_words() -> Result<*mut usize, OutOfMemory> {
     comptime if target.os == .Windows {
         unsafe { windows.fill_start(words) }?
     }
-    Ok(words)
+    return words
 }
 
 /// Which of the words the program starts with is what, after the number of arguments.

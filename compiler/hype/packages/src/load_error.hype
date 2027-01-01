@@ -82,15 +82,16 @@ impl LoadError {
     /// ends the line, so each is [`Untrusted`].
     /// `OutOfMemory` where it is that, which has no place, or where there is none for what tells of it.
     export fn report(self: Self, heap: Heap) -> Result<Report, OutOfMemory> {
-        match self.move() {
+        return match self.move() {
             .OutOfMemory => fail OutOfMemory(),
-            .Manifest(report) => Ok(report.move()),
-            .Io(path:, cause:) => Report.of_path(heap, path.move(), String.from(heap, "${cause}")?),
+            .Manifest(report) => report.move(),
+            .Io(path:, cause:) =>
+                Report.of_path(heap, path.move(), String.from(heap, "${cause}")?)?,
             .TooLarge(path) => Report.of_path(
                 heap,
                 path.move(),
                 String.from(heap, "the file is 4 GiB or larger")?,
-            ),
+            )?,
             .OldName(path) => Report.of_path(
                 heap,
                 path.move(),
@@ -98,14 +99,14 @@ impl LoadError {
                     heap,
                     "a manifest is a `package.hon` or a `workspace.hon`, as `Package(name: \"mona.game\")` or `Workspace(members: (game: \"game\"))`",
                 )?,
-            ),
+            )?,
             .Name(path) =>
-                Report.of_path(heap, path.move(), String.from(heap, "the name is not UTF-8")?),
+                Report.of_path(heap, path.move(), String.from(heap, "the name is not UTF-8")?)?,
             .TooDeep(path) => Report.of_path(
                 heap,
                 path.move(),
                 String.from(heap, "folders are nested too deep")?,
-            ),
+            )?,
             .Link(path) => Report.of_path(
                 heap,
                 path.move(),
@@ -113,7 +114,7 @@ impl LoadError {
                     heap,
                     "this is a link, and a module has one path: what two packages share is a package of its own",
                 )?,
-            ),
+            )?,
             .Cycle(manifest:, folders:) => {
                 mut message = String.from(heap, "the package depends on itself: ")?
                 for nth in 0..folders.len() {
@@ -126,47 +127,47 @@ impl LoadError {
                         "${Untrusted(text: if folder.is_empty() { "." } else { folder })}",
                     )?
                 }
-                Report.of_path(heap, manifest.move(), message.move())
+                Report.of_path(heap, manifest.move(), message.move())?
             },
             .StrayMember(workspace:, member:) => {
                 let message = String.from(
                     heap,
                     "the member `${Untrusted.of(&member)}` is behind a link, or in a workspace of its own",
                 )?
-                Report.of_path(heap, workspace.move(), message.move())
+                Report.of_path(heap, workspace.move(), message.move())?
             },
             .NoProgram(workspace) => Report.of_path(
                 heap,
                 workspace.move(),
                 String.from(heap, "no member has a `src/main.hype`")?,
-            ),
+            )?,
             .SeveralPrograms(workspace:, programs:) => {
                 mut message = String.from(heap, "several members have a program: ")?
                 list(&programs, &mut message)?
                 message.append(": the command takes the folder of one")?
-                Report.of_path(heap, workspace.move(), message.move())
+                Report.of_path(heap, workspace.move(), message.move())?
             },
             .SameExecutable(workspace:, name:, first:, second:) => {
                 let message = String.from(
                     heap,
                     "the executables of `${Untrusted.of(&first)}` and `${Untrusted.of(&second)}` are both `${Untrusted.of(&name)}`: an `executable` in the manifest of one names it another way",
                 )?
-                Report.of_path(heap, workspace.move(), message.move())
+                Report.of_path(heap, workspace.move(), message.move())?
             },
             .Conflict(root:, conflict:) =>
-                Report.of_path(heap, root.move(), String.from(heap, "${conflict}")?),
+                Report.of_path(heap, root.move(), String.from(heap, "${conflict}")?)?,
             .Changed(path:, folder:) => {
                 let message = String.from(
                     heap,
                     "this is not what was fetched: without the folder `${Untrusted.of(&folder)}` it is fetched again",
                 )?
-                Report.of_path(heap, path.move(), message.move())
+                Report.of_path(heap, path.move(), message.move())?
             },
             .WrittenSince(path) => Report.of_path(
                 heap,
                 path.move(),
                 String.from(heap, "another program wrote the file, which is left as it is")?,
-            ),
+            )?,
             .Release(by:, repository:, at:, cause:) => {
                 mut message = String.from(heap, "`${Untrusted.of(&repository)}` ")?
                 if at is Some(at) {
@@ -175,12 +176,12 @@ impl LoadError {
                 message.append("${cause}")?
                 mut report = Report.of_path(heap, by.move(), message.move())?
                 cause.remark(heap, &mut report)?
-                Ok(report.move())
+                report.move()
             },
             .Edit(path:, cause:) => {
                 mut report = Report.of_path(heap, path.move(), String.from(heap, "${cause}")?)?
                 cause.remark(heap, &mut report)?
-                Ok(report.move())
+                report.move()
             },
             .NoGit => Report.nowhere(
                 heap,
@@ -188,18 +189,18 @@ impl LoadError {
                     heap,
                     "no `git` in the folders of `PATH`: a package of a repository is fetched by it",
                 )?,
-            ),
+            )?,
             .NoCache(error) => Report.nowhere(
                 heap,
                 String.from(
                     heap,
                     "`HYPE_CACHE` is not set and ${error}, so the cache has no place",
                 )?,
-            ),
+            )?,
             .Variable(name) => Report.nowhere(
                 heap,
                 String.from(heap, "the variable `${Untrusted.of(&name)}` is not UTF-8")?,
-            ),
+            )?,
             .NoFiles(path) => Report.of_path(
                 heap,
                 path.move(),
@@ -207,12 +208,12 @@ impl LoadError {
                     heap,
                     "a line `//- ` with a path in the current folder is to start each file",
                 )?,
-            ),
+            )?,
             .CacheLimit(path) => Report.of_path(
                 heap,
                 path.move(),
                 String.from(heap, "this holds no limit: `hype cache --limit 5GB` writes it anew")?,
-            ),
+            )?,
         }
     }
 }
@@ -223,7 +224,6 @@ fn list(names: &[String], message: &mut String) -> Result<(), OutOfMemory> {
         message.append(if nth == 0 { "" } else { ", " })?
         message.append("`${Untrusted.of(&names[nth])}`")?
     }
-    Ok(())
 }
 
 /// Everything wrong in a manifest or a workspace's file.
@@ -241,13 +241,13 @@ pub fn broken(
     for error in errors {
         report.add(error.diagnostic(heap, file)?)?
     }
-    Ok(report.move())
+    return report.move()
 }
 
 /// What was asked of the file or the folder `path`, with the path where it was not done.
 export fn of_path<T>(heap: Heap, path: &Str, answer: Result<T, IoError>) -> Result<T, LoadError> {
-    match answer.move() {
-        Ok(value) => Ok(value.move()),
+    return match answer.move() {
+        Ok(value) => value.move(),
         Err(cause) => fail LoadError.of_io(String.from(heap, path)?, cause),
     }
 }
@@ -258,7 +258,7 @@ fn texts(heap: Heap, all: &[&Str]) -> Result<Vec<String>, OutOfMemory> {
     for one in all {
         texts.push(String.from(heap, *one)?)?
     }
-    Ok(texts.move())
+    return texts.move()
 }
 
 test "each error prints as a line, and below it what it leaves out" fn(heap: Heap) {

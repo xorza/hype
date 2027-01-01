@@ -53,7 +53,7 @@ pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
     }
     unsafe { CFRelease(session) }
     let windows: Box<dyn Windows> = Box.new(heap, in_pool(|| unsafe { new_session(heap) })?)?
-    Ok(windows.move())
+    return windows.move()
 }
 
 /// Calls `run`, and lets go of what methods gave meanwhile without being asked to make it.
@@ -65,7 +65,7 @@ pub fn in_pool<T>(run: fn() -> T) -> T {
 }
 
 unsafe fn new_session(heap: Heap) -> Result<MacWindows, OutOfMemory> {
-    Ok(unsafe {
+    return unsafe {
         let methods = AppKitMethods.load()
         view.make_classes()
         let shared = methods.application.sharedApplication
@@ -120,7 +120,7 @@ unsafe fn new_session(heap: Heap) -> Result<MacWindows, OutOfMemory> {
         let windows = MacWindows(state:)
         start_application(heap, &methods, application, (*state).delegate)?
         windows.move()
-    })
+    }
 }
 
 unsafe fn start_application(
@@ -143,7 +143,6 @@ unsafe fn start_application(
         let finish = methods.application.finishLaunching
         (finish.call)(application, finish.name)
     }
-    Ok(())
 }
 
 /// Another thread raised the alarm.
@@ -218,7 +217,7 @@ unsafe fn wait(state: *mut State) {
 impl MacWindows {
     unsafe fn new_window(self: &mut Self, options: WindowOptions) -> Result<WindowId, OutOfMemory> {
         let state = self.state
-        Ok(unsafe {
+        return unsafe {
             let heap = (*state).heap
             let methods = (*state).methods
             let of = &methods.window
@@ -307,7 +306,7 @@ impl MacWindows {
             let news = (*state).inbox.news_mut(id)
             news.open(news.pixels, scale)
             id
-        })
+        }
     }
 
     /// One whose methods find the session, and that hears of the pointer.
@@ -386,7 +385,6 @@ impl Windows for MacWindows {
             (*state).listener = None
             (*state).inbox.check()?
         }
-        Ok(())
     }
 
     fn stop(self: &mut Self) {
@@ -398,18 +396,17 @@ impl Windows for MacWindows {
     }
 
     fn has(self: &Self, _feature: Feature) -> Result<bool, OutOfMemory> {
-        Ok(true)
+        return true
     }
 
     fn monitors(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
         let state = self.state
-        in_pool(|| Ok(unsafe { monitors.list(heap, &(*state).methods)? }))
+        return in_pool(|| Ok(unsafe { monitors.list(heap, &(*state).methods)? }))?
     }
 
     fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
         let state = self.state
         in_pool(|| unsafe { clipboard.set(&(*state).methods, text) })
-        Ok(())
     }
 
     fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -419,8 +416,7 @@ impl Windows for MacWindows {
                 let text = clipboard.text((*state).heap, &(*state).methods)?
                 (*state).inbox.events.push(.ClipboardRead(text.move()))
             }
-            Ok(())
-        })
+        })?
     }
 
     fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -436,8 +432,7 @@ impl Windows for MacWindows {
                     }
                 }
             }
-            Ok(())
-        })
+        })?
     }
 
     fn open(self: &mut Self, options: WindowOptions) -> Result<WindowId, DesktopError> {
@@ -446,7 +441,7 @@ impl Windows for MacWindows {
             self.close(id)
             fail .OutOfMemory
         }
-        Ok(id)
+        return id
     }
 
     fn close(self: &mut Self, window: WindowId) {
@@ -493,7 +488,6 @@ impl Windows for MacWindows {
             (set.call)((*state).window(window).window, set.name, title)
             objc_release(title)
         })
-        Ok(())
     }
 
     fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor) {
@@ -542,7 +536,7 @@ impl Windows for MacWindows {
 
     fn monitor(self: &Self, window: WindowId) -> Option<MonitorId> {
         let state = self.state
-        in_pool(|| unsafe {
+        return in_pool(|| unsafe {
             let methods = &(*state).methods
             let asked = methods.window.screen
             let screen = (asked.call)((*state).window(window).window, asked.name)
@@ -568,7 +562,6 @@ impl Windows for MacWindows {
             wish.on = monitor
         }
         in_pool(|| unsafe { State.grant(state, window) })
-        Ok(())
     }
 
     fn leave_fullscreen(self: &mut Self, window: WindowId) {
@@ -600,7 +593,7 @@ impl Windows for MacWindows {
                 let frame = (*state).window_mut(window)
                 // Many programs say it with each picture.
                 if &frame.text_area is Some(kept) && area is Some(area) && kept.is_of(area) {
-                    return Ok(())
+                    return
                 }
                 let area = match area {
                     Some(area) => KeptArea.new(heap, area)?,
@@ -618,8 +611,7 @@ impl Windows for MacWindows {
                     (*state).composition.end(window, &mut (*state).inbox.events)
                 }
             }
-            Ok(())
-        })
+        })?
     }
 
     fn ask_files(
@@ -640,8 +632,7 @@ impl Windows for MacWindows {
                 let panel = file_panel.show(&(*state).methods, handle, view, dialog)
                 (*state).window_mut(window).panel = Some(panel)
             }
-            Ok(())
-        })
+        })?
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {

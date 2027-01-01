@@ -39,13 +39,13 @@ impl KxGroup {
                 return Some(*group)
             }
         }
-        None
+        return None
     }
 
     /// As `of`, for TLS 1.2, which has no group with a post-quantum half.
     pub fn of_tls12(name: NamedGroup) -> Option<KxGroup> {
         let group = KxGroup.of(name)?
-        if group == .X25519MlKem768 { None } else { Some(group) }
+        return if group == .X25519MlKem768 { None } else { Some(group) }
     }
 
     /// The groups that are preferred have a lower one. A hybrid group comes before any other, and P-384 before those that are
@@ -68,14 +68,14 @@ impl KxGroup {
         peer_pub_key: &[u8],
     ) -> Result<(pub_key: Vec<u8, A>, secret: SecretBlock), Error> {
         let curve = match self {
-            .X25519MlKem768 => return start_and_complete_hybrid(alloc, peer_pub_key),
+            .X25519MlKem768 => return start_and_complete_hybrid(alloc, peer_pub_key)?,
             .X25519 => Curve.X25519,
             .Secp256r1 => .P256,
             .Secp384r1 => .P384,
         }
         let key = ecdh.PrivateKey.generate{Random}(curve)
         let secret = agree(&key, peer_pub_key)?
-        Ok((pub_key: Vec.from_slice(alloc, key.public_key().as_bytes())?, secret: secret.move()))
+        return (pub_key: Vec.from_slice(alloc, key.public_key().as_bytes())?, secret: secret.move())
     }
 
     /// Start a key exchange. This will prepare an ephemeral secret key of the supported group, and a corresponding public
@@ -87,16 +87,14 @@ impl KxGroup {
         let generate = |curve: Curve| ActiveKeyExchange.Ecdh(
             ecdh.PrivateKey.generate{Random}(curve),
         )
-        match self {
-            .X25519MlKem768 => Ok(
-                .Hybrid(
-                    post_quantum: Box.new(alloc, DecapsulationKey.generate{Random}())?,
-                    classical: ecdh.PrivateKey.generate{Random}(.X25519),
-                ),
+        return match self {
+            .X25519MlKem768 => .Hybrid(
+                post_quantum: Box.new(alloc, DecapsulationKey.generate{Random}())?,
+                classical: ecdh.PrivateKey.generate{Random}(.X25519),
             ),
-            .X25519 => Ok(generate(.X25519)),
-            .Secp256r1 => Ok(generate(.P256)),
-            .Secp384r1 => Ok(generate(.P384)),
+            .X25519 => generate(.X25519),
+            .Secp256r1 => generate(.P256),
+            .Secp384r1 => generate(.P384),
         }
     }
 }
@@ -111,12 +109,12 @@ pub enum ActiveKeyExchange<A: Alloc = Heap> {
 impl<A: Alloc> ActiveKeyExchange<A> {
     /// The public key being used: what the other side is sent.
     pub fn pub_key(self: &Self, alloc: A) -> Result<Vec<u8, A>, OutOfMemory> {
-        match self {
-            .Ecdh(key) => Vec.from_slice(alloc, key.public_key().as_bytes()),
+        return match self {
+            .Ecdh(key) => Vec.from_slice(alloc, key.public_key().as_bytes())?,
             .Hybrid(post_quantum:, classical:) => {
                 mut share = Vec.from_slice(alloc, &post_quantum.encapsulation_key().bytes())?
                 share.push_all(classical.public_key().as_bytes())?
-                Ok(share.move())
+                share.move()
             },
         }
     }
@@ -138,7 +136,7 @@ impl<A: Alloc> ActiveKeyExchange<A> {
     /// There is no requirement for a hybrid scheme (or any other!) to return `Some()` here, but it offers an optimization
     /// for a server that knows no hybrid one: it takes this share, and needs no `HelloRetryRequest`.
     pub fn hybrid_component(self: &Self) -> Option<(group: KxGroup, pub_key: &[u8])> {
-        match self {
+        return match self {
             .Ecdh(_) => None,
             .Hybrid(classical:, ..) =>
                 Some((group: .X25519, pub_key: classical.public_key().as_bytes())),
@@ -150,8 +148,8 @@ impl<A: Alloc> ActiveKeyExchange<A> {
     /// This is an error where the peer's public key is invalid, such as one of a length that is not the group's or that is no
     /// point of the curve.
     pub fn complete(self: &Self, peer_pub_key: &[u8]) -> Result<SecretBlock, Error> {
-        match self {
-            .Ecdh(key) => agree(key, peer_pub_key),
+        return match self {
+            .Ecdh(key) => agree(key, peer_pub_key)?,
             .Hybrid(post_quantum:, classical:) => {
                 if peer_pub_key.len() != mlkem.CIPHERTEXT_SIZE + X25519_LEN {
                     fail .PeerMisbehaved(.InvalidKeyShare)
@@ -159,7 +157,7 @@ impl<A: Alloc> ActiveKeyExchange<A> {
                 mut ciphertext = Array<u8, mlkem.CIPHERTEXT_SIZE>.filled(0)
                 ciphertext.as_mut_slice().copy_from(&peer_pub_key[..mlkem.CIPHERTEXT_SIZE])
                 let classical = agree(classical, &peer_pub_key[mlkem.CIPHERTEXT_SIZE..])?
-                Ok(joined(&post_quantum.decapsulate(&ciphertext), &classical))
+                joined(&post_quantum.decapsulate(&ciphertext), &classical)
             },
         }
     }
@@ -169,9 +167,9 @@ impl<A: Alloc> ActiveKeyExchange<A> {
         self: &Self,
         peer_pub_key: &[u8],
     ) -> Result<SecretBlock, Error> {
-        match self {
+        return match self {
             .Ecdh(_) => unreachable(),
-            .Hybrid(classical:, ..) => agree(classical, peer_pub_key),
+            .Hybrid(classical:, ..) => agree(classical, peer_pub_key)?,
         }
     }
 }
@@ -193,7 +191,7 @@ fn start_and_complete_hybrid<A: Alloc>{Random}(
     let secret = joined(&shared_key, &agreed)
     mut pub_key = Vec.from_slice(alloc, &ciphertext)?
     pub_key.push_all(classical.public_key().as_bytes())?
-    Ok((pub_key: pub_key.move(), secret: secret.move()))
+    return (pub_key: pub_key.move(), secret: secret.move())
 }
 
 fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result<SecretBlock, Error> {
@@ -201,7 +199,7 @@ fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result<SecretBlock, Error> {
         fail .PeerMisbehaved(.InvalidKeyShare)
     }
     let secret = key.ecdh(&peer) else { fail .PeerMisbehaved(.InvalidKeyShare) }
-    Ok(SecretBlock.from_slice(secret.as_bytes()))
+    return SecretBlock.from_slice(secret.as_bytes())
 }
 
 /// The secret of both, that of ML-KEM first.
@@ -277,5 +275,5 @@ fn theirs_of{Random}(
     sent.push_all(key.public_key().as_bytes())?
     let agreed = key.ecdh(&peer) else { panic("it gives no secret") }
     secret.push_all(agreed.as_bytes())?
-    Ok((share: sent.move(), secret: secret.move()))
+    return (share: sent.move(), secret: secret.move())
 }

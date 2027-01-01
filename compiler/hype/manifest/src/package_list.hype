@@ -25,7 +25,7 @@ impl Written for PackageList {
             .ArrayLiteral(items) => ast.list(items),
             _ => {
                 reader.expected(.Packages, value)?
-                return Ok(None)
+                return None
             },
         }
         mut list = PackageList(names: Vec.new(reader.heap), at: ast.span(text, value))
@@ -40,7 +40,7 @@ impl Written for PackageList {
                 list.names.push(Listed(name: name.move(), at:))?
             }
         }
-        Ok(Some(list.move()))
+        return Some(list.move())
     }
 }
 
@@ -52,6 +52,6 @@ impl PackageList {
                 return Some(listed.at)
             }
         }
-        None
+        return None
     }
 }

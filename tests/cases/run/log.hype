@@ -70,7 +70,6 @@ fn kept{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(
         "${log.has(Level.Info, "served")} ${log.has(Level.Debug, "served")} ${log.has(Level.Info, "serve")}",
     )
-    Ok(())
 }
 
 /// Prints what was logged with no times, each of which is held to be of now.
@@ -87,7 +86,6 @@ fn told{Clock, Out}(heap: Heap, text: &Str, from: Time) -> Result<(), OutOfMemor
         assert(time.ends_with('Z'))
         Out.print(rest)
     }
-    Ok(())
 }
 
 /// A form of the program's own.
@@ -155,10 +153,9 @@ fn file{Clock, Fs, Out, Threads}(heap: Heap) -> Result<(), IoError> {
     let text = Fs.read_text(heap, path)?
     Fs.remove(path)?
     Out.print(text.as_str())
-    Ok(())
 }
 
 fn main{Clock, Fs, Log, Out, Threads}(heap: Heap) -> Result<(), IoError> {
     kept(heap)?
-    file(heap)
+    file(heap)?
 }

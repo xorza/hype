@@ -80,7 +80,7 @@ impl Lives {
             for (block:, value:) in found {
                 give(block.index(), *value)
             }
-        })
+        })?
     }
 
     /// The values given in another block that a block holds as it begins.
@@ -127,7 +127,6 @@ impl Lives {
             }
         }
         self.reach[value.index()] = reach
-        Ok(())
     }
 }
 

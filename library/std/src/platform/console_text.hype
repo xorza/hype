@@ -40,7 +40,7 @@ local fn read_console_text(
     }
     let is_ended = units[len - 1] == CTRL_Z
     let given = &units[..if is_ended { len - 1 } else { len }]
-    Ok(write_characters(given, into))
+    return write_characters(given, into)
 }
 
 /// Writes the characters of `units` as UTF-8 to `into`, which has room for three bytes of each, and gives how many bytes they are.
@@ -73,7 +73,7 @@ fn some_units(
     loop {
         let len = read_units(into)?
         if len > 0 {
-            return Ok(len)
+            return len
         }
     }
 }
@@ -102,7 +102,9 @@ local fn give_units(
         }
         at = end
     }
-    if len > 0 { give(&units[..len]) } else { Ok(()) }
+    if len > 0 {
+        give(&units[..len])?
+    }
 }
 
 pub fn is_first(unit: u16) -> bool {
@@ -124,14 +126,14 @@ fn read_script(script: &[u16], room: usize, expected: &Str, asked: usize) {
         if first_asked is None {
             // The wait that Ctrl-C cuts short.
             first_asked = Some(into.len())
-            return Ok(0)
+            return 0
         }
         let count = min(into.len(), script.len() - given)
         for at in 0..count {
             into[at] = script[given + at]
         }
         given += count
-        Ok(count)
+        return count
     })
     assert(len == Ok(expected.len()))
     assert(first_asked == Some(asked))
@@ -180,7 +182,6 @@ test "a console is given whole characters, and U+FFFD for what is none" fn(heap:
         give_units(bytes, |units| {
             all.push_all(units)?
             lens.push(units.len())?
-            Ok(())
         }) catch _ { panic("nothing fails") }
         (units: all.move(), lens: lens.move())
     }

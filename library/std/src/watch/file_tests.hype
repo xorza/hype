@@ -25,7 +25,6 @@ async fn expect{Clock, Tasks, Watches}(
         Err(why) => String.from(heap, why)?,
     }
     assert(told.as_str() == wanted)
-    Ok(())
 }
 
 /// Holds that nothing is told for a while.
@@ -38,7 +37,6 @@ async fn expect_nothing{Clock, Tasks, Watches}(
         Ok(changes) => assert(text_of(heap, &changes)?.as_str() == ""),
         Err(why) => assert(why == .TimedOut),
     }
-    Ok(())
 }
 
 async fn start{Tasks, Watches}(heap: Heap, path: &Str, skip: &[&Str]) -> Watch from Watches {
@@ -164,7 +162,6 @@ fn shut{Processes}(folder: &Str, is_shut: bool) -> Result<(), IoError> {
     } else {
         unsafe { files.set_mode_of(folder, if is_shut { 0 } else { 0o700 }) }
     }
-    Ok(())
 }
 
 test "a folder that cannot be read is told of, and again once it can"

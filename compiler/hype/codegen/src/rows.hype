@@ -58,7 +58,6 @@ impl Rows {
             let row = self.written[nth]
             self.push(shifts.now(row.at), row.place)?
         }
-        Ok(())
     }
 
     /// The code from `at` on, up to the next row, was written at `place`.
@@ -72,7 +71,6 @@ impl Rows {
         if self.list.len() < 2 || !goes_on {
             self.list.push(CodeRow(at:, place:))?
         }
-        Ok(())
     }
 }
 

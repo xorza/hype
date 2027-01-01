@@ -35,13 +35,12 @@ fn main{Fs, In, Out}(heap: Heap) -> Result<(), IoError> {
             _ => panic("no such operation"),
         }
     }
-    Ok(())
 }
 
 fn write{Fs}(path: &Str, bytes: &[u8]) -> Result<(), IoError> {
     let file = File.open{Fs}(path, .WriteNew)?
     defer file.move().close{Fs}()
-    file.write{Fs}(bytes)
+    file.write{Fs}(bytes)?
 }
 
 fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(), IoError> {
@@ -80,5 +79,5 @@ fn again{Fs}(heap: Heap, bytes: &[u8], as_tar: &Str, as_zip: &Str) -> Result<(),
         }
     }
     write(as_tar, &tar.move().finish()?)?
-    write(as_zip, &zip.move().finish()?)
+    write(as_zip, &zip.move().finish()?)?
 }

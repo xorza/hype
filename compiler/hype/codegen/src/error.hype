@@ -36,25 +36,21 @@ impl CodegenError {
     /// The error as a reader sees it, at the name of the function it is about.
     export fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         let heap = program.heap
-        match *self {
+        return match *self {
             .OutOfMemory => fail OutOfMemory(),
-            .Unsupported(target) => Ok(
-                Diagnostic.error(
-                    heap,
-                    .Nowhere,
-                    String.from(heap, "no code is generated for `${target}` yet")?,
-                ),
+            .Unsupported(target) => Diagnostic.error(
+                heap,
+                .Nowhere,
+                String.from(heap, "no code is generated for `${target}` yet")?,
             ),
-            .Unbuilt(cause) => cause.diagnostic(program),
+            .Unbuilt(cause) => cause.diagnostic(program)?,
             .FrameTooLarge(instance) => {
                 let instance = program.instances[instance]
                 let name = instance_name(program, instance)
-                Ok(
-                    Diagnostic.error(
-                        heap,
-                        .Span(program.def_location(instance.def)),
-                        String.from(heap, "`${name}` holds 16 MiB of locals or more")?,
-                    ),
+                Diagnostic.error(
+                    heap,
+                    .Span(program.def_location(instance.def)),
+                    String.from(heap, "`${name}` holds 16 MiB of locals or more")?,
                 )
             },
             .FunctionTooLarge(instance) => {
@@ -65,12 +61,10 @@ impl CodegenError {
                     .X86_64 => "2 GiB",
                 }
                 let name = instance_name(program, instance)
-                Ok(
-                    Diagnostic.error(
-                        heap,
-                        .Span(program.def_location(instance.def)),
-                        String.from(heap, "`${name}` is more than ${most} of code")?,
-                    ),
+                Diagnostic.error(
+                    heap,
+                    .Span(program.def_location(instance.def)),
+                    String.from(heap, "`${name}` is more than ${most} of code")?,
                 )
             },
         }

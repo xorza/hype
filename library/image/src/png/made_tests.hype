@@ -21,17 +21,17 @@ comptime RGBA = 6_u8
 fn start(heap: Heap, width: u8, height: u8, depth: u8, kind: u8) -> Result<Vec<u8>, OutOfMemory> {
     mut file = Vec<u8>.from_slice(heap, SIGNATURE)?
     put_chunk(&mut file, "IHDR", &[0, 0, 0, width, 0, 0, 0, height, depth, kind, 0, 0, 0])?
-    Ok(file.move())
+    return file.move()
 }
 
 /// Adds the rows, each with its filter before it, and the end.
 fn end(heap: Heap, file: &mut Vec<u8>, rows: &[u8]) -> Result<(), OutOfMemory> {
     put_chunk(file, "IDAT", &Format.Zlib.pack(heap, rows, .Default)?)?
-    put_chunk(file, "IEND", &[])
+    put_chunk(file, "IEND", &[])?
 }
 
 fn read_all(heap: Heap, file: &Vec<u8>) -> Result<Image, ImageError> {
-    read(heap, file, ReadLimits())
+    return read(heap, file, ReadLimits())?
 }
 
 fn picture(heap: Heap, file: &Vec<u8>) -> Image {

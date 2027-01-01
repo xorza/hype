@@ -170,7 +170,7 @@ fn checked(weight: u32) -> Result<Pack, u32> {
     if weight > 9 {
         fail weight
     }
-    Ok(make(weight))
+    return make(weight)
 }
 
 // Each way out ends what there is, and what two have in common is there once.
@@ -181,7 +181,7 @@ fn several_ways_out(n: u32) -> Result<u32, u32> {
         fail n
     }
     let third = checked(n + 2)?
-    Ok(first.weight + second.weight + third.weight)
+    return first.weight + second.weight + third.weight
 }
 
 // What one way out has given away it does not end, so it shares only what comes after that.
@@ -195,7 +195,6 @@ fn ways_out_that_differ(n: u32) -> Result<(), u32> {
     let third = checked(n + 2)?
     keep(first.move())
     checked(n + 3)?.drop()
-    Ok(())
 }
 
 // Whether a turn has given `first` away is known only as it runs, and one test of that serves every way out.
@@ -206,7 +205,6 @@ fn ways_out_behind_a_flag(n: u32) -> Result<(), u32> {
     }
     checked(n + 1)?.drop()
     checked(n + 2)?.drop()
-    Ok(())
 }
 
 // It starts with a jump into the loop, as a turn ends with one: no other block is where the function starts.
@@ -231,7 +229,7 @@ fn leaves_a_loop(n: &mut u32) -> Result<u32, u32> {
             fail 1
         }
         if *n == 3 {
-            return Ok(pack.weight)
+            return pack.weight
         }
     }
 }

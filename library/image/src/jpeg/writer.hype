@@ -96,7 +96,7 @@ pub fn write_file<A: Alloc, B: Alloc>(
     )?
     file = put_blocks(file.move(), &blocks, &codes)?
     file.push_all(&[0xff, 0xd9])?
-    Ok(file.move())
+    return file.move()
 }
 
 fn put_segment<A: Alloc>(
@@ -114,7 +114,6 @@ fn put_segment<A: Alloc>(
     for part in parts {
         file.push_all(*part)?
     }
-    Ok(())
 }
 
 fn put_profile<A: Alloc>(file: &mut Vec<u8, A>, icc: &[u8]) -> Result<(), UnwritableError> {
@@ -130,7 +129,6 @@ fn put_profile<A: Alloc>(file: &mut Vec<u8, A>, icc: &[u8]) -> Result<(), Unwrit
             &["ICC_PROFILE\0".as_bytes(), &[u8.from(nth + 1), u8.from(count)], part],
         )?
     }
-    Ok(())
 }
 
 fn is_opaque<A: Alloc>(image: &Image<A>) -> bool {
@@ -208,7 +206,7 @@ fn blocks_of<A: Alloc, B: Alloc>(
             }
         }
     }
-    Ok(Blocks(numbers: numbers.move(), bright:, of_unit:))
+    return Blocks(numbers: numbers.move(), bright:, of_unit:)
 }
 
 /// Those of the first frequencies and of the others, of brightness and then of the differences.
@@ -226,7 +224,7 @@ fn codes_of<A: Alloc>(
     for table in 0..tables * 2 {
         codes.push(MadeCodes.new(alloc, &times[table])?)?
     }
-    Ok(codes.move())
+    return codes.move()
 }
 
 fn put_blocks<A: Alloc>(
@@ -240,7 +238,7 @@ fn put_blocks<A: Alloc>(
         let len = u32.from(symbol & 15)
         writer.put((word >> 8) << len | bits, (word & 0xff) + len)
     })?
-    writer.move().end()
+    return writer.move().end()?
 }
 
 impl<A: Alloc> Blocks<A> {
@@ -276,7 +274,6 @@ impl<A: Alloc> Blocks<A> {
                 put(table + 1, 0, 0)?
             }
         }
-        Ok(())
     }
 }
 

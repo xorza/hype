@@ -96,7 +96,7 @@ pub unsafe fn new(
             fail .OutOfMemory
         }
         let address = (asked.gpuResourceID.call)(made, asked.gpuResourceID.name).number
-        Ok(RayHandle(number: number_of_object(made), address:))
+        return RayHandle(number: number_of_object(made), address:)
     }
 }
 

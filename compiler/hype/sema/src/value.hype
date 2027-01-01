@@ -78,7 +78,7 @@ pub fn float_of(ty: FloatType, bits: u64) -> f64 {
 /// hold it. Zero is not negative for a type with a sign alone: `-0_u8` is zero.
 pub fn int_value(ty: IntType, magnitude: u64, is_negative: bool) -> Option<Value> {
     let bits = int.bits(ty, Number.new(is_negative, magnitude))?
-    Some(.Int(ty:, bits:))
+    return Some(.Int(ty:, bits:))
 }
 
 /// The float a decimal literal rounds to, `decimal` its digits, point and exponent, or
@@ -98,7 +98,7 @@ pub fn float_value(ty: FloatType, decimal: &Str, is_negative: bool) -> Option<Va
             f64_bits(if is_negative { -value } else { value })
         },
     }
-    Some(.Float(ty:, bits:))
+    return Some(.Float(ty:, bits:))
 }
 
 impl Show for ValueText {
@@ -191,7 +191,6 @@ fn int_shows(
         Some(value) => shows(heap, value, false, expected else { panic("the type holds it") })?,
         None => assert(expected is None),
     }
-    Ok(())
 }
 
 @when(test)
@@ -203,7 +202,7 @@ fn float_shows(
     expected: &Str,
 ) -> Result<(), OutOfMemory> {
     let value = float_value(ty, decimal, is_negative) else { panic("the type holds it") }
-    shows(heap, value, false, expected)
+    shows(heap, value, false, expected)?
 }
 
 @when(test)
@@ -211,7 +210,6 @@ fn shows(heap: Heap, value: Value, is_typed: bool, expected: &Str) -> Result<(),
     let texts = StrInterner.new(heap)
     let shown = String.from(heap, ValueText(value:, texts: &texts, is_typed:))?
     assert(shown.as_str() == expected)
-    Ok(())
 }
 
 test "an integer fits its width exactly" fn(heap: Heap) {

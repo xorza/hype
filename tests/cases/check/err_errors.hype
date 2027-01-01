@@ -20,11 +20,11 @@ struct ParseError { at: u32 }
 
 enum Error { Empty }
 
-fn find(id: u32) -> Option<i32> { if id == 0 { None } else { Some(1_i32) } }
+fn find(id: u32) -> Option<i32> { return if id == 0 { None } else { Some(1_i32) } }
 
-fn open(id: u32) -> Result<i32, File> { if id == 0 { fail File(fd: 0) } else { Ok(1_i32) } }
+fn open(id: u32) -> Result<i32, File> { return if id == 0 { fail File(fd: 0) } else { 1_i32 } }
 
-fn parse(id: u32) -> Result<i32, ParseError> { if id == 0 { fail ParseError(at: 0) } else { Ok(1_i32) } }
+fn parse(id: u32) -> Result<i32, ParseError> { return if id == 0 { fail ParseError(at: 0) } else { 1_i32 } }
 
 // `?` on an `Option` where the function returns a `Result`, on a value that is neither, one
 // of them that never is among them, and on an error with no `From` to the function's.
@@ -68,7 +68,7 @@ fn returns(id: u32) -> Result<i32, u32> {
     }
 }
 
-fn holds(id: u32) -> Option<Result<i32, u32>> { Some(Err(id)) }
+fn holds(id: u32) -> Option<Result<i32, u32>> { return Some(Err(id)) }
 
 // A value of the wrong type.
 fn wraps(id: u32) -> Option<i32> {
@@ -78,7 +78,7 @@ fn wraps(id: u32) -> Option<i32> {
 // What `?` takes out of a place it owns, of a type not copied, is given with `.move()`.
 fn kept(p: Option<ParseError>) -> Option<u32> {
     let x = p?
-    Some(x.at)
+    return Some(x.at)
 }
 
 // An error `catch` names that is must-close ends closed.
@@ -103,7 +103,7 @@ fn closures(id: u32, file: File) {
     let a: Result<i32, Error> = made(|| Ok(parse(id)? + 1))
     apply(move || {
         let File(fd:) = file.move()
-        Ok(fd)
+        return fd
     })
     take(made(|| parse(id)? + 1))
 }
@@ -114,7 +114,7 @@ fn left_open(id: u32) {
         let held = File(fd: 1)
         let n = parse(id)?
         let File(fd:) = held.move()
-        Ok(n)
+        return n
     })
 }
 
@@ -125,7 +125,7 @@ fn deferred() -> Result<i32, i32> {
     let held: Result<i32, i32> = Result.Ok(1)
     defer wait(held?)
     defer wait(fail 2_i32)
-    Result.Ok(0)
+    return Result.Ok(0)?
 }
 
 fn accepts_value(given: Result<i32, u32>) { }
@@ -141,7 +141,7 @@ fn no_result() {
 
 fn wrong_error() -> Result<i32, bool> {
     defer wait(fail 1_i32)
-    Result.Ok(2)
+    return Result.Ok(2)?
 }
 
 fn wrong_pointer(p: *i32) -> Option<*u8> { p }
@@ -159,8 +159,8 @@ fn of_unknown(text: Result<i32, bool>) -> Result<i32, Unknown> {
 fn of_unknown_value(value: Option<i32>) -> Option<Unknown> { value? }
 
 // A call that states a part of its closure's result states no error by it: the one of the first exit is none.
-fn part<T, E>(f: fn() -> Result<T, E>) -> Result<T, E> { f() }
-fn first_of<T>(f: fn() -> Option<T>) -> Option<T> { f() }
+fn part<T, E>(f: fn() -> Result<T, E>) -> Result<T, E> { return f()? }
+fn first_of<T>(f: fn() -> Option<T>) -> Option<T> { return f() }
 fn parts(id: u32, value: Option<i32>) -> Result<i32, Error> {
     let a = part(|| {
         parse(id)?
@@ -183,13 +183,13 @@ fn parts(id: u32, value: Option<i32>) -> Result<i32, Error> {
     let g = first_of(|| Some(value? + 1))
     // What is stated outside is the error of the closure in the closure.
     let h: Result<i32, Error> = made(|| part(|| Ok(parse(id)? + 1)))
-    part(|| Ok(parse(id)? + 1))
+    return part(|| Ok(parse(id)? + 1))?
 }
 
 // An error of which a part is not stated is not stated either.
 struct Held<T> { value: T }
-fn of_held<E>(f: fn() -> Result<i32, Held<E>>) -> Result<i32, Held<E>> { f() }
-fn held(id: u32) -> Result<i32, Held<u32>> { if id == 0 { fail Held(value: 0) } else { Ok(1_i32) } }
+fn of_held<E>(f: fn() -> Result<i32, Held<E>>) -> Result<i32, Held<E>> { return f()? }
+fn held(id: u32) -> Result<i32, Held<u32>> { return if id == 0 { fail Held(value: 0) } else { 1_i32 } }
 fn of_part(id: u32) {
     let a = of_held(|| held(id)? + held(id)?)
     let b: Result<i32, Held<u32>> = of_held(|| Ok(held(id)? + held(id)?))

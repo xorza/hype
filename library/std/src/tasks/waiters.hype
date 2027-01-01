@@ -24,7 +24,7 @@ pub async unsafe fn wait_in_line(poll: &mut fn() -> Waited) -> Result<(), WaitEr
     loop {
         unsafe { end_turn().await() }
         match poll() {
-            .Done => return Ok(()),
+            .Done => return,
             .Stopped => fail .Stopped,
             .NotYet => { },
         }
@@ -66,7 +66,7 @@ impl<T> Waiters<T> {
     pub unsafe fn pop(self: &mut Self) -> Option<*mut Waiter<T>> {
         let first = self.first?
         unsafe { self.remove(first) }
-        Some(first)
+        return Some(first)
     }
 
     /// Looks whether the wait of a task that was put in the line is over. One that is stopped leaves the line.

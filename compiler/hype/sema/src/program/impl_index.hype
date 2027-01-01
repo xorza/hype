@@ -75,13 +75,11 @@ impl Head {
 
 impl ImplIndex {
     pub fn new(heap: Heap) -> Result<ImplIndex, OutOfMemory> {
-        Ok(
-            ImplIndex(
-                rows: Vec.new(heap),
-                keys: Interner.new(heap),
-                by_key: Groups.new(heap),
-                kept: BitSet.new(heap, 0)?,
-            ),
+        return ImplIndex(
+            rows: Vec.new(heap),
+            keys: Interner.new(heap),
+            by_key: Groups.new(heap),
+            kept: BitSet.new(heap, 0)?,
         )
     }
 
@@ -109,13 +107,11 @@ impl ImplIndex {
                 give(key_of[nth], rows[nth].block)
             }
         })?
-        Ok(
-            ImplIndex(
-                rows: rows.move(),
-                keys: keys.move(),
-                by_key: by_key.move(),
-                kept: kept.move(),
-            ),
+        return ImplIndex(
+            rows: rows.move(),
+            keys: keys.move(),
+            by_key: by_key.move(),
+            kept: kept.move(),
         )
     }
 
@@ -161,7 +157,7 @@ impl Iterator for OfHead {
         if nth < self.own.len() {
             return Some(self.own[nth])
         }
-        self.any.get(nth - self.own.len()).map(|block| *block)
+        return self.any.get(nth - self.own.len()).map(|block| *block)
     }
 }
 

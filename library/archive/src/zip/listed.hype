@@ -98,21 +98,19 @@ impl Listed {
         if has_folders_name != (kind is .Folder) || kind is .Folder && len > 0 {
             fail wrong
         }
-        Ok(
-            Listed(
-                from: usize.from(from),
-                next:,
-                kind:,
-                is_program: kind is .File && mode & 0o100 != 0,
-                modified: extra.time() else dos_time(number(bytes, at + 12, 4)),
-                packing:,
-                sum: u32.from(number(bytes, at + 16, 4)),
-                packed_len:,
-                len:,
-                name: name_of(raw_name, extra.name) else { fail wrong },
-                method:,
-                raw_name:,
-            ),
+        return Listed(
+            from: usize.from(from),
+            next:,
+            kind:,
+            is_program: kind is .File && mode & 0o100 != 0,
+            modified: extra.time() else dos_time(number(bytes, at + 12, 4)),
+            packing:,
+            sum: u32.from(number(bytes, at + 16, 4)),
+            packed_len:,
+            len:,
+            name: name_of(raw_name, extra.name) else { fail wrong },
+            method:,
+            raw_name:,
         )
     }
 
@@ -153,7 +151,7 @@ impl Listed {
             if end != to {
                 fail wrong
             }
-            return Ok(data)
+            return data
         }
         // They were not known when the head was written, so it says nothing of them, or what is so.
         let is_open = sum == 0 &&
@@ -166,7 +164,7 @@ impl Listed {
         if self.packing is .Stored && ends_early(&bytes[data..to], end - data) {
             fail wrong
         }
-        Ok(data)
+        return data
     }
 
     /// Whether from `at` to `to` stand the sum and the sizes, in four bytes or in eight, and with a mark before them or not.
@@ -226,7 +224,7 @@ impl Wide {
         }
         let number = number(self.rest, 0, 8)
         self.rest = &self.rest[8..]
-        Some(number)
+        return Some(number)
     }
 }
 
@@ -245,7 +243,7 @@ fn name_of(raw: &[u8], beside: Option<&[u8]>) -> Option<&[u8]> from (raw, beside
     if !is_of_raw || Str.from_bytes(raw) is Some(_) || is_folder != raw.ends_with("/".as_bytes()) {
         return None
     }
-    Some(name)
+    return Some(name)
 }
 
 /// A time and a day in two bytes each, of the clock where it was written, which it does not name. So it is taken for UTC.

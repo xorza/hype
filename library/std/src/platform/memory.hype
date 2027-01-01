@@ -8,7 +8,7 @@ use platform.{linux, macos, windows}
 pub comptime LARGE_PAGE = large_page()
 
 fn large_page() -> Option<usize> {
-    comptime match target.os {
+    return comptime match target.os {
         .Linux => Some(linux.LARGE_PAGE),
         .Macos | .Windows => None,
     }
@@ -54,13 +54,13 @@ pub unsafe fn map(size: usize, align: usize) -> Option<*mut u8> {
         if before < slack {
             unmap(pages.add(before + size), slack - before)
         }
-        Some(pages.add(before))
+        return Some(pages.add(before))
     }
 }
 
 /// Pages at a multiple of 4096, and on Windows of 65536.
 unsafe fn map_pages(size: usize) -> Option<*mut u8> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
             .Linux => linux.map(size),
             .Macos => macos.map(size),
@@ -82,7 +82,7 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
 
 /// The most bytes of memory that the program had at once, or `None` where the system does not tell.
 pub unsafe fn memory_max() -> Option<u64> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
             .Linux => linux.memory_max(),
             .Macos => macos.memory_max(),

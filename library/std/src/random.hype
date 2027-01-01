@@ -29,7 +29,7 @@ impl Random {
 
     /// Any one of the values, or `None` where there is none.
     export fn pick<T>{Random}(values: &[T]) -> Option<&T> {
-        if values.is_empty() { None } else { Some(&values[Random.below(values.len())]) }
+        return if values.is_empty() { None } else { Some(&values[Random.below(values.len())]) }
     }
 
     /// Puts the values in any order, each as likely: by

@@ -24,11 +24,11 @@ pub comptime F64 = Format(mantissa_bits: 53, exponent_min: -1074, infinite: 0x7f
 pub fn read(text: &Str, start: usize, format: &Format) -> Result<u64, ParseError> {
     let name = &text[start..]
     if name == "inf" {
-        return Ok(format.infinite)
+        return format.infinite
     }
     // The highest bit of its fraction, by which it signals nothing.
     if name == "NaN" {
-        return Ok(format.infinite | 1_u64 << u64.from(format.mantissa_bits - 2))
+        return format.infinite | 1_u64 << u64.from(format.mantissa_bits - 2)
     }
     let bytes = text.as_bytes()
     let number = Decimal.read(bytes, start)?
@@ -36,7 +36,7 @@ pub fn read(text: &Str, start: usize, format: &Format) -> Result<u64, ParseError
     if nearest >= format.infinite {
         fail .OutOfRange
     }
-    Ok(nearest)
+    return nearest
 }
 
 /// So many digits are below 2^64, whichever they are.
@@ -109,7 +109,7 @@ impl Decimal {
         if at < text.len() {
             fail .NotANumber(at)
         }
-        Ok(number.move())
+        return number.move()
     }
 
     /// Takes the next digit, a zero before the first other one aside.
@@ -133,7 +133,7 @@ impl Decimal {
         if self.has_more && format.nearest(self.first + 1, power) != found {
             return None
         }
-        Some(found)
+        return Some(found)
     }
 
     /// It with every digit that says which float is nearest, which `text` has from `start` on.
@@ -263,7 +263,7 @@ impl Exact {
 /// The digit at `at` of `text`, where one is.
 fn digit_at(text: &[u8], at: usize) -> Option<u8> {
     let byte = *text.get(at)?
-    if byte >= 0x30 && byte <= 0x39 { Some(byte - 0x30) } else { None }
+    return if byte >= 0x30 && byte <= 0x39 { Some(byte - 0x30) } else { None }
 }
 
 fn is_at(text: &[u8], at: usize, byte: u8) -> bool {

@@ -22,7 +22,7 @@ trait Field {
             comptime for v in Self.variants {
                 v(_) => u32.from(v.index),
             }
-        })
+        })?
     }
 
     fn read(words: &mut Words) -> Self {
@@ -76,13 +76,13 @@ impl Words {
     /// The index an optional one is stored as: zero for none, else the index and 1.
     fn next_optional(self: &mut Self) -> Option<usize> {
         let word = self.next()
-        if word == 0 { None } else { Some(usize.from(word - 1)) }
+        return if word == 0 { None } else { Some(usize.from(word - 1)) }
     }
 }
 
 impl Field for TokenId {
     fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
-        words.push(u32.from(self.index()))
+        words.push(u32.from(self.index()))?
     }
 
     fn read(words: &mut Words) -> Self {
@@ -96,7 +96,7 @@ impl Field for TokenId {
 
 impl Field for NodeId {
     fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
-        words.push(u32.from(self.index()))
+        words.push(u32.from(self.index()))?
     }
 
     fn read(words: &mut Words) -> Self {
@@ -113,11 +113,11 @@ impl Field for Option<TokenId> {
         words.push(match *self {
             Some(id) => u32.from(id.index()) + 1,
             None => 0,
-        })
+        })?
     }
 
     fn read(words: &mut Words) -> Self {
-        match words.next_optional() {
+        return match words.next_optional() {
             Some(index) => Some(TokenId.new(index)),
             None => None,
         }
@@ -133,11 +133,11 @@ impl Field for Option<NodeId> {
         words.push(match *self {
             Some(id) => u32.from(id.index()) + 1,
             None => 0,
-        })
+        })?
     }
 
     fn read(words: &mut Words) -> Self {
-        match words.next_optional() {
+        return match words.next_optional() {
             Some(index) => Some(NodeId.new(index)),
             None => None,
         }
@@ -151,7 +151,7 @@ impl Field for Option<NodeId> {
 impl Field for NodeList {
     fn write(self: &Self, words: &mut Vec<u32>) -> Result<(), OutOfMemory> {
         words.push(u32.from(self.run().start()))?
-        words.push(u32.from(self.run().end()))
+        words.push(u32.from(self.run().end()))?
     }
 
     fn read(words: &mut Words) -> Self {
@@ -205,7 +205,7 @@ export enum TestKind {
 impl TestKind {
     /// The kind that `word` starts, which is a word there and in a condition.
     export fn of_word(word: &Str) -> Option<TestKind> {
-        match word {
+        return match word {
             "test" => Some(.Test),
             "bench" => Some(.Bench),
             _ => None,
@@ -682,7 +682,6 @@ impl Node {
                 },
             }
         }
-        Ok(())
     }
 
     pub fn read(kind: u8, words: &[u32]) -> Node {
@@ -710,7 +709,6 @@ impl Node {
                 },
             }
         }
-        Ok(())
     }
 
     /// Each field beside that of `other`, which is of the same kind, in the order declared.
@@ -729,7 +727,6 @@ impl Node {
                 },
             }
         }
-        Ok(())
     }
 }
 

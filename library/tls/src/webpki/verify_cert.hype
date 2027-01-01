@@ -33,7 +33,7 @@ impl ChainOptions {
         time: Time,
     ) -> Result<(), Error> {
         mut path = PartialPath.new(end_entity, intermediates)
-        self.build_chain_inner(&mut path, time, 0, &mut Budget.new())
+        self.build_chain_inner(&mut path, time, 0, &mut Budget.new())?
     }
 
     fn build_chain_inner(
@@ -69,7 +69,7 @@ impl ChainOptions {
                 error = error.most_specific(new)
                 continue
             }
-            return Ok(())
+            return
         }
 
         for at in 0..path.intermediates.len() {
@@ -80,7 +80,7 @@ impl ChainOptions {
                 error = error.most_specific(new)
                 continue
             }
-            return Ok(())
+            return
         }
         fail error
     }
@@ -121,7 +121,6 @@ impl ChainOptions {
             path.pop()
             fail error
         }
-        Ok(())
     }
 
     fn is_distrusted(self: &Self, spki: &[u8]) -> bool {
@@ -135,7 +134,7 @@ impl ChainOptions {
         budget: &mut Budget,
     ) -> Result<(), Error> {
         self.check_signed_chain(path, trust_anchor, budget)?
-        check_signed_chain_name_constraints(path, trust_anchor, budget)
+        check_signed_chain_name_constraints(path, trust_anchor, budget)?
     }
 
     fn check_signed_chain(
@@ -150,7 +149,6 @@ impl ChainOptions {
             verify_signed_data(self.supported_sig_algs, spki_value, &cert.signed_data, budget)?
             spki_value = cert.spki
         }
-        Ok(())
     }
 }
 
@@ -166,7 +164,6 @@ fn check_signed_chain_name_constraints(
         }
         name_constraints = path.get(index).name_constraints
     }
-    Ok(())
 }
 
 /// How much work a certificate may ask for.
@@ -195,7 +192,6 @@ impl Budget {
             fail .MaximumSignatureChecksExceeded
         }
         self.signatures -= 1
-        Ok(())
     }
 
     fn consume_build_chain_call(self: &mut Self) -> Result<(), Error> {
@@ -203,7 +199,6 @@ impl Budget {
             fail .MaximumPathBuildCallsExceeded
         }
         self.build_chain_calls -= 1
-        Ok(())
     }
 
     pub fn consume_name_constraint_comparison(self: &mut Self) -> Result<(), Error> {
@@ -211,7 +206,6 @@ impl Budget {
             fail .MaximumNameConstraintComparisonsExceeded
         }
         self.name_constraint_comparisons -= 1
-        Ok(())
     }
 }
 
@@ -228,7 +222,7 @@ fn check_issuer_independent_properties(
 
     check_validity(cert.validity, time)?
     check_basic_constraints(cert.basic_constraints, role, sub_ca_count)?
-    check_eku(cert.eku, eku)
+    check_eku(cert.eku, eku)?
 }
 
 // https://tools.ietf.org/html/rfc5280#section-4.1.2.5
@@ -248,7 +242,7 @@ pub fn check_validity(input: &[u8], time: Time) -> Result<(), Error> {
         fail .CertExpired(time:, not_after:)
     }
 
-    input.end(.BadDer)
+    input.end(.BadDer)?
 }
 
 // https://tools.ietf.org/html/rfc5280#section-4.2.1.9
@@ -276,7 +270,7 @@ fn check_basic_constraints(
             fail .PathLenConstraintViolated,
         _ => { },
     }
-    input.end(.BadDer)
+    input.end(.BadDer)?
 }
 
 /// The expected key usage of a certificate.
@@ -306,14 +300,14 @@ comptime EKU_SERVER_AUTH: Array<u8, 8> = [40 + 3, 6, 1, 5, 5, 7, 3, 1]
 comptime EKU_CLIENT_AUTH: Array<u8, 8> = [40 + 3, 6, 1, 5, 5, 7, 3, 2]
 
 fn check_eku(input: Option<&[u8]>, eku: KeyUsage) -> Result<(), Error> {
-    let bytes = input else { return Ok(()) }
+    let bytes = input else { return }
     if bytes.is_empty() {
         fail .EmptyEkuExtension
     }
     mut input = Reader.new(bytes)
     while !input.at_end() {
         if der.expect_tag(&mut input, der.OID)? == eku.id() {
-            return Ok(())
+            return
         }
     }
     fail .RequiredEkuNotFound
@@ -346,7 +340,6 @@ impl PartialPath {
         }
         self.places[self.used] = at
         self.used += 1
-        Ok(())
     }
 
     fn pop(self: &mut Self) {
@@ -501,7 +494,7 @@ fn found(
     let end_entity = Cert.from_der(end_entity)?
     mut path = PartialPath.new(&end_entity, &read)
     options.build_chain_inner(&mut path, NOW, 0, &mut budget)?
-    Ok(Vec.from_slice(heap, &path.places[..path.used])?)
+    return Vec.from_slice(heap, &path.places[..path.used])?
 }
 
 /// The error of what `found` gives.
@@ -515,7 +508,7 @@ fn found_without(
     party: &Party,
 ) -> Result<Vec<usize>, Error> {
     let spki = party.spki(heap)?
-    found(heap, end_entity, intermediates, trust_anchor, &[&spki], Budget.new())
+    return found(heap, end_entity, intermediates, trust_anchor, &[&spki], Budget.new())?
 }
 
 @when(test)
@@ -549,7 +542,7 @@ fn chain(
     let server = Party.new(heap, "server", 2)?
     let san = dns_name(heap, "example.com")?
     let server = certificate(heap, &server, &issuer, Params.new(&[&san]))?
-    Ok((authorities: authorities.move(), server: server.move()))
+    return (authorities: authorities.move(), server: server.move())
 }
 
 test "a certificate is valid from the start of its first second through the end of its last"

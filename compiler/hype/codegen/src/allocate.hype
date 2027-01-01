@@ -82,23 +82,21 @@ comptime LOOP_SPARE: usize = 2
 
 impl Allocator {
     pub fn new(heap: Heap) -> Result<Self, OutOfMemory> {
-        Ok(
-            Allocator(
-                loops: Loops.new(heap),
-                lives: Lives.new(heap),
-                moves: Moves.new(heap),
-                held: Vec.filled(heap, REGS_MAX, NO_VALUE)?,
-                occupied: NO_REGS,
-                homes: Vec.new(heap),
-                passed: Vec.new(heap),
-                leaving_at: Vec.new(heap),
-                entering_at: Vec.new(heap),
-                hints: Vec.new(heap),
-                calls: Vec.new(heap),
-                calls_behind: 0,
-                at_ends: Vec.new(heap),
-                displaced: Vec.new(heap),
-            ),
+        return Allocator(
+            loops: Loops.new(heap),
+            lives: Lives.new(heap),
+            moves: Moves.new(heap),
+            held: Vec.filled(heap, REGS_MAX, NO_VALUE)?,
+            occupied: NO_REGS,
+            homes: Vec.new(heap),
+            passed: Vec.new(heap),
+            leaving_at: Vec.new(heap),
+            entering_at: Vec.new(heap),
+            hints: Vec.new(heap),
+            calls: Vec.new(heap),
+            calls_behind: 0,
+            at_ends: Vec.new(heap),
+            displaced: Vec.new(heap),
         )
     }
 
@@ -142,7 +140,6 @@ impl Allocator {
                 allocating.plan.saved.push(reg)?
             }
         }
-        Ok(())
     }
 
     fn start(
@@ -174,7 +171,6 @@ impl Allocator {
                 }
             }
         }
-        Ok(())
     }
 
     fn hold(self: &mut Self, value: ValueId, reg: AnyReg) {
@@ -194,7 +190,7 @@ impl Allocator {
         let value = self.held[reg.index()] else { panic("a register that is occupied holds one") }
         self.held[reg.index()] = NO_VALUE
         self.homes[value.index()] = NO_REG
-        Some(value)
+        return Some(value)
     }
 
     fn release_all(self: &mut Self) {
@@ -242,7 +238,6 @@ impl Allocating {
         self.plan.blocks[id.index()] = Run.new(start, self.plan.actions.len())
         let end = self.keep_held()?
         self.by.at_ends[id.index()] = end
-        Ok(())
     }
 
     /// What the registers hold now, as a run of the plan's list.
@@ -252,7 +247,7 @@ impl Allocating {
             let value = self.by.held[reg.index()] else { panic("it is occupied") }
             self.plan.held.push(Held(reg:, value:))?
         }
-        Ok(Run.new(start, self.plan.held.len()))
+        return Run.new(start, self.plan.held.len())
     }
 
     /// The function's parameters where its caller left them.
@@ -273,7 +268,6 @@ impl Allocating {
                 },
             }
         }
-        Ok(())
     }
 
     /// The registers as a block begins: those of the block before it that leaves most of what it holds
@@ -312,7 +306,7 @@ impl Allocating {
         if around is Some(around) && around.header == id {
             self.enter_loop(around)?
         }
-        self.take_params(from)
+        self.take_params(from)?
     }
 
     /// What a loop reads is best in a register as it begins, one that its calls keep, and what it does
@@ -378,7 +372,6 @@ impl Allocating {
                 }
             }
         }
-        Ok(())
     }
 
     /// Gives each parameter of the block a register, that of what the block before gives it where it is
@@ -387,7 +380,7 @@ impl Allocating {
         let function = self.function
         let params = function.blocks[self.block].params
         if params.is_empty() {
-            return Ok(())
+            return
         }
         let args = args_of(function, from)
         for nth in 0..params.len() {
@@ -435,13 +428,12 @@ impl Allocating {
                 }
             }
         }
-        Ok(())
     }
 
     fn inst(self: &mut Self, value: ValueId) -> Result<(), OutOfMemory> {
         let inst = self.function.insts[value]
         if inst.op.is_remade() || !self.selected.is_needed(self.function, value) {
-            return Ok(())
+            return
         }
         self.now = place(self.block, value.index()) + 1
         let selected = self.selected
@@ -455,7 +447,7 @@ impl Allocating {
         self.plan.reads[value.index()] = reads
         self.plan.actions.push(.Inst(value))?
         if inst.class == .Nothing || is_given && !self.selected.is_read(value) {
-            return Ok(())
+            return
         }
         let to = match needs.result {
             Some(to) => to,
@@ -473,7 +465,6 @@ impl Allocating {
         if self.is_read_later(value) {
             self.by.hold(value, to)
         }
-        Ok(())
     }
 
     /// Brings what an instruction reads to where it asks for it, and moves what it takes the registers
@@ -535,7 +526,7 @@ impl Allocating {
         for pass in passes {
             self.end_read(pass.value)
         }
-        Ok(reads)
+        return reads
     }
 
     /// Moves a value to a place at the next steps.
@@ -543,7 +534,6 @@ impl Allocating {
         if self.source(value) is Some(from) {
             self.by.moves.push(to, from, self.function.insts[value].class)?
         }
-        Ok(())
     }
 
     /// Where a value is, or `None` for one of any bits.
@@ -559,7 +549,7 @@ impl Allocating {
             return Some(.Nowhere(value))
         }
         assert(self.plan.is_in_memory[value.index()])
-        Some(.Memory(value))
+        return Some(.Memory(value))
     }
 
     /// A value to a register that is none of `taken`, where it is in none, or in one of `written`.
@@ -571,7 +561,7 @@ impl Allocating {
     ) -> Result<AnyReg, OutOfMemory> {
         // The instruction may read it twice.
         if self.by.homes[value.index()] is Some(reg) && !written.has(reg) {
-            return Ok(reg)
+            return reg
         }
         let from = self.source(value)
         let class = self.function.insts[value].class
@@ -584,7 +574,7 @@ impl Allocating {
             self.by.release(reg).drop()
         }
         self.by.hold(value, to)
-        Ok(to)
+        return to
     }
 
     /// Moves each value that is read later out of a register the instruction writes, those read first
@@ -646,7 +636,6 @@ impl Allocating {
                 None => self.plan.spill(value)?,
             }
         }
-        Ok(())
     }
 
     /// Frees the register of a value that nothing reads any more.
@@ -674,7 +663,7 @@ impl Allocating {
             to
         }
         self.mark(to)
-        Ok(to)
+        return to
     }
 
     /// A free register of a kind, but one of `avoid`: the one hinted at, unless a call loses it that the value
@@ -705,7 +694,7 @@ impl Allocating {
                 }
             }
         }
-        other
+        return other
     }
 
     /// The register, none of `avoid`, whose value is read farthest ahead, where each other one of the
@@ -757,7 +746,7 @@ impl Allocating {
             }
             *passed += 1
         }
-        None
+        return None
     }
 
     /// Whether a value is read after the instruction the walk is at.
@@ -777,7 +766,7 @@ impl Allocating {
             }
             self.by.calls_behind += 1
         }
-        None
+        return None
     }
 
     /// Whether a value is held at a call that loses registers.
@@ -829,7 +818,6 @@ impl Allocating {
             self.plan.ways[2 * id.index() + nth] = Run.new(start, self.plan.actions.len())
             nth += 1
         }
-        Ok(())
     }
 }
 

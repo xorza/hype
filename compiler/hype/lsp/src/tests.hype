@@ -236,7 +236,7 @@ fn steps(heap: Heap, talk: &mut Talk) -> Result<String, OutOfMemory> {
             steps.append("|")?
         }
     }
-    Ok(steps.move())
+    return steps.move()
 }
 
 test "the file that is typed in is told of before the others" fn(heap: Heap) {
@@ -333,7 +333,7 @@ fn read_folders(heap: Heap, talk: &mut Talk) -> Result<String, OutOfMemory> {
         }
         talk.does(work.move())?
     }
-    Ok(folders.move())
+    return folders.move()
 }
 
 test "a place beside an error is told as the editor takes it" fn(heap: Heap) {
@@ -902,7 +902,7 @@ fn said_outdated(
             work => talk.does(work.move())?,
         }
     }
-    talk.heard()
+    return talk.heard()?
 }
 
 test "a change is of the files as they are on the disk" fn(heap: Heap) {
@@ -1062,7 +1062,7 @@ test "a dependency that is right is checked where what is asked for may be in it
             assert(said.as_str().contains(wrong) == (is_proven && *is_in_it))
             for line in said.as_str().lines() {
                 if line.contains("\"id\":7") {
-                    return String.from(heap, line)
+                    return String.from(heap, line)?
                 }
             }
             panic("it is answered")
@@ -1267,7 +1267,7 @@ fn asked_for(heap: Heap, talk: &mut Talk) -> Result<String, OutOfMemory> {
         }
         talk.does(work.move())?
     }
-    Ok(asked.move())
+    return asked.move()
 }
 
 test "a manifest that opens or closes says anew what each file belongs to" fn(heap: Heap) {
@@ -1402,11 +1402,9 @@ test "a workspace goes with its last file, and no other does" fn(heap: Heap) {
     // Whether what is declared as `at_` is found in either package.
     let places = |talk: &mut Talk| -> Result<(w: bool, v: bool), OutOfMemory> {
         let found = talk.say(&search(heap, "at_")?)?
-        Ok(
-            (
-                w: found.as_str().contains("/w/src/a.hype"),
-                v: found.as_str().contains("/v/src/b.hype"),
-            ),
+        return (
+            w: found.as_str().contains("/w/src/a.hype"),
+            v: found.as_str().contains("/v/src/b.hype"),
         )
     }
     let of_w = talk.errors(&open(heap, "/w/src/a.hype", 1, "fn at_w() { }")?)?

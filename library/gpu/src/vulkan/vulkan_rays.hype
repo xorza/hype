@@ -103,11 +103,9 @@ pub unsafe fn new(
     unsafe {
         check((commands.vkCreateAccelerationStructureKHR)(of.handle, &info, None, &mut made))?
         let asked = vulkan.VkAccelerationStructureDeviceAddressInfoKHR(accelerationStructure: made)
-        Ok(
-            RayHandle(
-                number: made.handle,
-                address: (commands.vkGetAccelerationStructureDeviceAddressKHR)(of.handle, &asked),
-            ),
+        return RayHandle(
+            number: made.handle,
+            address: (commands.vkGetAccelerationStructureDeviceAddressKHR)(of.handle, &asked),
         )
     }
 }

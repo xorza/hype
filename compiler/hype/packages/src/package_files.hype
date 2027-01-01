@@ -24,7 +24,7 @@ impl ModuleFile {
     /// it is no source file.
     pub fn of(heap: Heap, root: &Str, path: &Str, inner: &Str) -> Result<Option<Self>, LoadError> {
         if extension(inner) != Some(EXTENSION) {
-            return Ok(None)
+            return None
         }
         if parent(inner) is Some(folder) {
             nests(heap, &join(heap, root, parent(path) else "")?, folder)?
@@ -36,7 +36,7 @@ impl ModuleFile {
         // The last is the file's.
         names.pop().drop()
         names.push(String.from(heap, stem(inner) else inner)?)?
-        Ok(Some(ModuleFile(path: String.from(heap, path)?, names: names.move())))
+        return Some(ModuleFile(path: String.from(heap, path)?, names: names.move()))
     }
 }
 
@@ -45,7 +45,6 @@ fn nests(heap: Heap, path: &Str, inner: &Str) -> Result<(), LoadError> {
     if inner.split('/').count() > FOLDER_DEPTH_MAX {
         fail .TooDeep(String.from(heap, path)?)
     }
-    Ok(())
 }
 
 /// A folder still to read, and the way down to it from the package's `src`.
@@ -65,12 +64,12 @@ pub fn folder_of(package: &Str) -> &Str {
 
 /// Where the manifest of the package in the folder `package` lies.
 export fn manifest(heap: Heap, package: &Str) -> Result<String, OutOfMemory> {
-    join(heap, package, MANIFEST_FILE)
+    return join(heap, package, MANIFEST_FILE)?
 }
 
 /// Where the file of the workspace in the folder `workspace` lies.
 export fn workspace(heap: Heap, workspace: &Str) -> Result<String, OutOfMemory> {
-    join(heap, folder_of(workspace), WORKSPACE_FILE)
+    return join(heap, folder_of(workspace), WORKSPACE_FILE)?
 }
 
 /// A folder with a workspace's file at or above another, and the way down to that one: its names
@@ -91,26 +90,26 @@ pub fn nearest_workspace(
             if inner.is_empty() {
                 inner.append(ROOT)?
             }
-            return Ok(Some(Nearest(folder: above, inner: inner.move())))
+            return Some(Nearest(folder: above, inner: inner.move()))
         }
-        let last = name(above) else { return Ok(None) }
+        let last = name(above) else { return None }
         inner = if inner.is_empty() { String.from(heap, last)? } else { join(heap, last, &inner)? }
-        above = parent(above) else { return Ok(None) }
+        above = parent(above) else { return None }
     }
 }
 
 /// Whether the package in the folder `package` has a module `main`, so a command takes it for a program.
 pub fn has_program{Fs}(heap: Heap, package: &Str) -> Result<bool, LoadError> {
     let main = String.from(heap, "${FOLDER}/main.${EXTENSION}")?
-    exists(heap, &join(heap, package, &main)?)
+    return exists(heap, &join(heap, package, &main)?)?
 }
 
 /// Whether there is a file at `path`.
 export fn exists{Fs}(heap: Heap, path: &Str) -> Result<bool, LoadError> {
-    match Fs.info(path) {
-        Ok(_) => Ok(true),
+    return match Fs.info(path) {
+        Ok(_) => true,
         // What is no folder holds no file.
-        Err(.NotFound | .NotAFolder) => Ok(false),
+        Err(.NotFound | .NotAFolder) => false,
         Err(cause) => fail LoadError.of_io(String.from(heap, path)?, cause),
     }
 }
@@ -132,7 +131,7 @@ fn source_folder{Fs}(heap: Heap, package: &Str) -> Result<OpenFolder, LoadError>
     if is_link {
         fail .Link(path.move())
     }
-    Ok(OpenFolder(path: path.move(), inner: String.new(heap)))
+    return OpenFolder(path: path.move(), inner: String.new(heap))
 }
 
 /// Finds every source file under the `src` of the package in the folder `package`, and reads
@@ -183,12 +182,12 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
             folders.push(last.move())?
         }
     }
-    Ok(modules.move())
+    return modules.move()
 }
 
 /// Reads one file.
 export fn read{Fs}(heap: Heap, path: String, reader: Reader) -> Result<SourceFile, LoadError> {
-    read_as(heap, &path, String.from(heap, path.as_str())?, reader)
+    return read_as(heap, &path, String.from(heap, path.as_str())?, reader)?
 }
 
 /// Reads one file, which is named `shown`.
@@ -203,9 +202,9 @@ export fn read_as{Fs}(
         None => of_path(heap, path, Fs.read_text(heap, path))?,
     }
     if reader is .Formatter {
-        return source(heap, shown.move(), String.from(heap, unmarked(&text))?)
+        return source(heap, shown.move(), String.from(heap, unmarked(&text))?)?
     }
-    source(heap, shown.move(), text.move())
+    return source(heap, shown.move(), text.move())?
 }
 
 /// `text` without the byte order mark it starts with, where it does: the one style has none.
@@ -215,8 +214,8 @@ export fn unmarked(text: &Str) -> &Str {
 
 /// The source file `text`, named `path`.
 export fn source(heap: Heap, path: String, text: String) -> Result<SourceFile, LoadError> {
-    match SourceFile.new(heap, String.from(heap, path.as_str())?, text.move()) {
-        Ok(file) => Ok(file.move()),
+    return match SourceFile.new(heap, String.from(heap, path.as_str())?, text.move()) {
+        Ok(file) => file.move(),
         Err(.TooLarge(_)) => fail .TooLarge(path.move()),
         Err(.OutOfMemory) => fail .OutOfMemory,
     }
@@ -233,7 +232,6 @@ export fn replace{Fs, Random}(
     if !is_written {
         fail .WrittenSince(String.from(heap, path)?)
     }
-    Ok(())
 }
 
 test "a file that another program wrote is left as it is" fn{Fs, Random}(heap: Heap) {

@@ -109,7 +109,6 @@ impl Symbols {
                 _ => { },
             }
         }
-        Ok(())
     }
 
     /// Finds the scopes that have variables.
@@ -144,7 +143,6 @@ impl Symbols {
                 order => order,
             }
         })
-        Ok(())
     }
 
     /// Puts the blocks of the function itself, whose symbol starts at `outside`.
@@ -174,7 +172,7 @@ impl Symbols {
             let runs = &scopes.runs_of(function, scope)[run..run + 1]
             self.put_variables(function, Some(scope), Some(runs), file)?
         }
-        self.end_blocks(function.code.end(), file)
+        self.end_blocks(function.code.end(), file)?
     }
 
     /// Ends the open blocks whose code ends before `at`.
@@ -183,7 +181,6 @@ impl Symbols {
             end_symbol(file, *start, S_END)?
             self.open_blocks.pop().drop()
         }
-        Ok(())
     }
 
     /// Puts the variables of a scope as they are in some runs of its code, or those of the function itself.
@@ -198,7 +195,6 @@ impl Symbols {
             let ty = self.types[variable.ty.index()]
             self.variables.put(self.object, function, *variable, ty, runs, file)?
         }
-        Ok(())
     }
 }
 
@@ -207,7 +203,7 @@ local fn end_symbol(file: &mut File, start: usize, kind: usize) -> Result<(), Ou
     let end = u32.from(file.len())
     end.put_le(&mut file.bytes[start + 8..])
     file.put_u16(2)?
-    file.put_u16(kind)
+    file.put_u16(kind)?
 }
 
 /// The number of an inlined function among the ids.
@@ -266,7 +262,6 @@ fn put_code_of_call(
         put_compressed(symbols, run.end - offset)?
         offset = run.end
     }
-    Ok(())
 }
 
 /// A number in one, two or four bytes, the highest first, whose first bits say how many.
@@ -281,5 +276,4 @@ fn put_compressed(file: &mut File, value: usize) -> Result<(), OutOfMemory> {
         assert(value < 0x2000_0000)
         file.put_u32_be(value | 0xc000_0000)?
     }
-    Ok(())
 }

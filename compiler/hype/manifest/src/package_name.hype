@@ -18,14 +18,12 @@ comptime PART_BYTES_MAX: usize = 32
 impl PackageName {
     /// The name written as `text`, which is one where it is two parts with a dot between.
     pub fn new(heap: Heap, text: &Str) -> Result<Option<Self>, OutOfMemory> {
-        let (before: owner, after: package) = (text.split_once('.') else { return Ok(None) })
-        Ok(
-            if PackageName.is_part(owner) && PackageName.is_part(package) {
-                Some(PackageName(text: String.from(heap, text)?, package_start: owner.len() + 1))
-            } else {
-                None
-            },
-        )
+        let (before: owner, after: package) = (text.split_once('.') else { return None })
+        return if PackageName.is_part(owner) && PackageName.is_part(package) {
+            Some(PackageName(text: String.from(heap, text)?, package_start: owner.len() + 1))
+        } else {
+            None
+        }
     }
 
     /// Whether `text` is an owner or a package: a lowercase letter, then lowercase letters,
@@ -41,11 +39,9 @@ impl PackageName {
     }
 
     pub fn copy(self: &Self, heap: Heap) -> Result<Self, OutOfMemory> {
-        Ok(
-            PackageName(
-                text: String.from(heap, self.text.as_str())?,
-                package_start: self.package_start,
-            ),
+        return PackageName(
+            text: String.from(heap, self.text.as_str())?,
+            package_start: self.package_start,
         )
     }
 
@@ -59,7 +55,7 @@ impl PackageName {
 impl Written for PackageName {
     fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         let heap = reader.heap
-        reader.read_text(value, .Name, |text| PackageName.new(heap, text))
+        return reader.read_text(value, .Name, |text| PackageName.new(heap, text))?
     }
 }
 

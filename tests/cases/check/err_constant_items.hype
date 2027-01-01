@@ -70,14 +70,13 @@ fn local(heap: Heap) -> Result<usize, OutOfMemory> {
         fill(&Digits(), &mut slot, other.as_str())
         pick(&Digits(), text.as_str())
     }
-    Ok(slot.len() + kept.len())
+    return slot.len() + kept.len()
 }
 
 fn changed(heap: Heap) -> Result<(), OutOfMemory> {
     mut text = String.from(heap, "text")?
     pick(&Digits(), text.as_str()).drop()
     text = String.from(heap, "other")?
-    Ok(())
 }
 
 fn of_param(text: &Str) -> usize { pick(&Digits(), text).len() }
@@ -113,7 +112,6 @@ fn inside(heap: Heap) -> Result<(), OutOfMemory> {
     let word = text.as_str()
     let named = || pick(&Digits(), word).drop()
     named()
-    Ok(())
 }
 
 fn of_param_inside(text: &Str) { run(|| run(|| pick(&Digits(), text).drop())) }

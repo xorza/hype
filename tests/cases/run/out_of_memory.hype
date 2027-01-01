@@ -21,5 +21,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(1_i64)
     let block = heap.alloc(1 << 62, 8)?
     Out.print(2_i64)
-    Ok(())
 }

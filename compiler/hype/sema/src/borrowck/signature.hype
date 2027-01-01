@@ -63,7 +63,6 @@ local fn check_same(borrowck: &Borrowck, errors: &mut Vec<SemaError>) -> Result<
             )?
         }
     }
-    Ok(())
 }
 
 fn check_narrow(
@@ -75,7 +74,6 @@ fn check_narrow(
     if same.error(borrowck.of.location(node), None) is Some(error) {
         errors.push(error)?
     }
-    Ok(())
 }
 
 /// Holds each region of a parameter to what the signature states: one that outlives the
@@ -146,7 +144,7 @@ local fn check_signature(
     }
 
     check_params(borrowck, heap, &shorts, &mut assumed, &of_closure, errors)?
-    check_result(borrowck, heap, &shorts, &mut assumed, &of_closure, &reported, errors)
+    check_result(borrowck, heap, &shorts, &mut assumed, &of_closure, &reported, errors)?
 }
 
 /// The universal regions, those of one local from the inside: what outlives a region outlives those
@@ -160,7 +158,7 @@ fn from_inside(borrowck: &Borrowck, heap: Heap) -> Result<Vec<RegionId>, OutOfMe
             regions.push(borrowck.solved.regions.nth(own, position))?
         }
     }
-    Ok(regions.move())
+    return regions.move()
 }
 
 /// Has `known` hold those of `of_closure` that `long` outlives, and what these are stated to: how they
@@ -181,7 +179,6 @@ fn know_of_closure(
             }
         }
     }
-    Ok(())
 }
 
 /// Holds each region of the result that the signature writes to what it states: through one that
@@ -235,7 +232,6 @@ fn check_result(
             }
         }
     }
-    Ok(())
 }
 
 /// Holds what a value of a type parameter refers to, where the body hides the value or takes a
@@ -250,7 +246,7 @@ fn check_params(
     errors: &mut Vec<SemaError>,
 ) -> Result<(), OutOfMemory> {
     if borrowck.solved.params.is_empty() {
-        return Ok(())
+        return
     }
     let handed = handed_over(borrowck, heap)?
     // The regions that what a parameter's value refers to outlives in any value of the signature's types.
@@ -262,7 +258,6 @@ fn check_params(
             if inner is .Param(param) {
                 outlived.push((param:, region: borrowck.solved.regions.nth(own, outer)))?
             }
-            Ok(())
         })?
     }
     mut known = BitSet<Region>.new(heap, assumed.region_count())?
@@ -320,7 +315,6 @@ fn check_params(
             break
         }
     }
-    Ok(())
 }
 
 /// The type parameters in scope that a caller, by the signature it knows, hands over a value of. A
@@ -330,7 +324,7 @@ fn handed_over(borrowck: &Borrowck, heap: Heap) -> Result<Vec<usize>, OutOfMemor
     mut handed = Vec<usize>.new(heap)
     let Instance(def:, args:) = (declared(borrowck.of.body, program) else {
         handed_params(program, program.signature(borrowck.of.body.def).params, &mut handed)?
-        return Ok(handed.move())
+        return handed.move()
     })
     mut declared = Vec<usize>.new(heap)
     handed_params(program, program.signature(def).params, &mut declared)?
@@ -339,7 +333,7 @@ fn handed_over(borrowck: &Borrowck, heap: Heap) -> Result<Vec<usize>, OutOfMemor
             params_held(program, ty, &mut handed)?
         }
     }
-    Ok(handed.move())
+    return handed.move()
 }
 
 /// Reports that `region`, of what `from` names, goes where the program's constant data alone
@@ -361,7 +355,6 @@ fn not_constant(
     if !is_reported {
         errors.push(.Borrow(.NotConstant(at:, from:)))?
     }
-    Ok(())
 }
 
 fn outlives_owner(
@@ -370,17 +363,15 @@ fn outlives_owner(
     stored: Symbol,
     short: RegionId,
 ) -> Result<SemaError, OutOfMemory> {
-    Ok(
-        SemaError.Borrow(
-            .OutlivesOwner(
-                at:,
-                stored:,
-                owner: holder_name(borrowck, holder_of(borrowck, short, short)?),
-                by: match borrowck.of.body.root {
-                    .Function(..) => .Function,
-                    .Closure(..) => .Closure,
-                },
-            ),
+    return SemaError.Borrow(
+        .OutlivesOwner(
+            at:,
+            stored:,
+            owner: holder_name(borrowck, holder_of(borrowck, short, short)?),
+            by: match borrowck.of.body.root {
+                .Function(..) => .Function,
+                .Closure(..) => .Closure,
+            },
         ),
     )
 }
@@ -400,19 +391,19 @@ fn may_hold(
         .listed(borrowck.solved.regions.of_local(local))
         .position(&short) else { panic("a region of its local") }
     match declared_region(borrowck.of, local, position)? {
-        .Written(true) => return Ok(local == RESULT || is_handed),
+        .Written(true) => return local == RESULT || is_handed,
         .Written(false) => { },
-        _ => return Ok(false),
+        _ => return false,
     }
     if local != RESULT {
-        return Ok(false)
+        return false
     }
     mut held = Vec<usize>.new(program.heap)
     for source in sources_at(borrowck, position) {
         let ty = borrowck.of.mir.locals[Mir.param(source.param())].ty
         params_held(program, ty, &mut held)?
     }
-    Ok(held.contains(&param))
+    return held.contains(&param)
 }
 
 /// What the region at a position of the result's, which the signature writes, depends on.
@@ -439,7 +430,6 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Result<Assumed, OutOfMemory> {
                 let long = borrowck.solved.regions.nth(regions, inner)
                 stated.push(Stated(long:, short: borrowck.solved.regions.nth(regions, outer)))?
             }
-            Ok(())
         })?
     }
     let signature = borrowck.of.body.signature
@@ -495,7 +485,7 @@ fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Result<Assumed, OutOfMemory> {
         same:,
     )
     state_contract(program, &signed, &mut ContractScratch.new(heap), &mut stated)?
-    Assumed.new(heap, &stated, count)
+    return Assumed.new(heap, &stated, count)?
 }
 
 /// The regions of what the closure that the body is of captured.
@@ -511,7 +501,7 @@ fn closure_regions(
     heap: Heap,
 ) -> Result<Vec<(region: RegionId, of: ClosureRegion)>, OutOfMemory> {
     mut regions = Vec<(region: RegionId, of: ClosureRegion)>.new(heap)
-    let env = borrowck.of.closure_env() else { return Ok(regions.move()) }
+    let env = borrowck.of.closure_env() else { return regions.move() }
     let captured = captured_regions(borrowck, env)
     for position in 0..captured.len() {
         let region = borrowck.solved.regions.nth(captured, position)
@@ -535,7 +525,7 @@ fn closure_regions(
         }
         start += own.len()
     }
-    Ok(regions.move())
+    return regions.move()
 }
 
 /// How the closure that the body is of relates its regions, for the body it is written in: that one
@@ -552,7 +542,7 @@ local fn given_ties(borrowck: &Borrowck, heap: Heap) -> Result<Vec<ClosureTie>, 
     for (param:, region:) in &borrowck.solved.params {
         push_ties(borrowck, &regions, *region, .Param(*param), &mut ties)?
     }
-    Ok(ties.move())
+    return ties.move()
 }
 
 /// Adds what `long`, which the signature names `from`, outlives of `regions`.
@@ -571,7 +561,6 @@ fn push_ties(
     if borrowck.solved.reaches_end(long, CONSTANT) {
         ties.push(ClosureTie(long: from, short: .Constant))?
     }
-    Ok(())
 }
 
 /// The name of the type parameter at a position among those in scope.
@@ -603,15 +592,15 @@ fn result_rule(borrowck: &Borrowck, short: RegionId) -> Result<ResultRule, OutOf
         panic("a region of the result")
     }
     match param_region(borrowck.of, position)? {
-        Some(.Assoc(..)) => return Ok(.Assoc),
-        Some(_) => return Ok(.Param),
+        Some(.Assoc(..)) => return .Assoc,
+        Some(_) => return .Param,
         None => { },
     }
     if is_given(borrowck, position) {
-        return Ok(.Given)
+        return .Given
     }
     if borrowck.of.body.root is .Closure(..) {
-        return Ok(.Closure)
+        return .Closure
     }
     // The rule goes by the types as they are declared, which an instance has others for.
     let program = borrowck.of.program
@@ -621,16 +610,16 @@ fn result_rule(borrowck: &Borrowck, short: RegionId) -> Result<ResultRule, OutOf
     let of = result_of(program, def, signature.has_receiver)
     let sources = &program.types.result_sources[signature.result_from]
     if !is_by_rule(program, sources, params, signature.ret, of)? {
-        return Ok(if sources.is_empty() { ResultRule.Static } else { ResultRule.From })
+        return if sources.is_empty() { ResultRule.Static } else { ResultRule.From }
     }
-    match of {
-        .Operation => Ok(.Operation),
-        _ if sources.is_empty() => Ok(.Constant),
-        .Function => Ok(.Params),
+    return match of {
+        .Operation => .Operation,
+        _ if sources.is_empty() => .Constant,
+        .Function => .Params,
         .Method => if program.types[params[0]] is .Ref(..) {
-            Ok(ResultRule.SelfBorrow)
+            ResultRule.SelfBorrow
         } else {
-            Ok(ResultRule.SelfInner)
+            ResultRule.SelfInner
         },
     }
 }

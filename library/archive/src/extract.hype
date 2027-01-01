@@ -33,9 +33,9 @@ export fn extract{Fs}(
         let zip = Zip.open(heap, bytes, limits.files_max) catch why {
             fail if why == .TooLarge { ExtractError.TooManyFiles } else { ExtractError.from(why) }
         }
-        return extract_zip(&zip, heap, folder, limits)
+        return extract_zip(&zip, heap, folder, limits)?
     }
-    Extractor.new(heap, folder, limits)?.add(bytes)?.finish()
+    Extractor.new(heap, folder, limits)?.add(bytes)?.finish()?
 }
 
 fn extract_zip{Fs}(
@@ -73,5 +73,5 @@ fn extract_zip{Fs}(
         }
         close(file.move())
     }
-    tree.move().end()
+    tree.move().end()?
 }

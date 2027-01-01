@@ -20,7 +20,7 @@ export fn hover(
     file: FileId,
     offset: usize,
 ) -> Result<Option<Hover>, OutOfMemory> {
-    let named = named(program, file, offset)? else { return Ok(None) }
+    let named = named(program, file, offset)? else { return None }
     mut text = String.new(program.heap)
     for meaning in &named.meanings {
         let said = said_of(program, *meaning)? else { continue }
@@ -29,7 +29,7 @@ export fn hover(
         }
         text.append(said.as_str())?
     }
-    Ok(if text.is_empty() { None } else { Some(Hover(at: named.at, text: text.move())) })
+    return if text.is_empty() { None } else { Some(Hover(at: named.at, text: text.move())) }
 }
 
 fn said_of(program: &Program, meaning: Meaning) -> Result<Option<String>, OutOfMemory> {
@@ -37,8 +37,8 @@ fn said_of(program: &Program, meaning: Meaning) -> Result<Option<String>, OutOfM
     let (file:, docs:) = match meaning {
         .Binding(place) => {
             let Holds(ty:, mutability:, ..) = ((program.editor.as_ref() else {
-                return Ok(None)
-            }).record.holds_of(place) else { return Ok(None) })
+                return None
+            }).record.holds_of(place) else { return None })
             let TokenKey(file:, token:, ..) = place
             if mutability == .Mutable {
                 said.append("mut ")?
@@ -68,7 +68,7 @@ fn said_of(program: &Program, meaning: Meaning) -> Result<Option<String>, OutOfM
             let ast = program.sources.ast(file)
             (file:, docs: docs_of(ast.node(ast.root())))
         },
-        .Undeclared => return Ok(None),
+        .Undeclared => return None,
     }
     said.append("\n```")?
     let docs = docs_text(program, file, docs)?
@@ -76,5 +76,5 @@ fn said_of(program: &Program, meaning: Meaning) -> Result<Option<String>, OutOfM
         said.append("\n\n")?
         said.append(docs.as_str())?
     }
-    Ok(Some(said.move()))
+    return Some(said.move())
 }

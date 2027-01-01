@@ -9,18 +9,18 @@ use vulkan.opening
 
 /// Opens the fastest device of the machine that has all that this library needs.
 pub fn open(heap: Heap) -> Result<&dyn Driver + Send + Sync, GpuError> {
-    comptime match target.os {
+    return comptime match target.os {
         .Macos => {
             let driver: &dyn Driver + Send + Sync = Box.new(heap, unsafe {
                 metal_driver.open(heap)?
             })?
                 .leak()
-            Ok(driver)
+            driver
         },
         _ => {
             let driver: &dyn Driver + Send + Sync = Box.new(heap, unsafe { opening.open(heap)? })?
                 .leak()
-            Ok(driver)
+            driver
         },
     }
 }

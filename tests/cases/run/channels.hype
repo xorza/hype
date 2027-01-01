@@ -18,7 +18,7 @@ async fn send_all(channel: &Channel<u64>, count: u64) -> Result<u64, ChannelErro
         channel.send(n).await()?
     }
     channel.close()
-    Ok(count)
+    return count
 }
 
 // What comes is in the order it was sent.
@@ -44,15 +44,14 @@ async fn passed{Out, Tasks}(heap: Heap, length: usize, count: u64) -> Result<(),
     ).await()
     let (count:, is_ordered:, last:) = both.right
     Out.print("length ${length}: ${both.left}, ${count} ${is_ordered} ${last}")
-    Ok(())
 }
 
 async fn first_of{Tasks}(channel: &Channel<String>) -> Result<String, ChannelError> {
-    Tasks.timeout(Duration.from_ms(1), async || receive(channel).await()).await()
+    return Tasks.timeout(Duration.from_ms(1), async || receive(channel).await()).await()?
 }
 
 async fn receive(channel: &Channel<String>) -> Result<String, ChannelError> {
-    channel.receive().await()
+    return channel.receive().await()?
 }
 
 fn text(heap: Heap, of: &Str) -> String {
@@ -60,7 +59,7 @@ fn text(heap: Heap, of: &Str) -> String {
 }
 
 async fn send(channel: &Channel<String>, text: String) -> Result<(), ChannelError> {
-    channel.send(text.move()).await()
+    channel.send(text.move()).await()?
 }
 
 // Each value is dropped once, whoever has it.
@@ -88,14 +87,13 @@ async fn left_over{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("sent: ${sent is Err(.Closed)}")
     let unread: Channel<String> = Channel.new(heap, 2)?
     unread.send(String.from(heap, "is dropped with it")?).await() catch _ { }
-    Ok(())
 }
 
 async fn hold{Tasks}(turn: &Channel<String>) -> Result<(), ChannelError> {
     let held = receive(turn).await()?
     let slept = Tasks.sleep(LONG).await()
     turn.try_send(held.move()).drop()
-    Ok(slept?)
+    slept?
 }
 
 // What is taken with no wait is of those in it, then of who waits to put one in, who then goes on.
@@ -124,7 +122,6 @@ async fn taken_at_once{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
         ).await()
         Out.print("of a sender at ${length}: ${both.right}, then ${both.left}")
     }
-    Ok(())
 }
 
 // What waits for nothing hands a value to who waits, or puts it in, or gives it back.
@@ -142,7 +139,6 @@ async fn at_once{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("waited: ${both.left} ${both.right}")
     turn.close()
     Out.print("closed: ${turn.try_send(String.from(heap, "four")?)}")
-    Ok(())
 }
 
 // Tasks that wake each other do not keep a third from its turn, on one thread or many.
@@ -188,20 +184,17 @@ async fn fair{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
     ).await()
         .drop()
     Out.print("fair")
-    Ok(())
 }
 
 struct Running { now: Atomic<usize>, most: Mutex<usize>, sum: Atomic<u64>, full: Channel<()> }
 
 impl Running {
     fn new(heap: Heap) -> Result<Running, OutOfMemory> {
-        Ok(
-            Running(
-                now: Atomic.new(0),
-                most: Mutex.new(0),
-                sum: Atomic.new(0),
-                full: Channel.new(heap, 0)?,
-            ),
+        return Running(
+            now: Atomic.new(0),
+            most: Mutex.new(0),
+            sum: Atomic.new(0),
+            full: Channel.new(heap, 0)?,
         )
     }
 
@@ -230,13 +223,12 @@ async fn each{Out, Tasks}(heap: Heap, at_most: usize, count: u64) -> Result<(), 
                 return None
             }
             next += 1
-            Some(next)
+            return Some(next)
         },
         async |item| running.run(item, at_most).await(),
     ).await()?
     let most = running.most.lock(|most| *most)
     Out.print("each ${count} at ${at_most}: ${running.sum.load()}, ${most}")
-    Ok(())
 }
 
 // It is closed by the run it is given to, and by nothing else.
@@ -287,7 +279,7 @@ async fn tickets{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
                 nth += 1
                 // The end of a wait in here is not that of the runs.
                 Tasks.timeout(Duration.from_ms(0), async || long().await()).await().drop()
-                Some(Ticket.new(nth - 1, &open))
+                return Some(Ticket.new(nth - 1, &open))
             },
             async |ticket| serve(ticket.move(), &closed, &enough).await(),
         ).await(),
@@ -297,12 +289,10 @@ async fn tickets{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(
         "tickets: ${both.right}, ${open.load()} open, ${order.len()} closed, ${order[0]} first, ${order[6]} seventh",
     )
-    Ok(())
 }
 
 async fn long{Tasks}() -> Result<(), ChannelError> {
     Tasks.sleep(LONG).await()?
-    Ok(())
 }
 
 // A server that takes no more, and lets what it has end.
@@ -318,7 +308,7 @@ async fn until_told{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
                     async || Tasks.sleep(Duration.from_us(100)).await() is Ok(_),
                     async || stop.receive().await() is Err(.Stopped),
                 ).await()
-                if either.right { Some(1_u64) } else { None }
+                return if either.right { Some(1_u64) } else { None }
             },
             async |item| running.run(item, 1).await(),
         ).await(),
@@ -331,7 +321,6 @@ async fn until_told{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
     ).await()
         .drop()
     Out.print("told: ${running.sum.load() > 0}, ${running.now.load()} left")
-    Ok(())
 }
 
 async fn main{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -350,5 +339,4 @@ async fn main{Out, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
     // Nobody sends, and nothing else is waited for.
     let never: Channel<u8> = Channel.new(heap, 1)?
     never.receive().await().drop()
-    Ok(())
 }

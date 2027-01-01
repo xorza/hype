@@ -31,13 +31,13 @@ fn selected(heap: Heap, marked: &Str) -> Result<(text: String, at: Span), OutOfM
             start
         },
     }
-    Ok((text: text.move(), at: Span.new(start, end)))
+    return (text: text.move(), at: Span.new(start, end))
 }
 
 fn unread(heap: Heap, main: &Str, shapes: &Str) -> Result<Program, OutOfMemory> {
     mut program = TestProgram(main:, shapes:, has_other: true).read(heap)?
     add_core(&mut program)?
-    Ok(program.move())
+    return program.move()
 }
 
 /// The program that an editor has as it asks, and where in its text: the bodies of its file are checked, and then those of the other.
@@ -51,7 +51,7 @@ impl Asked {
         read_program(&mut program, RUN)?
         check_file(&mut program, MAIN, || false)?.drop()
         check_file(&mut program, SHAPES, || false)?.drop()
-        Ok(Asked(program: program.move(), text: text.move(), at:))
+        return Asked(program: program.move(), text: text.move(), at:)
     }
 
     /// The titles of what is offered, a line each, one that is the only answer with a `*`.
@@ -61,7 +61,7 @@ impl Asked {
             titles.append(action.title.as_str())?
             titles.append(if action.is_preferred { " *\n" } else { "\n" })?
         }
-        Ok(titles.move())
+        return titles.move()
     }
 
     /// What is wrong with the text, a line each.
@@ -73,7 +73,7 @@ impl Asked {
                 errors.append("\n")?
             }
         }
-        Ok(errors.move())
+        return errors.move()
     }
 
     /// The text once the action `title` is made, or why it is not.
@@ -87,26 +87,26 @@ impl Asked {
         let action = actions.iter().find(|one| one.title.as_str() == title) else {
             panic("it is offered")
         }
-        match action.tried(&self.program) {
+        return match action.tried(&self.program) {
             Ok(tried) => {
                 let changes = tried.changes.as_slice()
                 let text = changed(heap, changes, MAIN, &self.text)? else {
                     panic("it changes the text")
                 }
                 mut after = unread(heap, &text, shapes)?
-                Ok(tried.trial.refusal(&mut after)? else text.move())
+                tried.trial.refusal(&mut after)? else text.move()
             },
-            Err(why) => why.move().told(),
+            Err(why) => why.move().told()?,
         }
     }
 }
 
 fn offered(heap: Heap, marked: &Str, shapes: &Str) -> Result<String, OutOfMemory> {
-    Asked.new(heap, marked, shapes)?.offered(heap)
+    return Asked.new(heap, marked, shapes)?.offered(heap)?
 }
 
 fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> Result<String, OutOfMemory> {
-    Asked.new(heap, marked, shapes)?.written(heap, shapes, title)
+    return Asked.new(heap, marked, shapes)?.written(heap, shapes, title)?
 }
 
 test "a name that is not declared is brought in" fn(heap: Heap) {
@@ -537,7 +537,7 @@ fn beside_std(heap: Heap, manifest: &Str, main: &Str) -> Result<Program, OutOfMe
     )?
     let text = file_of(heap, "/std/src/out.hype", "export fn say() { }")?
     program.add_module(std, &["out"], text.move())?.drop()
-    Ok(program.move())
+    return program.move()
 }
 
 test "a package that uses `std` is given the entry for it" fn(heap: Heap) {

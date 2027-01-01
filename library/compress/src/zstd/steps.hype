@@ -23,14 +23,12 @@ pub struct Step { pub run: u32, pub len: u32, pub number: u32 }
 impl<A: Alloc> Steps<A> {
     /// Of `len` bytes in all.
     pub fn new(alloc: A, len: usize) -> Result<Steps<A>, OutOfMemory> {
-        Ok(
-            Steps(
-                literals: Vec.filled(alloc, min(len, BLOCK_MAX) + PAD, 0)?,
-                literal_count: 0,
-                all: Vec.new(alloc),
-                last: [1, 4, 8],
-                before: [1, 4, 8],
-            ),
+        return Steps(
+            literals: Vec.filled(alloc, min(len, BLOCK_MAX) + PAD, 0)?,
+            literal_count: 0,
+            all: Vec.new(alloc),
+            last: [1, 4, 8],
+            before: [1, 4, 8],
         )
     }
 
@@ -69,7 +67,7 @@ impl<A: Alloc> Steps<A> {
                 len: u32.wrapping_from(len),
                 number: u32.wrapping_from(number),
             ),
-        )
+        )?
     }
 
     /// Takes `bytes[from..to]` as literals: the last ones of a block have no copy.

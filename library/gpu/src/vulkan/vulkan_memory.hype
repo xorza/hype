@@ -29,8 +29,8 @@ pub unsafe fn new_block(
     size: u64,
 ) -> Result<BlockHandles, GpuError> {
     mut block = BlockHandles()
-    match unsafe { fill(of, &mut block, kind, size) } {
-        Ok(_) => Ok(block),
+    return match unsafe { fill(of, &mut block, kind, size) } {
+        Ok(_) => block,
         Err(error) => {
             unsafe { end_block(of, &block) }
             fail error
@@ -59,7 +59,7 @@ unsafe fn fill(
             .Images(memory_type) => {
                 let memory = allocate(of, size, memory_type, 0)?
                 block.memory = MemoryHandle(number: memory.handle)
-                return Ok(())
+                return
             },
             .Buffers(memory) => memory,
         }
@@ -86,7 +86,6 @@ unsafe fn fill(
             block.mapped = Some(mapped)
         }
     }
-    Ok(())
 }
 
 unsafe fn allocate(
@@ -103,7 +102,7 @@ unsafe fn allocate(
     )
     mut memory = VkDeviceMemory()
     check(unsafe { (of.commands.vkAllocateMemory)(of.handle, &info, None, &mut memory) })?
-    Ok(memory)
+    return memory
 }
 
 /// What the memory should have, the best first. Each device has a type with the last of each.

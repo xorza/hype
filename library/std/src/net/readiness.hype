@@ -31,7 +31,7 @@ local async unsafe fn accept(
         loop {
             *from = RawAddress.new()
             match calls.accept_from((*source).number, from) {
-                Ok(socket) => return Ok(open(socket, (*source).family)?),
+                Ok(socket) => return open(socket, (*source).family)?,
                 Err(failure) => wait(source, .Read, failure).await()?,
             }
         }
@@ -46,7 +46,7 @@ local async unsafe fn connect(to: Address) -> Result<*mut Source, NetError> {
             close(source)
             fail .Refused
         }
-        Ok(source)
+        return source
     }
 }
 
@@ -70,7 +70,7 @@ local async unsafe fn connect_to(
             close(source)
             fail no_connection(why)
         }
-        Ok(source)
+        return source
     }
 }
 
@@ -92,7 +92,7 @@ local async unsafe fn connect_to_path(path: &Str) -> Result<*mut Source, NetErro
             // Windows does not tell a path that is not there from one nobody listens at any more.
             fail if is_no_path(why) { NetError.Refused } else { why }
         }
-        Ok(source)
+        return source
     }
 }
 
@@ -105,7 +105,7 @@ async unsafe fn connected(source: *mut Source) -> Result<(), NetError> {
             // The wait may have ended for no reason.
             mut peer = RawAddress.new()
             if calls.peer_address((*source).number, &mut peer) is Ok(_) {
-                return Ok(())
+                return
             }
         }
     }
@@ -117,7 +117,7 @@ local async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result<usize
         defer Source.leave(source, .Read)
         loop {
             match calls.read_from((*source).number, into) {
-                Ok(count) => return Ok(count),
+                Ok(count) => return count,
                 Err(failure) => wait(source, .Read, failure).await()?,
             }
         }
@@ -138,7 +138,6 @@ local async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result<(), Net
                 Err(failure) => wait(source, .Write, failure).await()?,
             }
         }
-        Ok(())
     }
 }
 
@@ -149,7 +148,7 @@ local async unsafe fn write_some(source: *mut Source, bytes: &[u8]) -> Result<us
         defer Source.leave(source, .Write)
         loop {
             match calls.write_to((*source).number, bytes) {
-                Ok(count) => return Ok(count),
+                Ok(count) => return count,
                 Err(failure) => wait(source, .Write, failure).await()?,
             }
         }
@@ -168,7 +167,7 @@ local async unsafe fn receive(source: *mut Source, into: &mut [u8]) -> Result<Re
                     if message.is_cut {
                         fail .TooLong
                     }
-                    return Ok(Received(count: message.count, from: from.address()))
+                    return Received(count: message.count, from: from.address())
                 },
                 Err(failure) => wait(source, .Read, failure).await()?,
             }
@@ -183,7 +182,7 @@ local async unsafe fn send(source: *mut Source, bytes: &[u8], to: Address) -> Re
         mut raw = RawAddress.of(to, (*source).family)
         loop {
             match calls.send_to((*source).number, bytes, &mut raw) {
-                Ok(_) => return Ok(()),
+                Ok(_) => return,
                 Err(failure) => wait(source, .Write, failure).await()?,
             }
         }
@@ -193,26 +192,23 @@ local async unsafe fn send(source: *mut Source, bytes: &[u8], to: Address) -> Re
 /// Waits after a call failed, until asking again may give something else.
 async unsafe fn wait(source: *mut Source, side: Side, failure: Failure) -> Result<(), NetError> {
     match failure {
-        .NotYet => {
-            unsafe {
-                comptime if target.os == .Windows {
-                    let poll = Polls.side(source, side)
-                    let operation: *mut Operation = &mut (*poll).operation
-                    if Operation.is_done(operation) {
-                        Operation.restart(operation, false)
-                        if windows.ask_ready((*source).number, side, poll) is Err(why) {
-                            Operation.restart(operation, true)
-                            fail NetError.from(why)
-                        }
+        .NotYet => unsafe {
+            comptime if target.os == .Windows {
+                let poll = Polls.side(source, side)
+                let operation: *mut Operation = &mut (*poll).operation
+                if Operation.is_done(operation) {
+                    Operation.restart(operation, false)
+                    if windows.ask_ready((*source).number, side, poll) is Err(why) {
+                        Operation.restart(operation, true)
+                        fail NetError.from(why)
                     }
-                    Operation.wait(operation).await()?
-                } else {
-                    Source.ready(source, side).await()?
                 }
+                Operation.wait(operation).await()?
+            } else {
+                Source.ready(source, side).await()?
             }
-            Ok(())
         },
-        .Again => Ok(()),
+        .Again => { },
         .NoFamily | .Error(_) => fail NetError.from(failure),
     }
 }
@@ -242,7 +238,7 @@ test "who waits for room is told of none because the other end writes no more" a
             loop {
                 wait(source_of(near), .Write, .NotYet).await()?
                 comptime if target.os == .Windows {
-                    return Ok(())
+                    return
                 }
             }
         }).await()

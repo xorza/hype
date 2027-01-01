@@ -34,7 +34,6 @@ impl<A: Alloc> TarWriter<A> {
         let len = self.out.len()
         self.begin(entry, u64.from(bytes.len()))?
         self.write(bytes) catch why { fail self.go_back(len, why) }
-        Ok(())
     }
 
     /// As `add`, of a file whose `size` bytes come by `write`, all of them before the next file and the end.
@@ -47,7 +46,6 @@ impl<A: Alloc> TarWriter<A> {
         assert(entry.kind is .File || size == 0)
         let len = self.out.len()
         self.put_heads(entry, size) catch why { fail self.go_back(len, why) }
-        Ok(())
     }
 
     /// Takes back all behind the first `len` bytes, where the file that they end with is whole.
@@ -106,7 +104,7 @@ impl<A: Alloc> TarWriter<A> {
                 is_program: entry.is_program || kind is .Folder | .Link,
             ),
             size,
-        )
+        )?
     }
 
     /// The next bytes of the file that was begun, and no more than are to come.
@@ -119,7 +117,6 @@ impl<A: Alloc> TarWriter<A> {
         self.out.resize(self.out.len() + filling, 0)?
         self.left = left
         self.filling -= filling
-        Ok(())
     }
 
     /// What was written since the last call, for a program that passes on a tar that is not to be in memory as a whole.
@@ -132,14 +129,13 @@ impl<A: Alloc> TarWriter<A> {
         assert(self.left == 0)
         mut out = self.out.move()
         out.resize(out.len() + 2 * BLOCK, 0)?
-        Ok(out.move())
+        return out.move()
     }
 
     fn start(self: &mut Self, head: Head<A>, size: u64) -> Result<(), OutOfMemory> {
         head.write(&mut self.out)?
         self.left = size
         self.filling = usize.from(filling_of(size))
-        Ok(())
     }
 }
 
@@ -164,7 +160,7 @@ pub fn lines_of<A: Alloc>(
     if !has_room(modified) || modified.ns() > 0 {
         write_line(&mut lines, alloc, "mtime", &seconds(alloc, modified)?)?
     }
-    Ok(lines.move())
+    return lines.move()
 }
 
 fn has_room(modified: Time) -> bool {
@@ -185,7 +181,7 @@ fn cut<A: Alloc>(alloc: A, name: &Str) -> Result<Vec<u8, A>, OutOfMemory> {
         }
         out.push(if each <= '\x7f' { u8.from(u32.from(each)) } else { 0x3f })?
     }
-    Ok(out.move())
+    return out.move()
 }
 
 /// Since 1970, with as many digits behind the `.` as say something.
@@ -207,5 +203,5 @@ fn seconds<A: Alloc>(alloc: A, time: Time) -> Result<String<A>, OutOfMemory> {
             unit /= 10
         }
     }
-    Ok(out.move())
+    return out.move()
 }

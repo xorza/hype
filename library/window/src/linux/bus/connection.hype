@@ -32,24 +32,22 @@ comptime LINE_MAX = 4_096_usize
 impl Connection {
     /// None where the person has no bus.
     pub fn open(heap: Heap) -> Result<Option<Connection>, OutOfMemory> {
-        Ok(Some(Connection.over(heap, (address.connect(heap)? else { return Ok(None) }))?))
+        return Some(Connection.over(heap, (address.connect(heap)? else { return None }))?)
     }
 
     /// Greets the bus at the other end of `file`, which never waits.
     pub fn over(heap: Heap, file: File) -> Result<Connection, OutOfMemory> {
         mut out = Vec<u8>.new(heap)
         out.push_all(GREETING.as_bytes())?
-        Ok(
-            Connection(
-                heap:,
-                file: file.move(),
-                out: out.move(),
-                sent: 0,
-                came: Vec.new(heap),
-                given: 0,
-                is_open: false,
-                serial: 0,
-            ),
+        return Connection(
+            heap:,
+            file: file.move(),
+            out: out.move(),
+            sent: 0,
+            came: Vec.new(heap),
+            given: 0,
+            is_open: false,
+            serial: 0,
         )
     }
 
@@ -57,7 +55,7 @@ impl Connection {
     pub fn call(self: &mut Self, method: &Method, body: &[u8]) -> Result<u32, OutOfMemory> {
         self.serial += 1
         message.write_call(self.heap, &mut self.out, self.serial, method, body)?
-        Ok(self.serial)
+        return self.serial
     }
 
     pub fn watch(self: &Self) -> pollfd {
@@ -83,21 +81,21 @@ impl Connection {
             fail .Ended
         }
         self.greet()?
-        self.send()
+        self.send()?
     }
 
     /// The next message of what came, or None once there is no whole one.
     pub fn next(self: &mut Self) -> Result<Option<Message>, Broken> {
         if !self.is_open {
-            return Ok(None)
+            return None
         }
         let left = &self.came.as_slice()[self.given..]
-        let len = message.len_of(left)? else { return Ok(None) }
+        let len = message.len_of(left)? else { return None }
         if len > left.len() {
-            return Ok(None)
+            return None
         }
         self.given += len
-        Ok(Some(message.read(&left[..len])?))
+        return Some(message.read(&left[..len])?)
     }
 
     /// Reads the lines up to the one that takes this in.
@@ -107,7 +105,7 @@ impl Connection {
                 if self.came.len() > LINE_MAX {
                     fail .Ended
                 }
-                return Ok(())
+                return
             }
             let line = &self.came.as_slice()[..end + 1]
             if line.starts_with("OK ".as_bytes()) {
@@ -118,7 +116,6 @@ impl Connection {
             self.given = end + 1
             self.forget_given()
         }
-        Ok(())
     }
 
     fn forget_given(self: &mut Self) {
@@ -136,7 +133,7 @@ impl Connection {
             }
             if count < 0 {
                 if is_later() {
-                    return Ok(())
+                    return
                 }
                 fail .Ended
             }
@@ -146,6 +143,5 @@ impl Connection {
             self.out.clear()
             self.sent = 0
         }
-        Ok(())
     }
 }

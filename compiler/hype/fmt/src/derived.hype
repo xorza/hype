@@ -17,7 +17,7 @@ pub fn derived(ast: &Ast, text: &Str, attribute: NodeId) -> Option<NodeList> {
             return None
         }
     }
-    Some(traits)
+    return Some(traits)
 }
 
 /// The names and the dots of a path.
@@ -29,7 +29,7 @@ pub fn path_text(heap: Heap, ast: &Ast, text: &Str, path: NodeId) -> Result<Stri
             joined.append(token_text(tokens, text, TokenId.new(at)))?
         }
     }
-    Ok(joined.move())
+    return joined.move()
 }
 
 /// Whether it is names with dots between them.

@@ -13,7 +13,7 @@ struct Corner { at: Vec3, out_of: Vec3, side: u16, bent: u16, shade: f32 }
 fn time<T: GpuData>(heap: Heap, bench: Bench, item: T) -> Result<(), OutOfMemory> {
     let from = Vec.filled(heap, LEN / T.layout().size, item)?
     mut to = Vec.filled(heap, LEN, 0_u8)?
-    bench.move().run(|| T.write_all(&from, &mut to))
+    bench.move().run(|| T.write_all(&from, &mut to))?
 }
 
 bench "a picture by one copy" fn(heap: Heap, bench: Bench) {

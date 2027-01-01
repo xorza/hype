@@ -15,12 +15,12 @@ pub fn type_text(
 ) -> Result<Option<String>, OutOfMemory> {
     mut named = Vec<DefId>.new(program.heap)
     if !push_named(program, ty, &mut named)? {
-        return Ok(None)
+        return None
     }
     for def in &named {
         if !is_made(rewrite.name(*def))? {
-            return Ok(None)
+            return None
         }
     }
-    Ok(Some(String.from(program.heap, "${ty_source(program, ty)}")?))
+    return Some(String.from(program.heap, "${ty_source(program, ty)}")?)
 }

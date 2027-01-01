@@ -55,7 +55,7 @@ local fn relr(heap: Heap, places: &[usize]) -> Result<Vec<usize>, OutOfMemory> {
             from += MARKS * WORD_LEN
         }
     }
-    Ok(words.move())
+    return words.move()
 }
 
 impl Moved {
@@ -74,7 +74,6 @@ impl Moved {
             file.put_u64(*word)?
         }
         assert(file.len() == self.part.end())
-        Ok(())
     }
 
     /// Adds the section of the words, which a tool reads.
@@ -93,7 +92,7 @@ impl Moved {
         mut section = words.section(add_name(names, "", ".relr.dyn")?, SHF_ALLOC)
         section.kind = SHT_RELR
         section.entry_len = WORD_LEN
-        sections.push(section)
+        sections.push(section)?
     }
 }
 

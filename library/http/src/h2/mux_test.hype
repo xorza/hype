@@ -184,10 +184,10 @@ fn met{Random, Tasks}(
                 let client = Client.new(heap, heap, &config, limits)
                 let done = job{Web}(&client).await()
                 client.move().close()
-                done
+                done?
             },
-        ).await()
-    })
+        ).await()?
+    })?
 }
 
 /// Asks so often at once, and gives how many ports the server was asked from.
@@ -202,7 +202,7 @@ async fn ports_of{Web}(heap: Heap, client: &Client, count: usize) -> usize {
                 return None
             }
             left -= 1
-            Some(())
+            return Some(())
         },
         async |_| {
             let from = got(heap, client, .Get).await()
@@ -243,10 +243,7 @@ test "requests share a connection, and wait where there are no more" fn{Random, 
                 let from = there(String.from(heap, peer))
                 request.move().answer(Status.OK, from.as_str().as_bytes()).await().drop()
             },
-            async |client| {
-                assert(ports_of(heap, client, *count).await() == *ports)
-                Ok(())
-            },
+            async |client| { assert(ports_of(heap, client, *count).await() == *ports) },
         )?
     }
 }
@@ -268,7 +265,7 @@ fn{Random, Tasks}(heap: Heap) {
                         return None
                     }
                     left -= 1
-                    Some(listener.accept{Net}().await() catch why { panic("${why}") })
+                    return Some(listener.accept{Net}().await() catch why { panic("${why}") })
                 },
                 async |tcp| {
                     mut end = End.over(heap, tcp.move(), &config).await()
@@ -285,7 +282,7 @@ fn{Random, Tasks}(heap: Heap) {
                         assert(!line.as_str().starts_with("HEADERS"))
                     }
                 },
-            ).await()
+            ).await()?
         },
         async |client| {
             mut left = 40_usize
@@ -297,7 +294,7 @@ fn{Random, Tasks}(heap: Heap) {
                         return None
                     }
                     left -= 1
-                    Some(())
+                    return Some(())
                 },
                 async |_| {
                     // It is not sent again, as `send` would.
@@ -311,7 +308,7 @@ fn{Random, Tasks}(heap: Heap) {
                     let head = exchange.answer().await() catch why { panic("${why}") }
                     assert(head.status == Status.OK)
                 },
-            ).await()
+            ).await()?
         },
     )?
 }
@@ -344,7 +341,6 @@ fn{Random, Tasks}(heap: Heap) {
             assert(head.headers.get("was") == Some("none"))
             // The date of the first answer.
             assert(head.headers.len() == 2)
-            Ok(())
         },
     )?
 }
@@ -378,7 +374,7 @@ async fn send_and_read{Web}(heap: Heap, client: &Client, length: usize) -> Resul
         async || read_counted(&exchange, length).await(),
     ).await()
     both.left?
-    both.right
+    both.right?
 }
 
 async fn write_counted{Web}(exchange: &Exchange, length: usize) -> Result<(), HttpError> {
@@ -392,7 +388,7 @@ async fn write_counted{Web}(exchange: &Exchange, length: usize) -> Result<(), Ht
         exchange.write(&piece[..count]).await()?
         done += count
     }
-    exchange.finish().await()
+    exchange.finish().await()?
 }
 
 async fn read_counted{Web}(exchange: &Exchange, length: usize) -> Result<(), HttpError> {
@@ -410,7 +406,6 @@ async fn read_counted{Web}(exchange: &Exchange, length: usize) -> Result<(), Htt
         done += count
     }
     assert(done == length)
-    Ok(())
 }
 
 @cases(5)
@@ -436,7 +431,6 @@ test "long bodies go both ways at once, whoever else is stopped" fn{Random, Task
         ).await()
         assert(both.left.left == Ok(()))
         assert(both.left.right == Ok(()))
-        Ok(())
     })?
 }
 
@@ -471,9 +465,8 @@ fn{Random, Tasks}(heap: Heap) {
                     assert(end.next().await() is None)
                     assert(waited > Duration.from_s(*time_s - 1))
                     assert(waited < Duration.from_s(*time_s + 1))
-                    Ok(())
                 },
-            ).await()
+            ).await()?
         })?
         assert(told.lock(|told| String.from(heap, &*told))?.as_str() == *tells)
     }
@@ -521,9 +514,8 @@ fn{Random, Tasks}(heap: Heap) {
                     end.hear(*hears).await()
                 }
                 assert(end.next().await() is None)
-                Ok(())
             },
-        ).await()
+        ).await()?
     })?
     assert(
         told.lock(|told| String.from(heap, &*told))?.as_str() ==
@@ -561,11 +553,9 @@ fn{Random, Tasks}(heap: Heap) {
                 end.say(&ASK.replace(heap, "ID", "3")?).await()
                 end.hear("HEADERS+end 1 :status=204;date=Sat, 01 Jan 2000 00:00:01 GMT\n").await()
                 assert(end.next().await() is None)
-                Ok(())
             },
         ).await()?
         assert(count.load() == 1)
-        Ok(())
     })?
 }
 
@@ -607,9 +597,8 @@ test "a client that wastes what a server does is left alone" fn{Random, Tasks}(h
                     }
                     assert(last.as_str().starts_with("GOAWAY 0 "))
                     assert(last.as_str().ends_with(" 11\n"))
-                    Ok(())
                 },
-            ).await()
+            ).await()?
         })?
     }
 }
@@ -634,8 +623,8 @@ fn alone{Random, Tasks}(
             done
         }).await()
         left?
-        right
-    })
+        right?
+    })?
 }
 
 @cases(10)
@@ -658,7 +647,6 @@ fn{Random, Tasks}(heap: Heap) {
                         end.say(&ANSWER.replace(heap, "ID", "7")?).await()
                     }
                 }
-                Ok(())
             },
             async |client| {
                 let got = got(heap, client, .Post).await()
@@ -667,7 +655,6 @@ fn{Random, Tasks}(heap: Heap) {
                 } else {
                     assert(got.as_str() == *got_it)
                 }
-                Ok(())
             },
         )?
     }
@@ -693,7 +680,6 @@ test "a client asks no server that has said it goes away" fn{Random, Tasks}(heap
                     }
                 }
             }
-            Ok(())
         },
         async |client| {
             // What is no request to ask twice comes through.
@@ -701,7 +687,6 @@ test "a client asks no server that has said it goes away" fn{Random, Tasks}(heap
                 assert(got(heap, client, .Post).await().as_str() == "hello")
                 Tasks.sleep(Duration.from_s(1)).await().drop()
             }
-            Ok(())
         },
     )?
 }
@@ -722,7 +707,6 @@ test "a server that says nothing is waited for as long as was said" fn{Random, T
                 defer end.move().close()
                 end.say(*says).await()
                 while end.next().await() is Some(_) { }
-                Ok(())
             },
             async |client| {
                 let since = Clock.now()
@@ -739,7 +723,7 @@ test "a server that says nothing is waited for as long as was said" fn{Random, T
                     let waited = Clock.now() - since
                     assert(waited > Duration.from_s(60))
                     assert(waited < Duration.from_s(61))
-                    return Ok(())
+                    return
                 }
                 answer.move().close()
                 panic("nobody answered")
@@ -769,7 +753,6 @@ fn{Random, Tasks}(heap: Heap) {
                 }
             }
             assert(of_stream.as_str() == "DATA 3 abc\nRESET 3 8\n")
-            Ok(())
         },
         async |client| {
             // By then it has read how much room there is.
@@ -790,7 +773,6 @@ fn{Random, Tasks}(heap: Heap) {
             exchange.move().close()
             // The next that is written has the server know.
             assert(got(heap, client, .Get).await().as_str() == "hello")
-            Ok(())
         },
     )?
 }
@@ -810,7 +792,6 @@ test "what a server answers a body that it refuses is read" fn{Random, Tasks}(he
             Tasks.sleep(Duration.from_s(1)).await().drop()
             end.say("DATA+end 1 too long").await()
             while end.next().await() is Some(_) { }
-            Ok(())
         },
         async |client| {
             let body = Vec.filled(heap, 100_000, 1_u8)?
@@ -823,7 +804,6 @@ test "what a server answers a body that it refuses is read" fn{Random, Tasks}(he
             let text = answer.body.read_all(heap, 100).await() catch why { panic("${why}") }
             assert(text.as_slice() == "too long".as_bytes())
             answer.move().close()
-            Ok(())
         },
     )?
 }
@@ -840,7 +820,6 @@ fn{Random, Tasks}(heap: Heap) {
             end.wait_for_requests(1).await()
             // It reads no more, so the first request holds the turn to write until the connection is gone.
             Tasks.sleep(Duration.from_s(10)).await().drop()
-            Ok(())
         },
         async |client| {
             let long = client.start(
@@ -884,7 +863,6 @@ fn{Random, Tasks}(heap: Heap) {
                 },
             ).await()
                 .drop()
-            Ok(())
         },
     )?
 }
@@ -939,7 +917,7 @@ fn{Random, Tasks}(heap: Heap) {
                             return None
                         }
                         nth += 1
-                        Some(asked[nth - 1])
+                        return Some(asked[nth - 1])
                     },
                     async |one| {
                         let time = Duration.from_s(one.after_s)
@@ -952,7 +930,6 @@ fn{Random, Tasks}(heap: Heap) {
             },
         ).await()
             .drop()
-        Ok(())
     })?
 }
 
@@ -972,14 +949,12 @@ test "a connection of which nothing is heard is not asked again" fn{Random, Task
             second.wait_for_requests(1).await()
             second.say(&ANSWER.replace(heap, "ID", "1")?).await()
             while second.next().await() is Some(_) { }
-            Ok(())
         },
         async |client| {
             let late = String.from(heap, HttpError.Net(.TimedOut))?
             assert(got(heap, client, .Get).await().as_str() == "hello")
             assert(got(heap, client, .Get).await() == late)
             assert(got(heap, client, .Get).await().as_str() == "hello")
-            Ok(())
         },
     )?
 }
@@ -1007,7 +982,6 @@ fn{Random, Tasks}(heap: Heap) {
                             end.say(&says.replace(heap, "ID", "1")?).await()
                         }
                     }
-                    Ok(())
                 },
                 async |client| {
                     let since = Clock.now()
@@ -1018,7 +992,6 @@ fn{Random, Tasks}(heap: Heap) {
                     let waited = Clock.now() - since
                     assert(waited > Duration.from_s(*end_s))
                     assert(waited < Duration.from_s(*end_s + 1))
-                    Ok(())
                 },
             )?
         }
@@ -1049,7 +1022,6 @@ test "what a connection that ended had is asked over one more" fn{Random, Tasks}
                     while end.next().await() is Some(_) { }
                 }
             }
-            Ok(())
         },
         async |client| {
             assert(got(heap, client, .Get).await().as_str() == "hello")
@@ -1062,10 +1034,10 @@ test "what a connection that ended had is asked over one more" fn{Random, Tasks}
                         return None
                     }
                     left -= 1
-                    Some(())
+                    return Some(())
                 },
                 async |_| { assert(got(heap, client, .Get).await().as_str() == "hello") },
-            ).await()
+            ).await()?
         },
     )?
 }
@@ -1104,9 +1076,8 @@ fn{Random, Tasks, Usage}(heap: Heap) {
                 assert(Clock.now() - start < Duration.from_s(1))
                 client.move().close()
                 Usage.limit_heap(!0_u64)
-                Ok(())
             },
-        ).await()
+        ).await()?
     })?
     assert(told.lock(|told| String.from(heap, &*told))?.as_str() == "there is no more memory;")
 }

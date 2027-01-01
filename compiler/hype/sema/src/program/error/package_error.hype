@@ -54,7 +54,7 @@ impl PackageError {
     local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, place:) = match *self {
-            .Manifest(file:, error:) => return error.diagnostic(program.heap, file),
+            .Manifest(file:, error:) => return error.diagnostic(program.heap, file)?,
             .PackageTwice(package:, first:) => {
                 let (name:, at:) = named(program, package)
                 notes = note(program, "the first is here", named(program, first).at)?
@@ -66,7 +66,7 @@ impl PackageError {
                     place: Place.Span(at),
                 )
             },
-            .GrantsMissing(file) => return missing_grants(program, file),
+            .GrantsMissing(file) => return missing_grants(program, file)?,
             .GrantOfOthers(package:, file:, taken:) => {
                 notes = note(program, "it is taken here", taken)?
                 let name = named(program, package).name
@@ -170,7 +170,7 @@ impl PackageError {
                 )
             },
         }
-        Ok(Diagnostic(severity: .Error, message: message.move(), place:, notes: notes.move()))
+        return Diagnostic(severity: .Error, message: message.move(), place:, notes: notes.move())
     }
 }
 

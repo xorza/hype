@@ -40,7 +40,7 @@ pub fn load{Loading, Threads}(
     graph: &mut PackageGraph,
 ) -> Result<Vec<PackageId>, LoadError> {
     let texts = PackageTexts.read{Loading}(heap, graph, .Needed)?
-    Ok(give(heap, program, graph, texts.move())?)
+    return give(heap, program, graph, texts.move())?
 }
 
 /// Gives a program the packages of `graph`, whose files are `texts`. Gives those that are asked for.
@@ -51,7 +51,7 @@ pub fn give{Fs, Threads}(
     mut texts: PackageTexts,
 ) -> Result<Vec<PackageId>, OutOfMemory> {
     parse(heap, program.unreadable(), &mut texts.modules)?
-    declare(heap, program, graph, texts.move())
+    return declare(heap, program, graph, texts.move())?
 }
 
 /// Makes the tree of each module that has none, by several threads where that is much.
@@ -83,15 +83,13 @@ fn parse{Threads}(
                 let ast = Ast.parse_as(heap, modules[nth].file.text(), unreadable)?
                 parsed.push((nth:, ast: ast.move()))?
             }
-            Ok(())
-        })
+        })?
     })?
     for parsed in parsers.move() {
         for (nth:, ast:) in parsed.move() {
             modules[nth].ast = Some(ast.move())
         }
     }
-    Ok(())
 }
 
 /// Gives a program all that is read, each module with its tree, and what each package depends on, and gives the packages that are asked for.
@@ -146,7 +144,7 @@ fn declare{Fs}(
         }
     }
     share(heap, program, graph, &ids, &workspaces)?
-    graph.roots.iter().map(|root| id_of(*root)).collect(heap)
+    return graph.roots.iter().map(|root| id_of(*root)).collect(heap)?
 }
 
 /// How a package of a graph stands in the program, which gets the file of its workspace where it has none.
@@ -163,20 +161,18 @@ fn package_place(
     if node.workspace is Some(place) && workspaces[place] is None {
         workspaces[place] = Some(program.add_workspace(graph.workspaces[place].source.copy(heap)?)?)
     }
-    Ok(
-        PackagePlace(
-            workspace: match node.workspace {
-                Some(place) => workspaces[place],
-                None => None,
-            },
-            role:,
-            library:,
-            chooser: node.chooser,
-            release: match node.origin.as_ref() {
-                Some(origin) => Some(program.symbols.intern(&origin.at.shown(heap)?)?),
-                None => None,
-            },
-        ),
+    return PackagePlace(
+        workspace: match node.workspace {
+            Some(place) => workspaces[place],
+            None => None,
+        },
+        role:,
+        library:,
+        chooser: node.chooser,
+        release: match node.origin.as_ref() {
+            Some(origin) => Some(program.symbols.intern(&origin.at.shown(heap)?)?),
+            None => None,
+        },
     )
 }
 
@@ -212,7 +208,6 @@ fn share{Fs}(
             }
         }
     }
-    Ok(())
 }
 
 test "the files of a program are in the order its packages need each other"
@@ -304,7 +299,7 @@ fn told_of{Clock, Env, Fs, Out, Processes, Threads}(
     for diagnostic in diagnostics(&program)? {
         diagnostic.render(program.sources.files(), Page(), &mut told)?
     }
-    Ok(told.move())
+    return told.move()
 }
 
 test "a program is the same whichever thread parses each file"

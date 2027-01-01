@@ -26,7 +26,7 @@ impl Cast {
     pub fn new(heap: Heap) -> Result<Cast, OutOfMemory> {
         let root = Party.new(heap, "root", 1)?
         let of_root = authority(heap, &root, &root)?
-        Ok(Cast(heap:, root: root.move(), of_root: of_root.move()))
+        return Cast(heap:, root: root.move(), of_root: of_root.move())
     }
 
     pub fn authorities(self: &Self) -> Authorities {
@@ -45,13 +45,16 @@ impl Cast {
         seed: u8,
     ) -> Result<ServerConfig, OutOfMemory> {
         let party = Party.new(self.heap, name, seed)?
-        ServerConfig.new(self.heap, party.certified(self.heap, &[&self.of_server(&party, name)?])?)
+        return ServerConfig.new(
+            self.heap,
+            party.certified(self.heap, &[&self.of_server(&party, name)?])?,
+        )?
     }
 
     pub fn of_server(self: &Self, party: &Party, name: &Str) -> Result<Vec<u8>, OutOfMemory> {
         let san = dns_name(self.heap, name)?
         let extensions = [san.as_slice(), &IS_SERVER]
-        certificate(self.heap, party, &self.root, Params.new(&extensions))
+        return certificate(self.heap, party, &self.root, Params.new(&extensions))?
     }
 }
 
@@ -71,7 +74,7 @@ pub fn joined<A: Alloc>{Clock, Random}(
         carry(heap, client, server, change, &mut ends.server)?
         carry(heap, server, client, change, &mut ends.client)?
     }
-    Ok(ends.move())
+    return ends.move()
 }
 
 fn carry<A: Alloc>{Clock, Random}(
@@ -89,7 +92,6 @@ fn carry<A: Alloc>{Clock, Random}(
             *result = given(to_end, &bytes)
         }
     }
-    Ok(())
 }
 
 /// Has a connection take `bytes`, in pieces of the room it has.
@@ -110,5 +112,4 @@ pub fn given<A: Alloc>{Clock, Random}(
             connection.process()?
         }
     }
-    Ok(())
 }

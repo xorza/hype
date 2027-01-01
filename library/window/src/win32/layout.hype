@@ -39,12 +39,10 @@ pub struct Level { pub shift: bool, pub alt_graph: bool, pub caps_lock: bool }
 
 impl Layout {
     pub fn new(heap: Heap) -> Result<Layout, OutOfMemory> {
-        Ok(
-            Layout(
-                handle: 0,
-                keys: Vec.filled(heap, KEY_COUNT * LEVEL_COUNT, Key.Unknown)?,
-                shortcuts: Vec.filled(heap, KEY_COUNT, Key.Unknown)?,
-            ),
+        return Layout(
+            handle: 0,
+            keys: Vec.filled(heap, KEY_COUNT * LEVEL_COUNT, Key.Unknown)?,
+            shortcuts: Vec.filled(heap, KEY_COUNT, Key.Unknown)?,
         )
     }
 

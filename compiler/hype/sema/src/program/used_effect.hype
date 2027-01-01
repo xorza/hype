@@ -32,10 +32,10 @@ pub fn is_effect(program: &Program, def: DefId) -> bool {
 
 /// The effects that the set `def` names, in the order written: none of one in error.
 export fn effects_of_set(program: &Program, def: DefId) -> Result<Vec<DefId>, OutOfMemory> {
-    match program.traits.effect_sets.get(&def) {
+    return match program.traits.effect_sets.get(&def) {
         Some(Ok(effects)) =>
-            program.types.effects[*effects].iter().map(|used| used.def).collect(program.heap),
-        _ => Ok(Vec.new(program.heap)),
+            program.types.effects[*effects].iter().map(|used| used.def).collect(program.heap)?,
+        _ => Vec.new(program.heap),
     }
 }
 
@@ -46,12 +46,12 @@ pub fn operation_of(program: &Program, def: DefId) -> Option<DefId> {
         .Impl(block) => program.defs.impls[block].header()?.def,
         .Module | .Struct(..) | .Body(..) => return None,
     }
-    is_effect(program, owner).then(|| owner)
+    return is_effect(program, owner).then(|| owner)
 }
 
 /// The effect whose `impl` block `def` is a function of, as `Out.print` is of `Out`'s.
 pub fn effect_of_block(program: &Program, def: DefId) -> Option<DefId> {
-    match owner_ref(program, def)?.owner {
+    return match owner_ref(program, def)?.owner {
         .Effect(effect_def) => Some(effect_def),
         _ => None,
     }
@@ -82,13 +82,13 @@ pub fn operation_visibility(program: &Program, def: DefId) -> Visibility {
 /// `effect_reference` a program writes, so a parameter of it is one for the effect. What is passed
 /// is copied, as a `&` is.
 pub fn effect_pair(program: &mut Program, effect_def: DefId) -> Result<TyId, OutOfMemory> {
-    effect_dyn(program, effect_def, NO_THREADS)
+    return effect_dyn(program, effect_def, NO_THREADS)?
 }
 
 /// `&dyn effect` as a program writes it: a value
 /// as any other, `Send` and `Sync` as each implementation is `Sync`.
 pub fn effect_reference(program: &mut Program, effect_def: DefId) -> Result<TyId, OutOfMemory> {
-    effect_dyn(program, effect_def, BOTH_THREADS)
+    return effect_dyn(program, effect_def, BOTH_THREADS)?
 }
 
 fn effect_dyn(
@@ -100,13 +100,13 @@ fn effect_dyn(
     let pointee = program.types.intern(
         .Dyn(DynTy(def: effect_def, args:, stated: NO_ITEMS, threads:)),
     )?
-    program.types.intern(.Ref(mutability: .Shared, pointee:))
+    return program.types.intern(.Ref(mutability: .Shared, pointee:))?
 }
 
 /// The effect a parameter of the type `ty` is passed the pair of, where it is one for it.
 pub fn effect_of_pair(program: &Program, ty: TyId) -> Option<DefId> {
     let .Ref(pointee:, ..) = program.types[ty] else { return None }
-    match program.types[pointee] {
+    return match program.types[pointee] {
         .Dyn(DynTy(def:, threads:, ..)) if threads == NO_THREADS =>
             is_effect(program, def).then(|| def),
         _ => None,
@@ -127,7 +127,7 @@ pub fn fn_written_count(program: &Program, params: TysId) -> usize {
 /// follow, in the order of its list of them.
 pub fn written_count(program: &Program, signature: Signature) -> Result<usize, OutOfMemory> {
     let hidden = passed_effects(program, signature.effects)?.len()
-    Ok(program.types.lists[signature.params].len() - hidden)
+    return program.types.lists[signature.params].len() - hidden
 }
 
 /// The effect a function of `signature` is passed an implementation of as its parameter `nth`:
@@ -138,13 +138,11 @@ pub fn passed_effect(
     nth: usize,
 ) -> Result<Option<DefId>, OutOfMemory> {
     let written = written_count(program, signature)?
-    Ok(
-        if nth >= written {
-            Some(passed_effects(program, signature.effects)?[nth - written])
-        } else {
-            None
-        },
-    )
+    return if nth >= written {
+        Some(passed_effects(program, signature.effects)?[nth - written])
+    } else {
+        None
+    }
 }
 
 /// The effects of a list that a function is passed an implementation of, in the order of the
@@ -156,7 +154,7 @@ pub fn passed_effects(program: &Program, effects: EffectsId) -> Result<Vec<DefId
             passed.push(used.def)?
         }
     }
-    Ok(passed.move())
+    return passed.move()
 }
 
 /// How many of the generic parameters of the function `def` are those of its block or its trait, which

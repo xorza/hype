@@ -122,19 +122,16 @@ impl Drag {
         if &self.dropped is Some(dropped) {
             files.push(pollfd(fd: dropped.reading.pipe.number, events: system.POLLIN))?
         }
-        Ok(())
     }
 
     pub unsafe fn go_on(self: &mut Self, events: &mut EventQueue) -> Result<(), OutOfMemory> {
         unsafe {
             let dropped = match &mut self.dropped {
                 Some(dropped) => dropped,
-                None => return Ok(()),
+                None => return,
             }
-            let end = dropped.reading.go_on()? else { return Ok(()) }
-            let Dropped(over:, reading:) = (mem.replace(&mut self.dropped, None) else {
-                return Ok(())
-            })
+            let end = dropped.reading.go_on()? else { return }
+            let Dropped(over:, reading:) = (mem.replace(&mut self.dropped, None) else { return })
             if end == .Whole {
                 over.offer.object.finish()
             }
@@ -155,6 +152,5 @@ impl Drag {
                 },
             )
         }
-        Ok(())
     }
 }

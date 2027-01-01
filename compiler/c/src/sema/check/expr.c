@@ -605,6 +605,9 @@ Expr *check_tail(Checker *c, const Node *n, Expect expect) {
                : e;
 }
 Expr *check_as(Checker *c, const Node *n, Expect expect) {
+    if (gives_result(expect.use)) {
+        return result_value(c, n, expect);
+    }
     const Type stated = expect.want;
     // What is discarded is held to nothing.
     expect.want = expect.use == DISCARD ? unknown_type() : resolve_type(c->arena, stated);

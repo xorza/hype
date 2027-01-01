@@ -19,12 +19,12 @@ export effect In {
 impl In {
     /// The bytes that are left of the standard input.
     export fn read_all<A: Alloc>{In}(alloc: A) -> Result<Vec<u8, A>, IoError> {
-        all_bytes(alloc, 0, |into| In.read(into))
+        return all_bytes(alloc, 0, |into| In.read(into))?
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text<A: Alloc>{In}(alloc: A) -> Result<String<A>, IoError> {
-        all_text(alloc, 0, |into| In.read(into))
+        return all_text(alloc, 0, |into| In.read(into))?
     }
 }
 
@@ -35,10 +35,10 @@ struct SystemIn { }
 impl In for SystemIn {
     fn read(self: &Self, into: &mut [u8]) -> Result<usize, IoError> {
         assert(into.len() >= 4)
-        unsafe { terminal.read_input(into) }
+        return unsafe { terminal.read_input(into)? }
     }
 
     fn is_ready(self: &Self) -> Result<bool, IoError> {
-        unsafe { children.is_ready(0) }
+        return unsafe { children.is_ready(0)? }
     }
 }

@@ -8,7 +8,7 @@ use core.ops.Add
 struct Its { at: i64 }
 
 impl Iterator for Its {
-    fn next(self: &mut Self) -> Option<i64> { None }
+    fn next(self: &mut Self) -> Option<i64> { return None }
 }
 
 struct Goes { at: i64 }

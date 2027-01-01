@@ -27,7 +27,6 @@ fn append_places(
         }
         out.append("${at.line + 1}:${at.col + 1}")?
     }
-    Ok(())
 }
 
 /// The names of `main`, a line for each line of the text that has one, each with where it is declared.
@@ -56,7 +55,7 @@ fn declared(program: &Program) -> Result<String, OutOfMemory> {
         append_places(program, &places, &mut out)?
         out.append(",")?
     }
-    Ok(out.move())
+    return out.move()
 }
 
 test "each name is declared at one place" fn(heap: Heap) {
@@ -532,5 +531,5 @@ fn hinted(program: &Program, within: Span) -> Result<String, OutOfMemory> {
         }
         lines.append("\n")?
     }
-    Ok(lines.move())
+    return lines.move()
 }

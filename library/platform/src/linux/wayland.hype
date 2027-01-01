@@ -112,11 +112,11 @@ impl wl_argument {
     }
 
     pub fn as_optional_mut(self: Self) -> Option<*mut u8> {
-        ptr.from_address(usize.from(self.word))
+        return ptr.from_address(usize.from(self.word))
     }
 
     pub fn as_optional(self: Self) -> Option<*u8> {
-        match self.as_optional_mut() {
+        return match self.as_optional_mut() {
             Some(pointer) => {
                 let pointer: *u8 = pointer
                 Some(pointer)
@@ -166,12 +166,12 @@ pub fn interface(
 
 pub fn some(interface: &wl_interface) -> Option<*wl_interface> {
     let interface: *wl_interface = interface
-    Some(interface)
+    return Some(interface)
 }
 
 /// The object a request made. There is none only where no memory is left, and then the compositor was asked for nothing.
 pub fn made(proxy: Option<*mut u8>) -> Result<*mut u8, OutOfMemory> {
-    Ok(proxy else { fail OutOfMemory() })
+    return proxy else { fail OutOfMemory() }
 }
 
 /// The kind that `listen` gave the object of an event to its dispatcher.
@@ -192,7 +192,7 @@ export unsafe fn listen<T: Object>(object: T, dispatcher: Dispatcher, data: *mut
 
 /// What `listen` keeps with the object of `proxy`.
 export unsafe fn data_of(proxy: *mut u8) -> Option<*mut u8> {
-    unsafe { wl_proxy_get_user_data(proxy) }
+    return unsafe { wl_proxy_get_user_data(proxy) }
 }
 
 /// An object for the global `name` of the registry, of the newest version that both ends know, where it has `version`.
@@ -203,23 +203,21 @@ export unsafe fn bind<T: Object>(
 ) -> Result<T, OutOfMemory> {
     let interface = T.interface()
     let version = min(version, T.version_max())
-    unsafe {
-        Ok(
-            T.from_proxy(
-                made(
-                    wl_proxy_marshal_flags(
-                        registry.proxy,
-                        0,
-                        some(interface),
-                        version,
-                        0,
-                        name,
-                        interface.name,
-                        version,
-                        0_u32,
-                    ),
-                )?,
-            ),
+    return unsafe {
+        T.from_proxy(
+            made(
+                wl_proxy_marshal_flags(
+                    registry.proxy,
+                    0,
+                    some(interface),
+                    version,
+                    0,
+                    name,
+                    interface.name,
+                    version,
+                    0_u32,
+                ),
+            )?,
         )
     }
 }

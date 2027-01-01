@@ -64,7 +64,7 @@ impl Iterator for Units {
             return Some(u16.from(character))
         }
         self.second = u16.from(0xdc00 + (character & 0x3ff))
-        Some(u16.from(0xd800 + ((character - 0x10000) >> 10)))
+        return Some(u16.from(0xd800 + ((character - 0x10000) >> 10)))
     }
 }
 
@@ -149,7 +149,6 @@ pub fn push_utf8(units: &[u16], into: &mut Vec<u8>) -> Result<(), OutOfMemory> {
     into.resize(start + units.len() * 3, 0)?
     let len = write_utf8(units, &mut into.as_mut_slice()[start..])
     into.truncate(start + len)
-    Ok(())
 }
 
 /// The units of a text are its characters', and written they are the text again.

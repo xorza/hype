@@ -15,5 +15,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let second = map.add(2_i32)?
     Out.print(map[second])
     Out.print(map[first])
-    Ok(())
 }

@@ -146,7 +146,7 @@ pub unsafe fn new_draw_pipeline(
             &mut handle,
         )
     })?
-    Ok(handle)
+    return handle
 }
 
 pub unsafe fn new_compute_pipeline(
@@ -170,7 +170,7 @@ pub unsafe fn new_compute_pipeline(
             &mut handle,
         )
     })?
-    Ok(handle)
+    return handle
 }
 
 /// Those of the colors for the driver, and how many they are.

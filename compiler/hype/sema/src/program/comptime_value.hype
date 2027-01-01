@@ -67,7 +67,7 @@ pub struct Constant { pub bytes: Vec<u8>, pub links: Vec<GlobalLink> }
 impl Constant {
     /// `size` bytes that are zeros, and no reference.
     pub fn zeroed(heap: Heap, size: u64) -> Result<Self, OutOfMemory> {
-        Ok(Self(bytes: Vec.filled(heap, usize.from(size), 0)?, links: Vec.new(heap)))
+        return Self(bytes: Vec.filled(heap, usize.from(size), 0)?, links: Vec.new(heap))
     }
 
     /// Writes `value`, one a type can name, `at` bytes into the data.
@@ -84,12 +84,11 @@ impl Constant {
             },
             value => self.put(at, scalar_of(value).size(), bits_of(value)),
         }
-        Ok(())
     }
 
     /// Writes a reference to the start of `target`.
     pub fn reference(self: &mut Self, at: u64, target: LinkTarget) -> Result<(), OutOfMemory> {
-        self.links.push(GlobalLink(at:, target:, offset: 0))
+        self.links.push(GlobalLink(at:, target:, offset: 0))?
     }
 
     /// Writes the second word of the reference `at`, the number of values it refers to.
@@ -115,7 +114,6 @@ pub fn push_wide(value: &mut Constant, target: LinkTarget, len: usize) -> Result
             value.bytes.push(u8.from((*word >> (nth * 8)) & 0xff))?
         }
     }
-    Ok(())
 }
 
 /// Appends a binding's data as its path, and a constant's as its type and its bytes, then what
@@ -128,7 +126,7 @@ export fn dump_global(
     out.append("const ")?
     if program.data.def_of(global) is Some(def) {
         out.append("${def_path(program, def)}")?
-        return Ok(())
+        return
     }
     let (ty:, bytes:, links:) = program.data.get(global)
     out.append("${ty_name(program, ty)} \"")?
@@ -140,7 +138,7 @@ export fn dump_global(
     }
     out.append('"')?
     if links.is_empty() {
-        return Ok(())
+        return
     }
     for nth in 0..links.len() {
         let link = links[nth]
@@ -156,5 +154,5 @@ export fn dump_global(
             out.append(" + ${link.offset}")?
         }
     }
-    out.append(')')
+    out.append(')')?
 }

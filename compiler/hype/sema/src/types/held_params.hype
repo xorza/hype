@@ -51,7 +51,7 @@ pub fn find_adt_regions(program: &mut Program) -> Result<(), OutOfMemory> {
             }
         }
         if !is_changed {
-            return Ok(())
+            return
         }
     }
     panic("each round but the last makes a step")
@@ -86,7 +86,6 @@ pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) -> Result<
         program.defs.generic_params[*param].held.invariant = true
     }
     hold_all_params(program)
-    Ok(())
 }
 
 /// Makes invariant each parameter that a bound of its struct or its enum names: a value keeps the
@@ -113,7 +112,6 @@ fn hold_bounded_params(program: &mut Program) -> Result<(), OutOfMemory> {
             program.defs.generic_params[start + *param].held.invariant = true
         }
     }
-    Ok(())
 }
 
 /// The type parameters that the type names, anywhere in it, by their positions.
@@ -125,9 +123,8 @@ fn params_named(program: &Program, ty: TyId, out: &mut Vec<usize>) -> Result<(),
         if part is .Ty(ty) {
             params_named(program, ty, out)?
         }
-        Ok(false)
+        return false
     })?
-    Ok(())
 }
 
 /// Adds to what each generic struct and enum holds of its type parameters what its fields say.
@@ -248,7 +245,6 @@ fn field_region(program: &Program, ty: TyId) -> Result<Option<AdtRegion>, OutOfM
             Some(found) => found.or(each.variance),
             None => each.variance,
         })
-        Ok(())
     })?
-    Ok(variance.map(|variance| AdtRegion(hides: hides(program, ty), variance:)))
+    return variance.map(|variance| AdtRegion(hides: hides(program, ty), variance:))
 }

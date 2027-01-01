@@ -13,11 +13,11 @@ struct SystemNet { }
 @default
 impl Net for SystemNet {
     fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
-        unsafe { socket.bind(at, .Stream) }
+        return unsafe { socket.bind(at, .Stream)? }
     }
 
     fn bind_udp(self: &Self, at: Address) -> Result<Bound, NetError> {
-        unsafe { socket.bind(at, .Datagram) }
+        return unsafe { socket.bind(at, .Datagram)? }
     }
 
     async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
@@ -26,77 +26,77 @@ impl Net for SystemNet {
             let source = source_of(listener)
             let stream = readiness.accept(source, &mut from).await()?
             let peer = if (*source).family == .Unix { Peer.Unix } else { Peer.Tcp(from.address()) }
-            Ok(Accepted(socket: stream.address(), peer:))
+            return Accepted(socket: stream.address(), peer:)
         }
     }
 
     fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
-        unsafe { Ok(socket.listen_at_path(path)?.address()) }
+        return unsafe { socket.listen_at_path(path)?.address() }
     }
 
     async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
         socket.begin().await()?
-        unsafe { Ok(readiness.connect_to_path(path).await()?.address()) }
+        return unsafe { readiness.connect_to_path(path).await()?.address() }
     }
 
     async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
         socket.begin().await()?
         unsafe {
             let source = readiness.connect(to).await()?
-            Ok(source.address())
+            return source.address()
         }
     }
 
     async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
         socket.begin().await()?
-        unsafe { names.resolve(heap, name).await() }
+        return unsafe { names.resolve(heap, name).await()? }
     }
 
     async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError> {
         unsafe {
             let source = source_of(stream)
-            readiness.read(source, into).await()
+            return readiness.read(source, into).await()?
         }
     }
 
     async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError> {
         unsafe {
             let source = source_of(stream)
-            readiness.write(source, bytes).await()
+            readiness.write(source, bytes).await()?
         }
     }
 
     async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         unsafe {
             let source = source_of(stream)
-            readiness.write_some(source, bytes).await()
+            return readiness.write_some(source, bytes).await()?
         }
     }
 
     fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
-        unsafe { socket.try_write(source_of(stream), bytes) }
+        return unsafe { socket.try_write(source_of(stream), bytes)? }
     }
 
     async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError> {
         unsafe {
             let source = source_of(socket)
-            readiness.receive(source, into).await()
+            return readiness.receive(source, into).await()?
         }
     }
 
     async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError> {
         unsafe {
             let source = source_of(socket)
-            readiness.send(source, bytes, to).await()
+            readiness.send(source, bytes, to).await()?
         }
     }
 
     fn finish(self: &Self, stream: usize) -> Result<(), NetError> {
-        unsafe { socket.finish(source_of(stream)) }
+        unsafe { socket.finish(source_of(stream))? }
     }
 
     fn keep_alive(self: &Self, stream: usize, keep: Option<KeepAlive>) -> Result<(), NetError> {
-        unsafe { socket.keep_alive(source_of(stream), keep) }
+        unsafe { socket.keep_alive(source_of(stream), keep)? }
     }
 
     fn close(self: &Self, number: usize) {

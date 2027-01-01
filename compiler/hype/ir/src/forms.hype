@@ -17,7 +17,7 @@ impl Forms {
     }
 
     pub fn get(self: &Self, instance: InstanceId) -> Option<&Function> {
-        self.kept.as_ref()?.get(&instance)
+        return self.kept.as_ref()?.get(&instance)
     }
 
     /// Takes a copy of a function that it has not.
@@ -26,10 +26,9 @@ impl Forms {
         instance: InstanceId,
         function: &Function,
     ) -> Result<(), OutOfMemory> {
-        let kept = self.kept.as_mut() else { return Ok(()) }
+        let kept = self.kept.as_mut() else { return }
         if !kept.contains(&instance) {
             kept.insert(instance, function.fitted(self.heap)?)?
         }
-        Ok(())
     }
 }

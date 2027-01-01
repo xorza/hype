@@ -6,7 +6,7 @@ use check.comptime_value.{comptime_if, comptime_match}
 use check.construct.{array_value, placed_variant, tuple_value, unit_variant}
 use check.effects.with_
 use check.expect.{Expect, FieldName}
-use check.fallible.{catch_, else_, fail_, try_}
+use check.fallible.{catch_, else_, fail_, result_expr, try_}
 use check.fit.given_to
 use check.flow.Flow
 use check.iteration.{for_, range_value}
@@ -79,23 +79,21 @@ impl Checker {
         let text = names.intern(.StrTy)?
         let text_ref = reference(&mut names, .Shared, text)?
         let error = names.intern(.Error)?
-        Ok(
-            Checker(
-                heap:,
-                names: names.move(),
-                body: BodyTables.new(heap),
-                flow: Flow.new(heap, .Computed),
-                walk: Walk.new(heap),
-                scope: Vec.new(heap),
-                text: String.new(heap),
-                same: SameRegions.new(heap),
-                unit:,
-                bool_ty:,
-                usize_ty:,
-                never:,
-                text_ref:,
-                error:,
-            ),
+        return Checker(
+            heap:,
+            names: names.move(),
+            body: BodyTables.new(heap),
+            flow: Flow.new(heap, .Computed),
+            walk: Walk.new(heap),
+            scope: Vec.new(heap),
+            text: String.new(heap),
+            same: SameRegions.new(heap),
+            unit:,
+            bool_ty:,
+            usize_ty:,
+            never:,
+            text_ref:,
+            error:,
         )
     }
 
@@ -103,11 +101,11 @@ impl Checker {
     /// error, so no walk of a type meets one.
     pub fn bounded(self: &mut Self, ty: TyId, node: NodeId) -> Result<TyId, OutOfMemory> {
         if !self.names.program.types.facts(ty).is_too_large() {
-            return Ok(ty)
+            return ty
         }
         let at = self.names.at(node)
         self.names.error(.Resolve(.TypeTooLarge(at)))?.drop()
-        Ok(self.error)
+        return self.error
     }
 
     pub fn push(
@@ -122,7 +120,7 @@ impl Checker {
         assert(ty_row == id)
         let node_row = self.body.hir.nodes.push(node)?
         assert(node_row == id)
-        Ok(id)
+        return id
     }
 
     /// Where an expression is written.
@@ -132,14 +130,14 @@ impl Checker {
 
     /// An expression that stands where an error is already reported.
     pub fn error_expr(self: &mut Self, node: NodeId) -> Result<ExprId, OutOfMemory> {
-        self.push(.Error, self.error, node)
+        return self.push(.Error, self.error, node)?
     }
 
     /// The list of the expressions pushed on the stack since it was `mark` long.
     pub fn take_list(self: &mut Self, mark: usize) -> Result<IdList<Expr>, OutOfMemory> {
         let list = self.body.hir.lists.push(&self.walk.stack[mark..])?
         self.walk.stack.truncate(mark)
-        Ok(list)
+        return list
     }
 
     /// What was given to fields since `walk.inits` was `mark` long, as the run of a value made of it.
@@ -147,7 +145,7 @@ impl Checker {
         let start = self.body.hir.inits.len()
         self.body.hir.inits.push_all(&self.walk.inits[mark..])?
         self.walk.inits.truncate(mark)
-        Ok(Run.new(start, self.body.hir.inits.len()))
+        return Run.new(start, self.body.hir.inits.len())
     }
 
     /// The fields of a value, given `values` in the order of its type, as the run the value is made of.
@@ -156,12 +154,12 @@ impl Checker {
         for field in 0..values.len() {
             self.body.hir.inits.push(Init(field:, value: values[field]))?
         }
-        Ok(Run.new(start, self.body.hir.inits.len()))
+        return Run.new(start, self.body.hir.inits.len())
     }
 
     /// The type of an expression, as far as it is known now.
     pub fn ty(self: &mut Self, expr: ExprId) -> Result<TyId, OutOfMemory> {
-        resolved(self, self.body.hir.tys[expr])
+        return resolved(self, self.body.hir.tys[expr])?
     }
 
     pub fn kind(self: &Self, ty: TyId) -> TyKind {
@@ -182,7 +180,7 @@ impl Checker {
             let name = self.body.hir.bindings[binding].name
             self.names.scope.declare_local(name, .Binding(binding))?
         }
-        Ok(binding)
+        return binding
     }
 
     /// A binding written at `token`, under no name yet.
@@ -193,7 +191,7 @@ impl Checker {
         mutability: Mutability,
     ) -> Result<BindingId, OutOfMemory> {
         let name = self.names.symbol(token)?
-        self.add_binding(token, Binding(name:, ty:, mutability:, role: .Named))
+        return self.add_binding(token, Binding(name:, ty:, mutability:, role: .Named))?
     }
 
     /// A binding that the compiler makes for what is written at `token`, called `name` in a dump and an
@@ -205,7 +203,7 @@ impl Checker {
         ty: TyId,
         mutability: Mutability,
     ) -> Result<BindingId, OutOfMemory> {
-        self.add_binding(token, Binding(name:, ty:, mutability:, role: .Made))
+        return self.add_binding(token, Binding(name:, ty:, mutability:, role: .Made))?
     }
 
     /// The only place that adds a binding of a body.
@@ -215,21 +213,21 @@ impl Checker {
         binding: Binding,
     ) -> Result<BindingId, OutOfMemory> {
         self.body.hir.binding_tokens.push(token)?
-        self.body.hir.bindings.push(binding)
+        return self.body.hir.bindings.push(binding)?
     }
 
     /// Checks an expression whose value is given to the place it is written in, against
     /// what the place takes. What does not fit is reported, and has the error type from then
     /// on, so the places around it say nothing more.
     pub fn expr(self: &mut Self, node: NodeId, expect: Expect) -> Result<ExprId, OutOfMemory> {
-        self.lent_as(node, expect, .Mutable)
+        return self.lent_as(node, expect, .Mutable)?
     }
 
     /// Checks an argument of a call, as [`expr`](Checker.expr): a `&mut` it lends on is lent
     /// in two phases, so the call's other arguments still read what it refers to, as rustc
     /// lends one ([two-phase borrows](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
     pub fn argument(self: &mut Self, node: NodeId, expect: Expect) -> Result<ExprId, OutOfMemory> {
-        self.lent_as(node, expect, .TwoPhase)
+        return self.lent_as(node, expect, .TwoPhase)?
     }
 
     /// Checks an expression whose value is given to the place it is written in, a `&mut`
@@ -240,8 +238,11 @@ impl Checker {
         expect: Expect,
         lend: Borrow,
     ) -> Result<ExprId, OutOfMemory> {
+        if expect is .Value(_) | .End(_) {
+            return result_expr(self, node, expect)?
+        }
         let expr = self.infer_expr(node, expect)?
-        given_to(self, expr, expect, lend)
+        return given_to(self, expr, expect, lend)?
     }
 
     /// Checks an expression by its own form. `expect` is a hint here: it gives a literal its
@@ -261,113 +262,110 @@ impl Checker {
             .Range(..) |
             .Tuple(..) |
             .ArrayLiteral(..) => expect.of_parts(),
-            .Paren(..) | .Call(..) => expect,
+            .Paren(..) | .Call(..) | .Await(..) => expect,
             // A call alone reads it.
-            _ => if expect is .Holder(_) { Expect.Anything } else { expect },
+            _ => if expect is .Holder(..) { Expect.Anything } else { expect },
         }
-        match self.names.node(node) {
+        return match self.names.node(node) {
             // What the parentheses stand in decides what is done with what they hold.
-            .Paren(inner) => self.infer_expr(inner, expect),
-            .Int | .Float => literal(self, node, node, false, expect),
-            .True => constant(self, .Bool(true), self.bool_ty, node),
-            .False => constant(self, .Bool(false), self.bool_ty, node),
-            .Char => character(self, node),
-            .Unit => constant(self, .Unit, self.unit, node),
-            .StrLiteral(pieces) => string(self, pieces, node, expect),
-            .Name => name(self, node, expect),
+            .Paren(inner) => self.infer_expr(inner, expect)?,
+            .Int | .Float => literal(self, node, node, false, expect)?,
+            .True => constant(self, .Bool(true), self.bool_ty, node)?,
+            .False => constant(self, .Bool(false), self.bool_ty, node)?,
+            .Char => character(self, node)?,
+            .Unit => constant(self, .Unit, self.unit, node)?,
+            .StrLiteral(pieces) => string(self, pieces, node, expect)?,
+            .Name => name(self, node, expect)?,
             .Closure(asyncness:, capture:, params:, ret:, body:) =>
-                closure(self, node, asyncness, capture, params, ret, body, expect),
-            .Block(statements) => block(self, statements, node, expect),
-            .Unsafe(body) => unsafe_block(self, body, node, expect),
+                closure(self, node, asyncness, capture, params, ret, body, expect)?,
+            .Block(statements) => block(self, statements, node, expect)?,
+            .Unsafe(body) => unsafe_block(self, body, node, expect)?,
             .With(effect_path: effect_def, value:, body:) =>
-                with_(self, effect_def, value, body, node, expect),
+                with_(self, effect_def, value, body, node, expect)?,
             .If(condition:, then:, otherwise:) =>
-                if_else(self, condition, then, otherwise, node, expect),
+                if_else(self, condition, then, otherwise, node, expect)?,
             .Comptime(inner) => if holds_items(self, inner) {
                 let at = self.names.at(node)
                 self.names.error(.Comptime(.ComptimeFields(at)))?.drop()
-                self.error_expr(node)
+                self.error_expr(node)?
             } else {
                 match self.names.node(inner) {
                     .For(pattern:, iterable:, body:) =>
-                        comptime_for(self, pattern, iterable, body, node),
+                        comptime_for(self, pattern, iterable, body, node)?,
                     .Match(scrutinees:, arms:) =>
-                        comptime_match(self, scrutinees, arms, node, expect),
-                    _ => comptime_if(self, inner, node, expect),
+                        comptime_match(self, scrutinees, arms, node, expect)?,
+                    _ => comptime_if(self, inner, node, expect)?,
                 }
             },
-            .Is(..) => condition_alone(self, node),
+            .Is(..) => condition_alone(self, node)?,
             .VariantName(name) => {
                 let (def:, variant:) = or_reported(
                     placed_variant(self, name, node, expect),
-                )? catch _ { return self.error_expr(node) }
-                unit_variant(self, def, .Unstated, variant, node)
+                )? catch _ { return self.error_expr(node)? }
+                unit_variant(self, def, .Unstated, variant, node)?
             },
             .While(condition:, body:) => {
                 let scope = self.names.scope.locals_mark()
                 let cond = condition_of(self, condition, .Read)?
                 let (expr: body, ..) = loop_body(self, body)?
                 self.names.scope.leave(scope)?
-                self.push(.While(cond:, body:), self.unit, node)
+                self.push(.While(cond:, body:), self.unit, node)?
             },
-            .For(pattern:, iterable:, body:) => for_(self, pattern, iterable, body, node),
+            .For(pattern:, iterable:, body:) => for_(self, pattern, iterable, body, node)?,
             .Loop(body) => {
                 let (expr: body, is_left: has_break) = loop_body(self, body)?
                 let ty = if has_break { self.unit } else { self.never }
-                self.push(.Loop(body), ty, node)
+                self.push(.Loop(body), ty, node)?
             },
-            .Break => jump(self, .Break, node),
-            .Continue => jump(self, .Continue, node),
-            .Return(value) => return_(self, value, node),
-            .Unary(op:, operand:) => unary(self, op, operand, node, expect),
-            .Binary(op:, lhs:, rhs:) => binary(self, op, lhs, rhs, node, expect),
+            .Break => jump(self, .Break, node)?,
+            .Continue => jump(self, .Continue, node)?,
+            .Return(value) => return_(self, value, node)?,
+            .Unary(op:, operand:) => unary(self, op, operand, node, expect)?,
+            .Binary(op:, lhs:, rhs:) => binary(self, op, lhs, rhs, node, expect)?,
             .Range(start: Some(start), end: Some(end), limits:) =>
-                range_value(self, start, end, limits, node, expect),
+                range_value(self, start, end, limits, node, expect)?,
             .Range(..) => panic("a range with no end is an index's, which reads it itself"),
             .Call(callee:, used_effects:, args:) => {
                 let called = call(self, callee, used_effects, args, node, expect)?
-                held_to_await(self, called, node)
+                held_to_await(self, called, node)?
             },
-            .Await(value) => await_(self, value, node, expect),
-            .Field(base:, name:) => field(self, base, name, node, expect),
-            .Tuple(fields) => tuple_value(self, fields, node, expect),
-            .ArrayLiteral(items) => array_value(self, items, node, expect),
-            .Index(base:, index: at) => index(self, base, at, node),
-            .Generic(base:, args:) => generic_value(self, base, args, node, expect),
-            .Match(scrutinees:, arms:) => match_(self, scrutinees, arms, .Written, node, expect),
-            .Fail(value) => fail_(self, value, node),
-            .Try(value) => try_(self, value, node, expect),
-            .Else(value:, otherwise:) => else_(self, value, otherwise, node, expect),
-            .Catch(value:, name:, handler:) => catch_(self, value, name, handler, node, expect),
+            .Await(value) => await_(self, value, node, expect)?,
+            .Field(base:, name:) => field(self, base, name, node, expect)?,
+            .Tuple(fields) => tuple_value(self, fields, node, expect)?,
+            .ArrayLiteral(items) => array_value(self, items, node, expect)?,
+            .Index(base:, index: at) => index(self, base, at, node)?,
+            .Generic(base:, args:) => generic_value(self, base, args, node, expect)?,
+            .Match(scrutinees:, arms:) => match_(self, scrutinees, arms, .Written, node, expect)?,
+            .Fail(value) => fail_(self, value, node)?,
+            .Try(value) => try_(self, value, node, expect)?,
+            .Else(value:, otherwise:) => else_(self, value, otherwise, node, expect)?,
+            .Catch(value:, name:, handler:) => catch_(self, value, name, handler, node, expect)?,
             .Rest => {
                 let at = self.names.at(node)
                 self.names.error(.Pattern(.RestOutsidePattern(at)))?.drop()
-                self.error_expr(node)
+                self.error_expr(node)?
             },
             .StatedType(..) => {
                 stated_elsewhere(&mut self.names, node)?.drop()
-                self.error_expr(node)
+                self.error_expr(node)?
             },
             _ => {
                 self.expected(.Value, node)?
-                self.error_expr(node)
+                self.error_expr(node)?
             },
         }
     }
 
     pub fn expected(self: &mut Self, what: Expected, node: NodeId) -> Result<(), OutOfMemory> {
         self.names.expected(what, node)?.drop()
-        Ok(())
     }
 
     /// The field's name written at `token`.
     pub fn field_name(self: &mut Self, token: TokenId) -> Result<FieldName, OutOfMemory> {
-        Ok(
-            FieldName(
-                symbol: self.names.symbol(token)?,
-                at: self.names.at_token(token),
-                is_written: true,
-            ),
+        return FieldName(
+            symbol: self.names.symbol(token)?,
+            at: self.names.at_token(token),
+            is_written: true,
         )
     }
 }

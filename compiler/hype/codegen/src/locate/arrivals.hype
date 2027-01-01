@@ -131,7 +131,7 @@ impl Arrivals {
             for arrival in list {
                 give(arrival.block.index(), *arrival)
             }
-        })
+        })?
     }
 
     /// Finds what a cell is at the end of each block that has marks of its bytes, and gives that block where there is only one.
@@ -151,7 +151,7 @@ impl Arrivals {
             is_only = is_only && (first is None || first == Some(*block))
             first = Some(*block)
         }
-        if is_only { first } else { None }
+        return if is_only { first } else { None }
     }
 
     /// A single definition reaches exactly the blocks it dominates.
@@ -171,7 +171,7 @@ impl Arrivals {
                 here = state
             }
         }
-        Ok(here)
+        return here
     }
 
     /// Fills in what a cell is as each of the blocks from `from` to `to` starts, by what it is as those

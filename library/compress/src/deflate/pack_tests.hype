@@ -12,7 +12,7 @@ comptime EFFORTS: Array<Effort, 3> = [.Fast, .Default, .Best]
 
 fn is_kept(heap: Heap, format: Format, bytes: &[u8], effort: Effort) -> Result<bool, OutOfMemory> {
     let packed = format.pack(heap, bytes, effort)?
-    Ok(format.unpack(heap, &packed, bytes.len()) is Ok(back) && back.as_slice() == bytes)
+    return format.unpack(heap, &packed, bytes.len()) is Ok(back) && back.as_slice() == bytes
 }
 
 test "what is packed is what is read, however long it is" fn(heap: Heap) {

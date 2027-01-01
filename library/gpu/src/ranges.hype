@@ -54,14 +54,14 @@ impl Ranges {
         )
         let place = ranges.new_place()?
         ranges.add_free(place, 0, len, None, None)
-        Ok(ranges.move())
+        return ranges.move()
     }
 
     /// A range of `len`, or None where no free one is known to be as long. One that is less than an eighth longer may be
     /// passed over.
     pub fn take(self: &mut Self, len: u32) -> Result<Option<Range>, OutOfMemory> {
         assert(len > 0)
-        let bin = self.bin_with(bin_above(len)) else { return Ok(None) }
+        let bin = self.bin_with(bin_above(len)) else { return None }
         let place = self.bins[bin] else { panic("a bin that is marked as filled has nothing") }
         let node = self.nodes[usize.from(place)]
         assert(node.len >= len)
@@ -77,7 +77,7 @@ impl Ranges {
         self.nodes[usize.from(place)].len = len
         self.nodes[usize.from(place)].is_used = true
         self.used += 1
-        Ok(Some(Range(start: node.start, node: place)))
+        return Some(Range(start: node.start, node: place))
     }
 
     /// Takes back what `take` gave.
@@ -136,13 +136,13 @@ impl Ranges {
             return None
         }
         let next = top + 1 + usize.from(above.trailing_zeros())
-        Some(next * 8 + usize.from(self.filled[next].trailing_zeros()))
+        return Some(next * 8 + usize.from(self.filled[next].trailing_zeros()))
     }
 
     /// A place in `nodes` that no range has.
     fn new_place(self: &mut Self) -> Result<u32, OutOfMemory> {
         if self.spare.pop() is Some(place) {
-            return Ok(place)
+            return place
         }
         self.spare.reserve(self.nodes.len() + 1)?
         self.nodes.push(
@@ -156,7 +156,7 @@ impl Ranges {
                 bin_after: None,
             ),
         )?
-        Ok(u32.from(self.nodes.len() - 1))
+        return u32.from(self.nodes.len() - 1)
     }
 
     /// Has a place in `nodes` for another range.

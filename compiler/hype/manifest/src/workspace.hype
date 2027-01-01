@@ -44,9 +44,13 @@ impl Entry for Member {
     ) -> Result<Option<Self>, OutOfMemory> {
         let heap = reader.heap
         let path = reader.read_text(field.value, .Member, |text| {
-            Ok(if text == ROOT || is_inward(text) { Some(String.from(heap, text)?) } else { None })
-        })? else { return Ok(None) }
-        Ok(Some(Member(name:, at: field.name_at, path: path.move())))
+            return if text == ROOT || is_inward(text) {
+                Some(String.from(heap, text)?)
+            } else {
+                None
+            }
+        })? else { return None }
+        return Some(Member(name:, at: field.name_at, path: path.move()))
     }
 
     fn form() -> Form {
@@ -70,11 +74,11 @@ impl Workspace {
         errors: &mut Vec<ManifestError>,
     ) -> Result<Option<Self>, OutOfMemory> {
         mut reader = Reader.new(heap, ast, text, symbols, errors)
-        let root = reader.root() else { return Ok(None) }
-        let written = files.Workspace.read_fields(&mut reader, root)? else { return Ok(None) }
+        let root = reader.root() else { return None }
+        let written = files.Workspace.read_fields(&mut reader, root)? else { return None }
         // What hangs on several fields is looked at where each is right.
         if reader.is_wrong {
-            return Ok(None)
+            return None
         }
         let files.Workspace(
             members:,
@@ -105,7 +109,7 @@ impl Workspace {
         // Each of its members asks for `std` by itself.
         each_is_named(&mut reader, &set_options, &dependencies, true)?
         if reader.is_wrong {
-            return Ok(None)
+            return None
         }
         let rules = RootRules(
             allow_unsafe: allow_unsafe.move(),
@@ -113,13 +117,11 @@ impl Workspace {
             pins: pins.move(),
             set_options: set_options.move(),
         )
-        Ok(
-            Some(
-                Workspace(
-                    members: members.move(),
-                    rules: rules.move(),
-                    dependencies: dependencies.move(),
-                ),
+        return Some(
+            Workspace(
+                members: members.move(),
+                rules: rules.move(),
+                dependencies: dependencies.move(),
             ),
         )
     }
@@ -136,10 +138,10 @@ impl Workspace {
 
     /// Those of its `dependencies` whose options it sets.
     export fn with_options(self: &Self, heap: Heap) -> Result<Vec<&Dependency>, OutOfMemory> {
-        self.dependencies
+        return self.dependencies
             .iter()
             .filter(|one| self.rules.set_options.iter().any(|set| set.name == one.name))
-            .collect(heap)
+            .collect(heap)?
     }
 
     /// What its members may take by `Workspace`: these themselves, then the others, each in the order written.
@@ -177,5 +179,4 @@ fn each_folder_once(reader: &mut Reader, dependencies: &[Dependency]) -> Result<
             reader.error(.DuplicateFolder(one.at))?
         }
     }
-    Ok(())
 }

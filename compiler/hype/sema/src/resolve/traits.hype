@@ -26,7 +26,7 @@ local fn trait_ref(
     audience: Audience,
     wanted: Wanted,
 ) -> Result<TraitRef, Stopped> {
-    trait_ref_with(resolver, node, self_ty, audience, wanted, .Refused)
+    return trait_ref_with(resolver, node, self_ty, audience, wanted, .Refused)?
 }
 
 /// [`trait_ref`], where the trait may be written with associated types that it states as `stating` says:
@@ -46,7 +46,7 @@ local fn trait_ref_with(
     }
     let args = resolver.program.types.args.intern(&args)?
     let trait_ref = resolver.program.trait_ref(def, args)
-    Ok(trait_ref)
+    return trait_ref
 }
 
 /// Whether a trait may be written with associated types that it states.
@@ -55,14 +55,14 @@ local enum Stating { Allowed, Refused }
 
 /// What the path of an item at `path` stands for: `None` where no path is written there.
 local fn item_at(resolver: &mut Resolver, path: NodeId) -> Result<Option<Named>, Stopped> {
-    match resolver.node(path) {
-        .Name if resolver.is_self_name(resolver.first_token(path)) => Ok(None),
-        .Name => Ok(Some(resolver.name_of_item(resolver.first_token(path))?)),
+    return match resolver.node(path) {
+        .Name if resolver.is_self_name(resolver.first_token(path)) => None,
+        .Name => Some(resolver.name_of_item(resolver.first_token(path))?),
         .Field(base:, name:) => {
             let module = resolver.module_at(base)?
-            Ok(Some(.Def(resolver.member(module, name)?)))
+            Some(.Def(resolver.member(module, name)?))
         },
-        _ => Ok(None),
+        _ => None,
     }
 }
 
@@ -144,7 +144,7 @@ local fn trait_written(
     if args[first..].iter().any(|arg| *arg == .Ty(error)) {
         fail .Reported(resolver.assert_reported())
     }
-    Ok(def)
+    return def
 }
 
 /// The traits a bound written at `node` joins by `+`, each pushed to `out`, in order.
@@ -160,7 +160,6 @@ local fn bound_list(
         },
         _ => out.push(node)?,
     }
-    Ok(())
 }
 
 /// Reads the header of the impl of a trait `block`: written, or what `@derive` stands
@@ -179,7 +178,7 @@ local fn trait_header(resolver: &mut Resolver, block: ImplId) -> Result<(), OutO
             // A derived impl's parameters are its type's, in their order.
             if derived is Some(def) {
                 let self_ty = self_ty(resolver, def)?
-                return trait_ref(resolver, node, self_ty, .Module, .Trait)
+                return trait_ref(resolver, node, self_ty, .Module, .Trait)?
             }
             let .Impl(implemented: Some(implemented), ty:, ..) = resolver.node(node) else {
                 panic("a written block's node is its `impl`, which names a trait")
@@ -195,9 +194,8 @@ local fn trait_header(resolver: &mut Resolver, block: ImplId) -> Result<(), OutO
                 let at = resolver.at(ty)
                 fail .Reported(resolver.error(.Trait(.ImplOfTuple(at)))?)
             }
-            Ok(header)
+            return header
         }),
     )?
     resolver.program.defs.impls[block].of = .Trait(derived:, safety:, header: .Done(header))
-    Ok(())
 }

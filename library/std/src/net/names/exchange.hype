@@ -56,10 +56,10 @@ impl SystemExchange {
             let len = u16.from_be(&len)
             mut answer = Vec<u8>.filled(self.heap, usize.from(len), 0)?
             read_whole(source, &mut answer).await()?
-            match message.read_answer(&answer, question, into) {
+            return match message.read_answer(&answer, question, into) {
                 // What it had no room for here is nowhere else.
-                .Other | .Cut => Ok(.Failed),
-                reply => Ok(reply),
+                .Other | .Cut => .Failed,
+                reply => reply,
             }
         }
     }
@@ -83,11 +83,11 @@ impl Exchange for SystemExchange {
                 match message.read_answer(&room.as_slice()[..len], question, into) {
                     .Other => (),
                     .Cut => break,
-                    reply => return Ok(reply),
+                    reply => return reply,
                 }
             }
         }
-        unsafe { self.ask_whole(server, question, into).await() }
+        return unsafe { self.ask_whole(server, question, into).await()? }
     }
 }
 
@@ -115,7 +115,6 @@ async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result<(), N
         }
         at += len
     }
-    Ok(())
 }
 
 /// Answers each question over UDP that nothing fits in a message, after an answer with another number.
@@ -201,7 +200,6 @@ async fn ask_for{Net, Tasks}(
         assert(given == Ok(.Given))
         assert(ips.as_slice() == &[.V4([192, 0, 2, 1])])
     }
-    Ok(())
 }
 
 test "a server that is not there is an error" async fn(heap: Heap) {

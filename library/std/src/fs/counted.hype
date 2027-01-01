@@ -66,18 +66,18 @@ fn count_one(count: &Atomic<u64>) {
 impl{Fs} Fs for CountedFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
         count_one(&self.opened)
-        self.fs.open(path, mode)
+        return self.fs.open(path, mode)?
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
         let len = self.fs.read(file, into)?
         self.read_bytes.add(u64.from(len)).drop()
-        Ok(len)
+        return len
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
         self.written_bytes.add(u64.from(bytes.len())).drop()
-        self.fs.write(file, bytes)
+        self.fs.write(file, bytes)?
     }
 
     fn close(self: &Self, file: i32) {
@@ -86,7 +86,7 @@ impl{Fs} Fs for CountedFs {
 
     fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
         count_one(&self.flushed)
-        self.fs.flush(file, until)
+        self.fs.flush(file, until)?
     }
 
     fn size_of(self: &Self, file: i32) -> u64 {
@@ -94,36 +94,36 @@ impl{Fs} Fs for CountedFs {
     }
 
     fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
-        self.fs.set_modified(file, time)
+        self.fs.set_modified(file, time)?
     }
 
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
         count_one(&self.opened)
-        self.fs.open_for(path, old)
+        return self.fs.open_for(path, old)?
     }
 
     fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         count_one(&self.changed)
-        self.fs.make_own_folder(path)
+        self.fs.make_own_folder(path)?
     }
 
     fn temp_folder(self: &Self, heap: Heap) -> Result<String, IoError> {
-        self.fs.temp_folder(heap)
+        return self.fs.temp_folder(heap)?
     }
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         count_one(&self.looked_up)
-        self.fs.info(path)
+        return self.fs.info(path)?
     }
 
     fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         count_one(&self.looked_up)
-        self.fs.info_itself(path)
+        return self.fs.info_itself(path)?
     }
 
     fn is_program(self: &Self, path: &Str) -> Result<bool, IoError> {
         count_one(&self.looked_up)
-        self.fs.is_program(path)
+        return self.fs.is_program(path)?
     }
 
     fn list(
@@ -132,47 +132,47 @@ impl{Fs} Fs for CountedFs {
         path: &Str,
     ) -> Result<Vec<Result<Entry, NotUtf8Name>>, IoError> {
         count_one(&self.looked_up)
-        self.fs.list(heap, path)
+        return self.fs.list(heap, path)?
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         count_one(&self.changed)
-        self.fs.make_folder(path)
+        self.fs.make_folder(path)?
     }
 
     fn make_link(self: &Self, path: &Str, to: &Str) -> Result<(), IoError> {
         count_one(&self.changed)
-        self.fs.make_link(path, to)
+        self.fs.make_link(path, to)?
     }
 
     fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         count_one(&self.looked_up)
-        self.fs.read_link(heap, path)
+        return self.fs.read_link(heap, path)?
     }
 
     fn remove(self: &Self, path: &Str) -> Result<(), IoError> {
         count_one(&self.changed)
-        self.fs.remove(path)
+        self.fs.remove(path)?
     }
 
     fn remove_folder(self: &Self, path: &Str) -> Result<(), IoError> {
         count_one(&self.changed)
-        self.fs.remove_folder(path)
+        self.fs.remove_folder(path)?
     }
 
     fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result<(), IoError> {
         count_one(&self.changed)
-        self.fs.remove_all(heap, path)
+        self.fs.remove_all(heap, path)?
     }
 
     fn rename(self: &Self, from: &Str, to: &Str) -> Result<(), IoError> {
         count_one(&self.changed)
-        self.fs.rename(from, to)
+        self.fs.rename(from, to)?
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
         count_one(&self.looked_up)
-        self.fs.real_path(heap, path)
+        return self.fs.real_path(heap, path)?
     }
 }
 

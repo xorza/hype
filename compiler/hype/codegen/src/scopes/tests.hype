@@ -28,7 +28,7 @@ fn add(
             ),
         )?
         .drop()
-    names.push(name)
+    names.push(name)?
 }
 
 test "a scope is a block with a variable or a call that stands in the place of one" fn(heap: Heap) {

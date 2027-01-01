@@ -183,7 +183,7 @@ impl Fs {
     /// Makes a folder, and first each above it that is not there. One already there is left as it is.
     export fn make_folders{Fs}(folder: &Str) -> Result<(), IoError> {
         if folder.is_empty() {
-            return Ok(())
+            return
         }
         mut made = Fs.make_folder(folder)
         if made == Err(.NotFound) {
@@ -195,21 +195,23 @@ impl Fs {
         // It was there, for which each system has other errors where it is a disk's root, or another program made it
         // since.
         let is_there = made is Err(_) && Fs.info(folder) is Ok(info) && info.kind == .Folder
-        if is_there { Ok(()) } else { made.move() }
+        if !is_there {
+            made.move()?
+        }
     }
 
     /// All that the file at `path` holds.
     export fn read_all<A: Alloc>{Fs}(alloc: A, path: &Str) -> Result<Vec<u8, A>, IoError> {
         let file = File.open(path, .Read)?
         defer file.move().close()
-        file.read_all(alloc)
+        return file.read_all(alloc)?
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text<A: Alloc>{Fs}(alloc: A, path: &Str) -> Result<String<A>, IoError> {
         let file = File.open(path, .Read)?
         defer file.move().close()
-        file.read_text(alloc)
+        return file.read_text(alloc)?
     }
 
     /// Has the file at `path` hold `bytes` alone, and makes it where there is none. Where it fails the file may hold a part of them, and
@@ -217,7 +219,7 @@ impl Fs {
     export fn write_all{Fs}(path: &Str, bytes: &[u8]) -> Result<(), IoError> {
         let file = File.open(path, .Write)?
         defer file.move().close()
-        file.write(bytes)
+        file.write(bytes)?
     }
 
     /// Has the file at `path` hold what `write` writes, all of it. Where `write` or anything after it fails, it holds what it held.
@@ -250,7 +252,7 @@ impl Fs {
         if done is Err(_) {
             Fs.remove(&new).drop()
         }
-        done.move()
+        done.move()?
     }
 }
 
@@ -265,7 +267,7 @@ fn write_and_move<E: From<IoError>>{Fs}(
     // Windows moves none that is open.
     file.move().close()
     written.move()?
-    Ok(Fs.rename(new, path)?)
+    Fs.rename(new, path)?
 }
 
 fn write_to_disk<E: From<IoError>>{Fs}(
@@ -274,7 +276,7 @@ fn write_to_disk<E: From<IoError>>{Fs}(
 ) -> Result<(), E> {
     write{Fs}(file)?
     // Else the disk may have the new name before what the file holds, and an empty file after a power cut.
-    Ok(file.fs.flush(file.number, .Ordered)?)
+    file.fs.flush(file.number, .Ordered)?
 }
 
 /// An open file, which is closed by `close` alone. It asks the `Fs` that opened it, whichever is in
@@ -284,39 +286,39 @@ export struct File { number: i32, pub fs: &dyn Fs }
 
 impl File {
     export fn open{Fs}(path: &Str, mode: OpenMode) -> Result<File, IoError> from Fs {
-        Ok(File(number: Fs.open(path, mode)?, fs: Fs))
+        return File(number: Fs.open(path, mode)?, fs: Fs)
     }
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
     export fn read{Fs}(self: &Self, into: &mut [u8]) -> Result<usize, IoError> {
-        self.fs.read(self.number, into)
+        return self.fs.read(self.number, into)?
     }
 
     /// The bytes from where the file was read to, to its end.
     export fn read_all<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<Vec<u8, A>, IoError> {
-        all_bytes(alloc, self.fs.size_of(self.number), |into| self.read(into))
+        return all_bytes(alloc, self.fs.size_of(self.number), |into| self.read(into))?
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<String<A>, IoError> {
-        all_text(alloc, self.fs.size_of(self.number), |into| self.read(into))
+        return all_text(alloc, self.fs.size_of(self.number), |into| self.read(into))?
     }
 
     /// Writes every byte.
     export fn write{Fs}(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        self.fs.write(self.number, bytes)
+        self.fs.write(self.number, bytes)?
     }
 
     /// Returns once the disk keeps what the file was given, also after a power cut, which takes some milliseconds. That the name
     /// of a new file is kept too is certain on Windows alone.
     export fn flush{Fs}(self: &Self) -> Result<(), IoError> {
-        self.fs.flush(self.number, .Kept)
+        self.fs.flush(self.number, .Kept)?
     }
 
     /// Has it say that it was last changed at `time`, as nearly as the disk keeps it, until it is written again. It is to be open for
     /// writing.
     export fn set_modified{Fs}(self: &Self, time: Time) -> Result<(), IoError> {
-        self.fs.set_modified(self.number, time)
+        self.fs.set_modified(self.number, time)?
     }
 
     /// Ends it. What a system says of a write only as the file closes is not told.

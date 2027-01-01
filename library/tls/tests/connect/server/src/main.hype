@@ -44,7 +44,7 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(
     heap: Heap,
 ) -> Result<u8, OutOfMemory> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return stop.tell{Out, Terminal}(heap)?
     }
     let certified = certified{Fs}(heap, &asked.certificate, &asked.key)
     mut config = ServerConfig.new{Clock, Random}(heap, certified.move())?
@@ -68,10 +68,10 @@ async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(
         let tcp = listener.accept{Net}().await() catch _ { panic("nobody came") }
         serve(heap, tcp.move(), &config, &protocols, asked.len).await() catch error {
             Out.print_error(error)
-            return Ok(1)
+            return 1
         }
     }
-    Ok(0)
+    return 0
 }
 
 async fn serve{Clock, Net, Out, Random, Tasks}(
@@ -103,5 +103,5 @@ async fn serve{Clock, Net, Out, Random, Tasks}(
         stream.write{Net}(&room[..count]).await()?
         left -= count
     }
-    stream.finish{Net}().await()
+    stream.finish{Net}().await()?
 }

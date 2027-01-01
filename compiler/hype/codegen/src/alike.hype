@@ -116,13 +116,13 @@ impl Alike {
                 set_of.insert(all[nth].instance, sets[nth])?
             }
         }
-        Ok(Alike(set_of: set_of.move(), count:))
+        return Alike(set_of: set_of.move(), count:)
     }
 
     /// Which set one is in, by a number below the count, or `None` for one that is alone, as each of the runtime's is.
     pub fn set(self: &Self, item: Item) -> Option<usize> {
         let .Instance(instance) = item else { return None }
-        self.set_of.get(&instance).map(|set| *set)
+        return self.set_of.get(&instance).map(|set| *set)
     }
 }
 

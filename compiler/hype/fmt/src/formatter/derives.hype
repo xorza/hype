@@ -51,7 +51,6 @@ local fn write_attributes(
     if when is Some(marker) {
         write_when(f, marker)?
     }
-    Ok(())
 }
 
 fn is_before(f: &Formatter, a: NodeId, b: NodeId) -> bool {
@@ -62,7 +61,7 @@ fn is_before(f: &Formatter, a: NodeId, b: NodeId) -> bool {
 fn write_when(f: &mut Formatter, marker: NodeId) -> Result<(), OutOfMemory> {
     when(f, marker)?
     f.trailing()?
-    f.layout.push(.Hard(false))
+    f.layout.push(.Hard(false))?
 }
 
 /// `@when(condition)`.
@@ -72,7 +71,7 @@ local fn when(f: &mut Formatter, marker: NodeId) -> Result<(), OutOfMemory> {
     f.take(.Ident)?
     f.take(.LParen)?
     value(f, condition)?
-    f.take(.RParen)
+    f.take(.RParen)?
 }
 
 /// Neighbouring derives: those with no comment are one, where the first of them stands, and the
@@ -107,7 +106,6 @@ fn derive_run(f: &mut Formatter, run: Vec<Derive>) -> Result<(), OutOfMemory> {
         line.write(f, |f| write_derive(f, &traits))?
         f.layout.push(.Hard(false))?
     }
-    Ok(())
 }
 
 /// A `@derive(…)` with no comment in it.
@@ -122,6 +120,5 @@ fn write_derive(f: &mut Formatter, traits: &[NodeId]) -> Result<(), OutOfMemory>
                 f.layout.push(.Text(tokens.span(f.text, TokenId.new(at))))?
             }
         }
-        Ok(())
-    })
+    })?
 }

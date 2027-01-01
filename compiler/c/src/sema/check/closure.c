@@ -5,6 +5,7 @@
 #include "effects.h"
 #include "expect.h"
 #include "expr.h"
+#include "fallible.h"
 #include "inference.h"
 #include "place.h"
 #include "sema/hir/hir.h"
@@ -782,11 +783,12 @@ static bool has_exit(const Node *n) {
     return false;
 }
 // What a closure of the body `body` returns, which its `fn` says is `result`. Where nothing states
-// all of that yet and the body has an exit, what takes the result of the call that the closure is
-// an argument of does, as the type of `let x: Option<i32> = made(|| find()? + 1)`.
+// all of that yet and the body stands in braces or has an exit, what takes the result of the call
+// that the closure is an argument of does, as the type of `let x: Option<i32> = made(|| find()? +
+// 1)`.
 static Type stated_result(Checker *c, Type result, const Node *body) {
     result = resolve_type(c->arena, result);
-    if (c->called && result.open && has_exit(body)) {
+    if (c->called && result.open && (body->kind == N_BLOCK || has_exit(body))) {
         const Type given = substitute(c->arena, c->called->args, c->called->result);
         if (could_be(c->called->want, given)) {
             (void)equate(c->arena, given, c->called->want);
@@ -947,11 +949,15 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     if (!named && !ret) {
         f->result = stated_result(c, f->result, required(n, R_BODY));
     }
+    f->gives = named ? LI_NONE : form_of(resolve_type(c->arena, f->result));
     Expect returned = expects(f->result, RETURNED);
+    if (f->result.kind == UNIT) {
+        returned.use = DISCARD;
+    } else if (f->gives && required(n, R_BODY)->kind == N_BLOCK) {
+        returned = end_expect(&inner);
+    }
     if (misplaced) {
         returned.state = MISPLACED;
-    } else if (f->result.kind == UNIT) {
-        returned.use = DISCARD;
     }
     Expr *body = named ? named_body(&inner, named, opened, target)
                        : check_as(&inner, required(n, R_BODY), returned);

@@ -54,7 +54,7 @@ local fn lending_call(lowerer: &Lowerer, expr: ExprId) -> Option<LendingCall> {
     let .Ref(place: from, ..) = lowerer.hir.tables.exprs[args[0]] else {
         panic("what is indexed, or the `Box`, is lent to the call")
     }
-    Some(
+    return Some(
         LendingCall(
             from:,
             index: if args.len() > 1 { Some(args[1]) } else { None },
@@ -96,7 +96,7 @@ local fn put_off(
     heap: Heap,
     expr: ExprId,
 ) -> Result<Option<LatePlace>, OutOfMemory> {
-    let call = outermost(lowerer, expr) else { return Ok(None) }
+    let call = outermost(lowerer, expr) else { return None }
     mut late = LatePlace(
         expr:,
         from: call.from,
@@ -106,7 +106,7 @@ local fn put_off(
         is_repeatable: true,
     )
     evaluate(lowerer, heap, expr, &mut late)?
-    Ok(Some(late))
+    return Some(late)
 }
 
 fn evaluate(
@@ -147,7 +147,6 @@ fn evaluate(
         },
         _ => panic("a call lends what is on the way to the place"),
     }
-    Ok(())
 }
 
 fn push_position(
@@ -158,7 +157,7 @@ fn push_position(
 ) -> Result<(), OutOfMemory> {
     late.is_base_old = late.is_base_old || !is_inert(lowerer, position)
     let at = lower_position(lowerer, heap, position)?
-    lowerer.positions.push(at)
+    lowerer.positions.push(at)?
 }
 
 /// What ran since a place was put off.
@@ -186,7 +185,7 @@ local fn reach(
     mut at = late.positions
     let place = reach_part(lowerer, late, late.expr, mutability, &mut at)?
     lowerer.builder.resume_reads(outer)
-    Ok(place)
+    return place
 }
 
 /// [`reach`] of a place that is changed and reached no more, the last that was put off.
@@ -197,7 +196,7 @@ local fn reach_last(
 ) -> Result<Place, OutOfMemory> {
     let place = reach(lowerer, late, .Mutable, since)?
     lowerer.positions.truncate(late.positions)
-    Ok(place)
+    return place
 }
 
 fn reach_part(
@@ -242,7 +241,7 @@ fn reach_part(
         _ => panic("a call lends what is on the way to the place"),
     }
     lowerer.stop_after_never(expr)?
-    Ok(place)
+    return place
 }
 
 /// The reference that `call`, which is `expr`, gives of what it is lent of `from`.
@@ -279,7 +278,7 @@ fn lend(
     let ty = lowerer.reference_ty(pointee, mutability)?
     let given = temp(lowerer, ty, node)?
     call_item(lowerer, def, call.generics, mark, given, node)?
-    Ok(given)
+    return given
 }
 
 fn next_position(lowerer: &Lowerer, at: &mut usize) -> LocalId {
@@ -296,7 +295,7 @@ local fn is_used_in(
     value: ExprId,
 ) -> Result<bool, OutOfMemory> {
     mut lent = Vec<usize>.new(heap)
-    let binding = fields_to(lowerer, from, &mut lent)? else { return Ok(false) }
+    let binding = fields_to(lowerer, from, &mut lent)? else { return false }
     mut fields = Vec<usize>.new(heap)
     mut rest = Vec<Part>.new(heap)
     rest.push(Part(part: value, turn: .Once))?
@@ -308,10 +307,10 @@ local fn is_used_in(
         fields.clear()
         if fields_to(lowerer, next.part, &mut fields)? == Some(binding) &&
                 lent.iter().rev().zip(fields.iter().rev()).all(|both| *both.first == *both.second) {
-            return Ok(true)
+            return true
         }
     }
-    Ok(false)
+    return false
 }
 
 /// The binding that `expr` names or names a part of, and the fields that lead there from it, the last first, up to a
@@ -324,7 +323,7 @@ fn fields_to(
     mut expr = expr
     loop {
         expr = match lowerer.hir.tables.exprs[expr] {
-            .Binding(binding) => return Ok(Some(binding)),
+            .Binding(binding) => return Some(binding),
             .Field(base:, field:) => {
                 fields.push(field)?
                 base
@@ -334,7 +333,7 @@ fn fields_to(
                 fields.clear()
                 base
             },
-            _ => return Ok(None),
+            _ => return None,
         }
     }
 }

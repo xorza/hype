@@ -64,7 +64,7 @@ impl Pieces {
         let unused = Lent(is_lent: false, is_shared: false, first: None, count: 0)
         self.slots.resize(function.slots.len(), unused)?
         if function.slots.len() == 0 {
-            return Ok(())
+            return
         }
         for id in function.blocks.ids() {
             for nth in function.blocks[id].insts {
@@ -77,7 +77,6 @@ impl Pieces {
             self.lend(function, operands.own())
             self.lend(function, function.list(operands.listed))
         }
-        Ok(())
     }
 
     fn inst(
@@ -89,24 +88,23 @@ impl Pieces {
         let op = &function.insts[id].op
         match *op {
             // What begins anew is no use of the slot.
-            .Slot(..) | .Fresh(..) => return Ok(()),
+            .Slot(..) | .Fresh(..) => return,
             // What reads the sum is asked about.
-            .Int(..) if function.slot_place(id) is Some(_) => return Ok(()),
+            .Int(..) if function.slot_place(id) is Some(_) => return,
             .Load(access:, from:) => if self.within(function, from) is Some(at) {
                 self.take(function, block, id, at, access, false)?
-                return Ok(())
+                return
             },
             .Store(access:, to:, value:) => if self.within(function, to) is Some(at) {
                 self.lend(function, &[value])
                 self.take(function, block, id, at, access, true)?
-                return Ok(())
+                return
             },
             _ => { },
         }
         let operands = op.operands()
         self.lend(function, operands.own())
         self.lend(function, function.list(operands.listed))
-        Ok(())
     }
 
     /// The part of a slot an address is of, where that is known here.
@@ -116,7 +114,7 @@ impl Pieces {
             return None
         }
         let offset = u64.wrapping_from(i64.from(address.offset))
-        Some(SlotPlace(slot: at.slot, offset: at.offset.wrapping_add(offset)))
+        return Some(SlotPlace(slot: at.slot, offset: at.offset.wrapping_add(offset)))
     }
 
     /// What reads these may keep them.
@@ -143,7 +141,7 @@ impl Pieces {
         let size = function.slots[at.slot].size
         if slot.is_lent || bytes > size || at.offset > size - bytes {
             self.slots[at.slot.index()].is_lent = true
-            return Ok(())
+            return
         }
         mut found: Option<Id<Piece>> = None
         mut is_shared = false
@@ -167,7 +165,7 @@ impl Pieces {
             None => {
                 if slot.count == PIECES_MAX {
                     self.slots[at.slot.index()].is_lent = true
-                    return Ok(())
+                    return
                 }
                 let piece = self.list.push(
                     Piece(
@@ -202,11 +200,10 @@ impl Pieces {
             self.blocks.push((block:, next: self.list[piece].reads))?
             self.list[piece].reads = Some(self.blocks.len() - 1)
         }
-        Ok(())
     }
 
     fn last(self: &Self, list: Option<usize>) -> Option<BlockId> {
-        list.map(|nth| self.blocks[nth].block)
+        return list.map(|nth| self.blocks[nth].block)
     }
 
     /// Whether a piece is a value.
@@ -218,7 +215,7 @@ impl Pieces {
     /// The piece a load or a store takes, where that is a value.
     pub fn taken(self: &Self, inst: ValueId) -> Option<Id<Piece>> {
         let piece = self.taken[inst.index()] else { return None }
-        self.is_value(piece).then(|| piece)
+        return self.is_value(piece).then(|| piece)
     }
 
     /// Whether a sum is an address in a slot of which no memory is left.
@@ -264,7 +261,7 @@ impl Iterator for Left {
                 return Some(Bytes(offset: piece.offset, size: piece.access.bytes()))
             }
         }
-        None
+        return None
     }
 }
 
@@ -278,6 +275,6 @@ impl Iterator for Listed {
         let nth = self.next else { return None }
         let (block:, next:) = self.blocks[nth]
         self.next = next
-        Some(block)
+        return Some(block)
     }
 }

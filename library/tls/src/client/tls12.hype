@@ -53,7 +53,7 @@ impl<A: Alloc> Tls12State<A> {
         m: Message<A>,
     ) -> Result<(), Error> {
         if self is .ExpectTraffic(traffic) {
-            return traffic.handle(common, m.move())
+            return traffic.handle(common, m.move())?
         }
         *self = match replace(self, .Failed) {
             .ExpectCertificate(state) => state.move().handle(common, m.move())?,
@@ -64,14 +64,14 @@ impl<A: Alloc> Tls12State<A> {
             .ExpectFinished(state) => state.move().handle_finished(config, common, &m)?,
             .AwaitVerdict(_) | .ExpectTraffic(_) | .Failed => unreachable(),
         }
-        return Ok(())
+        return
     }
 
     pub fn awaited_verdict(
         self: &Self,
         config: &ClientConfig,
     ) -> Option<AwaitedVerdict<A>> from (self, config) {
-        match self {
+        return match self {
             .AwaitVerdict(state) => Some(state.awaited(config)),
             _ => None,
         }
@@ -87,7 +87,7 @@ impl<A: Alloc> Tls12State<A> {
             .AwaitVerdict(state) => state.move().handle_verdict(config, common, verdict)?,
             _ => unreachable(),
         }
-        return Ok(())
+        return
     }
 
     /// Forgets the session that this side went on with where the server has another secret for it, for the next connection to begin
@@ -99,7 +99,7 @@ impl<A: Alloc> Tls12State<A> {
     }
 
     pub fn traffic(self: &mut Self) -> Option<&mut Traffic> {
-        match self {
+        return match self {
             .ExpectTraffic(traffic) => Some(traffic),
             _ => None,
         }
@@ -188,24 +188,22 @@ pub fn handle_server_hello<A: Alloc>(
             verified_s:,
             resuming: true,
         )
-        return Ok(ending.move().next(must_issue_new_ticket))
+        return ending.move().next(must_issue_new_ticket)
     }
 
     common.handshake_kind = Some(.Full)
-    Ok(
-        .ExpectCertificate(
-            ExpectCertificate(
-                hs: Handshake(
-                    server_name: server_name.move(),
-                    session_id: server_hello.session_id,
-                    randoms:,
-                    using_ems:,
-                    transcript: transcript.move(),
-                    suite:,
-                    must_issue_new_ticket:,
-                ),
-                may_send_cert_status: exts.certificate_status_request_ack is Some(_),
+    return .ExpectCertificate(
+        ExpectCertificate(
+            hs: Handshake(
+                server_name: server_name.move(),
+                session_id: server_hello.session_id,
+                randoms:,
+                using_ems:,
+                transcript: transcript.move(),
+                suite:,
+                must_issue_new_ticket:,
             ),
+            may_send_cert_status: exts.certificate_status_request_ack is Some(_),
         ),
     )
 }
@@ -223,16 +221,14 @@ impl<A: Alloc> ExpectCertificate<A> {
             _ => fail unexpected,
         }
         hs.transcript.add(encoded)?
-        Ok(
-            .ExpectServerKx(
-                ExpectServerKx(
-                    hs: hs.move(),
-                    server_cert: ServerCertDetails(
-                        cert_chain: cert_chain.move(),
-                        ocsp_response: Vec.new(common.alloc),
-                    ),
-                    may_send_cert_status:,
+        return .ExpectServerKx(
+            ExpectServerKx(
+                hs: hs.move(),
+                server_cert: ServerCertDetails(
+                    cert_chain: cert_chain.move(),
+                    ocsp_response: Vec.new(common.alloc),
                 ),
+                may_send_cert_status:,
             ),
         )
     }
@@ -261,13 +257,11 @@ impl<A: Alloc> ExpectServerKx<A> {
             .Handshake(parsed: .CertificateStatus(status), encoded:) if may_send_cert_status => {
                 hs.transcript.add(encoded)?
                 server_cert.ocsp_response = status.move().ocsp_response.bytes.move()
-                return Ok(
-                    .ExpectServerKx(
-                        ExpectServerKx(
-                            hs: hs.move(),
-                            server_cert: server_cert.move(),
-                            may_send_cert_status: false,
-                        ),
+                return .ExpectServerKx(
+                    ExpectServerKx(
+                        hs: hs.move(),
+                        server_cert: server_cert.move(),
+                        may_send_cert_status: false,
                     ),
                 )
             },
@@ -282,14 +276,12 @@ impl<A: Alloc> ExpectServerKx<A> {
             }
             fail common.send_fatal_alert(.DecodeError, .InvalidMessage(.MissingKeyExchange))
         }
-        Ok(
-            .ExpectServerDone(
-                ExpectServerDone(
-                    hs: hs.move(),
-                    server_cert: server_cert.move(),
-                    server_kx: kx.move(),
-                    asked_schemes: None,
-                ),
+        return .ExpectServerDone(
+            ExpectServerDone(
+                hs: hs.move(),
+                server_cert: server_cert.move(),
+                server_kx: kx.move(),
+                asked_schemes: None,
             ),
         )
     }
@@ -322,7 +314,7 @@ impl<A: Alloc> ExpectServerDone<A> {
                 // We ignore certreq.certtypes as a result, since the information it contains is entirely duplicated in
                 // certreq.sigschemes.
                 state.asked_schemes = Some(Vec.from_slice(common.alloc, &certreq.sigschemes)?)
-                return Ok(.ExpectServerDone(state.move()))
+                return .ExpectServerDone(state.move())
             },
             .Handshake(parsed: .ServerHelloDone, encoded:) => state.hs.transcript.add(*encoded)?,
             _ => fail inappropriate_message(m),
@@ -331,7 +323,7 @@ impl<A: Alloc> ExpectServerDone<A> {
         if state.server_cert.cert_chain.is_empty() {
             fail .NoCertificatesPresented
         }
-        Ok(.AwaitVerdict(state.move()))
+        return .AwaitVerdict(state.move())
     }
 
     fn awaited(self: &Self, config: &ClientConfig) -> AwaitedVerdict<A> from (self, config) {
@@ -413,16 +405,14 @@ impl<A: Alloc> ExpectServerDone<A> {
         // 6. Everything that this side has to say is there, so its keys are taken.
         let secrets = ConnectionSecrets.from_key_exchange(&secret, ems_seed, randoms, suite)
         emit_ccs_and_finished(common, &mut transcript, &secrets)?
-        Ok(
-            Ending(
-                server_name: server_name.move(),
-                session_id:,
-                transcript: transcript.move(),
-                secrets: secrets.move(),
-                verified_s:,
-                resuming: false,
-            ).next(must_issue_new_ticket),
-        )
+        return Ending(
+            server_name: server_name.move(),
+            session_id:,
+            transcript: transcript.move(),
+            secrets: secrets.move(),
+            verified_s:,
+            resuming: false,
+        ).next(must_issue_new_ticket)
     }
 }
 
@@ -442,7 +432,7 @@ fn verify_server_kx<A: Alloc>(
     verify_tls12_signature(&message, end_entity, &server_kx.dss) catch error {
         fail common.send_cert_verify_error_alert(error)
     }
-    return Ok(())
+    return
 }
 
 /// The states at the end of a handshake, once there are keys, have this.
@@ -479,7 +469,7 @@ impl<A: Alloc> Ending<A> {
             _ => fail unexpected,
         }
         ending.transcript.add(encoded)?
-        Ok(.ExpectCcs(ExpectCcs(ending: ending.move(), ticket: Some(nst.move()))))
+        return .ExpectCcs(ExpectCcs(ending: ending.move(), ticket: Some(nst.move())))
     }
 
     /// Keeps the session for other connections by the same settings.
@@ -492,7 +482,7 @@ impl<A: Alloc> Ending<A> {
         // "the client SHOULD NOT offer an abbreviated handshake to resume a session that does not use an extended master secret"
         // - RFC7627 5.3
         if !self.secrets.extended_ms {
-            return Ok(())
+            return
         }
         // It outlives the connection.
         let heap = config.heap
@@ -504,9 +494,9 @@ impl<A: Alloc> Ending<A> {
         }
         // One that goes on without another ticket is there as it was.
         if kept.is_empty() && (self.resuming || self.session_id.is_empty()) {
-            return Ok(())
+            return
         }
-        let chain = common.peer_certificates.as_ref() else { return Ok(()) }
+        let chain = common.peer_certificates.as_ref() else { return }
         let session = Tls12ClientSessionValue(
             suite: self.secrets.suite,
             session_id: self.session_id,
@@ -519,7 +509,7 @@ impl<A: Alloc> Ending<A> {
                 server_cert_chain: clone_chain(heap, chain)?,
             ),
         )
-        config.sessions.set_tls12_session(self.server_name.as_ref(), session.move())
+        config.sessions.set_tls12_session(self.server_name.as_ref(), session.move())?
     }
 }
 
@@ -530,7 +520,7 @@ impl<A: Alloc> ExpectCcs<A> {
         m: &Message<A>,
     ) -> Result<Tls12State<A>, Error> {
         receive_ccs(common, &self.ending.secrets, m)?
-        Ok(.ExpectFinished(self.move()))
+        return .ExpectFinished(self.move())
     }
 
     fn handle_finished{Clock}(
@@ -547,6 +537,6 @@ impl<A: Alloc> ExpectCcs<A> {
             emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)?
         }
         common.start_traffic()
-        Ok(.ExpectTraffic(.Tls12(ending.secrets.move())))
+        return .ExpectTraffic(.Tls12(ending.secrets.move()))
     }
 }

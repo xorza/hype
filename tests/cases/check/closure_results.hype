@@ -13,49 +13,48 @@ fn half(n: i32) -> Result<i32, Broken> {
     if n % 2 == 1 {
         fail Broken()
     }
-    Ok(n / 2)
+    return n / 2
 }
 
 fn call<T>(f: &fn() -> T) -> T { f() }
 
-fn tried<E>(f: fn() -> Result<(), E>) -> Result<(), E> { f() }
+fn tried<E>(f: fn() -> Result<(), E>) -> Result<(), E> { f()? }
 
-fn apply(f: &fn(i32) -> Option<i32>) -> Option<i32> { f(4) }
+fn apply(f: &fn(i32) -> Option<i32>) -> Option<i32> { return f(4) }
 
 fn shown(f: &fn(&Pair) -> &i32, pair: &Pair) -> i32 { *f(pair) }
 
 fn made(heap: Heap, n: i32) -> Result<Box<fn(i32) -> Result<i32, Broken>>, OutOfMemory> {
-    Ok(Box.new(heap, move |x: i32| -> Result<i32, Broken> { Ok(half(x)? + n) })?)
+    return Box.new(heap, move |x: i32| -> Result<i32, Broken> { return half(x)? + n })?
 }
 
 fn values(pair: &Pair, n: i32) -> Result<i32, Broken> {
-    let quarter = |x: i32| -> Result<i32, Broken> { half(half(x)?) }
+    let quarter = |x: i32| -> Result<i32, Broken> { return half(half(x)?)? }
     let left = |of: &Pair| -> &i32 { &of.left }
     let held = || -> &Pair { pair }
     mut total = 0_i32
     mut add = |x: i32| -> Option<i32> {
         total += (if x > 0 { Some(x) } else { None })?
-        Some(total)
+        return Some(total)
     }
     let first = add(n)
     let wide = || -> i64 { 1 }
     let rest = if wide() == 1 { 1_i32 } else { 0 }
     let never = || -> Never { panic("it is not called") }
-    Ok(quarter(8)? + *left(pair) + held().right + (first else 0) + rest)
+    return quarter(8)? + *left(pair) + held().right + (first else 0) + rest
 }
 
 fn given(n: i32) -> Result<i32, Broken> {
     // Nothing else states the result of these.
-    let sum = call(|| -> Result<i32, Broken> { Ok(half(n)? + 1) })?
+    let sum = call(|| -> Result<i32, Broken> { return half(n)? + 1 })?
     tried(|| -> Result<(), Broken> {
         half(n)?.drop()
-        Ok(())
     })?
-    let same = apply(|x| -> Option<i32> { Some(x + n) }) else 0
-    Ok(sum + same + shown(|pair: &Pair| -> &i32 { &pair.right }, &Pair(left: 1, right: 2)))
+    let same = apply(|x| -> Option<i32> { return Some(x + n) }) else 0
+    return sum + same + shown(|pair: &Pair| -> &i32 { &pair.right }, &Pair(left: 1, right: 2))
 }
 
 async fn waits{Tasks}(n: i32) -> Result<i32, Broken> {
-    let (left:, right:) = Tasks.join(async || -> Result<i32, Broken> { half(n) }, async || 1_i32).await()
-    Ok(left.move()? + right)
+    let (left:, right:) = Tasks.join(async || -> Result<i32, Broken> { return half(n)? }, async || 1_i32).await()
+    return left.move()? + right
 }

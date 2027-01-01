@@ -25,7 +25,7 @@ impl Connector {
     ) -> Result<Stream, NetError> from inner(self) {
         let ips = self.net.resolve(heap, name).await()?
         let ips = in_turns(heap, &ips)?
-        connect_first(self.net, heap, &ips, port).await()
+        return connect_first(self.net, heap, &ips, port).await()?
     }
 }
 
@@ -43,7 +43,7 @@ fn in_turns(heap: Heap, ips: &[Ip]) -> Result<Vec<Ip>, OutOfMemory> {
         first = push_next(ips, first, is_v6, &mut given)?
         other = push_next(ips, other, !is_v6, &mut given)?
     }
-    Ok(given.move())
+    return given.move()
 }
 
 /// Adds the first of a kind from `at` on, if any, and gives where the next is looked for.
@@ -56,10 +56,10 @@ fn push_next(
     for nth in at..ips.len() {
         if (ips[nth] is .V6(_)) == is_v6 {
             given.push(ips[nth])?
-            return Ok(nth + 1)
+            return nth + 1
         }
     }
-    Ok(ips.len())
+    return ips.len()
 }
 
 /// How several tries for one connection stand.
@@ -92,7 +92,7 @@ async fn connect_first{Net, Tasks}(
                                 return None
                             }
                             tries.failed_count -= 1
-                            Some(())
+                            return Some(())
                         }).await(),
                     ).await()
                         .drop()
@@ -101,7 +101,7 @@ async fn connect_first{Net, Tasks}(
                     return None
                 }
                 nth += 1
-                Some(Address(ip: ips[nth - 1], port:).reached())
+                return Some(Address(ip: ips[nth - 1], port:).reached())
             },
             async |to| {
                 match net.connect_tcp(to).await() {
@@ -131,7 +131,7 @@ async fn connect_first{Net, Tasks}(
     ).await()
     let (won:, error:) = tries.look(|tries| (won: tries.won, error: tries.error))
     if won is Some(won) {
-        return Ok(Stream(number: won.number, peer: .Tcp(won.peer), net:))
+        return Stream(number: won.number, peer: .Tcp(won.peer), net:)
     }
     // Some address was not tried.
     tried?

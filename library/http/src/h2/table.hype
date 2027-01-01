@@ -47,19 +47,17 @@ impl Entry {
 
 impl<A: Alloc> Table<A> {
     pub fn new(alloc: A) -> Result<Table<A>, OutOfMemory> {
-        Ok(
-            Table(
-                text: Vec.new(alloc),
-                entries: Vec.filled(
-                    alloc,
-                    ENTRY_COUNT_MAX,
-                    Entry(start: 0, name_length: 0, value_length: 0),
-                )?,
-                first: 0,
-                count: 0,
-                size: 0,
-                size_max: TABLE_MAX,
-            ),
+        return Table(
+            text: Vec.new(alloc),
+            entries: Vec.filled(
+                alloc,
+                ENTRY_COUNT_MAX,
+                Entry(start: 0, name_length: 0, value_length: 0),
+            )?,
+            first: 0,
+            count: 0,
+            size: 0,
+            size_max: TABLE_MAX,
         )
     }
 
@@ -86,7 +84,7 @@ impl<A: Alloc> Table<A> {
         if nth >= self.count {
             return None
         }
-        Some(self.field(nth))
+        return Some(self.field(nth))
     }
 
     /// The first index at which a header stands, or else one at which its name does.
@@ -121,7 +119,7 @@ impl<A: Alloc> Table<A> {
     /// Makes room for headers whose names and values have so many bytes, so that adding them asks for no memory.
     pub fn reserve(self: &mut Self, size: usize) -> Result<(), OutOfMemory> {
         // `add` closes it up before there are more.
-        self.text.reserve(min(size, 2 * TABLE_MAX - self.text.len()))
+        self.text.reserve(min(size, 2 * TABLE_MAX - self.text.len()))?
     }
 
     /// Adds a header, for which the oldest make room. One that is longer than all the room empties the table and is not added.
@@ -129,7 +127,7 @@ impl<A: Alloc> Table<A> {
         let size = name.len() + value.len() + COUNTED_MORE
         self.make_room(size)
         if size > self.size_max {
-            return Ok(())
+            return
         }
         if self.text.len() + name.len() + value.len() > 2 * TABLE_MAX {
             self.close_up()
@@ -145,7 +143,6 @@ impl<A: Alloc> Table<A> {
         self.entries[place] = entry
         self.count += 1
         self.size += size
-        Ok(())
     }
 
     /// Drops the oldest until `size` bytes fit in, or none is left.

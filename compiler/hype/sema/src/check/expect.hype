@@ -27,12 +27,20 @@ pub enum Expect {
     /// The function's result, of its type: a place written there is moved out of with no
     /// `.move()`.
     Returned(ty: TyId),
+    /// What stands after a `return` in a function that returns a `Result`: a value of `ty`, which that holds, and
+    /// each branch of it gives its own.
+    Value(ty: TyId),
+    /// The end of a body that gives an `Option` or a `Result` by a `return` alone. `hint` is that type where a
+    /// value is missing there, and `None` where reaching it gives `Ok(())`.
+    End(hint: Option<TyId>),
     /// The type of a value a `Box` is made of, `ty`, where the place states a `Box` of a `fn`:
     /// a closure written there is taken as that `fn` is, and is a value of its own type.
     Boxed(ty: TyId, fn_ty: FnTy),
     /// The type of the place that what the expression holds goes to, where a `?`, an `else` or a `catch` takes
-    /// that out: a `Box` of a `fn` there says what the closure is that the call of a `Box.new` is given.
-    Holder(ty: TyId),
+    /// that out: a `Box` of a `fn` there says what the closure is that the call of a `Box.new` is given. `whole` is
+    /// what the function returns, where that is what the expression holds: a closure that a call there is given may
+    /// be held to it, where nothing else states what it returns.
+    Holder(ty: TyId, whole: Option<TyId>),
     /// No value: the place drops what it is given, so a value there would be lost.
     Discard,
 }
@@ -40,18 +48,24 @@ pub enum Expect {
 impl Expect {
     /// The type the place states, where it states one.
     pub fn ty(self: Self) -> Option<TyId> {
-        match self {
-            .Ty(ty) | .Returned(ty) | .Boxed(ty:, ..) => Some(ty),
-            .Anything | .Holder(_) | .Discard => None,
+        return match self {
+            .Ty(ty) | .Returned(ty) | .Value(ty) | .Boxed(ty:, ..) => Some(ty),
+            .End(hint) => hint,
+            .Anything | .Holder(..) | .Discard => None,
         }
+    }
+
+    /// What it states of the result of a call, for the closures that the call is given.
+    pub fn of_call(self: Self) -> Option<TyId> {
+        return if self is .Holder(whole:, ..) { whole } else { self.ty() }
     }
 
     /// What it states of a value that is made of parts, as an operator's, an array and a closure are: none
     /// of them is what the function returns, or what is dropped.
     pub fn of_parts(self: Self) -> Expect {
         match self {
-            .Returned(ty) => .Ty(ty),
-            .Holder(_) | .Discard => .Anything,
+            .Returned(ty) | .Value(ty) | .End(Some(ty)) => .Ty(ty),
+            .Holder(..) | .Discard | .End(None) => .Anything,
             _ => self,
         }
     }
@@ -59,7 +73,9 @@ impl Expect {
     /// What it states of an expression that `?`, `else` or `catch` takes apart.
     pub fn of_holder(self: Self) -> Expect {
         match self.ty() {
-            Some(ty) => .Holder(ty),
+            // What is taken apart at the end of a body is no value of it.
+            _ if self is .End(_) => .Anything,
+            Some(ty) => .Holder(ty:, whole: None),
             None => .Anything,
         }
     }
@@ -153,7 +169,7 @@ impl StatedArgs {
 
     /// Those in `< >`, where any are.
     pub fn first(self: Self) -> Option<WrittenArgs> {
-        match self {
+        return match self {
             .First(args) => Some(args),
             .Unstated | .Own(..) => None,
         }

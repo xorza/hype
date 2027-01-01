@@ -50,7 +50,7 @@ export enum TextOf {
 impl PackageText {
     /// `None` of one that this compiler holds.
     export fn node(self: &Self) -> Option<usize> {
-        match self.of {
+        return match self.of {
             .Node(node) => Some(node),
             .Held(_) => None,
         }
@@ -58,7 +58,7 @@ impl PackageText {
 
     /// Which of the library it is.
     export fn library(self: &Self, graph: &PackageGraph) -> Option<Library> {
-        match self.of {
+        return match self.of {
             .Node(node) => graph.library_of(node),
             .Held(library) => Some(library),
         }
@@ -110,7 +110,7 @@ impl PackageTexts {
             reading.read_with_dependencies(graph, graph.roots[nth])?
         }
         reading.read_library(graph, std)?
-        Ok(reading.move().ranked(graph)?)
+        return reading.move().ranked(graph)?
     }
 }
 
@@ -158,7 +158,6 @@ impl Reading {
                 self.hold(graph.reader, *library)?
             }
         }
-        Ok(())
     }
 
     /// Whether a package that is read may need `std`: its manifest asks for it, or a text of it has a word that a `use` of it
@@ -221,7 +220,6 @@ impl Reading {
         self.texts.packages.push(
             PackageText(of: .Held(library), manifest: manifest.move(), module_count:),
         )?
-        Ok(())
     }
 
     /// Reads a package that is not read, and what it depends on. A package that depends on
@@ -233,7 +231,7 @@ impl Reading {
     ) -> Result<(), LoadError> {
         // One before it may depend on it.
         if self.is_read[node] {
-            return Ok(())
+            return
         }
         self.read_package(graph, node)?
         // The one asked for first: at most one a package, each read once.
@@ -260,7 +258,6 @@ impl Reading {
                 fail self.cycle(graph, &open[first..])?
             }
         }
-        Ok(())
     }
 
     /// The texts, each package where its [rank](Rank) has it.
@@ -298,7 +295,7 @@ impl Reading {
                 ranked.modules.push(module.move())?
             }
         }
-        Ok(ranked.move())
+        return ranked.move()
     }
 
     /// Reads one package.
@@ -343,7 +340,6 @@ impl Reading {
             }
             self.texts.modules.push(ModuleText(path: names.move(), file: file.move(), ast: None))?
         }
-        Ok(())
     }
 
     /// The error of packages that depend on each other, `open`, the last of which on the first.
@@ -356,7 +352,7 @@ impl Reading {
         let first = &graph.nodes[open[0].node].folder
         folders.push(String.from(heap, first.shown.as_str())?)?
         let (shown:, ..) = first.file(heap, MANIFEST_FILE)?
-        Ok(LoadError.Cycle(manifest: shown.move(), folders: folders.move()))
+        return LoadError.Cycle(manifest: shown.move(), folders: folders.move())
     }
 }
 
@@ -377,14 +373,14 @@ fn library_folder{Clock, Env, Fs}(
     heap: Heap,
     reader: Reader,
 ) -> Result<Option<String>, OutOfMemory> {
-    let .Editor(library:, ..) = reader else { return Ok(None) }
+    let .Editor(library:, ..) = reader else { return None }
     let cache = Cache.open(heap) catch why {
-        return if why is .OutOfMemory { fail OutOfMemory() } else { Ok(None) }
+        return if why is .OutOfMemory { fail OutOfMemory() } else { None }
     }
-    match cache.library(library) {
-        Ok(folder) => Ok(Some(folder.move())),
+    return match cache.library(library) {
+        Ok(folder) => Some(folder.move()),
         Err(.OutOfMemory) => fail OutOfMemory(),
-        Err(_) => Ok(None),
+        Err(_) => None,
     }
 }
 

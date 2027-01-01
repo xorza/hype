@@ -85,7 +85,7 @@ comptime CHILD_FOLDER_MAX = 258_usize
 
 /// `size` bytes of new pages, readable and writable, or `None` where the system has none.
 local unsafe fn map(size: usize) -> Option<*mut u8> {
-    unsafe { kernel32.VirtualAlloc(0, size, MEM_COMMIT_RESERVE, PAGE_READWRITE) }
+    return unsafe { kernel32.VirtualAlloc(0, size, MEM_COMMIT_RESERVE, PAGE_READWRITE) }
 }
 
 /// Gives back all the pages one `map` gave.
@@ -106,7 +106,7 @@ local unsafe fn fill_start(words: *mut usize) -> Result<(), OutOfMemory> {
         loop {
             let found = atomic_load(count)
             if found != 0 && found != MAKING {
-                return Ok(())
+                return
             }
             if found == 0 && atomic_compare_swap(count, 0, MAKING) == 0 {
                 break
@@ -126,7 +126,6 @@ local unsafe fn fill_start(words: *mut usize) -> Result<(), OutOfMemory> {
         words.add(2).cast().write(vars)
         atomic_store(count, u64.from(args.count))
     }
-    Ok(())
 }
 
 /// Whether the system takes two names, the first of a byte or more, for one.
@@ -166,7 +165,7 @@ pub struct WidePath { units: Array<u16, PATH_MAX>, len: usize }
 pub fn new_wide_path(path: &Str) -> Result<WidePath, IoError> {
     mut wide = WidePath.as_written(path)
     wide.lengthen()?
-    Ok(wide.move())
+    return wide.move()
 }
 
 impl WidePath {
@@ -186,7 +185,7 @@ impl WidePath {
         if !is_given_as_it_is(wide.as_units()) {
             wide.make_whole()?
         }
-        if wide.len > CHILD_FOLDER_MAX { fail .InvalidPath } else { Ok(wide.move()) }
+        return if wide.len > CHILD_FOLDER_MAX { fail .InvalidPath } else { wide.move() }
     }
 
     /// The program a child is. `cmd.exe` would run a batch file, whose arguments it splits as
@@ -201,7 +200,7 @@ impl WidePath {
             fail .InvalidPath
         }
         wide.mark()?
-        Ok(wide.move())
+        return wide.move()
     }
 
     /// Makes a path whole where it is long, or may be so from the folder the program is in, and marks one that is
@@ -211,7 +210,6 @@ impl WidePath {
             self.make_whole()?
             self.mark()?
         }
-        Ok(())
     }
 
     fn make_whole(self: &mut Self) -> Result<(), IoError> {
@@ -228,13 +226,12 @@ impl WidePath {
         }
         whole.len = usize.from(len)
         *self = whole.move()
-        Ok(())
     }
 
     fn mark(self: &mut Self) -> Result<(), IoError> {
         let Marked(mark:, replaced:) = mark_of(self.as_units())
         if mark.is_empty() {
-            return Ok(())
+            return
         }
         if mark.len() + self.len - replaced >= PATH_MAX {
             fail .InvalidPath
@@ -247,7 +244,6 @@ impl WidePath {
             marked.push(*unit)
         }
         *self = marked.move()
-        Ok(())
     }
 
     local fn as_units(self: &Self) -> &[u16] {
@@ -324,7 +320,7 @@ impl WidePath {
 }
 
 local unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
-    unsafe { open_by(path, mode, FILE_ATTRIBUTE_NORMAL) }
+    return unsafe { open_by(path, mode, FILE_ATTRIBUTE_NORMAL)? }
 }
 
 /// Makes a file and opens it to write, hidden where the file at `like` is.
@@ -344,13 +340,15 @@ local unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
         } else {
             attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)
         }
-        open_by(path, .WriteNew, if kept == 0 { FILE_ATTRIBUTE_NORMAL } else { kept })
+        return open_by(path, .WriteNew, if kept == 0 { FILE_ATTRIBUTE_NORMAL } else { kept })?
     }
 }
 
 local unsafe fn flush(file: i32) -> Result<(), IoError> {
     unsafe {
-        if kernel32.FlushFileBuffers(handle(file)) == 0 { fail error(last_error()) } else { Ok(()) }
+        if kernel32.FlushFileBuffers(handle(file)) == 0 {
+            fail error(last_error())
+        }
     }
 }
 
@@ -368,7 +366,6 @@ local unsafe fn set_modified(file: i32, time: Time) -> Result<(), IoError> {
             fail error(last_error())
         }
     }
-    Ok(())
 }
 
 /// A link of the system's own. It is of one kind for a file and of another for a folder, so what it leads to is looked at, and one to nothing is
@@ -398,7 +395,6 @@ local unsafe fn make_link(path: &Str, to: &Str) -> Result<(), IoError> {
             fail path.error(code, .Folder)
         }
     }
-    Ok(())
 }
 
 unsafe fn leads_to_folder(path: &Str, to: &Str) -> Result<bool, IoError> {
@@ -413,9 +409,9 @@ unsafe fn leads_to_folder(path: &Str, to: &Str) -> Result<bool, IoError> {
     (&mut whole.as_mut_slice()[..above.len()]).copy_from(above.as_bytes())
     (&mut whole.as_mut_slice()[start..end]).copy_from(to.as_bytes())
     let whole = Str.from_bytes(&whole.as_slice()[..end]) else { fail .InvalidPath }
-    match unsafe { info(whole) } {
-        Ok(info) => Ok(info.kind == .Folder),
-        Err(_) => Ok(false),
+    return match unsafe { info(whole) } {
+        Ok(info) => info.kind == .Folder,
+        Err(_) => false,
     }
 }
 
@@ -432,7 +428,6 @@ local unsafe fn temp_folder(into: &mut Vec<u8>) -> Result<(), IoError> {
         fail .InvalidPath
     }
     push_utf8(&units.as_slice()[..usize.from(len)], into)?
-    Ok(())
 }
 
 local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
@@ -447,7 +442,6 @@ local unsafe fn executable(into: &mut Vec<u8>) -> Result<(), IoError> {
         fail .InvalidPath
     }
     push_utf8(&units.as_slice()[..usize.from(len)], into)?
-    Ok(())
 }
 
 /// Opens what is at a path, or makes it, and gives the file, or -1, and the error that is left. What is about to go is not there, and
@@ -511,7 +505,7 @@ unsafe fn open_by(path: &Str, mode: OpenMode, attributes: u32) -> Result<i32, Io
                 fail error(code)
             }
         }
-        Ok(i32.wrapping_from(file))
+        return i32.wrapping_from(file)
     }
 }
 
@@ -524,7 +518,7 @@ fn open_to_ask(path: &Str) -> Result<i32, IoError> {
         if file == -1 {
             fail path.error(code, .File)
         }
-        Ok(i32.wrapping_from(file))
+        return i32.wrapping_from(file)
     }
 }
 
@@ -532,7 +526,7 @@ local unsafe fn info(path: &Str) -> Result<FileInfo, IoError> {
     unsafe {
         let file = open_to_ask(path)?
         defer close(file)
-        info_of(file)
+        return info_of(file)?
     }
 }
 
@@ -540,7 +534,7 @@ local unsafe fn info_of(file: i32) -> Result<FileInfo, IoError> {
     unsafe {
         // A device or a pipe, which has no more to tell.
         if kernel32.GetFileType(handle(file)) != FILE_TYPE_DISK {
-            return Ok(FileInfo(kind: .Other, size: 0, modified: Time.from_unix(0, 0)))
+            return FileInfo(kind: .Other, size: 0, modified: Time.from_unix(0, 0))
         }
         // A `BY_HANDLE_FILE_INFORMATION`, 13 words of 4 bytes.
         mut words = Array<u32, 13>.filled(0)
@@ -549,22 +543,20 @@ local unsafe fn info_of(file: i32) -> Result<FileInfo, IoError> {
             fail error(last_error())
         }
         let is_folder = words[0] & FILE_ATTRIBUTE_DIRECTORY != 0
-        Ok(
-            FileInfo(
-                kind: if is_folder { EntryKind.Folder } else { EntryKind.File },
-                size: u64.from(words[8]) << 32 | u64.from(words[9]),
-                modified: time_of(u64.from(words[6]) << 32 | u64.from(words[5])),
-            ),
+        return FileInfo(
+            kind: if is_folder { EntryKind.Folder } else { EntryKind.File },
+            size: u64.from(words[8]) << 32 | u64.from(words[9]),
+            modified: time_of(u64.from(words[6]) << 32 | u64.from(words[5])),
         )
     }
 }
 
 /// Every file may, as none is marked. One that is a program of the system's store is opened by the loader alone.
 local unsafe fn may_run(path: &Str) -> Result<bool, IoError> {
-    match unsafe { info(path) } {
-        Ok(info) => Ok(info.kind != .Folder),
+    return match unsafe { info(path) } {
+        Ok(info) => info.kind != .Folder,
         // `ERROR_CANT_ACCESS_FILE`.
-        Err(.Other(1920)) => Ok(true),
+        Err(.Other(1920)) => true,
         Err(why) => fail why,
     }
 }
@@ -589,7 +581,6 @@ local unsafe fn make_folder(path: &Str) -> Result<(), IoError> {
             }
         }
     }
-    Ok(())
 }
 
 /// The rights to a folder that is its owner's, the system's and an administrator's alone, and to all that is made in it, as
@@ -609,15 +600,17 @@ local unsafe fn make_own_folder(path: &Str) -> Result<(), IoError> {
     let security = [24_u64, u64.from(OWN_RIGHTS.as_slice().as_ptr().address()), 0]
     let at = security.as_slice().as_ptr().address()
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), at) }
-    if made == 0 { fail path.error(unsafe { last_error() }, .Folder) } else { Ok(()) }
+    if made == 0 {
+        fail path.error(unsafe { last_error() }, .Folder)
+    }
 }
 
 local unsafe fn remove(path: &Str) -> Result<(), IoError> {
-    unsafe { windows_folder.remove_at(path, .File) }
+    unsafe { windows_folder.remove_at(path, .File)? }
 }
 
 local unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
-    unsafe { windows_folder.remove_at(path, .Folder) }
+    unsafe { windows_folder.remove_at(path, .Folder)? }
 }
 
 local unsafe fn rename_new(from: &Str, to: &Str) -> Result<Tried, IoError> {
@@ -634,11 +627,11 @@ local unsafe fn rename_new(from: &Str, to: &Str) -> Result<Tried, IoError> {
             if code == ERROR_ALREADY_EXISTS ||
                     code == ERROR_FILE_EXISTS ||
                     code == ERROR_ACCESS_DENIED && to.attributes() != INVALID_ATTRIBUTES {
-                return Ok(.Taken)
+                return .Taken
             }
             fail to.error(code, .Folder)
         }
-        Ok(.Moved)
+        return .Moved
     }
 }
 
@@ -659,7 +652,7 @@ local unsafe fn rename_over(from: &Str, to: &Str) -> Result<(), IoError> {
                 move_file_over(&mut wide_from, &mut wide_to)
             }
             if code == 0 {
-                return Ok(())
+                return
             }
             if !moment.is_over(code) {
                 fail wide_to.error(code, .File)
@@ -723,7 +716,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
             }
             if windows_folder.is_at(handle(file), start) {
                 push_utf8(without_mark(&mut units[..usize.from(len)]), into)?
-                return Ok(())
+                return
             }
         }
     }
@@ -740,11 +733,11 @@ local unsafe fn read(file: i32, into: &mut [u8]) -> Result<usize, IoError> {
             if kernel32.ReadFile(file, into.as_mut_ptr(), len, Some(read), 0) == 0 {
                 let code = last_error()
                 // A pipe whose other end is closed is at its end.
-                return if code == ERROR_BROKEN_PIPE { Ok(0) } else { fail error(code) }
+                return if code == ERROR_BROKEN_PIPE { 0 } else { fail error(code) }
             }
             // Another program may write nothing to a pipe, which ends a read and is not the end.
             if read.read() > 0 || len == 0 || kernel32.GetFileType(file) != FILE_TYPE_PIPE {
-                return Ok(usize.from(read.read()))
+                return usize.from(read.read())
             }
         }
     }
@@ -754,7 +747,7 @@ local unsafe fn write(file: i32, bytes: &[u8]) -> Result<usize, IoError> {
     let len = u32.from(bytes.len())
     mut count = 0_u32
     let is_written = unsafe { kernel32.WriteFile(handle(file), bytes.as_ptr(), len, &mut count, 0) }
-    if is_written == 0 { fail error(unsafe { last_error() }) } else { Ok(usize.from(count)) }
+    return if is_written == 0 { fail error(unsafe { last_error() }) } else { usize.from(count) }
 }
 
 local unsafe fn close(file: i32) {
@@ -766,7 +759,7 @@ pub unsafe fn console(stream: i32) -> Option<isize> {
     let stream = handle(stream)
     mut mode = 0_u32
     let is_console = unsafe { kernel32.GetConsoleMode(stream, &mut mode) } != 0
-    is_console.then(|| stream)
+    return is_console.then(|| stream)
 }
 
 /// The side of the program's console where a person types, whatever its standard input is.
@@ -777,7 +770,7 @@ pub unsafe fn typed_at() -> Option<isize> {
     let at = name.as_slice().as_ptr()
     let input = unsafe { kernel32.CreateFileW(at, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
     // `INVALID_HANDLE_VALUE`
-    (input != -1).then(|| input)
+    return (input != -1).then(|| input)
 }
 
 /// Has a console that shows text go by escape sequences, as [every new program should](https://learn.microsoft.com/en-us/windows/console/classic-vs-vt),
@@ -800,7 +793,7 @@ local unsafe fn terminal_size(console: isize) -> Option<Size> {
     if unsafe { kernel32.GetConsoleScreenBufferInfo(console, into) } == 0 {
         return None
     }
-    Some(
+    return Some(
         Size(
             columns: usize.from(words[7].wrapping_sub(words[5])) + 1,
             rows: usize.from(words[8].wrapping_sub(words[6])) + 1,
@@ -825,8 +818,7 @@ local unsafe fn print(console: isize, bytes: &[u8]) -> Result<(), IoError> {
             }
             written += usize.from(count)
         }
-        Ok(())
-    })
+    })?
 }
 
 /// It is in `kernelbase.dll`, which is asked by this name, and not in `kernel32.dll`.
@@ -868,7 +860,7 @@ local unsafe fn memory_max() -> Option<u64> {
     let is_told = unsafe {
         kernel32.K32GetProcessMemoryInfo(kernel32.GetCurrentProcess(), at, SIZE)
     }
-    if is_told != 0 { Some(counters[1]) } else { None }
+    return if is_told != 0 { Some(counters[1]) } else { None }
 }
 
 local unsafe fn time() -> Time {
@@ -979,7 +971,7 @@ local unsafe fn halt() -> Never {
 /// Reads what a person typed at a console, up to the end of a line at most, into 4 bytes or more. As
 /// UTF-16, as it gives bytes in a code page that may lack the characters.
 local unsafe fn read_console(console: isize, into: &mut [u8]) -> Result<usize, IoError> {
-    read_console_text(into, |units| unsafe { read_units(console, units) })
+    return read_console_text(into, |units| unsafe { read_units(console, units) })?
 }
 
 unsafe fn read_units(console: isize, into: &mut [u16]) -> Result<usize, IoError> {
@@ -996,7 +988,7 @@ unsafe fn read_units(console: isize, into: &mut [u16]) -> Result<usize, IoError>
             &mut control,
         )
     }
-    if is_read == 0 { fail error(unsafe { last_error() }) } else { Ok(usize.from(count)) }
+    return if is_read == 0 { fail error(unsafe { last_error() }) } else { usize.from(count) }
 }
 
 /// `STD_INPUT_HANDLE`, `STD_OUTPUT_HANDLE` and `STD_ERROR_HANDLE`.
@@ -1189,7 +1181,7 @@ test "a hidden file is written over and stays hidden" fn{Fs}(heap: Heap) {
     assert(has_mark(path, FILE_ATTRIBUTE_HIDDEN))
     with Random = SeededRandom.new(1) {
         let replaced: Result<(), IoError> = Fs.replace(heap, path, |file| {
-            file.write("a".as_bytes())
+            file.write("a".as_bytes())?
         })
         replaced?
         assert(Fs.info(path)?.size == 1)
@@ -1254,7 +1246,6 @@ local unsafe fn make_odd_name(folder: &Str) -> Result<(), IoError> {
         assert(file != -1)
         kernel32.CloseHandle(file).drop()
     }
-    Ok(())
 }
 
 test "a name with half of a pair in it is listed as no text and taken away with its folder"

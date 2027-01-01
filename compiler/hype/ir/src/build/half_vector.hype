@@ -26,7 +26,7 @@ impl Widened {
         nth: usize,
         value: ValueId,
     ) -> Result<ValueId, OutOfMemory> {
-        b.push(.Widened(is_upper: nth == 1, value:), self.class)
+        return b.push(.Widened(is_upper: nth == 1, value:), self.class)?
     }
 }
 
@@ -43,7 +43,7 @@ local fn of_two(
     let by = Widened.of(bytes)
     let first = by_two(b, op, &by, 0, lhs, rhs)?
     let last = if by.count == 2 { Some(by_two(b, op, &by, 1, lhs, rhs)?) } else { None }
-    b.push(.Narrowed(low: first, high: last), class)
+    return b.push(.Narrowed(low: first, high: last), class)?
 }
 
 fn by_two(
@@ -56,7 +56,7 @@ fn by_two(
 ) -> Result<ValueId, OutOfMemory> {
     let lhs = by.read(b, nth, lhs)?
     let rhs = by.read(b, nth, rhs)?
-    b.push(.Vector(op:, lanes: .F32, lhs:, rhs:), by.class)
+    return b.push(.Vector(op:, lanes: .F32, lhs:, rhs:), by.class)?
 }
 
 /// `a * b + c` of the parts of the first `bytes` of vectors of `f16`, rounded once.
@@ -69,7 +69,7 @@ local fn mul_add(
     let by = Widened.of(bytes)
     let first = odd_mul_add(b, &by, 0, of)?
     let last = if by.count == 2 { Some(odd_mul_add(b, &by, 1, of)?) } else { None }
-    b.push(.Narrowed(low: first, high: last), class)
+    return b.push(.Narrowed(low: first, high: last), class)?
 }
 
 /// `a * b + c` as an `f32` that lies on the side of each middle of two `f16` where the exact number does: the one
@@ -105,7 +105,7 @@ fn odd_mul_add(
     let is_past = bits(b, .And, class, is_past, is_lost)?
     let nearer = bits(b, .Add, class, sum, is_past)?
     let last = shifted(b, .U32, class, is_lost)?
-    bits(b, .Or, class, nearer, last)
+    return bits(b, .Or, class, nearer, last)?
 }
 
 fn floats(
@@ -115,7 +115,7 @@ fn floats(
     lhs: ValueId,
     rhs: ValueId,
 ) -> Result<ValueId, OutOfMemory> {
-    b.push(.Vector(op:, lanes: .F32, lhs:, rhs:), class)
+    return b.push(.Vector(op:, lanes: .F32, lhs:, rhs:), class)?
 }
 
 fn bits(
@@ -125,12 +125,12 @@ fn bits(
     lhs: ValueId,
     rhs: ValueId,
 ) -> Result<ValueId, OutOfMemory> {
-    b.push(.Vector(op:, lanes: .I32, lhs:, rhs:), class)
+    return b.push(.Vector(op:, lanes: .I32, lhs:, rhs:), class)?
 }
 
 fn filled(b: &mut Building, class: Class, number: u64) -> Result<ValueId, OutOfMemory> {
     let value = b.word(number)?
-    b.push(.Splat(lanes: .U32, value:), class)
+    return b.push(.Splat(lanes: .U32, value:), class)?
 }
 
 /// The highest bit of each part, as all of its bits or as its lowest one.
@@ -141,5 +141,5 @@ fn shifted(
     value: ValueId,
 ) -> Result<ValueId, OutOfMemory> {
     let count = b.word(31)?
-    b.push(.VectorShift(op: .Shr, lanes:, value:, count:), class)
+    return b.push(.VectorShift(op: .Shr, lanes:, value:, count:), class)?
 }

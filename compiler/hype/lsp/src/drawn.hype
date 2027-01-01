@@ -94,7 +94,7 @@ pub fn drawn_colors(
         }
         data.push(modifiers)?
     }
-    Ok(SemanticTokens(data: data.move()))
+    return SemanticTokens(data: data.move())
 }
 
 @derive(Encode)
@@ -118,5 +118,5 @@ pub fn drawn_hints(
             ),
         )?
     }
-    Ok(drawn.move())
+    return drawn.move()
 }

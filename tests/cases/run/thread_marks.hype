@@ -98,5 +98,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(kept(Box.new(heap, move |x| x * base)?))
     let list = Vec.from(heap, [Box.new(heap, 1_i64)?])?
     Out.print(send(&list) + send("text"))
-    Ok(())
 }

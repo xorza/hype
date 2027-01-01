@@ -45,7 +45,7 @@ impl Pads {
         self.list.push(Pad(id:, queued: *reading, told: PadReading()))?
         events.push(.PadPlugged(pad: id, name: name.move()))
         push_places(id, reading, events)
-        Ok(id)
+        return id
     }
 
     pub fn unplug(self: &mut Self, id: PadId, events: &mut EventQueue) {
@@ -117,7 +117,7 @@ impl Pads {
         if self.focus is None {
             return None
         }
-        self.list.iter_mut().find(|it| it.id == id)
+        return self.list.iter_mut().find(|it| it.id == id)
     }
 }
 
@@ -140,7 +140,7 @@ fn drain(heap: Heap, pads: &mut Pads, events: &mut EventQueue) -> Result<Vec<Eve
             told.push(event.move())?
         }
     }
-    Ok(told.move())
+    return told.move()
 }
 
 @when(test)

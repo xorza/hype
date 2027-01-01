@@ -152,7 +152,7 @@ def request(message, interface, listed):
     call = f"wl_proxy_marshal_flags(self.proxy, {message.opcode}, {table_of}, wl_proxy_get_version(self.proxy), {flags}{arguments})"
     says = f"    /// Since version {message.since}.\n" if message.since > 1 and not message.is_destructor else ""
     if made:
-        body = f"unsafe {{ Ok({camel(made)}(proxy: made({call})?)) }}"
+        body = f"return unsafe {{ {camel(made)}(proxy: made({call})?) }}"
         return f"{says}    export unsafe fn {plain(message.name)}(self: Self{''.join(params)}) -> Result<{camel(made)}, OutOfMemory> {{\n        {body}\n    }}\n"
     body = f"unsafe {{ {call} }}.drop()"
     if message.is_destructor and message.since > 1:
@@ -297,7 +297,7 @@ def main():
         "    /// The newest version whose events are known here.\n"
         "    fn version_max() -> u32\n}\n\n"
         "fn proxy_of<T: Object>(object: Option<T>) -> Option<*mut u8> {\n"
-        "    match object {\n        Some(object) => Some(object.proxy()),\n        None => None,\n    }\n}\n\n"
+        "    return match object {\n        Some(object) => Some(object.proxy()),\n        None => None,\n    }\n}\n\n"
         "/// An event of any object, and whose it is.\n"
         f"@derive(Copy)\nexport enum Event {{\n{''.join(kinds)}}}\n\n"
         "impl Event {\n"

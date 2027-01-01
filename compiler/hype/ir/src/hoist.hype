@@ -45,7 +45,7 @@ impl Hoister {
         arch: Arch,
     ) -> Result<bool, OutOfMemory> {
         if !self.find(function)? {
-            return Ok(false)
+            return false
         }
         self.stands.clear()
         for nth in 0..function.insts.len() {
@@ -67,7 +67,7 @@ impl Hoister {
             self.replace(function)?
             self.order.arrange(function)?
         }
-        Ok(is_any)
+        return is_any
     }
 
     /// Finds the loops, where there are any.
@@ -82,7 +82,7 @@ impl Hoister {
             self.preds.find(function)?
             self.loops.find(function, &self.preds)?
         }
-        Ok(is_any)
+        return is_any
     }
 
     /// Finds what is taken of a loop.
@@ -99,7 +99,7 @@ impl Hoister {
             for way in self.preds.of(id) {
                 if id != header && !(*way >= header && self.is_in(*way, header)) {
                     self.taken.clear()
-                    return Ok(())
+                    return
                 }
             }
             for nth in function.blocks[id].insts {
@@ -108,7 +108,7 @@ impl Hoister {
                 if op is .EvenTiming(..) {
                     // What is computed under it stays there.
                     self.taken.clear()
-                    return Ok(())
+                    return
                 }
                 let can_go = is_costly(function, op) || factors(function, op) is Some(_)
                 if can_go && self.taken.len() < TAKEN_MAX && self.is_same(function, op, start) {
@@ -116,7 +116,6 @@ impl Hoister {
                 }
             }
         }
-        Ok(())
     }
 
     /// Whether a block is in the innermost loop that starts at `header`.
@@ -148,7 +147,6 @@ impl Hoister {
                 mark.shown = .Value(self.now(value))
             }
         }
-        Ok(())
     }
 
     fn now(self: &Self, value: ValueId) -> ValueId {
@@ -178,7 +176,7 @@ impl Hoister {
             let to = BlockId.new(count)
             function.blocks[way].end = end.to(|now| if now == header { to } else { now })
         }
-        let origin = origin else { return Ok(()) }
+        let origin = origin else { return }
         self.values.clear()
         for nth in params {
             let class = function.insts[ValueId.new(nth)].class
@@ -212,7 +210,6 @@ impl Hoister {
                 ),
             )?
             .drop()
-        Ok(())
     }
 }
 
@@ -233,7 +230,7 @@ fn is_costly(function: &Function, op: Op) -> bool {
 /// What a product is of that panics where its higher half is not zero. It is taken as its two halves, and the higher says whether it
 /// panics where it stood in the loop: something before it there may panic first, and a loop that is entered no time does not.
 fn factors(function: &Function, op: Op) -> Option<(lhs: ValueId, rhs: ValueId)> {
-    match op {
+    return match op {
         .Int(op: .Mul, ty:, lhs:, rhs:) if ty.bits() == 64 &&
                 !ty.is_signed() &&
                 is_product(function, lhs, rhs) => Some((lhs:, rhs:)),

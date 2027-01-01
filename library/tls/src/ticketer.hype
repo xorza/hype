@@ -55,13 +55,13 @@ impl TicketRotator {
         message: &[u8],
     ) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
         if message.len() + KEY_NAME_SIZE + NONCE_SIZE + TAG_SIZE > TICKET_LEN_MAX {
-            return Ok(None)
+            return None
         }
         let now_s = Clock.time().unix_s()
-        self.state.lock(|state| {
+        return self.state.lock(|state| {
             state.maybe_roll(now_s)
-            Ok(Some(state.current.encrypt(alloc, message)?))
-        })
+            return Some(state.current.encrypt(alloc, message)?)
+        })?
     }
 
     /// What was sealed as `ticket`, where that was done here and not too long ago.
@@ -71,17 +71,17 @@ impl TicketRotator {
         ticket: &[u8],
     ) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
         let now_s = Clock.time().unix_s()
-        self.state.lock(|state| {
+        return self.state.lock(|state| {
             state.maybe_roll(now_s)
             // Decrypt with the current key; if that fails, try with the previous.
             if state.current.decrypt(alloc, ticket)? is Some(plain) {
-                return Ok(Some(plain.move()))
+                return Some(plain.move())
             }
             if state.previous.as_ref() is Some(previous) {
-                return previous.decrypt(alloc, ticket)
+                return previous.decrypt(alloc, ticket)?
             }
-            Ok(None)
-        })
+            return None
+        })?
     }
 }
 
@@ -137,7 +137,7 @@ impl AeadTicketer {
         // The name of the key is no secret, and is held to be the one that was sealed.
         let tag = self.key.seal(&nonce, &mut ticket[start..], &self.key_name)
         ticket.push_all(&tag)?
-        Ok(ticket.move())
+        return ticket.move()
     }
 
     /// Decrypt `ticket` and recover the original message.
@@ -148,10 +148,10 @@ impl AeadTicketer {
     ) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
         let start = KEY_NAME_SIZE + NONCE_SIZE
         if ticket.len() < start + TAG_SIZE {
-            return Ok(None)
+            return None
         }
         if &ticket[..KEY_NAME_SIZE] != &self.key_name {
-            return Ok(None)
+            return None
         }
         let end = ticket.len() - TAG_SIZE
         mut nonce = Array<u8, NONCE_SIZE>.filled(0)
@@ -159,8 +159,8 @@ impl AeadTicketer {
         mut tag = Array<u8, TAG_SIZE>.filled(0)
         tag.as_mut_slice().copy_from(&ticket[end..])
         mut plain = Vec.from_slice(alloc, &ticket[start..end])?
-        self.key.open(&nonce, &mut plain, &tag, &self.key_name) catch _ { return Ok(None) }
-        Ok(Some(plain.move()))
+        self.key.open(&nonce, &mut plain, &tag, &self.key_name) catch _ { return None }
+        return Some(plain.move())
     }
 }
 
@@ -171,7 +171,7 @@ fn sealed_at{Random}(
     unix_s: i64,
 ) -> Result<Vec<u8>, OutOfMemory> {
     with Clock = SetClock.at(Time.from_unix(unix_s, 0)) {
-        Ok(some(tickets.encrypt(heap, &[1, 2, 3])?))
+        return some(tickets.encrypt(heap, &[1, 2, 3])?)
     }
 }
 
@@ -185,9 +185,9 @@ fn is_opened_at{Random}(
     let plain = with Clock = SetClock.at(Time.from_unix(unix_s, 0)) {
         tickets.decrypt(heap, ticket)?
     }
-    let plain = plain.move() else { return Ok(false) }
+    let plain = plain.move() else { return false }
     assert(plain.as_slice() == &[1, 2, 3])
-    Ok(true)
+    return true
 }
 
 test "a ticket is opened by the key that sealed it and until the one after it is over"

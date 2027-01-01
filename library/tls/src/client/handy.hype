@@ -41,7 +41,7 @@ impl Servers {
                 return Some(data)
             }
         }
-        None
+        return None
     }
 
     fn position(self: &Self, name: ServerName) -> Option<usize> {
@@ -50,7 +50,7 @@ impl Servers {
                 return Some(i)
             }
         }
-        None
+        return None
     }
 
     fn get_or_insert(self: &mut Self, name: ServerName) -> Result<&mut ServerData, OutOfMemory> {
@@ -68,7 +68,7 @@ impl Servers {
             )?
             self.oldest_first.len() - 1
         }
-        Ok(&mut self.oldest_first[at])
+        return &mut self.oldest_first[at]
     }
 }
 
@@ -82,14 +82,11 @@ impl ClientSessionMemoryCache {
         server_name: ServerName,
         group: KxGroup,
     ) -> Result<(), OutOfMemory> {
-        self.servers.lock(|servers| {
-            servers.get_or_insert(server_name)?.kx_hint = Some(group)
-            Ok(())
-        })
+        self.servers.lock(|servers| { servers.get_or_insert(server_name)?.kx_hint = Some(group) })?
     }
 
     pub fn kx_hint(self: &Self, server_name: ServerName) -> Option<KxGroup> {
-        self.servers.lock(|servers| servers.find(server_name)?.kx_hint)
+        return self.servers.lock(|servers| servers.find(server_name)?.kx_hint)
     }
 
     pub fn set_tls12_session(
@@ -98,13 +95,12 @@ impl ClientSessionMemoryCache {
         value: Tls12ClientSessionValue,
     ) -> Result<(), OutOfMemory> {
         if value.common.size() > SESSION_SIZE_MAX {
-            return Ok(())
+            return
         }
         mut value = Some(value.move())
         self.servers.lock(|servers| {
             servers.get_or_insert(server_name)?.tls12 = replace(&mut value, None)
-            Ok(())
-        })
+        })?
     }
 
     /// A copy of the session, on the heap of the settings as it is, with which other connections go on too.
@@ -112,13 +108,13 @@ impl ClientSessionMemoryCache {
         self: &Self,
         server_name: ServerName,
     ) -> Result<Option<Tls12ClientSessionValue>, OutOfMemory> {
-        self.servers.lock(|servers| {
+        return self.servers.lock(|servers| {
             let heap = servers.heap
-            let session = (servers.find(server_name) else { return Ok(None) }).tls12.as_ref() else {
-                return Ok(None)
+            let session = (servers.find(server_name) else { return None }).tls12.as_ref() else {
+                return None
             }
-            Ok(Some(session.clone(heap)?))
-        })
+            return Some(session.clone(heap)?)
+        })?
     }
 
     pub fn remove_tls12_session(self: &Self, server_name: ServerName) {
@@ -135,7 +131,7 @@ impl ClientSessionMemoryCache {
         value: Tls13ClientSessionValue,
     ) -> Result<(), OutOfMemory> {
         if value.common.size() > SESSION_SIZE_MAX {
-            return Ok(())
+            return
         }
         mut value = Some(value.move())
         self.servers.lock(|servers| {
@@ -146,8 +142,7 @@ impl ClientSessionMemoryCache {
             if replace(&mut value, None) is Some(value) {
                 data.tls13.push_back(value.move())?
             }
-            Ok(())
-        })
+        })?
     }
 
     /// The newest ticket, which is in no other connection then, so that who sees both does not know that they are of one client.
@@ -155,7 +150,7 @@ impl ClientSessionMemoryCache {
         self: &Self,
         server_name: ServerName,
     ) -> Option<Tls13ClientSessionValue> {
-        self.servers.lock(|servers| servers.find(server_name)?.tls13.pop_back())
+        return self.servers.lock(|servers| servers.find(server_name)?.tls13.pop_back())
     }
 }
 
@@ -185,7 +180,7 @@ fn ticket_of(
     cache: &ClientSessionMemoryCache,
     name: ServerName,
 ) -> Result<Vec<u8>, OutOfMemory> {
-    Ok(some(cache.tls12_session(name)?).common.ticket.move())
+    return some(cache.tls12_session(name)?).common.ticket.move()
 }
 
 test "a session of 1.2 is there for each connection until it is removed or another comes"

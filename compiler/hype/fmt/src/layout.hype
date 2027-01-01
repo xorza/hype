@@ -120,7 +120,7 @@ impl Layout {
         if op.is_hard() {
             self.hard.push(self.at())?
         }
-        self.ops.push(op)
+        self.ops.push(op)?
     }
 
     pub fn at(self: &Self) -> usize {
@@ -131,7 +131,7 @@ impl Layout {
         let mark = Mark(at: self.at())
         // The rest is known where it closes.
         self.ops.push(.Open(Group(kind:, len: 0, tail: 0, fit: .Line)))?
-        Ok(mark)
+        return mark
     }
 
     /// Closes the group opened last of those open, whose tail is `tail`.
@@ -155,7 +155,6 @@ impl Layout {
         }
         let tail = if tail is Some(tail) { tail.at - mark.at } else { 0 }
         self.ops[mark.at] = .Open(Group(kind:, len: end - mark.at, tail:, fit:))
-        Ok(())
     }
 
     /// How many ops from `start` up to `end` end a line always.
@@ -179,7 +178,6 @@ impl Layout {
         self.ops.truncate(start)
         let kept = self.hard.as_slice().count_before(|at| *at < start)
         self.hard.truncate(kept)
-        Ok(())
     }
 
     /// Breaks the group `mark`, which is closed, whatever is in it.

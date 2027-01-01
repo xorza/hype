@@ -13,14 +13,14 @@ export fn is_inward(path: &Str) -> bool {
 /// where it leaves the tree.
 export fn within(heap: Heap, folder: &Str, path: &Str) -> Result<Option<String>, OutOfMemory> {
     if path.starts_with('/') || path.contains('\\') || path.contains(':') {
-        return Ok(None)
+        return None
     }
     mut names = Vec<&Str>.new(heap)
     for part in &[folder, path] {
         for name in part.split('/') {
             match name {
                 "" | "." => { },
-                ".." => (names.pop() else { return Ok(None) }).drop(),
+                ".." => (names.pop() else { return None }).drop(),
                 _ => names.push(name)?,
             }
         }
@@ -29,7 +29,7 @@ export fn within(heap: Heap, folder: &Str, path: &Str) -> Result<Option<String>,
     for name in &names {
         whole = join(heap, &whole, *name)?
     }
-    Ok(Some(whole.move()))
+    return Some(whole.move())
 }
 
 test "a path leads to a folder of its tree" fn(heap: Heap) {

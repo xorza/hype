@@ -146,17 +146,15 @@ impl Dynamic {
         hash.put_u32(1 + import_count)?
         hash.pad_to(4 * (3 + 1 + import_count))?
         let loader = target.loader() else { panic("an ELF file is for Linux") }
-        Ok(
-            Dynamic(
-                arch: target.arch,
-                loader:,
-                import_count:,
-                symbols: symbols.move(),
-                hash: hash.move(),
-                names: names.move(),
-                libraries: libraries.move(),
-                folders:,
-            ),
+        return Dynamic(
+            arch: target.arch,
+            loader:,
+            import_count:,
+            symbols: symbols.move(),
+            hash: hash.move(),
+            names: names.move(),
+            libraries: libraries.move(),
+            folders:,
         )
     }
 
@@ -215,7 +213,6 @@ impl Dynamic {
         file.put_bytes(&self.names.bytes)?
         file.put_text(self.loader)?
         assert(file.len() == tables.loader.end())
-        Ok(())
     }
 
     /// Puts what the loader writes to, as the file has it.
@@ -238,7 +235,7 @@ impl Dynamic {
             file.put_u64(*tag)?
             file.put_u64(*value)?
         }
-        file.pad_to(written.slots.end())
+        file.pad_to(written.slots.end())?
     }
 }
 
@@ -288,7 +285,6 @@ impl Tables {
         for section in &[relocations, symbols, hash, strings, loader] {
             sections.push(*section)?
         }
-        Ok(())
     }
 }
 
@@ -306,7 +302,7 @@ impl Written {
         sections.push(entries)?
         mut slots = self.slots.section(add_name(names, "", ".got")?, flags)
         slots.entry_len = SLOT_LEN
-        sections.push(slots)
+        sections.push(slots)?
     }
 }
 

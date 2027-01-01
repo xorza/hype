@@ -63,7 +63,7 @@ impl Lowered {
 
     /// Where the first read of `place` at a point is written, where the body names the place.
     pub fn find_read(self: &Self, at: Point, place: Place) -> Option<NodeId> {
-        self.nth_read(at, place, 0)
+        return self.nth_read(at, place, 0)
     }
 
     /// Where the read of `place` at a point is written that has `earlier` others of it before it
@@ -81,7 +81,7 @@ impl Lowered {
                 count += 1
             }
         }
-        found
+        return found
     }
 
     /// Each part the body moves out of a value whose type has a destructor, or takes apart
@@ -107,7 +107,6 @@ impl Lowered {
                 }
             }
         }
-        Ok(())
     }
 
     /// The outermost type with a destructor whose part `place` is, or `place` itself where
@@ -124,7 +123,7 @@ impl Lowered {
         mut ty = self.mir.locals[place.local].ty
         for depth in 0..=projection.len() {
             if depth == projection.len() && taken == .Moved {
-                return Ok(())
+                return
             }
             let is_destroyed = match program.types[ty] {
                 .Adt(def:, ..) => has_destructor(program, def),
@@ -136,13 +135,12 @@ impl Lowered {
                 if !found.iter().any(|earlier| earlier.node == node && earlier.ty == ty) {
                     found.push((node:, ty:))?
                 }
-                return Ok(())
+                return
             }
             if depth < projection.len() {
                 ty = Projection.ty_of(program, ty, &projection[depth..depth + 1], &self.mir.env)
             }
         }
-        Ok(())
     }
 }
 

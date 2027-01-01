@@ -136,7 +136,7 @@ impl Conditions {
         )
         let always = conditions.kept(.Always)?
         assert(always == ALWAYS)
-        Ok(conditions.move())
+        return conditions.move()
     }
 
     fn kept(self: &mut Self, condition: Condition) -> Result<ConditionId, OutOfMemory> {
@@ -148,7 +148,7 @@ impl Conditions {
                 .And(a:, b:) | .Or(a:, b:) => self.fact_count(a) + self.fact_count(b),
             })?
         }
-        Ok(id)
+        return id
     }
 
     /// Of how many facts `condition` is written, one counted again wherever it stands.
@@ -157,7 +157,7 @@ impl Conditions {
     }
 
     pub fn fact(self: &mut Self, fact: Fact, holds: bool) -> Result<ConditionId, OutOfMemory> {
-        self.kept(.Fact(fact:, holds:))
+        return self.kept(.Fact(fact:, holds:))?
     }
 
     /// The fact that the expression of the tokens `key` holds, `written` so.
@@ -166,7 +166,7 @@ impl Conditions {
         if id.index() == self.written.len() {
             self.written.push(written.move())?
         }
-        Ok(Fact.Asked(id))
+        return Fact.Asked(id)
     }
 
     pub fn both(
@@ -175,11 +175,11 @@ impl Conditions {
         b: ConditionId,
     ) -> Result<ConditionId, OutOfMemory> {
         if self.implies(a, b)? {
-            Ok(a)
+            return a
         } else if self.implies(b, a)? {
-            Ok(b)
+            return b
         } else {
-            self.kept(.And(a:, b:))
+            return self.kept(.And(a:, b:))?
         }
     }
 
@@ -188,15 +188,13 @@ impl Conditions {
         a: ConditionId,
         b: ConditionId,
     ) -> Result<ConditionId, OutOfMemory> {
-        Ok(
-            if self.implies(a, b)? {
-                b
-            } else if self.implies(b, a)? {
-                a
-            } else {
-                self.kept(.Or(a:, b:))?
-            },
-        )
+        return if self.implies(a, b)? {
+            b
+        } else if self.implies(b, a)? {
+            a
+        } else {
+            self.kept(.Or(a:, b:))?
+        }
     }
 
     /// What is known of `a && b`.
@@ -205,11 +203,9 @@ impl Conditions {
         a: ConditionSplit,
         b: ConditionSplit,
     ) -> Result<ConditionSplit, OutOfMemory> {
-        Ok(
-            ConditionSplit(
-                holds: self.both(a.holds, b.holds)?,
-                fails: self.either(a.fails, b.fails)?,
-            ),
+        return ConditionSplit(
+            holds: self.both(a.holds, b.holds)?,
+            fails: self.either(a.fails, b.fails)?,
         )
     }
 
@@ -219,11 +215,9 @@ impl Conditions {
         a: ConditionSplit,
         b: ConditionSplit,
     ) -> Result<ConditionSplit, OutOfMemory> {
-        Ok(
-            ConditionSplit(
-                holds: self.either(a.holds, b.holds)?,
-                fails: self.both(a.fails, b.fails)?,
-            ),
+        return ConditionSplit(
+            holds: self.either(a.holds, b.holds)?,
+            fails: self.both(a.fails, b.fails)?,
         )
     }
 
@@ -236,11 +230,11 @@ impl Conditions {
         needed: ConditionId,
     ) -> Result<bool, OutOfMemory> {
         if needed == ALWAYS || known == needed {
-            return Ok(true)
+            return true
         }
         let pair = Pair(known:, needed:)
         if self.implied.get(&pair) is Some(is_implied) {
-            return Ok(*is_implied)
+            return *is_implied
         }
         mut asked = Vec<Symbol>.new(self.heap)
         self.asked_in(needed, &mut asked)?
@@ -251,7 +245,7 @@ impl Conditions {
         }
         let is_implied = asked.len() <= ASKED_MAX && self.is_so_in_all(known, needed, &asked)
         self.implied.insert(pair, is_implied)?
-        Ok(is_implied)
+        return is_implied
     }
 
     fn is_so_in_all(
@@ -290,7 +284,6 @@ impl Conditions {
                 self.asked_in(b, out)?
             },
         }
-        Ok(())
     }
 
     fn holds_in(self: &Self, condition: ConditionId, build: &Build) -> bool {
@@ -317,7 +310,7 @@ impl Conditions {
     pub fn text(self: &Self, condition: ConditionId) -> Result<String, OutOfMemory> {
         mut out = String.new(self.heap)
         self.push_text(condition, &mut out)?
-        Ok(out.move())
+        return out.move()
     }
 
     fn push_text(self: &Self, condition: ConditionId, out: &mut String) -> Result<(), OutOfMemory> {
@@ -357,7 +350,6 @@ impl Conditions {
                 self.push_text(b, out)?
             },
         }
-        Ok(())
     }
 
     /// One side of an `&&`.
@@ -370,7 +362,6 @@ impl Conditions {
         if is_or {
             out.append(')')?
         }
-        Ok(())
     }
 
     pub fn of_module(self: &Self, module: ModuleId) -> ConditionId {
@@ -385,7 +376,7 @@ impl Conditions {
         module: ModuleId,
         condition: ConditionId,
     ) -> Result<(), OutOfMemory> {
-        self.of_module.insert(module, condition)
+        self.of_module.insert(module, condition)?
     }
 
     pub fn set_impl(
@@ -393,11 +384,11 @@ impl Conditions {
         block: ImplId,
         condition: ConditionId,
     ) -> Result<(), OutOfMemory> {
-        self.of_impl.insert(block, condition)
+        self.of_impl.insert(block, condition)?
     }
 
     pub fn set_def(self: &mut Self, def: DefId, condition: ConditionId) -> Result<(), OutOfMemory> {
-        self.of_def.insert(def, condition)
+        self.of_def.insert(def, condition)?
     }
 }
 
@@ -439,11 +430,11 @@ pub fn condition_of(program: &mut Program, def: DefId) -> Result<ConditionId, Ou
         None => program.conditions.of_module(module),
     }
     let around = match parent {
-        .Module | .Body(..) => return Ok(own),
+        .Module | .Body(..) => return own,
         .Impl(block) => condition_of_impl(program, block),
         .Trait(owner) | .Struct(owner) => condition_of(program, owner)?,
     }
-    program.conditions.both(own, around)
+    return program.conditions.both(own, around)?
 }
 
 test "a condition implies what holds in each of its builds" fn(heap: Heap) {

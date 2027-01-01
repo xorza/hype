@@ -12,26 +12,26 @@ impl From<u8> for Failure {
 }
 
 fn converted(n: u8) -> Result<u8, Failure> {
-    Ok(parse(n)? + 1)
+    return parse(n)? + 1
 }
 
 fn pick(n: u8) -> Option<u8> {
-    if n == 0 { None } else { Some(n) }
+    return if n == 0 { None } else { Some(n) }
 }
 
 fn add(n: u8) -> Option<u8> {
-    Some(pick(n)? + 1)
+    return Some(pick(n)? + 1)
 }
 
 fn parse(n: u8) -> Result<u8, u8> {
     if n == 0 {
         fail 11
     }
-    Ok(n)
+    return n
 }
 
 fn twice(n: u8) -> Result<u8, u8> {
-    Ok(parse(n)? * 2)
+    return parse(n)? * 2
 }
 
 fn read(calls: &mut u8) -> u8 {
@@ -40,7 +40,7 @@ fn read(calls: &mut u8) -> u8 {
 }
 
 fn by<T>(work: &mut fn() -> Result<T, u8>) -> Result<T, u8> {
-    work()
+    return work()?
 }
 
 fn total(n: u8) -> Result<Option<u32>, u8> {
@@ -48,23 +48,22 @@ fn total(n: u8) -> Result<Option<u32>, u8> {
         if n == 0 {
             fail 17
         }
-        Ok(u32.from(n) * 3)
+        return u32.from(n) * 3
     })?
-    Ok(Some(x))
+    return Some(x)
 }
 
 fn wrapped(n: u8) -> Result<Option<u32>, u8> {
     if n == 0 {
-        return Ok(None)
+        return None
     }
-    Ok(Some(u32.from(n)))
+    return Some(u32.from(n))
 }
 
 fn ok(stop: bool) -> Result<(), u8> {
     if stop {
-        return Ok(())
+        return
     }
-    Ok(())
 }
 
 fn away<T>(read: fn() -> T) -> T {

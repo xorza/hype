@@ -53,7 +53,6 @@ pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     compares_depths(bench, &look)?
     paints(bench)?
     Out.print("textures: ok")
-    Ok(())
 }
 
 /// Has the shader look at each of `looks`, and holds what it saw to `want`.
@@ -79,7 +78,6 @@ fn see{Gpu}(
             }
         }
     }
-    Ok(())
 }
 
 fn copies{Gpu}(bench: &Bench) -> Result<(), GpuError> {
@@ -103,7 +101,6 @@ fn copies{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     same("the rest of a texture", &rest, &[70, 8, 11, 12])
     let level = bench.pixels(&texture, &Region(level: 1), 2, 0_u32)?
     same("a level", &level, &[101, 102])
-    Ok(())
 }
 
 fn reads_flat{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError> {
@@ -155,7 +152,7 @@ fn reads_flat{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError
             [0.0, 1.0, 0.0, 1.0],
             [1.0, 0.0, 0.0, 1.0],
         ],
-    )
+    )?
 }
 
 /// Of one pixel, of which there are as many as `shape` says.
@@ -218,7 +215,7 @@ fn reads_shapes{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
             [1.0, 0.0, 0.0, 1.0],
             [0.5, 0.0, 0.0, 1.0],
         ],
-    )
+    )?
 }
 
 fn makes_levels{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError> {
@@ -298,7 +295,7 @@ fn makes_levels{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
         "levels",
         &[at(0.0), at(1.0), at(0.5)],
         &[[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0], [0.5, 0.0, 0.5, 1.0]],
-    )
+    )?
 }
 
 fn reads_blocks{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError> {
@@ -324,7 +321,7 @@ fn reads_blocks{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuErr
         level: 0.0,
         at: [x, 0.5, 0.0],
     )
-    see(bench, look, "blocks", &[at(0.25), at(0.9)], &[[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]])
+    see(bench, look, "blocks", &[at(0.25), at(0.9)], &[[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]])?
 }
 
 fn compares_depths{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), GpuError> {
@@ -358,7 +355,6 @@ fn compares_depths{Gpu}(bench: &Bench, look: &ComputePipeline) -> Result<(), Gpu
     let depths = bench.pixels(&texture, &Region(), 4, 0_u32)?
     // 0.5 is 0x3f000000.
     same("depths read back", &depths, &[0x3f000000, 0x3f000000, 0x3f000000, 0x3f000000])
-    Ok(())
 }
 
 /// More than the table of textures holds are made one after another. What each leaves is had back while nothing is submitted, though
@@ -368,7 +364,6 @@ pub fn has_room_again(bench: &Bench) -> Result<(), GpuError> {
     for _ in 0..TEXTURES_MAX + 1 {
         Texture.new(bench.device, options)?.drop()
     }
-    Ok(())
 }
 
 fn paints{Gpu}(bench: &Bench) -> Result<(), GpuError> {
@@ -391,5 +386,4 @@ fn paints{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     )?
     // Alpha and blue are full, green is 3 and red 5, 6 and 7.
     same("what a shader writes", &row, &[0xffff0305, 0xffff0306, 0xffff0307])
-    Ok(())
 }

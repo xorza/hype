@@ -47,7 +47,6 @@ impl<T> Columns<T> {
         comptime for f in T.fields {
             self.field<f.name>().push(value.field<f.name>().move())?
         }
-        Ok(())
     }
     fn len(self: &Self) -> usize {
         comptime for f in Self.fields {
@@ -99,7 +98,7 @@ struct Two { a: Loud, b: Loud }
 struct World { players: Columns<Player>, n: Networked<Player> }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
-    all(heap, |n| Out.print("end ${n}"))
+    all(heap, |n| Out.print("end ${n}"))?
 }
 
 fn all{Out}(heap: Heap, say: &fn(i32)) -> Result<(), OutOfMemory> {
@@ -130,5 +129,4 @@ fn all{Out}(heap: Heap, say: &fn(i32)) -> Result<(), OutOfMemory> {
         Shape.Dot => { },
     }
     Out.print(Vec2.zero().y)
-    Ok(())
 }

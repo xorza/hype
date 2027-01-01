@@ -54,7 +54,7 @@ impl Members {
     ) -> Result<(), OutOfMemory> {
         self.trait_items.insert(MemberKey(def: of, name:), item)?
         let run = grown(&mut self.items, self.trait_runs.get(&of), item)?
-        self.trait_runs.insert(of, run)
+        self.trait_runs.insert(of, run)?
     }
 
     /// Adds `item`, named `name`, to the impl `block` of a trait, whose others were added just before.
@@ -66,7 +66,7 @@ impl Members {
     ) -> Result<(), OutOfMemory> {
         self.impl_items.insert(ImplItemKey(block:, name:), item)?
         let run = grown(&mut self.items, self.impl_runs.get(&block), item)?
-        self.impl_runs.insert(block, run)
+        self.impl_runs.insert(block, run)?
     }
 
     /// Adds what a type's block declares. Gives the one of the same name that is there, which stays.
@@ -76,27 +76,27 @@ impl Members {
         def: DefId,
     ) -> Result<Option<DefId>, OutOfMemory> {
         if self.own.get(&name) is Some(first) {
-            return Ok(Some(*first))
+            return Some(*first)
         }
         self.own.insert(name, def)?
-        Ok(None)
+        return None
     }
 
     /// The function that a type's `impl` blocks declare under a name.
     pub fn method(self: &Self, defs: &Defs, owner: Owner, name: Symbol) -> Option<DefId> {
         let own = self.of_type(owner, name)?
-        (defs[own].kind == .Fn).then(|| own)
+        return (defs[own].kind == .Fn).then(|| own)
     }
 
     /// The constant that they declare under a name.
     pub fn constant(self: &Self, defs: &Defs, owner: Owner, name: Symbol) -> Option<DefId> {
         let own = self.of_type(owner, name)?
-        (defs[own].kind != .Fn).then(|| own)
+        return (defs[own].kind != .Fn).then(|| own)
     }
 
     /// What they declare under a name.
     pub fn of_type(self: &Self, owner: Owner, name: Symbol) -> Option<DefId> {
-        self.own.get(&OwnedName(owner:, name:)).map(|own| *own)
+        return self.own.get(&OwnedName(owner:, name:)).map(|own| *own)
     }
 
     /// What they declare, of all types.
@@ -106,7 +106,7 @@ impl Members {
 
     /// The item of the trait or the effect `of` with a name.
     pub fn item(self: &Self, of: DefId, name: Symbol) -> Option<DefId> {
-        self.trait_items.get(&MemberKey(def: of, name:)).map(|item| *item)
+        return self.trait_items.get(&MemberKey(def: of, name:)).map(|item| *item)
     }
 
     /// The items of the trait or the effect `of`, in the order written.
@@ -119,7 +119,7 @@ impl Members {
 
     /// The item of the impl `block` of a trait with a name.
     pub fn impl_item(self: &Self, block: ImplId, name: Symbol) -> Option<DefId> {
-        self.impl_items.get(&ImplItemKey(block:, name:)).map(|item| *item)
+        return self.impl_items.get(&ImplItemKey(block:, name:)).map(|item| *item)
     }
 
     /// The items of the impl `block` of a trait, in the order written.
@@ -147,7 +147,6 @@ impl Members {
             .Equal => a.of.cmp(&b.of),
             order => order,
         })
-        Ok(())
     }
 
     /// The traits that have a function `name`, in their order.
@@ -155,7 +154,7 @@ impl Members {
         let functions = self.trait_functions.as_slice()
         let first = functions.count_before(|each| each.name < name)
         let end = functions.count_before(|each| each.name <= name)
-        functions[first..end].iter().map(|row| row.of).collect(heap)
+        return functions[first..end].iter().map(|row| row.of).collect(heap)?
     }
 }
 
@@ -170,7 +169,7 @@ fn grown(items: &mut Vec<DefId>, run: Option<&Run>, item: DefId) -> Result<Run, 
         None => end,
     }
     items.push(item)?
-    Ok(Run.new(start, end + 1))
+    return Run.new(start, end + 1)
 }
 
 test "the items of a trait and of an impl are in the order written" fn(heap: Heap) {

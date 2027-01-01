@@ -67,20 +67,18 @@ impl Introduction {
         } else {
             Json.Bool(true)
         }
-        Ok(
-            Introduction(
-                capabilities: ServerCapabilities(
-                    position_encoding: match client.encoding {
-                        .Utf8 => "utf-8",
-                        .Utf16 => "utf-16",
-                    },
-                    rename_provider: rename.move(),
-                    code_action_provider: client.resolves_actions.then(
-                        move || CodeActionOptions(code_action_kinds: kinds.move()),
-                    ),
+        return Introduction(
+            capabilities: ServerCapabilities(
+                position_encoding: match client.encoding {
+                    .Utf8 => "utf-8",
+                    .Utf16 => "utf-16",
+                },
+                rename_provider: rename.move(),
+                code_action_provider: client.resolves_actions.then(
+                    move || CodeActionOptions(code_action_kinds: kinds.move()),
                 ),
-                server_info: ServerInfo(name: "hype"),
             ),
+            server_info: ServerInfo(name: "hype"),
         )
     }
 }

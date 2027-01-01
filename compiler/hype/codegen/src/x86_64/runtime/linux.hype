@@ -84,7 +84,6 @@ local fn move_addresses(
     asm.branch_if(.Ne, next)?
     protect(asm, PROT_READ, failed)?
     asm.code.bind(done)
-    Ok(())
 }
 
 /// Asks that the `rsi` bytes at `rdi` can be `what`. `rax`, `rcx`, `rdx` and `r11` are lost.
@@ -93,14 +92,14 @@ fn protect(asm: &mut X64Assembler, what: u64, failed: Label) -> Result<(), OutOf
     asm.mov_imm(RAX, SYS_MPROTECT)?
     asm.push(.Syscall)?
     asm.arith_imm(.Cmp, RAX, 0)?
-    asm.branch_if(.Ne, failed)
+    asm.branch_if(.Ne, failed)?
 }
 
 /// Adds `r12` to the word at `at`. `rcx` is lost.
 fn add(asm: &mut X64Assembler, at: Reg) -> Result<(), OutOfMemory> {
     asm.load(.X, .Zero, RCX, Mem(base: at, offset: 0))?
     asm.arith(.Add, RCX, R12)?
-    asm.store(.X, RCX, Mem(base: at, offset: 0))
+    asm.store(.X, RCX, Mem(base: at, offset: 0))?
 }
 
 /// Leaves in `rax` how many arguments the program has, in `rcx` where their pointers are and in
@@ -112,7 +111,7 @@ local fn started(asm: &mut X64Assembler) -> Result<(), OutOfMemory> {
     asm.mov(RDX, RAX)?
     asm.push(.ShiftImm(op: .Shl, rd: RDX, by: 3))?
     asm.arith(.Add, RDX, RCX)?
-    asm.arith_imm(.Add, RDX, 8)
+    asm.arith_imm(.Add, RDX, 8)?
 }
 
 /// Calls the C library's [start](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html),
@@ -131,7 +130,7 @@ local fn start_library(
     // The first keeps the stack pointer at a multiple of 16.
     asm.push(.Push(RAX))?
     asm.push(.Push(RSP))?
-    asm.call_system(names.import("__libc_start_main", Some("libc.so.6"))?)
+    asm.call_system(names.import("__libc_start_main", Some("libc.so.6"))?)?
 }
 
 /// `rax` is how many of the `len` bytes at `bytes` the system wrote to a file, or a number
@@ -141,25 +140,25 @@ local fn write(asm: &mut X64Assembler, fd: u64, bytes: Reg, len: Reg) -> Result<
     asm.mov(RSI, bytes)?
     asm.mov(RDX, len)?
     asm.mov_imm(RAX, SYS_WRITE)?
-    asm.push(.Syscall)
+    asm.push(.Syscall)?
 }
 
 /// The status is in `rax`, whose low byte the system takes.
 local fn exit(asm: &mut X64Assembler) -> Result<(), OutOfMemory> {
     asm.mov(RDI, RAX)?
     asm.mov_imm(RAX, SYS_EXIT_GROUP)?
-    asm.push(.Syscall)
+    asm.push(.Syscall)?
 }
 
 /// Ends this thread alone.
 pub fn exit_thread(asm: &mut X64Assembler) -> Result<(), OutOfMemory> {
     asm.mov_imm(RDI, 0)?
     asm.mov_imm(RAX, SYS_EXIT)?
-    asm.push(.Syscall)
+    asm.push(.Syscall)?
 }
 
 /// Where a handler of a signal returns to, with the registers above the stack pointer.
 pub fn return_from_signal(asm: &mut X64Assembler) -> Result<(), OutOfMemory> {
     asm.mov_imm(RAX, SYS_RT_SIGRETURN)?
-    asm.push(.Syscall)
+    asm.push(.Syscall)?
 }

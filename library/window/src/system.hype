@@ -9,10 +9,10 @@ use win32.{message_alarm, win32_windows}
 use windows.Windows
 
 pub fn connect(heap: Heap) -> Result<Box<dyn Windows>, DesktopError> {
-    comptime match target.os {
-        .Linux => desktop.connect(heap),
-        .Macos => mac_windows.connect(heap),
-        .Windows => win32_windows.connect(heap),
+    return comptime match target.os {
+        .Linux => desktop.connect(heap)?,
+        .Macos => mac_windows.connect(heap)?,
+        .Windows => win32_windows.connect(heap)?,
     }
 }
 

@@ -5,7 +5,7 @@ use program.ty.TyId
 
 /// The type of what the library times a bench by, where it has it: what its `bench_of` returns.
 pub fn bench_ty(program: &Program) -> Option<TyId> {
-    match program.defs.signatures[program.lang.get(.BenchOf)?] {
+    return match program.defs.signatures[program.lang.get(.BenchOf)?] {
         .Done(Ok(signature)) => Some(signature.ret),
         _ => None,
     }

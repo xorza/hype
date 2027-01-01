@@ -87,7 +87,7 @@ pub fn pack<A: Alloc>(
             writer.put(u64.from(u32.wrapping_from(bytes.len())), 32)
         },
     }
-    Ok(writer.move().into_bytes())
+    return writer.move().into_bytes()
 }
 
 fn deflate<A: Alloc>(
@@ -141,7 +141,7 @@ fn deflate<A: Alloc>(
         }
         block.end(writer, &bytes[start..at], at == bytes.len())?
         if at == bytes.len() {
-            return Ok(())
+            return
         }
         prices = prices_of(&mut lengths, &bytes[at..min(at + SAMPLE, bytes.len())])?
     }
@@ -161,5 +161,5 @@ fn prices_of<A: Alloc>(lengths: &mut CodeLengths<A>, bytes: &[u8]) -> Result<Pri
             prices[symbol] = i64.from(lens[symbol])
         }
     }
-    Ok(prices)
+    return prices
 }

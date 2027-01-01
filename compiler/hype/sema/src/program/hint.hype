@@ -28,5 +28,5 @@ export fn hint_of(program: &Program, def: DefId) -> Option<Hint> {
             _ => { },
         }
     }
-    found
+    return found
 }

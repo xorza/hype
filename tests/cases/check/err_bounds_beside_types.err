@@ -8,7 +8,7 @@ src/main.hype:10:20: error: `Other` does not implement `Has`
 fn a(it: &Other) { gives(it, 1) }
                    ^^^^^^^^^^^^
 src/main.hype:7:16: note: required by this bound
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:10:20: error: expected 1 argument, found 2
 fn a(it: &Other) { gives(it, 1) }
@@ -29,7 +29,7 @@ src/main.hype:13:45: error: `Other` does not implement `Has`
 fn d(it: &Other) { let k: Option<Missing> = gives(it) }
                                             ^^^^^^^^^
 src/main.hype:7:16: note: required by this bound
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:14:27: error: `Missing` is not declared
 fn e(it: &Other) { let k: Missing = gives(it) }
@@ -38,13 +38,13 @@ src/main.hype:14:37: error: `Other` does not implement `Has`
 fn e(it: &Other) { let k: Missing = gives(it) }
                                     ^^^^^^^^^
 src/main.hype:7:16: note: required by this bound
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:15:20: error: `Other` does not implement `Has`
 fn f(it: &Other) { with_(it, missing).drop() }
                    ^^^^^^^^^^^^^^^^^^
 src/main.hype:8:16: note: required by this bound
-fn with_<T, B: Has<Of = T>>(it: &B, at: T) -> Option<T> { None }
+fn with_<T, B: Has<Of = T>>(it: &B, at: T) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:15:30: error: `missing` is not declared
 fn f(it: &Other) { with_(it, missing).drop() }
@@ -56,7 +56,7 @@ src/main.hype:17:20: error: `Other` does not implement `Has`
 fn h(it: &Other) { with_(it).drop() }
                    ^^^^^^^^^
 src/main.hype:8:16: note: required by this bound
-fn with_<T, B: Has<Of = T>>(it: &B, at: T) -> Option<T> { None }
+fn with_<T, B: Has<Of = T>>(it: &B, at: T) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:17:20: error: expected 2 arguments, found 1
 fn h(it: &Other) { with_(it).drop() }
@@ -68,7 +68,7 @@ src/main.hype:18:35: error: `Other` does not implement `Plain`
 fn i() { let k: Option<Missing> = plain(Other()) }
                                   ^^^^^^^^^^^^^^
 src/main.hype:9:16: note: required by this bound
-fn plain<T, B: Plain>(it: B) -> Option<T> { None }
+fn plain<T, B: Plain>(it: B) -> Option<T> { return None }
                ^^^^^
 src/main.hype:19:17: error: `Missing` is not declared
 fn j() { let k: Missing = plain(Other()) }
@@ -77,13 +77,13 @@ src/main.hype:19:27: error: `Other` does not implement `Plain`
 fn j() { let k: Missing = plain(Other()) }
                           ^^^^^^^^^^^^^^
 src/main.hype:9:16: note: required by this bound
-fn plain<T, B: Plain>(it: B) -> Option<T> { None }
+fn plain<T, B: Plain>(it: B) -> Option<T> { return None }
                ^^^^^
 src/main.hype:20:10: error: `Other` does not implement `Plain`
 fn k() { plain(Other(), 1).drop() }
          ^^^^^^^^^^^^^^^^^
 src/main.hype:9:16: note: required by this bound
-fn plain<T, B: Plain>(it: B) -> Option<T> { None }
+fn plain<T, B: Plain>(it: B) -> Option<T> { return None }
                ^^^^^
 src/main.hype:20:10: error: expected 1 argument, found 2
 fn k() { plain(Other(), 1).drop() }

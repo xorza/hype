@@ -64,5 +64,5 @@ pub fn show(out: &mut String, entry: &Entry) -> Result<(), OutOfMemory> {
         .SameAs(name) => out.append(" -> ${*name}")?,
         _ => (),
     }
-    out.append(" ${entry.modified.unix_s()}.${entry.modified.ns():09}")
+    out.append(" ${entry.modified.unix_s()}.${entry.modified.ns():09}")?
 }

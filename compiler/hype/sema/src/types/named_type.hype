@@ -28,5 +28,4 @@ pub fn hold_named(program: &mut Program, known: &[ValueId]) -> Result<(), OutOfM
         let module = program.defs[def].module
         hold_elsewhere(&mut Resolver.new(program, module), NamedType(def:, args:, of:, at:))?
     }
-    Ok(())
 }

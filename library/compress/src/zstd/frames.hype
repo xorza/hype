@@ -48,15 +48,13 @@ comptime MAGIC_SKIPPED = 0x184d_2a50_u32
 impl<A: Alloc> Frames<A> {
     /// Ones that need a larger window than `window_max` are an error.
     pub fn new(alloc: A, window_max: u64) -> Result<Frames<A>, OutOfMemory> {
-        Ok(
-            Frames(
-                phase: .Magic,
-                held: Held.new(alloc)?,
-                memory: Memory.new(alloc)?,
-                sum: Xxh64.new(),
-                window_max:,
-                frame: Frame(len: None, has_sum: false, block_max: 0),
-            ),
+        return Frames(
+            phase: .Magic,
+            held: Held.new(alloc)?,
+            memory: Memory.new(alloc)?,
+            sum: Xxh64.new(),
+            window_max:,
+            frame: Frame(len: None, has_sum: false, block_max: 0),
         )
     }
 }
@@ -67,7 +65,7 @@ impl<A: Alloc> Stages for Frames<A> {
     }
 
     fn len_stated(self: &Self) -> Option<u64> {
-        self.frame.len
+        return self.frame.len
     }
 
     fn run(
@@ -83,7 +81,7 @@ impl<A: Alloc> Stages for Frames<A> {
         loop {
             match self.phase {
                 .Magic => {
-                    let magic = self.held.number(input, read, 4)? else { return Ok(.MoreInput) }
+                    let magic = self.held.number(input, read, 4)? else { return .MoreInput }
                     let magic = u32.wrapping_from(magic)
                     self.phase = if magic == MAGIC {
                         Phase.HeadStart
@@ -94,7 +92,7 @@ impl<A: Alloc> Stages for Frames<A> {
                     }
                 },
                 .SkippedHead => {
-                    let len = self.held.number(input, read, 4)? else { return Ok(.MoreInput) }
+                    let len = self.held.number(input, read, 4)? else { return .MoreInput }
                     self.phase = .Skipped(len)
                 },
                 .Skipped(left) => {
@@ -102,19 +100,19 @@ impl<A: Alloc> Stages for Frames<A> {
                     *read += usize.from(len)
                     self.phase = .Skipped(left - len)
                     if left > len {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.phase = .End
                 },
                 .HeadStart => {
                     if *read == input.len() {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.phase = .Head(head_len(input[*read]))
                 },
                 .Head(len) => {
                     if !self.held.hold(input, read, len)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.set_frame(place)?
                     self.phase = .BlockHead
@@ -122,9 +120,9 @@ impl<A: Alloc> Stages for Frames<A> {
                 .BlockHead => {
                     // Asked for before the head is read, so that a block begins where all of it may stand.
                     if room.len() - place.at < self.room_min() {
-                        return Ok(.MoreRoom)
+                        return .MoreRoom
                     }
-                    let head = self.held.number(input, read, 3)? else { return Ok(.MoreInput) }
+                    let head = self.held.number(input, read, 3)? else { return .MoreInput }
                     let is_last = head & 1 == 1
                     let len = usize.from(head >> 3)
                     if len > self.frame.block_max {
@@ -145,13 +143,13 @@ impl<A: Alloc> Stages for Frames<A> {
                     self.give(room, place, place.moved(to))
                     self.phase = .Stored(left: left - len, is_last:)
                     if len < left {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.end_block(is_last, place)?
                 },
                 .Same(count:, is_last:) => {
                     if *read == input.len() {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     let to = place.at + count
                     for byte in room[place.at..to].iter_mut() {
@@ -163,7 +161,7 @@ impl<A: Alloc> Stages for Frames<A> {
                 },
                 .Packed(len:, is_last:) => {
                     if !self.held.hold(input, read, len)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     let bytes = self.held.padded(len)
                     let next = self.memory.read(bytes, self.frame.block_max, room, *place)? else {
@@ -173,13 +171,13 @@ impl<A: Alloc> Stages for Frames<A> {
                     self.end_block(is_last, place)?
                 },
                 .Sum => {
-                    let sum = self.held.number(input, read, 4)? else { return Ok(.MoreInput) }
+                    let sum = self.held.number(input, read, 4)? else { return .MoreInput }
                     if sum != self.sum.get() & 0xffff_ffff {
                         fail .WrongChecksum
                     }
                     self.phase = .End
                 },
-                .End => return Ok(.End),
+                .End => return .End,
             }
         }
     }
@@ -227,7 +225,6 @@ impl<A: Alloc> Frames<A> {
         self.memory.restart()
         self.sum = Xxh64.new()
         *place = Place(at: place.at, begin: place.at, past: 0, given: 0, window: usize.from(window))
-        Ok(())
     }
 
     /// Moves to the place after what was written.
@@ -249,7 +246,6 @@ impl<A: Alloc> Frames<A> {
         } else {
             Phase.End
         }
-        Ok(())
     }
 }
 

@@ -37,7 +37,7 @@ pub fn fit(name: &Str, asked: &Str) -> Option<Fit> {
             return Some(.Word)
         }
     }
-    Some(.Apart)
+    return Some(.Apart)
 }
 
 fn starts_with(name: &Str, asked: &Str) -> bool {

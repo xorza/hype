@@ -80,13 +80,13 @@ impl BuildError {
         let report = match self {
             .OutOfMemory => fail OutOfMemory(),
             .Codegen(cause) =>
-                return cause.diagnostic(program)?.render(program.sources.files(), page, out),
+                return cause.diagnostic(program)?.render(program.sources.files(), page, out)?,
             .Link(cause) => Report.nowhere(heap, String.from(heap, "${*cause}")?)?,
             .Output(path:, cause:) =>
                 Report.of_path(heap, of(path)?, String.from(heap, "${*cause}")?)?,
             .NoFile(path) => Report.of_path(heap, of(path)?, String.from(heap, "is no file")?)?,
         }
-        report.render(page, out)
+        report.render(page, out)?
     }
 }
 
@@ -107,12 +107,12 @@ impl From<OutOfMemory> for RunError {
 
 impl RunError {
     pub fn report(self: Self, heap: Heap) -> Result<Report, OutOfMemory> {
-        match self.move() {
+        return match self.move() {
             .OutOfMemory => fail OutOfMemory(),
             .Start(program:, cause:) =>
-                Report.of_path(heap, program.move(), String.from(heap, "${cause}")?),
+                Report.of_path(heap, program.move(), String.from(heap, "${cause}")?)?,
             .Ended(ended) =>
-                Report.nowhere(heap, String.from(heap, "the program was ended: ${ended}")?),
+                Report.nowhere(heap, String.from(heap, "the program was ended: ${ended}")?)?,
         }
     }
 }
@@ -155,7 +155,7 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     }
     let (executable:, debug:) = (executable: written[0], debug: written[1])
     let files = BuiltFiles.new(executable, debug_path.move(), debug)
-    Ok(BuiltProgram.new(String.from(heap, output)?, files.move()))
+    return BuiltProgram.new(String.from(heap, output)?, files.move())
 }
 
 /// The bytes of the executable, whose file is `name`, and those that a debugger reads.
@@ -181,7 +181,7 @@ fn linked{Clock, Metrics, Threads}(
         is_windowed: program.is_windowed(),
         macos: program.macos(),
     )
-    Ok(link{Threads}(heap, &object, &output)?)
+    return link{Threads}(heap, &object, &output)?
 }
 
 /// Runs an executable to its end with `args` and this program's streams, and gives its status.
@@ -190,11 +190,11 @@ pub fn run{Processes}(heap: Heap, program: &Str, args: &[&Str]) -> Result<u8, Ru
         Ok(child) => child.move().wait{Processes}(),
         Err(cause) => Err(cause),
     }
-    match ended {
+    return match ended {
         Ok(ended) => {
             match ended {
                 // A `main` gives no greater status, and the system does where a program crashes.
-                .Exited(status) => if status <= 0xff { return Ok(u8.from(status)) },
+                .Exited(status) => if status <= 0xff { return u8.from(status) },
                 .Killed(..) => (),
             }
             fail .Ended(ended)
@@ -224,7 +224,7 @@ fn loaded{Loading, Threads}(
         panic("${told}")
     }
     let root = roots[0]
-    Ok((program: program.move(), root:))
+    return (program: program.move(), root:)
 }
 
 test "an executable is the same whichever thread writes each function"

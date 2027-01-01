@@ -33,21 +33,21 @@ impl<T: Hash> Hash for Option<T> { }
 impl<@must_close T> Option<T> {
     /// The value lent, where there is one.
     export fn as_ref(self: &Self) -> Option<&T> {
-        match self {
+        return match self {
             Some(value) => Some(value),
             None => None,
         }
     }
 
     export fn as_mut(self: &mut Self) -> Option<&mut T> {
-        match self {
+        return match self {
             Some(value) => Some(value),
             None => None,
         }
     }
     /// What `value` makes of the value, where there is one: `None` stays `None`, and nothing is asked.
     export fn map<@must_close R>(self: Self, value: fn(T) -> R) -> Option<R> {
-        match self {
+        return match self {
             Some(there) => Some(value(there.move())),
             None => None,
         }

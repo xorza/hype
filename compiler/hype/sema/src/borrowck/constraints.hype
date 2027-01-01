@@ -100,19 +100,16 @@ impl Constraints {
                         }
                     },
                 }
-                Ok(())
             })?
         }
-        Ok(
-            Constraints(
-                region_count:,
-                regions: regions.move(),
-                all: all.move(),
-                loans: Table.new(heap),
-                params: params.move(),
-                parts: Map.new(heap),
-                found: Vec.new(heap),
-            ),
+        return Constraints(
+            region_count:,
+            regions: regions.move(),
+            all: all.move(),
+            loans: Table.new(heap),
+            params: params.move(),
+            parts: Map.new(heap),
+            found: Vec.new(heap),
         )
     }
 
@@ -131,7 +128,6 @@ impl Constraints {
         if long != short && long != CONSTANT {
             self.all.push(Outlives(long:, short:, at: Some(at)))?
         }
-        Ok(())
     }
 
     /// A region of a value, `long`, goes to that of its place, `short`, as `variance` has it.
@@ -146,7 +142,6 @@ impl Constraints {
         if variance == .Invariant {
             self.outlives(short, long, at)?
         }
-        Ok(())
     }
 
     /// A value of the type `ty`, with the regions `value`, goes to a place of the type with
@@ -166,11 +161,9 @@ impl Constraints {
             let short = self.regions.nth(place, nth)
             self.relate_one(long, short, variance, at)?
             nth += 1
-            Ok(())
         })?
         assert(nth == value.len())
         assert(nth == place.len())
-        Ok(())
     }
 
     /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
@@ -187,7 +180,7 @@ impl Constraints {
         let program = of.program
         // A value an array is made of, at its position.
         match program.types[ty], step {
-            .ArrayTy(elem:, ..), .Field(..) => return Ok(TypedPlace(ty: elem, regions:)),
+            .ArrayTy(elem:, ..), .Field(..) => return TypedPlace(ty: elem, regions:),
             _, _ => { },
         }
         let part = Projection.ty_of(program, ty, &[step], &of.mir.env)
@@ -195,7 +188,7 @@ impl Constraints {
             .Field(field) => field,
             .VariantField(variant:, field:) => variant_field_index(program, ty, variant, field),
             // A value of an array, and a slice of it, has the array's.
-            .Index(..) | .Range(..) => return Ok(TypedPlace(ty: part, regions:)),
+            .Index(..) | .Range(..) => return TypedPlace(ty: part, regions:),
             .Deref => panic("what a reference refers to is no part of it"),
         }
         let captured = match program.types[ty] {
@@ -223,7 +216,7 @@ impl Constraints {
         }
         let len = self.regions.lists.len() - start
         assert(len == region_count(program, part)?)
-        Ok(TypedPlace(ty: part, regions: PlaceRegions(start:, len:)))
+        return TypedPlace(ty: part, regions: PlaceRegions(start:, len:))
     }
 
     /// The type of a place and its regions. Each reference the place is reached through goes
@@ -266,6 +259,6 @@ impl Constraints {
         if !steps.is_empty() {
             self.parts.insert(place, reached)?
         }
-        Ok(reached)
+        return reached
     }
 }

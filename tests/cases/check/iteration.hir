@@ -1,5 +1,5 @@
 main.<Countdown as Iterator>.next(self: &mut Countdown) -> Option<u32>
-  Block: Option<u32>
+  Block: Never
     If: ()
       cond: Eq: bool
         Field left: u32
@@ -14,10 +14,11 @@ main.<Countdown as Iterator>.next(self: &mut Countdown) -> Option<u32>
         Deref: Countdown
           Binding self: &mut Countdown
       Literal 1: u32
-    value: Variant Some: Option<u32>
-      value: Field left: u32
-        Deref: Countdown
-          Binding self: &mut Countdown
+    value: Return: Never
+      Variant Some: Option<u32>
+        value: Field left: u32
+          Deref: Countdown
+            Binding self: &mut Countdown
 main.<Rocket as IntoIterator>.into_iter(self: Rocket) -> Countdown
   Block: Countdown
     value: Struct: Countdown

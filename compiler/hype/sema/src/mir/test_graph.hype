@@ -47,5 +47,5 @@ local fn graph(
         let of_block = statements.get(nth).map(|found| *found) else &[]
         mir.push_block(of_block, terminator, NodeId.new(0))?.drop()
     }
-    Ok(mir.move())
+    return mir.move()
 }

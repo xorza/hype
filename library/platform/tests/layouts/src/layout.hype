@@ -12,5 +12,4 @@ pub fn print_layout<T>{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         let at: *f.type = field
         Out.print("${T.name}.${f.name} ${at.address() - start.address()}")
     }
-    Ok(())
 }

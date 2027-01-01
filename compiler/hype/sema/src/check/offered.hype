@@ -46,7 +46,7 @@ local fn after_dot(
     checker.names.error(.Resolve(.NotInModule(at)))?.drop()
     if module_before_dot(checker, base)? is Some(module) {
         checker.names.program.offer(.Module(module)).drop()
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     mut fields = Vec<OfferedField>.new(checker.heap)
     mut functions = Vec<OfferedFunction>.new(checker.heap)
@@ -122,7 +122,7 @@ local fn after_dot(
         variants_of:,
     )
     checker.names.program.offer(slot.move()).drop()
-    checker.error_expr(node)
+    return checker.error_expr(node)?
 }
 
 /// The constants that the blocks of a type or an effect hold.
@@ -133,7 +133,6 @@ fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec<DefId>) -> Resul
             out.push(*def)?
         }
     }
-    Ok(())
 }
 
 /// The functions that the blocks of a type hold: those a value of it has where its arguments are
@@ -156,7 +155,7 @@ fn own_functions(
         found.push(*def)?
     }
     let on = if args is Some(_) { On.Value } else { On.Name }
-    offer_functions(checker, &found, true, on, out)
+    offer_functions(checker, &found, true, on, out)?
 }
 
 /// The functions that the traits of a type give it, brought in or not.
@@ -173,7 +172,6 @@ fn trait_functions(
             is_in_scope(checker.names.program, module, candidate.def)
         functions_of_trait(checker, candidate.def, is_in_scope, on, out)?
     }
-    Ok(())
 }
 
 fn functions_of_trait(
@@ -190,7 +188,7 @@ fn functions_of_trait(
             found.push(*def)?
         }
     }
-    offer_functions(checker, &found, is_in_scope, on, out)
+    offer_functions(checker, &found, is_in_scope, on, out)?
 }
 
 /// Offers those that may be called here, but for one whose name is offered: it hides the later one.
@@ -217,7 +215,6 @@ fn offer_functions(
             out.push(OfferedFunction(def: *def, is_in_scope:, is_alone:))?
         }
     }
-    Ok(())
 }
 
 /// Says which fields may be named in `written`, the fields of a value or a pattern of `of`, where the cursor
@@ -228,7 +225,7 @@ local fn among_fields(
     written: NodeList,
 ) -> Result<(), OutOfMemory> {
     if checker.names.program.asked_name() is None {
-        return Ok(())
+        return
     }
     mut has_cursor = false
     mut set = Vec<Symbol>.new(checker.heap)
@@ -246,7 +243,7 @@ local fn among_fields(
         }
     }
     if !has_cursor {
-        return Ok(())
+        return
     }
     mut fields = Vec<OfferedField>.new(checker.heap)
     offer_fields(checker, of, &mut fields)?
@@ -257,7 +254,6 @@ local fn among_fields(
         }
     }
     checker.names.program.offer(.Field(left.move())).drop()
-    Ok(())
 }
 
 /// The fields that this module may name.
@@ -268,9 +264,7 @@ fn offer_fields(
 ) -> Result<(), OutOfMemory> {
     let (fields:, owner:, args:) = match of {
         .Struct(def:, args:) => {
-            let run = or_reported(adts.struct_fields(&mut checker.names, def))? catch _ {
-                return Ok(())
-            }
+            let run = or_reported(adts.struct_fields(&mut checker.names, def))? catch _ { return }
             let fields = adt.fields(checker.names.program, run)
             (fields: Vec.from_slice(checker.heap, fields)?, owner: def, args:)
         },
@@ -279,7 +273,7 @@ fn offer_fields(
                 let fields = variant_fields(checker.names.program, ty, variant)
                 (fields: Vec.from_slice(checker.heap, fields)?, owner: def, args:)
             },
-            _ => return Ok(()),
+            _ => return,
         },
         .Tuple(ty) => {
             for nth in 0..(fields_len(checker, of)? else 0) {
@@ -287,7 +281,7 @@ fn offer_fields(
                 let name = adt.field_symbol(program, ty, nth)
                 out.push(OfferedField(name:, ty: adt.field_ty(program, ty, nth), node: None))?
             }
-            return Ok(())
+            return
         },
     }
     let file = checker.names.program.def_file(owner)
@@ -302,5 +296,4 @@ fn offer_fields(
         let node = Some(NodeKey(file:, node: field.node))
         out.push(OfferedField(name: field.name, ty:, node:))?
     }
-    Ok(())
 }

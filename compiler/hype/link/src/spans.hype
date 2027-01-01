@@ -96,7 +96,6 @@ impl Spans {
             }
         }
         self.clip()
-        Ok(())
     }
 
     /// Adds the code from `start` to `end`, in which no place starts or ends.
@@ -126,7 +125,7 @@ impl Spans {
         }
         let to = self.pieces.len()
         if from == to {
-            return Ok(())
+            return
         }
         if self.list.last() is Some(last) &&
                 !self.has_code(last.end, start) &&
@@ -134,9 +133,9 @@ impl Spans {
             let nth = self.list.len() - 1
             self.list[nth].end = end
             self.pieces.truncate(from)
-            return Ok(())
+            return
         }
-        self.list.push(Span(start:, end:, pieces: Run.new(from, to)))
+        self.list.push(Span(start:, end:, pieces: Run.new(from, to)))?
     }
 
     fn has_code(self: &Self, start: usize, end: usize) -> bool {
@@ -171,7 +170,7 @@ impl Spans {
         if !is_whole {
             return None
         }
-        Some(&self.pieces[pieces.start()..pieces.end()])
+        return Some(&self.pieces[pieces.start()..pieces.end()])
     }
 }
 

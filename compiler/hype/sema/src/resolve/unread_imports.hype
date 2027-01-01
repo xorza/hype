@@ -13,7 +13,7 @@ use value.symbol.Symbol
 pub fn warn_unread_imports(program: &mut Program, module: ModuleId) -> Result<(), OutOfMemory> {
     let module = &program.sources.modules[module]
     if module.imports.is_empty() || !program.sources.packages[module.package].is_built() {
-        return Ok(())
+        return
     }
     let file = module.file
     mut unread = Vec<(name: Symbol, token: TokenId)>.new(program.heap)
@@ -22,7 +22,6 @@ pub fn warn_unread_imports(program: &mut Program, module: ModuleId) -> Result<()
         let at = program.token_location(file, token)
         warn(program, Warning(kind: .UnreadImport(name), at:))?
     }
-    Ok(())
 }
 
 /// Appends each that nothing in the file of `module` reads.
@@ -62,5 +61,4 @@ fn find_unread(
             unread.push((name: *name, token: import.name))?
         }
     }
-    Ok(())
 }

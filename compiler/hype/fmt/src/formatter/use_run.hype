@@ -65,7 +65,6 @@ local fn use_run(f: &mut Formatter, run: Vec<UseLine>) -> Result<(), OutOfMemory
         let UseLine(names:, line:) = &sorted[nth].line
         line.write(f, |f| write_names(f, names))?
     }
-    Ok(())
 }
 
 /// A `use` with no comment in it: in braces where it names more than one.
@@ -79,10 +78,10 @@ fn write_names(f: &mut Formatter, names: &UsedNames) -> Result<(), OutOfMemory> 
     let names = names.names.as_slice()
     if names.len() == 1 {
         f.layout.push(.Text(f.ast.tokens().span(f.text, names[0])))?
-        return Ok(())
+        return
     }
     f.layout.push(.Token(.LBrace))?
     f.made_list(names.len(), .Fill, .RBrace, |f, nth| {
-        f.layout.push(.Text(f.ast.tokens().span(f.text, names[nth])))
-    })
+        f.layout.push(.Text(f.ast.tokens().span(f.text, names[nth])))?
+    })?
 }

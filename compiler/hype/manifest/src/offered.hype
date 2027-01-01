@@ -60,11 +60,11 @@ pub struct Offers {
 impl ManifestFile {
     export fn of_name(name: &Str) -> Option<ManifestFile> {
         if name == MANIFEST_FILE {
-            Some(.Package)
+            return Some(.Package)
         } else if name == WORKSPACE_FILE {
-            Some(.Workspace)
+            return Some(.Workspace)
         } else {
-            None
+            return None
         }
     }
 }
@@ -79,7 +79,7 @@ impl Cursor {
         if self.steps.is_empty() || self.steps[0].callee != callee {
             return None
         }
-        Some((field: self.steps[0].field, rest: Cursor(steps: &self.steps[1..])))
+        return Some((field: self.steps[0].field, rest: Cursor(steps: &self.steps[1..])))
     }
 }
 
@@ -91,13 +91,13 @@ impl Offers {
         about: &Str,
     ) -> Result<(), OutOfMemory> {
         if form == .Field && self.taken.iter().any(|one| *one == name) {
-            return Ok(())
+            return
         }
         let (name:, about:) = (
             name: String.from(self.heap, name)?,
             about: String.from(self.heap, about)?,
         )
-        self.all.push(Offered(name: name.move(), form:, about: about.move()))
+        self.all.push(Offered(name: name.move(), form:, about: about.move()))?
     }
 }
 
@@ -110,16 +110,14 @@ export fn offered(
     text: &Str,
     word: Span,
 ) -> Result<Vec<Offered>, OutOfMemory> {
-    let Around(steps:, fields:) = (around(heap, tokens, text, word)? else {
-        return Ok(Vec.new(heap))
-    })
+    let Around(steps:, fields:) = (around(heap, tokens, text, word)? else { return Vec.new(heap) })
     mut offers = Offers(heap:, taken: fields.move(), all: Vec.new(heap))
     let cursor = Cursor(steps: &steps)
     match file {
         .Package => Package.offer_fields(cursor, &mut offers)?,
         .Workspace => Workspace.offer_fields(cursor, &mut offers)?,
     }
-    Ok(offers.all.move())
+    return offers.all.move()
 }
 
 /// What `word` stands in. `None` where the file has a text or a comment there, or the start of no value and no field.
@@ -138,7 +136,7 @@ fn around(
     }
     // A text goes on past the word's start, and between two tokens stand comments alone.
     if end > word.start() {
-        return Ok(None)
+        return None
     }
     let gap = &text[end..word.start()]
     let line = match gap.rfind('\n') {
@@ -146,14 +144,14 @@ fn around(
         None => gap,
     }
     if line.contains("//") {
-        return Ok(None)
+        return None
     }
-    let before = before else { return Ok(Some(Around(steps: steps.move(), fields: fields.move()))) }
+    let before = before else { return Some(Around(steps: steps.move(), fields: fields.move())) }
     mut field: Option<&Str> = None
     match tokens.kind_at(before) {
         .LParen | .Comma => { },
-        .Colon => field = Some((label(tokens, text, before) else { return Ok(None) })),
-        _ => return Ok(None),
+        .Colon => field = Some((label(tokens, text, before) else { return None })),
+        _ => return None,
     }
     mut closed_count = 0_usize
     mut at = before + 1
@@ -179,7 +177,7 @@ fn around(
                 // What has no name before it is in no field, and the outermost in none either.
                 field = match last_before(tokens, tokens.get(TokenId.new(start)).start) {
                     Some(colon) if tokens.kind_at(colon) == .Colon =>
-                        Some((label(tokens, text, colon) else { return Ok(None) })),
+                        Some((label(tokens, text, colon) else { return None })),
                     _ => Some(""),
                 }
             },
@@ -188,15 +186,15 @@ fn around(
     }
     // A comma or a colon in no bracket.
     if steps.is_empty() {
-        return Ok(None)
+        return None
     }
     steps.as_mut_slice().reverse()
-    Ok(Some(Around(steps: steps.move(), fields: fields.move())))
+    return Some(Around(steps: steps.move(), fields: fields.move()))
 }
 
 /// The name before the colon `at`.
 fn label(tokens: &Tokens, text: &Str, at: usize) -> Option<&Str> from text {
-    (at > 0 && tokens.kind_at(at - 1) == .Ident).then(
+    return (at > 0 && tokens.kind_at(at - 1) == .Ident).then(
         || token_text(tokens, text, TokenId.new(at - 1)),
     )
 }
@@ -216,7 +214,7 @@ fn last_before(tokens: &Tokens, offset: usize) -> Option<usize> {
         }
         at -= 1
     }
-    Some(at)
+    return Some(at)
 }
 
 /// The names of the fields that stand from the token `start` on in one bracket, but for `word`.
@@ -243,5 +241,5 @@ fn fields_from(
             _ => { },
         }
     }
-    Ok(names.move())
+    return names.move()
 }

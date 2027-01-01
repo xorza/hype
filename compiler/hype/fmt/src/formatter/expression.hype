@@ -33,7 +33,7 @@ local fn statement(f: &mut Formatter, id: NodeId, place: Place) -> Result<(), Ou
     let node = f.node(id)
     if node.is_item() {
         item(f, id)?
-        return Ok(())
+        return
     }
     match node {
         .Let(pattern:, ty:, value: inner) => {
@@ -48,13 +48,11 @@ local fn statement(f: &mut Formatter, id: NodeId, place: Place) -> Result<(), Ou
         },
         _ => expression(f, id, place)?.drop(),
     }
-    Ok(())
 }
 
 /// An expression, a type or a pattern whose value is taken.
 local fn value(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
     expression(f, id, .Value)?.drop()
-    Ok(())
 }
 
 /// An expression, a type or a pattern. The group it ends with, where that is a block: what
@@ -66,7 +64,7 @@ local fn expression(
 ) -> Result<Option<Mark>, OutOfMemory> {
     f.binding_word()?
     match f.node(id) {
-        .StrLiteral(pieces) => return string(f, pieces),
+        .StrLiteral(pieces) => return string(f, pieces)?,
         .Paren(inner) => {
             f.take(.LParen)?
             value(f, inner)?
@@ -77,32 +75,32 @@ local fn expression(
             let brackets = if are_short(f, items) { Brackets.Filled } else { Brackets.Tight }
             comma_list(f, .LBracket, items, brackets, .Argument)?.drop()
         },
-        .Block(..) => return Ok(Some(block(f, id, place)?)),
+        .Block(..) => return Some(block(f, id, place)?),
         .Unsafe(body) => {
             f.word(.KwUnsafe)?
-            return Ok(Some(block(f, body, .Value)?))
+            return Some(block(f, body, .Value)?)
         },
         .If(..) => {
             let mark = f.open()?
             conditional(f, id, place)?
             f.close(mark, None)?
-            return Ok(Some(mark))
+            return Some(mark)
         },
         .Match(scrutinees:, arms:) => {
             f.word(.KwMatch)?
             beside(f, scrutinees, .Two, head)?
             f.space()?
-            return Ok(comma_list(f, .LBrace, arms, .Lines, .Arm)?.group)
+            return comma_list(f, .LBrace, arms, .Lines, .Arm)?.group
         },
         .While(condition:, body:) => {
             f.word(.KwWhile)?
             head(f, condition)?
             f.space()?
-            return Ok(Some(block(f, body, .Statement)?))
+            return Some(block(f, body, .Statement)?)
         },
         .Loop(body) => {
             f.word(.KwLoop)?
-            return Ok(Some(block(f, body, .Statement)?))
+            return Some(block(f, body, .Statement)?)
         },
         .For(pattern:, iterable:, body: inner) => {
             f.word(.KwFor)?
@@ -114,11 +112,11 @@ local fn expression(
             let mark = f.open()?
             write_body(f, inner, .Statement)?
             f.close(mark, None)?
-            return Ok(Some(mark))
+            return Some(mark)
         },
         .Comptime(inner) => {
             f.word(.KwComptime)?
-            return expression(f, inner, place)
+            return expression(f, inner, place)?
         },
         .With(effect_path:, value: given, body:) => {
             f.word(.KwWith)?
@@ -127,9 +125,9 @@ local fn expression(
             f.word(.Eq)?
             head(f, given)?
             f.space()?
-            return Ok(Some(block(f, body, place)?))
+            return Some(block(f, body, place)?)
         },
-        .Closure(params:, ret:, body:, ..) => return closure(f, params, ret, body),
+        .Closure(params:, ret:, body:, ..) => return closure(f, params, ret, body)?,
         .Return(given) => {
             f.take(.KwReturn)?
             if given is Some(given) {
@@ -149,14 +147,14 @@ local fn expression(
                     f.word(.KwMut)?
                 }
             }
-            return expression(f, operand, .Value)
+            return expression(f, operand, .Value)?
         },
         .Dyn(ty:, marks:) => {
             f.word(.KwDyn)?
             value(f, ty)?
             write_marks(f, marks)?
         },
-        .Binary(op:, lhs:, rhs:) => return binary(f, id, op, lhs, rhs),
+        .Binary(op:, lhs:, rhs:) => return binary(f, id, op, lhs, rhs)?,
         .Range(start:, end:, ..) => {
             if start is Some(start) {
                 value(f, start)?
@@ -167,21 +165,21 @@ local fn expression(
                 if f.kind() == .Dot {
                     f.space()?
                 }
-                return expression(f, end, .Value)
+                return expression(f, end, .Value)?
             }
         },
-        .Is(..) => return write_terms(f, id, .One),
+        .Is(..) => return write_terms(f, id, .One)?,
         .Else(value: given, otherwise:) => {
             value(f, given)?
             f.space()?
-            return assigned(f, .KwElse, otherwise)
+            return assigned(f, .KwElse, otherwise)?
         },
         .Catch(value: given, name:, handler:) => {
             value(f, given)?
             f.space()?
             f.word(.KwCatch)?
             f.word(if name is Some(_) { TokenKind.Ident } else { TokenKind.Underscore })?
-            return Ok(Some(block(f, handler, .Value)?))
+            return Some(block(f, handler, .Value)?)
         },
         .Try(..) | .Await(..) | .Call(..) | .Index(..) | .Generic(..) | .Field(..) =>
             postfix(f, id)?,
@@ -212,7 +210,7 @@ local fn expression(
         },
         _ => panic("the node is no expression"),
     }
-    Ok(None)
+    return None
 }
 
 /// Whether every item of an array is a number or a character: a table of them is read by its
@@ -238,12 +236,11 @@ fn write_marks(f: &mut Formatter, marks: NodeList) -> Result<(), OutOfMemory> {
         f.word(.Plus)?
         f.take(.Ident)?
     }
-    Ok(())
 }
 
 /// An argument, a field of a tuple or an item of an array.
 local fn argument(f: &mut Formatter, id: NodeId) -> Result<Option<Mark>, OutOfMemory> {
-    match f.node(id) {
+    return match f.node(id) {
         .Labeled(name:, value: given) => {
             f.binding_word()?
             if own_word(f, name, given) is Some(word) {
@@ -254,24 +251,24 @@ local fn argument(f: &mut Formatter, id: NodeId) -> Result<Option<Mark>, OutOfMe
                 f.take(.Colon)?
                 f.pass()?
                 f.pass()?
-                return Ok(None)
+                return None
             }
             f.take(.Ident)?
-            named_value(f, name, given)
+            named_value(f, name, given)?
         },
         .StatedType(value: stated, ..) => {
             f.take(.Ident)?
             f.space()?
             f.take(.Eq)?
             f.space()?
-            expression(f, stated, .Value)
+            expression(f, stated, .Value)?
         },
         // One that starts as a statement does is read as one, from a line of its own.
         .If(..) | .For(..) | .While(..) | .Loop(..) | .With(..) => {
             value(f, id)?
-            Ok(None)
+            None
         },
-        _ => expression(f, id, .Value),
+        _ => expression(f, id, .Value)?,
     }
 }
 
@@ -289,7 +286,7 @@ fn own_word(f: &Formatter, name: TokenId, value: NodeId) -> Option<TokenKind> {
         word is .KwLet | .KwMut &&
         token_text(tokens, f.text, name) == token_text(tokens, f.text, bound) &&
         f.text[tokens.get(name).start..tokens.get(bound).start].find('/') is None
-    is_short.then(|| word)
+    return is_short.then(|| word)
 }
 
 /// `: value` after the name of a field, at `name`: `:` alone where the value has the same name, and
@@ -303,38 +300,38 @@ fn named_value(
     let written = f.ast.first_token(value)
     if written == name {
         f.take(.Colon)?
-        return Ok(None)
+        return None
     }
     let is_short = f.node(value) is .Name | .MutBind(_) &&
         token_text(tokens, f.text, name) == token_text(tokens, f.text, written) &&
         f.text[tokens.get(name).start..tokens.get(written).start].find('/') is None
     if !is_short {
-        return assigned(f, .Colon, value)
+        return assigned(f, .Colon, value)?
     }
     f.take(.Colon)?
     f.pass()?
-    Ok(None)
+    return None
 }
 
 /// `f.name: value`, or a `comptime` block of more of them.
 local fn field_value(f: &mut Formatter, field: NodeId) -> Result<Option<Mark>, OutOfMemory> {
-    match f.node(field) {
+    return match f.node(field) {
         .FieldValue(name:, value: given) => {
             value(f, name)?
             if f.node(name) == .Name {
-                named_value(f, f.ast.first_token(name), given)
+                named_value(f, f.ast.first_token(name), given)?
             } else {
-                assigned(f, .Colon, given)
+                assigned(f, .Colon, given)?
             }
         },
-        _ => expression(f, field, .Value),
+        _ => expression(f, field, .Value)?,
     }
 }
 
 /// `pattern, pattern if guard => value`, or a `comptime` block of more arms.
 local fn arm(f: &mut Formatter, arm: NodeId) -> Result<Option<Mark>, OutOfMemory> {
     let .Arm(patterns:, guard:, value: given) = f.node(arm) else {
-        return expression(f, arm, .Value)
+        return expression(f, arm, .Value)?
     }
     beside(f, patterns, .Same, |f, pattern| {
         if f.node(pattern) is .Binary(op: .BitOr, ..) {
@@ -342,7 +339,6 @@ local fn arm(f: &mut Formatter, arm: NodeId) -> Result<Option<Mark>, OutOfMemory
         } else {
             value(f, pattern)?
         }
-        Ok(())
     })?
     f.space()?
     if guard is Some(guard) {
@@ -350,7 +346,7 @@ local fn arm(f: &mut Formatter, arm: NodeId) -> Result<Option<Mark>, OutOfMemory
         head(f, guard)?
         f.space()?
     }
-    assigned(f, .FatArrow, given)
+    return assigned(f, .FatArrow, given)?
 }
 
 /// A list with no brackets, a line end after each comma: all of them are taken or none is.
@@ -372,7 +368,7 @@ fn beside(
             f.layout.push(.Dedent(indent.levels()))?
         }
     }
-    f.close(mark, None)
+    f.close(mark, None)?
 }
 
 /// The expression before the `{` of a construct.
@@ -381,7 +377,6 @@ fn head(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
         .Is(..) | .Binary(..) => write_terms(f, id, .Two)?.drop(),
         _ => value(f, id)?,
     }
-    Ok(())
 }
 
 /// `if` and each `else` after it, whose line ends are the group's around them, so all of
@@ -394,12 +389,12 @@ fn conditional(f: &mut Formatter, id: NodeId, place: Place) -> Result<(), OutOfM
         head(f, condition)?
         f.space()?
         write_body(f, then, place)?
-        let otherwise = otherwise else { return Ok(()) }
+        let otherwise = otherwise else { return }
         f.space()?
         f.word(.KwElse)?
         id = otherwise
     }
-    write_body(f, id, place)
+    write_body(f, id, place)?
 }
 
 /// What stands in the braces of an `if` or a `for`: statements, or more of the list around
@@ -409,16 +404,16 @@ fn write_body(f: &mut Formatter, body: NodeId, place: Place) -> Result<(), OutOf
         .Members(members) => (items: members, brackets: Brackets.Braces, of: Items.Member),
         .Fields(fields) => (items: fields, brackets: .Braces, of: .FieldValue),
         .Arms(arms) => (items: arms, brackets: .Lines, of: .Arm),
-        .Block(statements) => return write_statements(f, statements, place),
+        .Block(statements) => return write_statements(f, statements, place)?,
         _ => panic("a body is a block or a list in braces"),
     }
     f.take(.LBrace)?
     if f.ast.list(items).is_empty() {
         empty(f, brackets)?
-        return Ok(())
+        return
     }
     comma_items(f, items, brackets, of)?.drop()
-    f.take(.RBrace)
+    f.take(.RBrace)?
 }
 
 /// A block as a group of its own.
@@ -427,7 +422,7 @@ local fn block(f: &mut Formatter, block: NodeId, place: Place) -> Result<Mark, O
     let mark = f.open()?
     write_statements(f, statements, place)?
     f.close(mark, None)?
-    Ok(mark)
+    return mark
 }
 
 /// Statements in their braces, whose line ends are the group's around them: they are
@@ -441,7 +436,7 @@ fn write_statements(
     f.take(.LBrace)?
     if statements.is_empty() {
         empty(f, .Braces)?
-        return Ok(())
+        return
     }
     let before = statements.len() - 1
     let last = statements[before]
@@ -455,7 +450,7 @@ fn write_statements(
     }
     statement(f, last, last_place(f, last))?
     end_list(f, brackets)?
-    f.take(.RBrace)
+    f.take(.RBrace)?
 }
 
 /// Whether the last statement of a block gives the block its value: an `if` with no
@@ -493,7 +488,7 @@ fn closure(
     returned(f, ret, NO_NODES)?
     f.close(head, None)?
     f.space()?
-    expression(f, body, .Value)
+    return expression(f, body, .Value)?
 }
 
 local fn closure_param(f: &mut Formatter, param: NodeId) -> Result<(), OutOfMemory> {
@@ -504,7 +499,6 @@ local fn closure_param(f: &mut Formatter, param: NodeId) -> Result<(), OutOfMemo
         },
         _ => panic("a list of closure parameters holds nothing else"),
     }
-    Ok(())
 }
 
 fn binary(
@@ -514,14 +508,14 @@ fn binary(
     lhs: NodeId,
     rhs: NodeId,
 ) -> Result<Option<Mark>, OutOfMemory> {
-    match level(op) {
+    return match level(op) {
         .Assignment => {
             value(f, lhs)?
             f.space()?
             operator(f, op)?
-            assigned_value(f, .Head, rhs)
+            assigned_value(f, .Head, rhs)?
         },
-        _ => write_terms(f, id, .One),
+        _ => write_terms(f, id, .One)?,
     }
 }
 
@@ -538,7 +532,7 @@ fn write_terms(
     let tail = terms_from(f, id, of, levels)?
     f.layout.push(.Dedent(levels))?
     f.close(mark, tail)?
-    Ok(tail)
+    return tail
 }
 
 fn terms_from(
@@ -548,7 +542,7 @@ fn terms_from(
     levels: usize,
 ) -> Result<Option<Mark>, OutOfMemory> {
     if level_of(f, id) != Some(of) {
-        return expression(f, id, .Value)
+        return expression(f, id, .Value)?
     }
     let (lhs:, rhs:) = match f.node(id) {
         .Binary(lhs:, rhs:, ..) => (lhs:, rhs:),
@@ -565,19 +559,18 @@ fn terms_from(
         _ => f.take(.KwIs)?,
     }
     f.line(true)?
-    expression(f, rhs, .Value)
+    return expression(f, rhs, .Value)?
 }
 
 fn operator(f: &mut Formatter, op: BinaryOp) -> Result<(), OutOfMemory> {
     for _ in 0..op.token_count() {
         f.take_any()?
     }
-    Ok(())
 }
 
 /// The level of an operator's node, where it is one.
 fn level_of(f: &Formatter, id: NodeId) -> Option<Level> {
-    match f.node(id) {
+    return match f.node(id) {
         .Binary(op:, ..) => Some(level(op)),
         .Is(..) => Some(.Comparison),
         _ => None,
@@ -649,7 +642,6 @@ fn postfix(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
         f.close(mark, tail)?
     }
     f.links.truncate(start)
-    Ok(())
 }
 
 /// The first of the links from `start` on whose dot starts a line, or may: one after a comment, or the first
@@ -661,7 +653,7 @@ fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option<usize> {
             return Some(at)
         }
     }
-    first
+    return first
 }
 
 /// The first of the links from `start` on whose dot may start a line, where the chain is
@@ -705,12 +697,12 @@ fn first_call_dot(f: &Formatter, start: usize, base: NodeId) -> Option<usize> {
             return Some(at)
         }
     }
-    None
+    return None
 }
 
 /// The name of a link that is a field.
 fn dot_name(f: &Formatter, at: usize) -> Option<TokenId> {
-    match f.node(*f.links.as_slice().get(at)?) {
+    return match f.node(*f.links.as_slice().get(at)?) {
         .Field(name:, ..) => Some(name),
         _ => None,
     }
@@ -724,7 +716,7 @@ fn dot(f: &Formatter, at: usize) -> Option<TokenId> {
         .Await(_) => TokenId.new(f.ast.last_token(f.links[at]).index() - 2),
         _ => return None,
     }
-    Some(TokenId.new(word.index() - 1))
+    return Some(TokenId.new(word.index() - 1))
 }
 
 fn is_call(f: &Formatter, at: usize) -> bool {
@@ -745,7 +737,7 @@ fn string(f: &mut Formatter, pieces: NodeList) -> Result<Option<Mark>, OutOfMemo
             piece(f, *one)?
         }
         f.take(.StrEnd)?
-        return Ok(None)
+        return None
     }
     f.take(.BlockStart)?
     let mark = f.open()?
@@ -759,7 +751,7 @@ fn string(f: &mut Formatter, pieces: NodeList) -> Result<Option<Mark>, OutOfMemo
     f.layout.push(.TextEnd)?
     f.pass()?
     f.close(mark, None)?
-    Ok(Some(mark))
+    return Some(mark)
 }
 
 fn piece(f: &mut Formatter, piece: NodeId) -> Result<(), OutOfMemory> {
@@ -782,7 +774,6 @@ fn piece(f: &mut Formatter, piece: NodeId) -> Result<(), OutOfMemory> {
         },
         _ => panic("a string holds nothing else"),
     }
-    Ok(())
 }
 
 /// The operators that make one chain.

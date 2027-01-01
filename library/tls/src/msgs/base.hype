@@ -33,11 +33,11 @@ pub struct Payload<A: Alloc = Heap> { pub bytes: Vec<u8, A> }
 
 impl<A: Alloc> Codec<A> for Payload<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        bytes.push_all(&self.bytes)
+        bytes.push_all(&self.bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        Ok(Payload(bytes: Vec.from_slice(r.alloc, r.rest())?))
+        return Payload(bytes: Vec.from_slice(r.alloc, r.rest())?)
     }
 }
 
@@ -52,20 +52,20 @@ impl<A: Alloc> PayloadU24<A> {
     }
 
     pub fn clone<B: Alloc>(self: &Self, alloc: B) -> Result<PayloadU24<B>, OutOfMemory> {
-        Ok(PayloadU24(bytes: Vec.from_slice(alloc, &self.bytes)?))
+        return PayloadU24(bytes: Vec.from_slice(alloc, &self.bytes)?)
     }
 }
 
 impl<A: Alloc> Codec<A> for PayloadU24<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         U24(value: u32.from(self.bytes.len())).encode(bytes)?
-        bytes.push_all(&self.bytes)
+        bytes.push_all(&self.bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let len = usize.from(U24.read(r)?.value)
         mut sub = r.sub(len)?
-        Ok(PayloadU24(bytes: Vec.from_slice(r.alloc, sub.rest())?))
+        return PayloadU24(bytes: Vec.from_slice(r.alloc, sub.rest())?)
     }
 }
 
@@ -81,14 +81,14 @@ impl<C: Cardinality, A: Alloc> PayloadU16<C, A> {
     }
 
     pub fn clone(self: &Self, alloc: A) -> Result<PayloadU16<C, A>, OutOfMemory> {
-        Ok(PayloadU16(bytes: Vec.from_slice(alloc, &self.bytes)?))
+        return PayloadU16(bytes: Vec.from_slice(alloc, &self.bytes)?)
     }
 }
 
 impl<C: Cardinality, A: Alloc> Codec<A> for PayloadU16<C, A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         u16.from(self.bytes.len()).encode(bytes)?
-        bytes.push_all(&self.bytes)
+        bytes.push_all(&self.bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -97,7 +97,7 @@ impl<C: Cardinality, A: Alloc> Codec<A> for PayloadU16<C, A> {
             fail .IllegalEmptyValue
         }
         mut sub = r.sub(len)?
-        Ok(PayloadU16(bytes: Vec.from_slice(r.alloc, sub.rest())?))
+        return PayloadU16(bytes: Vec.from_slice(r.alloc, sub.rest())?)
     }
 }
 
@@ -109,7 +109,7 @@ impl<C, A: Alloc> Eq for PayloadU8<C, A> { }
 impl<C: Cardinality, A: Alloc> PayloadU8<C, A> {
     pub fn encode_slice(slice: &[u8], bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         u8.from(slice.len()).encode(bytes)?
-        bytes.push_all(slice)
+        bytes.push_all(slice)?
     }
 
     pub fn new(bytes: Vec<u8, A>) -> PayloadU8<C, A> {
@@ -118,13 +118,13 @@ impl<C: Cardinality, A: Alloc> PayloadU8<C, A> {
     }
 
     pub fn clone(self: &Self, alloc: A) -> Result<PayloadU8<C, A>, OutOfMemory> {
-        Ok(PayloadU8(bytes: Vec.from_slice(alloc, &self.bytes)?))
+        return PayloadU8(bytes: Vec.from_slice(alloc, &self.bytes)?)
     }
 }
 
 impl<C: Cardinality, A: Alloc> Codec<A> for PayloadU8<C, A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        PayloadU8<C>.encode_slice(&self.bytes, bytes)
+        PayloadU8<C>.encode_slice(&self.bytes, bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -133,7 +133,7 @@ impl<C: Cardinality, A: Alloc> Codec<A> for PayloadU8<C, A> {
             fail .IllegalEmptyValue
         }
         mut sub = r.sub(len)?
-        Ok(PayloadU8(bytes: Vec.from_slice(r.alloc, sub.rest())?))
+        return PayloadU8(bytes: Vec.from_slice(r.alloc, sub.rest())?)
     }
 }
 

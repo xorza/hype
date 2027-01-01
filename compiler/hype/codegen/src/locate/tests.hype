@@ -73,19 +73,17 @@ impl Case {
         }
         mut rows = Rows.new(heap)
         rows.push(0, CodePlace(call: None, source: 0))?
-        Ok(
-            Case(
-                heap:,
-                function: function.move(),
-                plan: plan.move(),
-                selected: selected.move(),
-                spots: Spots.new(heap),
-                checks: Vec.new(heap),
-                rows: rows.move(),
-                names: Vec.new(heap),
-                marks: Vec.new(heap),
-                size: 0,
-            ),
+        return Case(
+            heap:,
+            function: function.move(),
+            plan: plan.move(),
+            selected: selected.move(),
+            spots: Spots.new(heap),
+            checks: Vec.new(heap),
+            rows: rows.move(),
+            names: Vec.new(heap),
+            marks: Vec.new(heap),
+            size: 0,
         )
     }
 
@@ -115,7 +113,7 @@ impl Case {
             let spot = self.step()
             self.spots.actions.push(spot)?
         }
-        Ok(Run.new(start, self.plan.actions.len()))
+        return Run.new(start, self.plan.actions.len())
     }
 
     /// Writes the next block: what the registers hold as it begins, its actions, and the moves of the way on
@@ -160,7 +158,6 @@ impl Case {
         let run = self.actions(moves)?
         self.plan.ways[2 * nth + way] = run
         self.spots.blocks_end = self.size
-        Ok(())
     }
 
     /// Writes the moves of a way that stand after the blocks.
@@ -172,7 +169,6 @@ impl Case {
     ) -> Result<(), OutOfMemory> {
         let run = self.actions(moves)?
         self.plan.ways[2 * block + way] = run
-        Ok(())
     }
 
     /// Writes the code that a check goes to, which is of the instructions from `first` to `last`.
@@ -187,7 +183,7 @@ impl Case {
             ),
         )?
         let spot = self.step()
-        self.spots.checks.push(spot)
+        self.spots.checks.push(spot)?
     }
 
     /// Adds a variable, and marks of it: in which block and before which instruction, and what the bytes are.
@@ -207,7 +203,6 @@ impl Case {
             let mark = Mark(before: *before, variable:, bytes:, shown: *shown)
             self.marks.push(MarkIn(block: *block, mark:))?
         }
-        Ok(())
     }
 
     /// Adds a variable of 8 bytes, all of which its marks tell of.
@@ -221,7 +216,7 @@ impl Case {
         for (block:, before:, shown:) in marks {
             all.push((block: *block, before: *before, from: 0_u64, size: 8_u64, shown: *shown))?
         }
-        self.add(8, .Own, None, &all)
+        self.add(8, .Own, None, &all)?
     }
 
     fn locate(self: &mut Self) -> Result<Locator, OutOfMemory> {
@@ -267,7 +262,7 @@ impl Case {
         // One that is used again forgets the function before.
         locator.fill(known)?
         locator.fill(known)?
-        Ok(locator.move())
+        return locator.move()
     }
 }
 
@@ -317,13 +312,11 @@ fn moved(to: usize, from: usize) -> Action {
 
 fn sum(draft: &mut Draft, lhs: usize, rhs: usize) -> Result<(), OutOfMemory> {
     draft.int(.Add, ValueId.new(lhs), ValueId.new(rhs))?.drop()
-    Ok(())
 }
 
 fn give_back(draft: &mut Draft) -> Result<(), OutOfMemory> {
     let none = draft.function.push_list(&[])?
     draft.end(.Return(none))
-    Ok(())
 }
 
 fn branch(draft: &mut Draft, lhs: usize, rhs: usize, yes: usize, no: usize) {

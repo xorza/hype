@@ -26,7 +26,7 @@ enum Wrong { Missing }
 
 fn number(is_there: bool) -> Result<i32, Wrong> {
     if !is_there { fail .Missing }
-    Ok(1)
+    return 1
 }
 
 // What leaves it may be of several types, and may refer to what it holds.

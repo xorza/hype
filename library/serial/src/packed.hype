@@ -34,7 +34,7 @@ export fn write<T: Encode, A: Alloc>(
 ) -> Result<Vec<u8, A>, OutOfMemory> {
     mut out = Vec<u8>.new(alloc)
     write_to(alloc, value, lists, &mut out)?
-    Ok(out.move())
+    return out.move()
 }
 
 /// Writes after what is in `out`, whose room is kept from one value to the next, and which an error leaves as it was. `alloc` is for columns alone.
@@ -47,7 +47,7 @@ export fn write_to<T: Encode, A: Alloc>(
     let start = out.len()
     mut to = ByteSink.new(alloc, replace(out, Vec.new(alloc)), lists)
     value.encode(&mut to)
-    to.move().finish(out, start)
+    to.move().finish(out, start)?
 }
 
 /// The value that `bytes` are, all of them, where a `T` was written by the same `lists`.
@@ -55,5 +55,5 @@ export fn read<T: Decode>(heap: Heap, bytes: &[u8], lists: Lists) -> Result<T, R
     mut from = ByteSource.new(heap, bytes, 0, lists)
     let value = T.decode(&mut from)?
     from.finish()?
-    Ok(value.move())
+    return value.move()
 }

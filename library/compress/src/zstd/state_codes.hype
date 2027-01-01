@@ -107,7 +107,7 @@ pub fn cost_of(counts: &[u32], shares: &Shares) -> Option<u64> {
         let share = usize.from(shares.states_of(symbol))
         cost += u64.from(*count) * u64.from((shares.log << 16) - LOGS[share])
     }
-    Some(cost)
+    return Some(cost)
 }
 
 /// How many states are worth it for so many symbols, of which `count` differ at the most, by a power of two.
@@ -209,5 +209,4 @@ pub fn put_shares<A: Alloc>(writer: &mut BitWriter<A>, shares: &Shares) -> Resul
         }
     }
     writer.end_byte()
-    Ok(())
 }

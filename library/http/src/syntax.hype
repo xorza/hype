@@ -105,12 +105,12 @@ pub fn to_lower(byte: u8) -> u8 {
 
 /// The number that decimal digits are, and nothing beside them. `None` where it is no `u64` too.
 pub fn decimal(bytes: &[u8]) -> Option<u64> {
-    Some(parse_digits(Str.from_bytes(bytes)?, 10) catch _ { return None })
+    return Some(parse_digits(Str.from_bytes(bytes)?, 10) catch _ { return None })
 }
 
 /// The number that digits of base 16 are.
 pub fn hex(bytes: &[u8]) -> Option<u64> {
-    Some(parse_digits(Str.from_bytes(bytes)?, 16) catch _ { return None })
+    return Some(parse_digits(Str.from_bytes(bytes)?, 16) catch _ { return None })
 }
 
 test "digits are a number, and nothing else is" fn() {

@@ -196,7 +196,7 @@ impl Watch {
         path: &Str,
         options: WatchOptions,
     ) -> Result<Watch, WatchError> from Watches {
-        Tasks.blocking(|| start(heap, path, options)).await()
+        return Tasks.blocking(|| start(heap, path, options)).await()?
     }
 
     /// Waits until something is another than it was last told, and gives each path once, in order. One that is stopped, as by a `timeout`,
@@ -211,7 +211,7 @@ impl Watch {
             compared?
             let changes = self.take_changes(heap)?
             if !changes.is_empty() {
-                return Ok(changes.move())
+                return changes.move()
             }
             if self.tree.is_gone {
                 fail .Gone
@@ -222,7 +222,7 @@ impl Watch {
     /// Waits until there is somewhere to look, and then until there was nothing more for a while.
     async fn settle{Clock, Tasks, Watches}(self: &mut Self) -> Result<(), WatchError> {
         if self.tree.is_gone {
-            return Ok(())
+            return
         }
         while !self.tree.is_asked() {
             self.watches.wait(self.number).await()?
@@ -235,7 +235,6 @@ impl Watch {
             let left = min(quiet_end - now, end - now)
             let waited: Result<(), WatchError> = Tasks.timeout(left, async || {
                 self.watches.wait(self.number).await()?
-                Ok(())
             }).await()
             now = Clock.now()
             match waited {
@@ -244,7 +243,6 @@ impl Watch {
                 Err(why) => fail why,
             }
         }
-        Ok(())
     }
 
     /// Notes where to look, and gives whether there is anywhere new.
@@ -254,9 +252,8 @@ impl Watch {
             if self.tree.ask(path, place)? {
                 is_new = true
             }
-            Ok(())
         })?
-        Ok(is_new)
+        return is_new
     }
 
     fn take_changes(self: &mut Self, heap: Heap) -> Result<Vec<Change>, OutOfMemory> {
@@ -273,7 +270,7 @@ impl Watch {
         }
         // Only now, as whoever is given an error was told of none.
         self.tree.are_told()
-        Ok(changes.move())
+        return changes.move()
     }
 
     export fn close{Watches}(self: Self) {
@@ -310,15 +307,13 @@ fn start{Watches}(
         Watches.end(number)
         fail WatchError.from(why)
     }
-    Ok(
-        Watch(
-            path: String.from(heap, path)?,
-            is_folder:,
-            quiet: options.quiet,
-            number:,
-            watches: Watches,
-            tree: tree.move(),
-        ),
+    return Watch(
+        path: String.from(heap, path)?,
+        is_folder:,
+        quiet: options.quiet,
+        number:,
+        watches: Watches,
+        tree: tree.move(),
     )
 }
 
@@ -327,17 +322,17 @@ struct SystemWatches { }
 @default
 impl Watches for SystemWatches {
     fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError> {
-        unsafe {
+        return unsafe {
             comptime match target.os {
-                .Linux => linux.start(heap, root),
-                .Macos => macos.start(heap, root, below),
-                .Windows => windows.start(root, below),
+                .Linux => linux.start(heap, root)?,
+                .Macos => macos.start(heap, root, below)?,
+                .Windows => windows.start(root, below)?,
             }
         }
     }
 
     fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError> {
-        comptime if target.os == .Linux { unsafe { linux.add(number, folder) } } else { Ok(0) }
+        return comptime if target.os == .Linux { unsafe { linux.add(number, folder)? } } else { 0 }
     }
 
     fn forget(self: &Self, number: usize, folder: &Str, place: usize) {
@@ -356,9 +351,9 @@ impl Watches for SystemWatches {
         unsafe {
             begin(task).await()?
             comptime match target.os {
-                .Linux => linux.wait(number).await(),
-                .Macos => macos.wait(number).await(),
-                .Windows => windows.wait(number).await(),
+                .Linux => linux.wait(number).await()?,
+                .Macos => macos.wait(number).await()?,
+                .Windows => windows.wait(number).await()?,
             }
         }
     }
@@ -370,9 +365,9 @@ impl Watches for SystemWatches {
     ) -> Result<(), OutOfMemory> {
         unsafe {
             comptime match target.os {
-                .Linux => linux.take(number, give),
-                .Macos => macos.take(number, give),
-                .Windows => windows.take(number, give),
+                .Linux => linux.take(number, give)?,
+                .Macos => macos.take(number, give)?,
+                .Windows => windows.take(number, give)?,
             }
         }
     }
@@ -388,7 +383,7 @@ impl Watches for SystemWatches {
     }
 
     fn look(self: &Self, path: &Str) -> Result<Seen, IoError> {
-        unsafe { files.look(path) }
+        return unsafe { files.look(path)? }
     }
 
     fn list(
@@ -420,10 +415,9 @@ impl Watches for SystemWatches {
         if first_error is Some(why) {
             fail why
         }
-        Ok(())
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
-        real_path_of(heap, path)
+        return real_path_of(heap, path)?
     }
 }

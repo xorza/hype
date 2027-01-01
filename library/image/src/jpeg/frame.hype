@@ -85,7 +85,6 @@ impl<A: Alloc> Frame<A> {
                 part.known.resize(blocks * 64, 0)?
             }
         }
-        Ok(())
     }
 }
 

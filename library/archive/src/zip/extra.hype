@@ -59,12 +59,12 @@ impl Extra {
             }
         }
         it.wide = wide else it.wide
-        Some(it)
+        return Some(it)
     }
 
     /// When the file was changed, where it is said in UTC.
     pub fn time(self: Self) -> Option<Time> {
-        match self.unix_s {
+        return match self.unix_s {
             Some(s) => Some(Time.from_unix(s, 0)),
             None => self.ntfs,
         }
@@ -79,5 +79,5 @@ fn ntfs_time(held: &[u8]) -> Option<Time> {
     // In 100 ns since 1601.
     let ticks = number(held, 8, 8)
     let s = i64.from(ticks / 10_000_000) - 11_644_473_600
-    Some(Time.from_unix(s, u32.from(ticks % 10_000_000) * 100))
+    return Some(Time.from_unix(s, u32.from(ticks % 10_000_000) * 100))
 }

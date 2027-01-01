@@ -11,7 +11,7 @@ use program.record.{Holds, TokenKey}
 /// name in the text declares, as what is passed for an effect, is none here.
 local fn note_bindings(checker: &mut Checker) -> Result<(), OutOfMemory> {
     if checker.names.program.editor is None {
-        return Ok(())
+        return
     }
     let file = checker.names.scope.file
     for binding in checker.body.hir.bindings.ids() {
@@ -49,5 +49,4 @@ local fn note_bindings(checker: &mut Checker) -> Result<(), OutOfMemory> {
             }
         }
     }
-    Ok(())
 }

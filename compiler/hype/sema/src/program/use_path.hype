@@ -19,7 +19,7 @@ export fn packages_named(
     for (key: name, value: package) in &program.sources.packages[own].dependencies {
         packages.push((name: program.text(*name), package: *package))?
     }
-    Ok(packages.move())
+    return packages.move()
 }
 
 /// The path that a `use` in the file of `from` has for `of`. `None` of a package that its own does not depend on.
@@ -38,7 +38,7 @@ export fn used_path(
     if own != to {
         // A manifest may name one package twice.
         let packages = packages_named(program, own)?
-        path.append((packages.iter().find(|one| one.package == to) else { return Ok(None) }).name)?
+        path.append((packages.iter().find(|one| one.package == to) else { return None }).name)?
         path.append(".")?
     }
     path.append(path_of(program, module)?.as_str())?
@@ -46,7 +46,7 @@ export fn used_path(
         path.append(".")?
         path.append(item)?
     }
-    Ok(Some(path.move()))
+    return Some(path.move())
 }
 
 /// The path of a module in its package.
@@ -58,5 +58,5 @@ export fn path_of(program: &Program, module: ModuleId) -> Result<String, OutOfMe
         }
         path.append(program.text(*name))?
     }
-    Ok(path.move())
+    return path.move()
 }

@@ -64,5 +64,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // An address is no number, which the end of the list reads.
     words[5120] = 0
     words[5121] = 0
-    Ok(())
 }

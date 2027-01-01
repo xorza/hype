@@ -52,7 +52,7 @@ pub fn completion_list(
     for item in &completion.items {
         items.push(offer(heap, source, completion.at, item, client)?)?
     }
-    Ok(CompletionList(is_incomplete: completion.is_incomplete, items: items.move()))
+    return CompletionList(is_incomplete: completion.is_incomplete, items: items.move())
 }
 
 fn offer(
@@ -76,32 +76,30 @@ fn offer(
         .Label => ":",
     }
     let has_cursor = item.form == .Call && client.has_snippets
-    Ok(
-        CompletionItem(
-            label: name,
-            label_details: match &item.from {
-                Some(from) => Some(LabelDetails(description: from)),
-                None => None,
-            },
-            kind: item_kind(item.kind),
-            detail: (!item.detail.is_empty()).then(|| item.detail.as_str()),
-            documentation: documentation(&item.docs),
-            sort_text: String.from(heap, "${rank}${name}")?,
-            insert_text_format: has_cursor.then(|| SNIPPET),
-            text_edit: Edit(
-                range: range(source, at, client.encoding),
-                new_text: String.from(heap, "${name}${end}")?,
-            ),
-            additional_text_edits: match &item.used {
-                Some(used) => Some([edit(heap, source, used, client.encoding)?]),
-                None => None,
-            },
+    return CompletionItem(
+        label: name,
+        label_details: match &item.from {
+            Some(from) => Some(LabelDetails(description: from)),
+            None => None,
+        },
+        kind: item_kind(item.kind),
+        detail: (!item.detail.is_empty()).then(|| item.detail.as_str()),
+        documentation: documentation(&item.docs),
+        sort_text: String.from(heap, "${rank}${name}")?,
+        insert_text_format: has_cursor.then(|| SNIPPET),
+        text_edit: Edit(
+            range: range(source, at, client.encoding),
+            new_text: String.from(heap, "${name}${end}")?,
         ),
+        additional_text_edits: match &item.used {
+            Some(used) => Some([edit(heap, source, used, client.encoding)?]),
+            None => None,
+        },
     )
 }
 
 fn documentation(text: &Str) -> Option<MarkupContent> {
-    (!text.is_empty()).then(|| markdown(text))
+    return (!text.is_empty()).then(|| markdown(text))
 }
 
 /// Has one of its two members: the first where the editor takes the versions of texts, as one may be another by the time
@@ -154,13 +152,13 @@ pub fn workspace_edit(
         )?
     }
     if client.has_versions {
-        return Ok(WorkspaceEdit(document_changes: Some(files.move()), changes: None))
+        return WorkspaceEdit(document_changes: Some(files.move()), changes: None)
     }
     mut by_name = OrderedMap<String, Vec<Edit>>.new(heap)
     for TextDocumentEdit(text_document:, edits:) in files.move() {
         by_name.insert(text_document.move().uri.move(), edits.move())?
     }
-    Ok(WorkspaceEdit(document_changes: None, changes: Some(by_name.move())))
+    return WorkspaceEdit(document_changes: None, changes: Some(by_name.move()))
 }
 
 @derive(Encode)
@@ -189,17 +187,15 @@ pub fn signature_help(heap: Heap, parameters: &Parameters) -> Result<SignatureHe
         let end = units(&head[..at.end()], .Utf16)
         all.push(ParameterInformation(label: [start, end]))?
     }
-    Ok(
-        SignatureHelp(
-            signatures: [
-                SignatureInformation(
-                    label: head,
-                    documentation: documentation(&parameters.docs),
-                    parameters: all.move(),
-                ),
-            ],
-            active_parameter: parameters.active,
-        ),
+    return SignatureHelp(
+        signatures: [
+            SignatureInformation(
+                label: head,
+                documentation: documentation(&parameters.docs),
+                parameters: all.move(),
+            ),
+        ],
+        active_parameter: parameters.active,
     )
 }
 
@@ -252,7 +248,7 @@ pub fn offered(
             offered.push(code_action(action, None, Some(data.move())))?
         }
     }
-    Ok(offered.move())
+    return offered.move()
 }
 
 pub fn code_action(

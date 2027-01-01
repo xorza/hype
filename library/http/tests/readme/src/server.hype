@@ -42,5 +42,4 @@ export async fn run{Clock, Log, Net, Random, Signals, Tasks}(
                 .drop(),
         },
     ).await()?
-    Ok(())
 }

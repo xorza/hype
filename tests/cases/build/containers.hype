@@ -20,12 +20,12 @@ pub fn outlives(heap: Heap) -> Result<i64, OutOfMemory> {
         v.push(1_i64)?
         kept = v.move()
     }
-    Ok(kept[0])
+    return kept[0]
 }
 
 pub fn returned(heap: Heap) -> Result<Vec<i64, &Arena>, OutOfMemory> {
     let arena = Arena.new(heap)
-    Ok(Vec.from(&arena, [1_i64])?)
+    return Vec.from(&arena, [1_i64])?
 }
 
 pub fn lent(heap: Heap) -> Result<(), OutOfMemory> {
@@ -33,18 +33,16 @@ pub fn lent(heap: Heap) -> Result<(), OutOfMemory> {
     let first = &v[0]
     v.push(3)?
     first.drop()
-    Ok(())
 }
 
 pub fn moved(heap: Heap) -> Result<(), OutOfMemory> {
     let v = Vec.from(heap, [String.new(heap)])?
     let first = v[0]
-    Ok(())
 }
 
 pub fn closes(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<File>.new(heap)
-    v.push(File(fd: 1))
+    v.push(File(fd: 1))?
 }
 
 // A value is not read by what its type is where nothing states that, and one of a stated type is.
@@ -61,7 +59,7 @@ pub fn never_known(heap: Heap) {
 pub fn known(heap: Heap) -> Result<(), OutOfMemory> {
     mut v = Vec<String>.new(heap)
     let first = v[0]
-    v.push(String.new(heap))
+    v.push(String.new(heap))?
 }
 
 pub struct Texts { all: Vec<Str> }
@@ -86,14 +84,14 @@ pub fn through_index(v: &mut Vec<&i64>) {
 
 pub fn from_array(heap: Heap) -> Result<Vec<&i64>, OutOfMemory> {
     let n = 2_i64
-    Ok(Vec.from(heap, [&n])?)
+    return Vec.from(heap, [&n])?
 }
 
 struct Owner { n: i64 }
 
 impl Iterator for Owner {
     type Item = &i64
-    fn next(self: &mut Self) -> Option<&i64> { Some(&self.n) }
+    fn next(self: &mut Self) -> Option<&i64> { return Some(&self.n) }
 }
 
 // Each value of a list is changed for as long as the list is lent, and holds what the list's
@@ -110,5 +108,5 @@ pub fn item_outlives(heap: Heap) -> Result<i64, OutOfMemory> {
         values.next()
     }
     v.push(3)?
-    Ok(if first is Some(n) { *n } else { 0 })
+    return if first is Some(n) { *n } else { 0 }
 }

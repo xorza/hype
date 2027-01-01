@@ -51,7 +51,7 @@ impl Points {
             count += block.statements.end() - block.statements.start() + 1
         }
         starts.push(count)?
-        Ok(Points(starts: starts.move()))
+        return Points(starts: starts.move())
     }
 
     local fn count(self: &Self) -> usize {
@@ -107,12 +107,10 @@ impl Regions {
         }
         local_starts.push(count)?
         let universal_count = local_starts[mir.param_count + 1]
-        Ok(
-            Regions(local_starts: local_starts.move(), universal_count:, lists: {
-                let found = (0..count).map(|each| RegionId.new(each)).collect(program.heap)?
-                found.move()
-            }),
-        )
+        return Regions(local_starts: local_starts.move(), universal_count:, lists: {
+            let found = (0..count).map(|each| RegionId.new(each)).collect(program.heap)?
+            found.move()
+        })
     }
 
     local fn universal_count(self: &Self) -> usize {

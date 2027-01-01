@@ -27,16 +27,16 @@ impl Intrinsics {
         if found == Ok(.DropInPlace) {
             self.drop_in_place = Some(def)
         }
-        self.found.insert(def, found)
+        self.found.insert(def, found)?
     }
 
     pub fn get(self: &Self, def: DefId) -> Option<Result<Intrinsic, Reported>> {
-        self.found.get(&def).map(|found| *found)
+        return self.found.get(&def).map(|found| *found)
     }
 
     /// The library's `drop_in_place`, where it declares one.
     pub fn drop_in_place(self: &Self) -> Option<DefId> {
-        self.drop_in_place
+        return self.drop_in_place
     }
 
     pub fn insert_bodied(
@@ -44,10 +44,10 @@ impl Intrinsics {
         def: DefId,
         intrinsic: BodiedIntrinsic,
     ) -> Result<(), OutOfMemory> {
-        self.bodied.insert(def, intrinsic)
+        self.bodied.insert(def, intrinsic)?
     }
 
     pub fn bodied(self: &Self, def: DefId) -> Option<BodiedIntrinsic> {
-        self.bodied.get(&def).map(|intrinsic| *intrinsic)
+        return self.bodied.get(&def).map(|intrinsic| *intrinsic)
     }
 }

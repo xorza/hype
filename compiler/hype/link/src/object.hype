@@ -120,9 +120,9 @@ impl Object {
         let variables = Run.new(before.variables, self.variables.len())
         let saved = Run.new(before.saved, self.saved.len())
         let returns = Run.new(before.returns, self.returns.len())
-        self.functions.push(
+        return self.functions.push(
             Function(code:, name:, rows:, scopes:, variables:, caller:, saved:, returns:),
-        )
+        )?
     }
 
     /// Adds a function of a library by the name C has it under: one no import of that library added
@@ -139,25 +139,25 @@ impl Object {
             }),
         )
         let name = self.add_name(name)?
-        self.imports.push(Import(name:, library:))
+        return self.imports.push(Import(name:, library:))?
     }
 
     /// The library of a name, which is added the first time it is named.
     fn library(self: &mut Self, name: &Str) -> Result<LibraryId, OutOfMemory> {
         for id in self.libraries.ids() {
             if self.text(self.libraries[id].name) == name {
-                return Ok(id)
+                return id
             }
         }
         let name = self.add_name(name)?
-        self.libraries.push(Library(name:))
+        return self.libraries.push(Library(name:))?
     }
 
     /// Adds a source file, by a path no source added before has.
     export fn add_source(self: &mut Self, path: &Str) -> Result<Id<Source>, OutOfMemory> {
         assert(self.sources.iter().all(|source| self.text(source.name) != path))
         let name = self.add_name(path)?
-        self.sources.push(Source(name:))
+        return self.sources.push(Source(name:))?
     }
 
     /// Holds room for what functions have that are added, so that no list is moved as they are. There is a sixteenth more for
@@ -172,7 +172,7 @@ impl Object {
         self.variables.reserve(with_spare(parts.variables))?
         self.shown.reserve(with_spare(parts.shown))?
         self.saved.reserve(with_spare(parts.saved))?
-        self.returns.reserve(with_spare(parts.returns))
+        self.returns.reserve(with_spare(parts.returns))?
     }
 
     /// Adds a row after the others: of the function added next, by where
@@ -181,7 +181,7 @@ impl Object {
         if self.rows.last() is Some(last) {
             assert(last.offset < row.offset)
         }
-        self.rows.push(row)
+        self.rows.push(row)?
     }
 
     /// Adds a function that stands in the place of a call.
@@ -191,7 +191,7 @@ impl Object {
         declared: SourcePlace,
     ) -> Result<Id<Inlinee>, OutOfMemory> {
         let name = self.add_name(name)?
-        self.inlinees.push(Inlinee(name:, declared:))
+        return self.inlinees.push(Inlinee(name:, declared:))?
     }
 
     /// Adds a scope of the function added next, after the one it is in.
@@ -200,17 +200,17 @@ impl Object {
         self.calls.push(
             if scope.call() is Some(_) { Some(id) } else { self.call_around(scope.above) },
         )?
-        Ok(id)
+        return id
     }
 
     /// Adds a register that the function added next saves, after those it saves before.
     export fn add_saved(self: &mut Self, reg: SavedReg) -> Result<(), OutOfMemory> {
-        self.saved.push(reg)
+        self.saved.push(reg)?
     }
 
     /// Adds a place where the function added next returns, `at` bytes from its start.
     export fn add_return(self: &mut Self, at: usize) -> Result<(), OutOfMemory> {
-        self.returns.push(at)
+        self.returns.push(at)?
     }
 
     /// Adds a variable of the function added next, whose spans are the shown ones up to `shown_end` from
@@ -225,7 +225,7 @@ impl Object {
     ) -> Result<(), OutOfMemory> {
         let first = if self.variables.last() is Some(last) { last.shown.end() } else { 0 }
         let shown = Run.new(first, shown_end)
-        self.variables.push(Variable(name:, ty:, kind:, scope:, shown:))
+        self.variables.push(Variable(name:, ty:, kind:, scope:, shown:))?
     }
 
     /// How many shown spans there are.
@@ -235,7 +235,7 @@ impl Object {
 
     /// Adds spans of the variables added next.
     export fn add_shown(self: &mut Self, spans: &[ShownSpan]) -> Result<(), OutOfMemory> {
-        self.shown.push_all(spans)
+        self.shown.push_all(spans)?
     }
 
     /// Has the place of a shown span start at `base`, or the span have no code where that is `None`: the
@@ -255,7 +255,7 @@ impl Object {
     /// Adds a type of which nothing but its name and its size is known, up to [`describe`](Object.describe).
     export fn add_type(self: &mut Self, name: &Str, size: usize) -> Result<Id<Type>, OutOfMemory> {
         let name = self.add_name(name)?
-        self.types.push(Type(name:, size:, kind: .Unknown))
+        return self.types.push(Type(name:, size:, kind: .Unknown))?
     }
 
     /// Says what a type is. Its fields and variants are those added last.
@@ -265,19 +265,19 @@ impl Object {
 
     /// Adds fields after the others: which of them these are.
     export fn add_fields(self: &mut Self, fields: &[Field]) -> Result<Run, OutOfMemory> {
-        appended(&mut self.fields, fields)
+        return appended(&mut self.fields, fields)?
     }
 
     /// Adds variants after the others: which of them these are.
     export fn add_variants(self: &mut Self, variants: &[Variant]) -> Result<Run, OutOfMemory> {
-        appended(&mut self.variants, variants)
+        return appended(&mut self.variants, variants)?
     }
 
     /// Keeps a name, for as many of these as have it.
     export fn add_name(self: &mut Self, name: &Str) -> Result<Run, OutOfMemory> {
         let start = self.names.len()
         self.names.append(name)?
-        Ok(Run.new(start, self.names.len()))
+        return Run.new(start, self.names.len())
     }
 
     /// A name of a function, of an import or of a source.
@@ -301,13 +301,13 @@ impl Object {
         assert(align != 0 && align & align - 1 == 0)
         assert(align <= ALIGN_MAX)
         let bytes = appended(&mut self.data, bytes)?
-        self.datums.push(Datum(bytes:, align:, kind:))
+        return self.datums.push(Datum(bytes:, align:, kind:))?
     }
 
     /// Adds a place the linker fills in. Its offset is in the object's code, so of an
     /// instruction of a function at [`code_len`](Object.code_len) when the function is added.
     export fn add_relocation(self: &mut Self, relocation: Relocation) -> Result<(), OutOfMemory> {
-        self.relocations.push(relocation)
+        self.relocations.push(relocation)?
     }
 
     /// Adds bytes of a datum the linker fills in: of one added before, inside it.
@@ -322,7 +322,7 @@ impl Object {
             assert(relocation.offset % 8 == 0)
         }
         assert(relocation.offset + relocation.target.size() <= datum.bytes.len())
-        self.data_relocations.push(relocation)
+        self.data_relocations.push(relocation)?
     }
 
     /// Where a row is in the scope of the call `within`, or where that is `None` in the function whose code it is: the
@@ -336,13 +336,13 @@ impl Object {
             place = scope.call().map(|call| call.place)
             at = self.call_around(scope.above)
         }
-        place
+        return place
     }
 
     /// The scope of the innermost call that `scope` is in, or is.
     pub fn call_around(self: &Self, scope: Option<Id<Scope>>) -> Option<Id<Scope>> {
         let scope = scope?
-        self.calls[scope.index()]
+        return self.calls[scope.index()]
     }
 
     /// The variables of one scope of a function, or where that is `None` of the function itself.
@@ -383,7 +383,7 @@ fn with_spare(count: usize) -> usize {
 fn appended<T: Copy>(buffer: &mut Vec<T>, bytes: &[T]) -> Result<Run, OutOfMemory> {
     let start = buffer.len()
     buffer.push_all(bytes)?
-    Ok(Run.new(start, buffer.len()))
+    return Run.new(start, buffer.len())
 }
 
 test "room for functions is asked for once" fn(heap: Heap) {

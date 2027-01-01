@@ -67,14 +67,13 @@ impl KnownBounds {
         let most = min(now.most, to.most)
         // None are left where no run comes.
         if least > most || (least == now.least && most == now.most) || now.least == now.most {
-            return Ok(())
+            return
         }
         if self.list.len() <= value.index() {
             self.list.resize(value.index() + 1, ALL)?
         }
         self.before.push((value:, bounds: self.list[value.index()]))?
         self.list[value.index()] = Bounds(least:, most:)
-        Ok(())
     }
 
     /// Learns what a test of two words says where it holds.
@@ -100,7 +99,6 @@ impl KnownBounds {
                 self.learn(function, Test(cond: cond.swapped(), lhs: rhs, rhs: lhs))?,
             _ => { },
         }
-        Ok(())
     }
 
     /// Learns that a value is not a number, which says something of one at an end.
@@ -116,7 +114,6 @@ impl KnownBounds {
         } else if now.most == number && number > now.least {
             self.narrow(function, value, Bounds(least: now.least, most: number - 1))?
         }
-        Ok(())
     }
 
     /// Learns what an operator says of what it gives, and of what it is given, where it did not panic.
@@ -125,9 +122,9 @@ impl KnownBounds {
         function: &Function,
         value: ValueId,
     ) -> Result<(), OutOfMemory> {
-        let .Int(op:, ty:, lhs:, rhs:) = function.insts[value].op else { return Ok(()) }
+        let .Int(op:, ty:, lhs:, rhs:) = function.insts[value].op else { return }
         if ty.is_signed() {
-            return Ok(())
+            return
         }
         let a = self.of(function, lhs)
         let b = self.of(function, rhs)
@@ -194,14 +191,13 @@ impl KnownBounds {
                 self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most - 1)))?,
             _ => { },
         }
-        Ok(())
     }
 
     /// Whether a test of two words holds, where what is known says so.
     pub fn holds(self: &Self, function: &Function, test: Test) -> Option<bool> {
         let a = self.of(function, test.lhs)
         let b = self.of(function, test.rhs)
-        match test.cond {
+        return match test.cond {
             .Eq | .Ne => (a.most < b.least || b.most < a.least).then(|| test.cond == .Ne),
             .Below => decided(a, b),
             .AboveEq => not(decided(a, b)),
@@ -236,11 +232,17 @@ impl KnownBounds {
 
 /// Whether what `a` bounds is below what `b` does, where it always or never is.
 fn decided(a: Bounds, b: Bounds) -> Option<bool> {
-    if a.most < b.least { Some(true) } else if a.least >= b.most { Some(false) } else { None }
+    return if a.most < b.least {
+        Some(true)
+    } else if a.least >= b.most {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 fn not(holds: Option<bool>) -> Option<bool> {
-    holds.map(|holds| !holds)
+    return holds.map(|holds| !holds)
 }
 
 /// Whether a sum is no more than `most`.
@@ -272,16 +274,16 @@ impl Tried {
         let base = function.insts.push(Inst(op: .Param, class: .Word, origin:))?
         let load = Op.Load(access: .U8, from: Address.of(base))
         let byte = function.insts.push(Inst(op: load, class: .Word, origin:))?
-        Ok(Tried(function: function.move(), known: KnownBounds.new(heap), byte:))
+        return Tried(function: function.move(), known: KnownBounds.new(heap), byte:)
     }
 
     fn push(self: &mut Self, op: Op) -> Result<ValueId, OutOfMemory> {
-        self.function.insts.push(Inst(op:, class: .Word, origin: Id.new(0)))
+        return self.function.insts.push(Inst(op:, class: .Word, origin: Id.new(0)))?
     }
 
     fn learn(self: &mut Self, cond: Cond, number: u64) -> Result<(), OutOfMemory> {
         let rhs = self.push(.Const(number))?
-        self.known.learn(&self.function, Test(cond:, lhs: self.byte, rhs:))
+        self.known.learn(&self.function, Test(cond:, lhs: self.byte, rhs:))?
     }
 
     fn of(self: &Self, value: ValueId) -> Bounds {
@@ -303,7 +305,7 @@ fn all_of(bytes: Bounds, gives: &fn(u64) -> Option<u64>) -> Option<Bounds> {
             None => Some(Bounds(least: word, most: word)),
         }
     }
-    found
+    return found
 }
 
 test "a test bounds a byte as far as it says" fn(heap: Heap) {
@@ -395,7 +397,7 @@ test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
                     Err(_) => None,
                 })
                 let passed = all_of(*given, |byte| {
-                    (op.eval_int(ty, byte, *number) is Ok(_)).then(|| byte)
+                    return (op.eval_int(ty, byte, *number) is Ok(_)).then(|| byte)
                 })
                 let found = tried.of(value)
                 let is_checked = *op is .Add | .Sub | .Mul

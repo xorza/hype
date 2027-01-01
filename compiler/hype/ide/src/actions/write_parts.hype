@@ -17,7 +17,7 @@ pub fn end_list(
     written: &[NodeId],
     rewrite: &mut Rewrite,
 ) -> Result<(), OutOfMemory> {
-    let last = written.last() else { return Ok(()) }
+    let last = written.last() else { return }
     let ast = program.sources.ast(file)
     let last = ast.last_token(*last)
     let kind = ast.tokens().kind_at(last.index() + 1)
@@ -26,7 +26,6 @@ pub fn end_list(
         let end = ast.tokens().span(program.sources.files()[file].text(), last).end()
         rewrite.put(Span.new(end, end), String.from(program.heap, ",")?)?
     }
-    Ok(())
 }
 
 /// Writes the arms that the `match` of what is at `at` lacks after those it has.
@@ -62,7 +61,7 @@ pub fn write_arms(
         for def in &arms.named {
             rewrite.name(*def)?
         }
-        return rewrite.name(not_implemented(program)?)
+        return rewrite.name(not_implemented(program)?)?
     }
     panic("the check found the match")
 }
@@ -84,7 +83,7 @@ pub fn value_at(
             return Some((node:, fields:))
         }
     }
-    None
+    return None
 }
 
 /// Writes `fields` after those that the value at `at` has.
@@ -113,7 +112,6 @@ pub fn write_fields(
     }
     let close = ast.tokens().get(ast.last_token(node)).start
     rewrite.put(Span.new(close, close), more.move())?
-    Ok(())
 }
 
 /// The function of `core` that stands where something is still to be written, or that this one has none.
@@ -126,7 +124,7 @@ pub fn not_implemented(program: &Program) -> Result<DefId, NoEdit> {
             }
             for (key: name, value: def) in &program.sources.modules[*module].items {
                 if program.text(*name) == "not_implemented" {
-                    return Ok(*def)
+                    return *def
                 }
             }
         }

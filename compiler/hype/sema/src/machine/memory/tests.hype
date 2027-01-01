@@ -328,7 +328,7 @@ fn global_of(
     let global = GlobalId.new(program.data.len())
     let data = Constant(bytes: Vec.from_slice(heap, bytes)?, links: Vec.from_slice(heap, links)?)
     program.data.push_block(&mut program.types, align, &data)?
-    Ok(LinkTarget.Global(global))
+    return LinkTarget.Global(global)
 }
 
 test "data is read where the program has it and never written" fn(heap: Heap) {

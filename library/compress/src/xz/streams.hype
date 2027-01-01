@@ -108,30 +108,28 @@ comptime LZMA2 = 0x21_u64
 impl<A: Alloc> Streams<A> {
     /// Blocks that need a larger window than `window_max` are an error.
     pub fn new(alloc: A, window_max: u64) -> Result<Streams<A>, OutOfMemory> {
-        Ok(
-            Streams(
-                phase: .Head,
-                held: Held.new(alloc)?,
-                lzma: Lzma.new(alloc)?,
-                read: 0,
-                from: 0,
-                window_max:,
-                sum_kind: .Nothing,
-                block: Block(
-                    begin: 0,
-                    data: 0,
-                    packed_len: None,
-                    len: None,
-                    given: 0,
-                    window: 0,
-                    needs: .All,
-                    crc32: Crc32.new(),
-                    crc64: Crc64.new(),
-                ),
-                were: Records.new(),
-                said: Records.new(),
-                index: Index.new(0),
+        return Streams(
+            phase: .Head,
+            held: Held.new(alloc)?,
+            lzma: Lzma.new(alloc)?,
+            read: 0,
+            from: 0,
+            window_max:,
+            sum_kind: .Nothing,
+            block: Block(
+                begin: 0,
+                data: 0,
+                packed_len: None,
+                len: None,
+                given: 0,
+                window: 0,
+                needs: .All,
+                crc32: Crc32.new(),
+                crc64: Crc64.new(),
             ),
+            were: Records.new(),
+            said: Records.new(),
+            index: Index.new(0),
         )
     }
 
@@ -157,7 +155,7 @@ impl<A: Alloc> Streams<A> {
                     }
                     self.phase = .Padding(count % 4)
                     if *read == input.len() {
-                        return if count % 4 == 0 { Ok(.End) } else { Ok(.MoreInput) }
+                        return if count % 4 == 0 { return .End } else { return .MoreInput }
                     }
                     if count % 4 != 0 {
                         fail MALFORMED
@@ -168,14 +166,14 @@ impl<A: Alloc> Streams<A> {
                 },
                 .Head => {
                     if !self.held.hold(input, read, HEAD_LEN)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.set_stream()?
                     self.phase = .BlockStart
                 },
                 .BlockStart => {
                     if *read == input.len() {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     let first = input[*read]
                     let begin = self.position(*read)
@@ -191,14 +189,14 @@ impl<A: Alloc> Streams<A> {
                 },
                 .BlockHead(len) => {
                     if !self.held.hold(input, read, len)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.set_block(len, self.position(*read))?
                     self.phase = .ChunkStart
                 },
                 .ChunkStart => {
                     if *read == input.len() {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     let kind = input[*read]
                     *read += 1
@@ -210,7 +208,7 @@ impl<A: Alloc> Streams<A> {
                 },
                 .ChunkHead(kind:, len:) => {
                     if !self.held.hold(input, read, len)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     let count = usize.from(u16.from_be(&[self.held.byte(0), self.held.byte(1)]))
                     self.phase = if kind < 0x80 {
@@ -230,7 +228,7 @@ impl<A: Alloc> Streams<A> {
                 },
                 .Stored(left) => {
                     if room.len() - place.at < self.room_min() {
-                        return Ok(.MoreRoom)
+                        return .MoreRoom
                     }
                     let len = min(min(left, PART), input.len() - *read)
                     let to = place.at + len
@@ -243,12 +241,12 @@ impl<A: Alloc> Streams<A> {
                         Phase.ChunkStart
                     }
                     if len == 0 {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                 },
                 .Packed(len:, gives:) => {
                     if !self.held.hold(input, read, len)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     if !self.lzma.begin(self.held.padded(len)) {
                         fail MALFORMED
@@ -257,7 +255,7 @@ impl<A: Alloc> Streams<A> {
                 },
                 .Unpacked(len:, left:) => {
                     if room.len() - place.at < self.room_min() {
-                        return Ok(.MoreRoom)
+                        return .MoreRoom
                     }
                     let bytes = self.held.padded(len)
                     let until = place.at + min(left, PART)
@@ -277,13 +275,13 @@ impl<A: Alloc> Streams<A> {
                 },
                 .BlockEnd(zeros) => {
                     if !self.held.hold(input, read, zeros + self.sum_kind.len())? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.end_block(zeros, place)?
                     self.phase = .BlockStart
                 },
                 .IndexCount => {
-                    let count = self.index.next(input, read)? else { return Ok(.MoreInput) }
+                    let count = self.index.next(input, read)? else { return .MoreInput }
                     if count != self.were.count {
                         fail MALFORMED
                     }
@@ -295,7 +293,7 @@ impl<A: Alloc> Streams<A> {
                     }
                 },
                 .IndexSizes => {
-                    let size = self.index.next(input, read)? else { return Ok(.MoreInput) }
+                    let size = self.index.next(input, read)? else { return .MoreInput }
                     if self.index.is_len {
                         self.said.add(self.index.packed_len, size)
                         self.index.left -= 1
@@ -309,7 +307,7 @@ impl<A: Alloc> Streams<A> {
                 },
                 .IndexEnd(zeros) => {
                     if !self.held.hold(input, read, zeros + 4)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     if self.held.number_at(0, zeros) != 0 ||
                             self.said.sizes.get() != self.were.sizes.get() {
@@ -326,11 +324,11 @@ impl<A: Alloc> Streams<A> {
                 },
                 .Foot => {
                     if !self.held.hold(input, read, HEAD_LEN)? {
-                        return Ok(.MoreInput)
+                        return .MoreInput
                     }
                     self.check_foot()?
                     self.phase = .Padding(0)
-                    return Ok(.End)
+                    return .End
                 },
             }
         }
@@ -356,7 +354,6 @@ impl<A: Alloc> Streams<A> {
         }
         self.were = Records.new()
         self.said = Records.new()
-        Ok(())
     }
 
     /// Goes by the head of a block, of `len` bytes, which ends at `data`.
@@ -418,7 +415,6 @@ impl<A: Alloc> Streams<A> {
         self.block.needs = .All
         self.block.crc32 = Crc32.new()
         self.block.crc64 = Crc64.new()
-        Ok(())
     }
 
     /// Goes by the first byte of a chunk.
@@ -441,7 +437,7 @@ impl<A: Alloc> Streams<A> {
             fail MALFORMED
         }
         if kind < 0x80 {
-            return Ok(.ChunkHead(kind:, len: 2))
+            return .ChunkHead(kind:, len: 2)
         }
         if kind >= 0xc0 {
             self.block.needs = .Nothing
@@ -451,7 +447,7 @@ impl<A: Alloc> Streams<A> {
         if kind >= 0xa0 {
             self.lzma.restart()
         }
-        Ok(.ChunkHead(kind:, len: if kind >= 0xc0 { 5 } else { 4 }))
+        return .ChunkHead(kind:, len: if kind >= 0xc0 { 5 } else { 4 })
     }
 
     /// Moves to the place after what was written.
@@ -477,7 +473,7 @@ impl<A: Alloc> Streams<A> {
         }
         let size = end - self.block.begin + u64.from(self.sum_kind.len())
         self.were.add(size, len)
-        Ok(.BlockEnd(zeros_after(packed_len)))
+        return .BlockEnd(zeros_after(packed_len))
     }
 
     fn end_block(self: &Self, zeros: usize, place: &Place) -> Result<(), UnpackError> {
@@ -492,7 +488,6 @@ impl<A: Alloc> Streams<A> {
         if self.held.number_at(zeros, self.sum_kind.len()) != sum {
             fail .WrongChecksum
         }
-        Ok(())
     }
 
     fn check_foot(self: &Self) -> Result<(), UnpackError> {
@@ -515,7 +510,6 @@ impl<A: Alloc> Streams<A> {
                 self.held.number_at(4, 4) * 4 + 4 != self.index.len {
             fail MALFORMED
         }
-        Ok(())
     }
 }
 
@@ -525,7 +519,7 @@ impl<A: Alloc> Stages for Streams<A> {
     }
 
     fn len_stated(self: &Self) -> Option<u64> {
-        self.block.len.map(|len| len - min(len, self.block.given))
+        return self.block.len.map(|len| len - min(len, self.block.given))
     }
 
     fn run(
@@ -538,7 +532,7 @@ impl<A: Alloc> Stages for Streams<A> {
         self.from = *read
         let stop = self.run_on(input, read, room, place)
         self.read = self.position(*read)
-        stop.move()
+        return stop.move()?
     }
 }
 
@@ -577,10 +571,10 @@ impl Index {
             *read += 1
             self.sum.add(&[byte])
             if self.number.add(byte)? is Some(number) {
-                return Ok(Some(number))
+                return Some(number)
             }
         }
-        Ok(None)
+        return None
     }
 
     fn zeros(self: &Self, end: u64) -> usize {
@@ -598,7 +592,7 @@ fn number_in(bytes: &[u8], at: &mut usize) -> Result<u64, UnpackError> {
     while *at < bytes.len() {
         *at += 1
         if number.add(bytes[*at - 1])? is Some(number) {
-            return Ok(number)
+            return number
         }
     }
     fail MALFORMED

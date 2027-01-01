@@ -17,15 +17,15 @@ impl In for Given {
     fn read(self: &Self, into: &mut [u8]) -> Result<usize, IoError> {
         let at = self.at.add(2)
         if at >= self.bytes.len() {
-            return Ok(0)
+            return 0
         }
         into[0] = self.bytes[at]
         into[1] = self.bytes[at + 1]
-        Ok(2)
+        return 2
     }
 
     fn is_ready(self: &Self) -> Result<bool, IoError> {
-        Ok(true)
+        return true
     }
 }
 

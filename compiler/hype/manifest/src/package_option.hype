@@ -49,13 +49,13 @@ impl Entry for PackageOption {
         }
         if !is_value {
             reader.expected(.OptionValue, value)?
-            return Ok(None)
+            return None
         }
-        Ok(Some(PackageOption(name:, at: field.name_at, field: field.field, written:)))
+        return Some(PackageOption(name:, at: field.name_at, field: field.field, written:))
     }
 
     fn offer_entry(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
-        bool.offer(cursor, offers)
+        bool.offer(cursor, offers)?
     }
 
     fn form() -> Form {
@@ -69,12 +69,12 @@ impl Entry for SetOptions {
         name: Id<Str>,
         field: &NamedField,
     ) -> Result<Option<Self>, OutOfMemory> {
-        let options = Vec<PackageOption>.read(reader, field.value)? else { return Ok(None) }
-        Ok(Some(SetOptions(name:, at: field.name_at, options: options.move())))
+        let options = Vec<PackageOption>.read(reader, field.value)? else { return None }
+        return Some(SetOptions(name:, at: field.name_at, options: options.move()))
     }
 
     fn offer_entry(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
-        Vec<PackageOption>.offer(cursor, offers)
+        Vec<PackageOption>.offer(cursor, offers)?
     }
 
     fn form() -> Form {

@@ -6,6 +6,7 @@ use check.body_tables.{BodyStart, BodyTables}
 use check.comptime_value.{comptime_of, constant_body}
 use check.effects.{InForce, InForceBy, enter_effect}
 use check.expect.Expect
+use check.fallible.{end_expect, form_of}
 use check.impl_constant.constant_ty
 use check.kept.{leave_body, note_asked, take_body}
 use check.literal.run_status
@@ -24,6 +25,7 @@ use program.member_key.TraitItem
 use program.progress.Part
 use program.reported.{Stopped, or_reported}
 use program.signature.Signature
+use program.ty.TyId
 use program.used_effect.{effects_of_impl, written_count}
 use resolve.dyn_types.refuse_dyns
 use resolve.scope.Scope
@@ -51,7 +53,7 @@ pub fn check_definitions(
             continue
         }
         if pause() {
-            return Ok(Some(index))
+            return Some(index)
         }
         definition(&mut checker, def)?
     }
@@ -59,7 +61,7 @@ pub fn check_definitions(
     if part is .Built {
         set_of_brought(&mut checker)?
     }
-    Ok(None)
+    return None
 }
 
 /// Computes each option that the program sets of a package that is checked as it is [reached](Program.is_brought): the value
@@ -74,7 +76,6 @@ fn set_of_brought(checker: &mut Checker) -> Result<(), OutOfMemory> {
     for def in &set {
         definition(checker, *def)?
     }
-    Ok(())
 }
 
 /// Checks a function that is not checked yet, or computes a `comptime` binding of a module, named or
@@ -97,13 +98,12 @@ pub fn definition(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> 
         .AssocType => assoc_type(checker, def)?,
         .Struct | .Enum | .Trait | .Effect | .EffectSet | .TypeName | .Closure => { },
     }
-    Ok(())
 }
 
 /// Holds an associated type, `def`, to its bounds where it is not held to them yet.
 fn assoc_type(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
     if checker.names.program.defs.bodies[def] != .Pending {
-        return Ok(())
+        return
     }
     let error_count = checker.names.program.told.count_here()
     assoc_bounds(checker, def)?
@@ -113,7 +113,6 @@ fn assoc_type(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
         Err(checker.names.assert_reported())
     }
     checker.names.program.defs.bodies[def] = .Done(body)
-    Ok(())
 }
 
 /// Holds what an impl gives for an associated type, `def`, to each bound of the trait's that writes
@@ -121,11 +120,11 @@ fn assoc_type(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
 fn assoc_bounds(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
     let program = &mut *checker.names.program
     let Def(name:, parent:, ..) = program.defs[def]
-    let .Impl(block) = parent else { return Ok(()) }
-    let header = program.defs.impls[block].header() else { return Ok(()) }
+    let .Impl(block) = parent else { return }
+    let header = program.defs.impls[block].header() else { return }
     let ty = match program.traits.assoc_values.get(&def) {
         Some(.Done(Ok(ty))) => *ty,
-        _ => return Ok(()),
+        _ => return,
     }
     let env = program.defs.impl_bounds[block]
     for nth in 0..program.traits.bounded_assocs.len() {
@@ -147,25 +146,24 @@ fn assoc_bounds(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
             }
         }
     }
-    Ok(())
 }
 
 /// Checks the body of the function `def` with a checker of its own, where a comptime
 /// value that runs it asks for it before the check of every body reaches it.
 pub fn check_body(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
     if take_body(program, def)? {
-        return Ok(())
+        return
     }
     let module = program.defs[def].module
     mut checker = Checker.new(program, module)?
-    function(&mut checker, def)
+    function(&mut checker, def)?
 }
 
 /// Checks `def`, a function or a constant of a block with parameters, where it is not checked
 /// yet: its signature, and its body, which becomes its `Mir` where nothing is wrong with it.
 fn function(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
     if checker.names.program.defs.bodies[def] != .Pending {
-        return Ok(())
+        return
     }
     checker.names.program.defs.bodies[def] = .Running
     checker.body.function = Some(def)
@@ -207,7 +205,6 @@ fn function(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
     } else if kind == .Fn && body == Ok(.Kept) && has_uses_told {
         leave_body(program, def, &closures)?
     }
-    Ok(())
 }
 
 pub fn body(
@@ -220,7 +217,10 @@ pub fn body(
     let signature = body_head(checker, def, kind, &written)?
     checker.flow.leaving = match checker.names.node(node) {
         .Test(kind:, ..) => .Run(Entry.of_test(kind)),
-        _ => .Returned(signature.ret),
+        _ => .Returned(
+            ty: signature.ret,
+            of: form_of(checker.names.program, written_ret(checker.names.program, def, signature)),
+        ),
     }
     body_params(checker, &written, signature)?
     // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
@@ -231,17 +231,27 @@ pub fn body(
             let used = checker.names.program.types.effects[signature.effects][nth]
             note_effect_use(checker.names.program, def, used.def, at)?
         }
-        return Ok(.OfEachInstance)
+        return .OfEachInstance
     }
-    match kind, written.body {
+    return match kind, written.body {
         .Fn, Some(body) => {
             let root = body_block(checker, def, node, body, signature)?
             let mir = lower_body(checker, def, root, signature)?
             let mir = mir.move() else { fail .Reported(checker.names.assert_reported()) }
             keep_lowered(checker, def, mir.move(), signature)?
-            Ok(.Kept)
+            return .Kept
         },
-        _, _ => Ok(.Absent),
+        _, _ => .Absent,
+    }
+}
+
+/// What `def`, of `signature`, is written to return: for one of a reflecting function's instances, what that is, so a
+/// `T` is one whatever it turns out to be.
+fn written_ret(program: &Program, def: DefId, signature: Signature) -> TyId {
+    let of = program.defs.specialized.get(&def) else { return signature.ret }
+    match program.defs.signatures[program.instances[*of].def] {
+        .Done(Ok(written)) => written.ret,
+        _ => signature.ret,
     }
 }
 
@@ -287,7 +297,7 @@ fn body_head(
         },
         _, _ => { },
     }
-    Ok(signature catch _ { fail .Reported(checker.names.assert_reported()) })
+    return signature catch _ { fail .Reported(checker.names.assert_reported()) }
 }
 
 /// Declares the parameters of a function, `written`, and holds each type of one that C calls to what
@@ -318,7 +328,6 @@ fn body_params(
         },
         _, _ => { },
     }
-    Ok(())
 }
 
 /// Checks the block of `def`, `body`, with the effects of its signature in force, and settles what it put
@@ -331,11 +340,7 @@ fn body_block(
     signature: Signature,
 ) -> Result<ExprId, OutOfMemory> {
     let is_run = checker.flow.leaving is .Run(_)
-    let expect = if is_run || signature.ret == checker.unit {
-        Expect.Discard
-    } else {
-        Expect.Returned(signature.ret)
-    }
+    let expect = if is_run { Expect.Discard } else { end_expect(checker)? }
     let token = checker.names.first_token(node)
     let first = written_count(checker.names.program, signature)?
     let passed = Vec.from_slice(
@@ -366,7 +371,7 @@ fn body_block(
     }
     checker.walk.in_force.clear()
     settle_body(checker)?
-    Ok(root)
+    return root
 }
 
 /// Ends the body checked, and gives what was known of it.
@@ -374,5 +379,5 @@ pub fn end_body(checker: &mut Checker) -> Result<BodyTables, OutOfMemory> {
     checker.names.scope.leave(0)?
     assert(checker.walk.is_empty())
     assert(checker.flow.loops.is_empty())
-    Ok(replace(&mut checker.body, BodyTables.new(checker.heap)))
+    return replace(&mut checker.body, BodyTables.new(checker.heap))
 }

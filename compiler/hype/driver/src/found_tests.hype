@@ -103,7 +103,7 @@ fn kept_tests{Clock, Fs}(
         }
         kept.push(Some(Kept(output: output.move(), passed: passed.move(), built: built.move())))?
     }
-    Ok((kept: kept.move(), started: started.move()))
+    return (kept: kept.move(), started: started.move())
 }
 
 /// Whether a test that is among those that passed does not run by `options`.
@@ -130,12 +130,12 @@ impl FoundTests {
             Ok(graph) => graph.move(),
             Err(error) => {
                 tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
-                return Ok(None)
+                return None
             },
         }
         let read = ReadPackages.read(heap, &mut graph, host(), Some(kind), made) catch error {
             tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
-            return Ok(None)
+            return None
         }
         mut proofs = Vec<Option<RootProof>>.new(heap)
         mut known = Vec<Option<DeclaredTests>>.new(heap)
@@ -163,11 +163,9 @@ impl FoundTests {
         } else {
             let roots = Roots(known: proofs.move(), started: started.move())
             let checked = read.move().check(heap, &mut graph, .Taken, &roots, None, made)? else {
-                return Ok(None)
+                return None
             }
-            let declared = declared_tests(heap, &checked, known.move(), kind)? else {
-                return Ok(None)
-            }
+            let declared = declared_tests(heap, &checked, known.move(), kind)? else { return None }
             made.keep_roots(&checked.keys, &checked.session.program, &declared)?
             if checked.is_silent {
                 made.keep_right(&checked.keys)?
@@ -217,17 +215,15 @@ impl FoundTests {
         if only is Some(only) && packages.is_empty() {
             let message = String.from(heap, "no ${kind.word()}'s name holds `${only}`")?
             tell_report{Out, Terminal}(heap, &Report.nowhere(heap, message.move())?)?
-            return Ok(None)
+            return None
         }
-        Ok(
-            Some(
-                FoundTests(
-                    graph: graph.move(),
-                    stage: stage.move(),
-                    packages: packages.move(),
-                    of: of.move(),
-                    left_out:,
-                ),
+        return Some(
+            FoundTests(
+                graph: graph.move(),
+                stage: stage.move(),
+                packages: packages.move(),
+                of: of.move(),
+                left_out:,
             ),
         )
     }
@@ -274,7 +270,6 @@ impl FoundTests {
                 made.keep_passed(self.keys(), of.root, options, &of.passed)?
             }
         }
-        Ok(())
     }
 
     /// Writes the executable of each package that has something to run. `None` with anything in the way, which is printed.
@@ -300,7 +295,7 @@ impl FoundTests {
                     (packages
                         .move()
                         .check(heap, &mut self.graph, .Taken, &roots, None, made)? else {
-                        return Ok(None)
+                        return None
                     }),
                 )
             }
@@ -318,10 +313,10 @@ impl FoundTests {
                 .Skip,
                 &mut forms,
                 made,
-            )? else { return Ok(None) }
+            )? else { return None }
             self.of[nth].built = Some(built.move())
         }
-        Ok(Some(()))
+        return Some(())
     }
 
     /// Whether the `nth` package has something to run, and no executable that does.
@@ -357,7 +352,7 @@ impl FoundTests {
             Some(FoundPackage(name: Some(name), ..)) => Some(name.as_str()),
             _ => None,
         }
-        OlderBuild.read{Processes}(heap, executable, package, only)
+        return OlderBuild.read{Processes}(heap, executable, package, only)?
     }
 
     fn keys(self: &Self) -> &Option<PackageKeys> {
@@ -397,7 +392,7 @@ fn declared_tests{Out, Terminal}(
                 heap,
                 &Report.nowhere(heap, String.from(heap, CORE_ALONE)?)?,
             )?
-            return Ok(None)
+            return None
         }
         let package = match program.package_name(*root) {
             Some(name) => Some(String.from(heap, name)?),
@@ -405,5 +400,5 @@ fn declared_tests{Out, Terminal}(
         }
         declared.push(DeclaredTests(package: package.move(), tests: listed.move()))?
     }
-    Ok(Some(declared.move()))
+    return Some(declared.move())
 }

@@ -78,7 +78,7 @@ local async unsafe fn resolve(name: &Str) -> Result<Addresses, NetError> {
         if (*lookup).error is Some(error) {
             fail error
         }
-        Ok((*lookup).ips)
+        return (*lookup).ips
     }
 }
 
@@ -137,7 +137,7 @@ unsafe fn ip_of(info: &Info) -> Option<Ip> {
         return None
     }
     let address = info.address?
-    Some(unsafe { RawAddress.read(address, info.size) }.address().ip)
+    return Some(unsafe { RawAddress.read(address, info.size) }.address().ip)
 }
 
 unsafe fn call(name: &Array<u8, 255>, wanted: *Info, first: *mut usize) -> Result<(), NetError> {
@@ -154,7 +154,9 @@ unsafe fn call(name: &Array<u8, 255>, wanted: *Info, first: *mut usize) -> Resul
             libsystem.getaddrinfo(name.as_slice().as_ptr(), 0, wanted.cast(), first)
         }
     }
-    if code != 0 { fail error(code) } else { Ok(()) }
+    if code != 0 {
+        fail error(code)
+    }
 }
 
 fn error(code: i32) -> NetError {

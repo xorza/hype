@@ -58,7 +58,7 @@ impl Pages for SystemPages {
             comptime if IS_COUNTED {
                 raise(&mut (*self.mapped).max, now)
             }
-            pages
+            return pages
         }
     }
 
@@ -137,7 +137,7 @@ impl SystemPages {
             return from_address(run)
         }
         self.chunk_end = self.chunk_end.wrapping_sub(size)
-        from_address(self.chunk_end)
+        return from_address(self.chunk_end)
     }
 }
 
@@ -188,7 +188,7 @@ pub unsafe fn alloc(pools: *mut Pools, nth: usize, size: usize, align: usize) ->
         unmap_kept(pools)
         let block = asked(pools, nth, size, align)
         program.add(short_count, 0_u64.wrapping_sub(1)).drop()
-        block
+        return block
     }
 }
 
@@ -218,7 +218,7 @@ unsafe fn asked(pools: *mut Pools, nth: usize, size: usize, align: usize) -> Opt
             }
         }
         threads.unlock(&mut (*slot).lock)
-        block
+        return block
     }
 }
 

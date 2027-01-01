@@ -10,18 +10,18 @@ use syntax.token.TokenId
 
 pub fn write_match(asked: &Asked, rewrite: &mut Rewrite) -> Result<Option<()>, OutOfMemory> {
     let form = TestForm.new(asked, |node| node is .If(..) | .Else(..) | .Catch(..)) else {
-        return Ok(None)
+        return None
     }
     // It takes several lines.
     if form.parents.is_in_text(form.ast(), form.node) {
-        return Ok(None)
+        return None
     }
-    match form.ast().node(form.node) {
-        .If(condition:, then:, otherwise:) => of_if(&form, condition, then, otherwise, rewrite),
-        .Else(value:, otherwise:) => of_fallible(&form, value, None, otherwise, rewrite),
+    return match form.ast().node(form.node) {
+        .If(condition:, then:, otherwise:) => of_if(&form, condition, then, otherwise, rewrite)?,
+        .Else(value:, otherwise:) => of_fallible(&form, value, None, otherwise, rewrite)?,
         .Catch(value:, name:, handler:) =>
-            of_fallible(&form, value, Some(Error(name:)), handler, rewrite),
-        _ => Ok(None),
+            of_fallible(&form, value, Some(Error(name:)), handler, rewrite)?,
+        _ => None,
     }
 }
 
@@ -34,10 +34,10 @@ fn of_if(
 ) -> Result<Option<()>, OutOfMemory> {
     let ast = form.ast()
     let test = form.ast().unwrapped(condition)
-    let .Is(value:, pattern:) = ast.node(test) else { return Ok(None) }
-    let tested = tested(form.code, test)? else { return Ok(None) }
+    let .Is(value:, pattern:) = ast.node(test) else { return None }
+    let tested = tested(form.code, test)? else { return None }
     if form.is_chained() {
-        return Ok(None)
+        return None
     }
     mut written = Rewritten.new(form)
     written.text("match ")?
@@ -55,7 +55,7 @@ fn of_if(
     }
     written.text(",\n}")?
     written.move().put(.Match(scrutinees: NO_NODES, arms: NO_NODES), rewrite)?
-    Ok(Some(()))
+    return Some(())
 }
 
 /// Writes the pattern of all that `pattern` does not match. A variant is named, as one may be must-close.
@@ -66,7 +66,7 @@ fn write_others(
     written: &mut Rewritten,
 ) -> Result<(), OutOfMemory> {
     let ast = form.ast()
-    let other = tested.other else { return written.text("_") }
+    let other = tested.other else { return written.text("_")? }
     let named = match ast.node(pattern) {
         .Call(callee:, ..) => callee,
         _ => pattern,
@@ -83,7 +83,6 @@ fn write_others(
     if other.fields.start() < other.fields.end() {
         written.text(if tested.fallible is Some(_) { "(_)" } else { "(..)" })?
     }
-    Ok(())
 }
 
 /// What the error of a `Result` is named, or `_`.
@@ -98,7 +97,7 @@ fn of_fallible(
     rewrite: &mut Rewrite,
 ) -> Result<Option<()>, OutOfMemory> {
     let program = form.program
-    let is_given = gives_away(form.code, form.node) else { return Ok(None) }
+    let is_given = gives_away(form.code, form.node) else { return None }
     let around = rewrite.item_around(form.ast().span(form.text(), form.node))
     let name = rewrite.new_name("value", &[Location(file: form.file, span: around)])?
     mut written = Rewritten.new(form)
@@ -127,5 +126,5 @@ fn of_fallible(
     written.kept(form.ast().unwrapped(last))?
     written.text(",\n}")?
     written.move().put(.Match(scrutinees: NO_NODES, arms: NO_NODES), rewrite)?
-    Ok(Some(()))
+    return Some(())
 }

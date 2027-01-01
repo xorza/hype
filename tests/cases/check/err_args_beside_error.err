@@ -4,9 +4,9 @@ src/main.hype:13:8: error: `missing` is not declared
 src/main.hype:16:8: error: `missing` is not declared
     if missing() is Ok(x) {
        ^^^^^^^
-src/main.hype:19:15: error: `missing` is not declared
-    Ok(first([missing]))
-              ^^^^^^^
+src/main.hype:19:19: error: `missing` is not declared
+    return first([missing])
+                  ^^^^^^^
 src/main.hype:23:32: error: `missing` is not declared
     let a: Pair<u8, u8> = pair(missing)
                                ^^^^^^^

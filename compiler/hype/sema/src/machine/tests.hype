@@ -31,7 +31,7 @@ impl Checked {
         check(&mut program)?
         assert(rendered(&program)?.as_str() == "")
         let entry = program.entry(package) else { panic("it has a `main`") }
-        Ok(Checked(program: program.move(), entry:))
+        return Checked(program: program.move(), entry:)
     }
 
     /// How a run of `main` ends for `fuel` steps and `calls_max` calls inside one another at
@@ -96,7 +96,7 @@ fn recursion(heap: Heap, depth: usize) -> Result<Checked, OutOfMemory> {
         heap,
         "fn down(n: u32) { if n > 0 { down(n - 1) } }\nfn main() { down(${depth}) }",
     )?
-    Checked.new(heap, &main)
+    return Checked.new(heap, &main)?
 }
 
 test "calls nest as deep as the bound" fn(heap: Heap) {

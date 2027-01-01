@@ -50,7 +50,7 @@ fn digits(heap: Heap, digit: &Str, count: usize) -> Result<String, OutOfMemory> 
     for _ in 0..count {
         text.append(digit)?
     }
-    Ok(text.move())
+    return text.move()
 }
 
 /// The manifest of the package `name` that depends on `needs`.
@@ -86,7 +86,7 @@ fn manifest(heap: Heap, name: &Str, version: &Str, needs: &Str) -> Result<Manife
     mut errors = Vec<ManifestError>.new(heap)
     let standing = Standing.Alone
     let read = Manifest.read(heap, &ast, &text, standing, &mut symbols, &mut errors)?
-    Ok(read.move() else { panic("`${text}` is a manifest") })
+    return read.move() else { panic("`${text}` is a manifest") }
 }
 
 /// Whether `package` is at `origin`.
@@ -96,12 +96,10 @@ fn is_at(heap: Heap, package: &Str, origin: &Origin) -> Result<bool, OutOfMemory
         .Tag(version) => String.from(heap, version)?,
         .Commit(commit) => String.from(heap, &At.Commit(commit).shown(heap)?.as_str()[..1])?,
     }
-    Ok(
-        origin.repository.as_str() ==
-            String.from(heap, "https://x.org/${one.repository}")?.as_str() &&
-            origin.folder.as_str() == one.folder &&
-            at.as_str() == (if one.version != "" { one.version } else { one.commit }),
-    )
+    return origin.repository.as_str() ==
+        String.from(heap, "https://x.org/${one.repository}")?.as_str() &&
+        origin.folder.as_str() == one.folder &&
+        at.as_str() == (if one.version != "" { one.version } else { one.commit })
 }
 
 /// The root of a build: what it needs, the packages in folders, each `b 1.2.0` or `b`, and its pins,
@@ -117,7 +115,7 @@ fn needs(needs: &Str) -> Root {
 fn choose(heap: Heap, root: Root, packages: &[Stated], asked: &Str) -> Result<String, OutOfMemory> {
     let chosen = match settle(heap, root, packages) {
         Ok(chosen) => chosen.move(),
-        Err(conflict) => return String.from(heap, &conflict),
+        Err(conflict) => return String.from(heap, &conflict)?,
     }
     mut text = String.new(heap)
     for name in asked.split_whitespace() {
@@ -128,7 +126,7 @@ fn choose(heap: Heap, root: Root, packages: &[Stated], asked: &Str) -> Result<St
         })?
         text.append(" ")?
     }
-    String.from(heap, text.as_str().trim_end())
+    return String.from(heap, text.as_str().trim_end())?
 }
 
 /// The choice of a build. The nodes of its folders are 100 and up, in their order, and those of its pins 200 and up.
@@ -176,7 +174,7 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
     }
     loop {
         match choice.settle()? {
-            .Settled(chosen) => return Ok(chosen.move()),
+            .Settled(chosen) => return chosen.move(),
             .History(history) => {
                 let (later:, earlier:) = choice.asks_for(history)
                 let later = first_char(heap, later.origin.at)?
@@ -195,12 +193,12 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result<Settled, Confli
 /// A package that was read, which lies in no workspace.
 fn fetched(heap: Heap, origin: &Origin, manifest: Manifest) -> Result<Fetched, OutOfMemory> {
     let path = String.from(heap, "${manifest.name().package()}@${origin.at}/package.hon")?
-    Ok(Fetched(manifest: Some(manifest.move()), workspace: String.new(heap), path: path.move()))
+    return Fetched(manifest: Some(manifest.move()), workspace: String.new(heap), path: path.move())
 }
 
 /// The digit that a commit is written by, and `v` for a tag.
 fn first_char(heap: Heap, at: At) -> Result<char, OutOfMemory> {
-    Ok(String.from(heap, at)?.as_str().chars().next() else { panic("it has a text") })
+    return String.from(heap, at)?.as_str().chars().next() else { panic("it has a text") }
 }
 
 test "the highest version asked for is taken" fn(heap: Heap) {

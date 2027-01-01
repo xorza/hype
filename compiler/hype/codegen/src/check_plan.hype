@@ -85,7 +85,6 @@ pub fn check(
     for block in function.blocks.ids() {
         running.block(block)?
     }
-    Ok(())
 }
 
 impl Running {
@@ -112,12 +111,11 @@ impl Running {
                 }
             }
         }
-        Ok(())
     }
 
     fn incoming(self: &Self, value: ValueId) -> Option<ArgLoc> {
         let is_param = self.function.blocks[ENTRY].params.contains(value.index())
-        is_param.then(|| self.selected.incoming[value.index()])
+        return is_param.then(|| self.selected.incoming[value.index()])
     }
 
     fn block(self: &mut Self, id: BlockId) -> Result<(), Fault> {
@@ -156,7 +154,6 @@ impl Running {
             self.way(id, to)?
             nth += 1
         }
-        Ok(())
     }
 
     /// Whether the registers and the memory hold what a block begins with, once a way there is gone.
@@ -181,7 +178,6 @@ impl Running {
                 }
             }
         }
-        Ok(())
     }
 
     /// What a value of a block is in the one before: itself, or what the jump gives a parameter.
@@ -196,36 +192,29 @@ impl Running {
 
     fn step(self: &mut Self, action: Action) -> Result<(), Fault> {
         match action {
-            .Inst(value) => self.inst(value),
+            .Inst(value) => self.inst(value)?,
             .Move(to:, from:, class:) => {
                 let there = self.regs[from.index()]
                 if there is Some(value) && self.function.insts[value].class != class {
                     fail .WrongClass(value)
                 }
-                self.set(to, there)
+                self.set(to, there)?
             },
             .Load(to:, value:) => {
                 let there = self.in_memory(value)?
-                self.set(to, there)
+                self.set(to, there)?
             },
             .CopyWords(to:, from:) => {
                 let there = self.in_memory(from)?
                 self.set(self.registers.scratch, None)?
                 self.memory.insert(to, there)?
-                Ok(())
             },
-            .Store(value:, from:) => {
-                self.memory.insert(value, self.regs[from.index()])?
-                Ok(())
-            },
+            .Store(value:, from:) => self.memory.insert(value, self.regs[from.index()])?,
             .Remake(to:, value:) => {
                 self.lose_scratch()?
-                self.set(to, Some(value))
+                self.set(to, Some(value))?
             },
-            .Pass(offset:, from:, ..) => {
-                self.passed.insert(offset, self.regs[from.index()])?
-                Ok(())
-            },
+            .Pass(offset:, from:, ..) => self.passed.insert(offset, self.regs[from.index()])?,
         }
     }
 
@@ -234,10 +223,10 @@ impl Running {
         if !self.plan.is_in_memory[value.index()] {
             fail .NotInMemory(value)
         }
-        Ok(match self.memory.get(&value) {
+        return match self.memory.get(&value) {
             Some(there) => *there,
             None => Some(value),
-        })
+        }
     }
 
     /// Whether the function may write to a register: its caller does not have it back, or it is saved.
@@ -254,13 +243,12 @@ impl Running {
             fail .WrongClass(value)
         }
         self.regs[reg.index()] = value
-        Ok(())
     }
 
     /// What an instruction may use on its way holds nothing after it.
     fn lose_scratch(self: &mut Self) -> Result<(), Fault> {
         self.set(self.registers.scratch, None)?
-        self.set(self.registers.float_scratch, None)
+        self.set(self.registers.float_scratch, None)?
     }
 
     fn inst(self: &mut Self, value: ValueId) -> Result<(), Fault> {
@@ -284,18 +272,18 @@ impl Running {
             self.passed.clear()
         }
         if self.function.insts[value].class == .Nothing {
-            return Ok(())
+            return
         }
         let to = self.plan.given[value.index()] else {
             if self.selected.is_read(value) {
                 fail .NoRegister(value)
             }
-            return Ok(())
+            return
         }
         if needs.result is Some(result) && result != to {
             fail .WrongResult(value)
         }
-        self.set(to, Some(value))
+        self.set(to, Some(value))?
     }
 
     /// The first value that is not where it is read.
@@ -322,7 +310,7 @@ impl Running {
                 return Some(pass.value)
             }
         }
-        None
+        return None
     }
 
     fn has(self: &Self, reg: AnyReg, value: ValueId) -> bool {

@@ -17,7 +17,7 @@ pub fn primes_below(heap: Heap, end: usize) -> Result<usize, OutOfMemory> {
             multiple += n
         }
     }
-    Ok(count)
+    return count
 }
 
 test "the primes below a number are counted" fn(heap: Heap) {

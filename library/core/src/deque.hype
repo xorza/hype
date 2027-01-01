@@ -49,7 +49,6 @@ impl<T, A: Alloc> Deque<T, A> {
         self.reserve(1)?
         unsafe { self.place(self.len).write(value.move()) }
         self.len += 1
-        Ok(())
     }
 
     /// Puts `value` before the first.
@@ -58,7 +57,6 @@ impl<T, A: Alloc> Deque<T, A> {
         self.first = self.first.wrapping_sub(1) & (self.room - 1)
         unsafe { self.place(0).write(value.move()) }
         self.len += 1
-        Ok(())
     }
 
     /// Takes the last value out, or `None` where there is none.
@@ -67,7 +65,7 @@ impl<T, A: Alloc> Deque<T, A> {
             return None
         }
         self.len -= 1
-        Some(unsafe { self.place(self.len).read() })
+        return Some(unsafe { self.place(self.len).read() })
     }
 
     /// Takes the first value out, or `None` where there is none.
@@ -78,15 +76,15 @@ impl<T, A: Alloc> Deque<T, A> {
         let value = unsafe { self.place(0).read() }
         self.first = (self.first + 1) & (self.room - 1)
         self.len -= 1
-        Some(value.move())
+        return Some(value.move())
     }
 
     export fn first(self: &Self) -> Option<&T> {
-        if self.len == 0 { None } else { Some(&self[0]) }
+        return if self.len == 0 { None } else { Some(&self[0]) }
     }
 
     export fn last(self: &Self) -> Option<&T> {
-        if self.len == 0 { None } else { Some(&self[self.len - 1]) }
+        return if self.len == 0 { None } else { Some(&self[self.len - 1]) }
     }
 
     /// Ends every value, the first first, and keeps the memory.
@@ -116,7 +114,6 @@ impl<T, A: Alloc> Deque<T, A> {
         if more > self.room - self.len {
             self.grow(more)?
         }
-        Ok(())
     }
 
     /// Holds room for `more` values, for which there is none. Apart, so that a push whose value has room is short.
@@ -142,7 +139,6 @@ impl<T, A: Alloc> Deque<T, A> {
         self.start = start
         self.first = 0
         self.room = room
-        Ok(())
     }
 }
 
@@ -222,7 +218,7 @@ impl<T, A: Alloc> Iterator for Iter<T, A> {
             return None
         }
         self.next += 1
-        Some(unsafe { &*self.deque.place(self.next - 1) })
+        return Some(unsafe { &*self.deque.place(self.next - 1) })
     }
 
     fn left_min(self: &Self) -> usize {
@@ -236,7 +232,7 @@ impl<T, A: Alloc> DoubleEndedIterator for Iter<T, A> {
             return None
         }
         self.end -= 1
-        Some(unsafe { &*self.deque.place(self.end) })
+        return Some(unsafe { &*self.deque.place(self.end) })
     }
 }
 
@@ -251,7 +247,7 @@ impl<T, A: Alloc> Iterator for IterMut<T, A> {
         }
         self.next += 1
         // No value is given twice.
-        Some(unsafe { &mut *self.deque.place(self.next - 1) })
+        return Some(unsafe { &mut *self.deque.place(self.next - 1) })
     }
 
     fn left_min(self: &Self) -> usize {
@@ -266,7 +262,7 @@ impl<T, A: Alloc> DoubleEndedIterator for IterMut<T, A> {
         }
         self.end -= 1
         // No value is given twice.
-        Some(unsafe { &mut *self.deque.place(self.end) })
+        return Some(unsafe { &mut *self.deque.place(self.end) })
     }
 }
 
@@ -302,7 +298,7 @@ impl<T, A: Alloc> Iterator for Drain<T, A> {
     type Item = T
 
     fn next(self: &mut Self) -> Option<T> {
-        self.deque.pop_front()
+        return self.deque.pop_front()
     }
 
     fn left_min(self: &Self) -> usize {
@@ -312,7 +308,7 @@ impl<T, A: Alloc> Iterator for Drain<T, A> {
 
 impl<T, A: Alloc> DoubleEndedIterator for Drain<T, A> {
     fn next_back(self: &mut Self) -> Option<T> {
-        self.deque.pop_back()
+        return self.deque.pop_back()
     }
 }
 

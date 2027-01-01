@@ -100,7 +100,7 @@ impl Texture {
             pictures: Vec.new(device.heap),
         )
         unsafe { texture.fill(&options) }?
-        Ok(texture.move())
+        return texture.move()
     }
 
     export fn size(self: &Self) -> Pixels {
@@ -194,7 +194,6 @@ impl Texture {
             let index = device.add_to_table(self.parts.view, options.is_written, self.label)?
             self.parts.index = Some(index)
         }
-        Ok(())
     }
 }
 

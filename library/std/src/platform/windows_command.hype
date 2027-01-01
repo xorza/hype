@@ -17,7 +17,7 @@ impl WideText {
     /// Room for `room` units.
     fn new(room: usize) -> Result<WideText, OutOfMemory> {
         let start = unsafe { heap_alloc(room * 2, 2) } else { fail OutOfMemory() }
-        Ok(WideText(start: start.cast(), len: 0, room:))
+        return WideText(start: start.cast(), len: 0, room:)
     }
 
     /// The command line of a program, with a zero at its end, by the
@@ -41,7 +41,7 @@ impl WideText {
             line.push_arg(*arg)
         }
         line.push(0)
-        Ok(line.move())
+        return line.move()
     }
 
     /// The environment of a command's child, each variable with a zero after it and another at the end.
@@ -73,7 +73,7 @@ impl WideText {
             vars.push(0)
         }
         vars.push(0)
-        Ok(vars.move())
+        return vars.move()
     }
 
     /// Those of `from` whose names are after that of the one at `last`, where there is one, and before
@@ -95,7 +95,7 @@ impl WideText {
             }
             last = Some(at)
         }
-        last
+        return last
     }
 
     fn push_text(self: &mut Self, bytes: &[u8]) {
@@ -152,7 +152,7 @@ fn next_var(
             first = Some(at)
         }
     }
-    first
+    return first
 }
 
 /// The name of a `NAME=value`. Windows has some that start with a `=`, one for each drive's folder.

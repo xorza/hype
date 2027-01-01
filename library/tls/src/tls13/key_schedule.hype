@@ -261,7 +261,7 @@ impl KeyScheduleTrafficWithClientFinishedPending {
         }
         // Install keying to read future messages.
         ks.set_decrypter(&before_finished.current_client_traffic_secret, common)
-        Some(before_finished.move())
+        return Some(before_finished.move())
     }
 }
 
@@ -281,7 +281,6 @@ impl KeyScheduleTraffic {
         let secret = self.next_application_traffic_secret(common.side)
         common.enqueue_key_update_notification()?
         self.suite.set_encrypter(&secret, common)
-        Ok(())
     }
 
     pub fn request_key_update_and_update_encrypter<A: Alloc>(
@@ -292,7 +291,6 @@ impl KeyScheduleTraffic {
         let secret = self.next_application_traffic_secret(common.side)
         self.suite.set_encrypter(&secret, common)
         common.refresh_traffic_keys_pending = false
-        Ok(())
     }
 
     pub fn update_decrypter<A: Alloc>(self: &mut Self, common: &mut CommonState<A>) {

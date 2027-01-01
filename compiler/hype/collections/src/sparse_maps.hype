@@ -23,14 +23,12 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
         count: usize,
         row_count: usize,
     ) -> Result<SparseMaps<T, V>, OutOfMemory> {
-        Ok(
-            SparseMaps(
-                heap:,
-                entries: Vec.new(heap),
-                runs: Vec.filled(heap, count, NO_RUN)?,
-                live_count: 0,
-                held: SparseMap.new(heap, row_count)?,
-            ),
+        return SparseMaps(
+            heap:,
+            entries: Vec.new(heap),
+            runs: Vec.filled(heap, count, NO_RUN)?,
+            live_count: 0,
+            held: SparseMap.new(heap, row_count)?,
         )
     }
 
@@ -52,7 +50,6 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
             self.entries.push_all(map.entries())?
             self.put(nth, start)?
         }
-        Ok(())
     }
 
     /// Gives each row that `map` or the map at `nth` has the value `join` says, from the one it has
@@ -79,7 +76,7 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
             }
         }
         if shared_count == map.len() {
-            return Ok(is_changed)
+            return is_changed
         }
         let start = self.entries.len()
         self.held.clear()
@@ -94,7 +91,7 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
             }
         }
         self.put(nth, start)?
-        Ok(true)
+        return true
     }
 
     /// The map at `nth` is what the buffer holds from `start` on, and no more what it was.
@@ -103,7 +100,7 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
         self.live_count -= self.runs[nth].len()
         self.runs[nth] = Run.new(start, self.entries.len())
         if self.entries.len() <= 2 * self.live_count {
-            return Ok(())
+            return
         }
         mut entries = Vec<Entry<T, V>>.new(self.heap)
         entries.reserve(2 * self.live_count)?
@@ -114,7 +111,6 @@ impl<T, V: Copy + Eq> SparseMaps<T, V> {
         }
         assert(entries.len() == self.live_count)
         self.entries = entries.move()
-        Ok(())
     }
 }
 
@@ -129,7 +125,7 @@ fn map(heap: Heap, rows: &[Entry<u8, u8>]) -> Result<SparseMap<u8, u8>, OutOfMem
     for entry in rows {
         map.insert(entry.id, entry.value)?
     }
-    Ok(map.move())
+    return map.move()
 }
 
 /// Whether the map at `nth` has these rows, which are in their order, and no others.
@@ -142,7 +138,7 @@ fn holds(
 ) -> Result<bool, OutOfMemory> {
     mut found = Vec.from_slice(heap, maps.entries(nth))?
     found.as_mut_slice().sort_by_key(|it| it.id)
-    Ok(found.as_slice() == rows)
+    return found.as_slice() == rows
 }
 
 /// The larger, and 9 where one of the two has none.

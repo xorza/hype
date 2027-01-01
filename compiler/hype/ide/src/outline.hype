@@ -47,7 +47,7 @@ export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Result<Vec<Symbol>, OutO
         .Hon(value) => if ast.node(value) is .Call(args:, ..) { outline.add_all(args, .Function)? },
         _ => panic("a tree is of a module or a value"),
     }
-    Ok(outline.symbols.move())
+    return outline.symbols.move()
 }
 
 struct Outline { heap: Heap, ast: &Ast, text: &Str, symbols: Vec<Symbol> }
@@ -58,7 +58,6 @@ impl Outline {
         for node in self.ast.list(nodes) {
             self.add(*node, function)?
         }
-        Ok(())
     }
 
     fn add(self: &mut Self, id: NodeId, function: SymbolKind) -> Result<(), OutOfMemory> {
@@ -93,7 +92,6 @@ impl Outline {
             // A `use`, an error, what has no name yet, and what is declared for one target alone.
             _ => { },
         }
-        Ok(())
     }
 
     /// Whether `name` could not be read, so that it stands at what comes after the item.
@@ -110,7 +108,7 @@ impl Outline {
         inner: Option<NodeList>,
     ) -> Result<(), OutOfMemory> {
         let text = String.from(self.heap, token_text(self.ast.tokens(), self.text, name))?
-        self.push(id, docs, text.move(), self.ast.tokens().span(self.text, name), kind, inner)
+        self.push(id, docs, text.move(), self.ast.tokens().span(self.text, name), kind, inner)?
     }
 
     fn push(
@@ -136,13 +134,12 @@ impl Outline {
         }
         let end = self.symbols.len()
         self.symbols[place].end = end
-        Ok(())
     }
 
     /// Appends a type as it is written, on one line.
     fn append(self: &Self, node: NodeId, out: &mut String) -> Result<(), OutOfMemory> {
         let at = self.ast.span(self.text, node)
-        in_one_line(&self.text[at.start()..at.end()], out)
+        in_one_line(&self.text[at.start()..at.end()], out)?
     }
 }
 
@@ -165,7 +162,6 @@ fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) -> Result<(), Out
         ends.push(symbol.end)?
     }
     assert(lines.as_str() == expected)
-    Ok(())
 }
 
 test "an outline has what is inside what" fn(heap: Heap) {

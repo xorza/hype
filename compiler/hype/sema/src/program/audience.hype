@@ -40,13 +40,13 @@ pub fn audience_of(program: &Program, def: DefId) -> Audience {
 /// trait's items where it is.
 pub fn audience_of_member(program: &Program, def: DefId) -> Result<Audience, OutOfMemory> {
     let declared = audience_of(program, def)
-    let OwnerRef(owner:, args:) = (owner_ref(program, def) else { return Ok(declared) })
+    let OwnerRef(owner:, args:) = (owner_ref(program, def) else { return declared })
     let package = program.package_of(def)
     let audience = match owner {
         .Adt(owner) | .Effect(owner) => with_def(program, declared, owner, package),
         .Builtin(..) | .Integer | .StrTy | .Slice | .ArrayTy | .Ptr(..) => declared,
     }
-    with_args(program, audience, args, package)
+    return with_args(program, audience, args, package)?
 }
 
 /// Whether code of `from` names what `module` declares with `visibility`.
@@ -104,7 +104,7 @@ pub fn with_args(
             narrow(program, ty, package, &mut audience)?
         }
     }
-    Ok(audience)
+    return audience
 }
 
 /// Leaves in `audience` who sees every type `ty` is written with too.
@@ -122,10 +122,9 @@ fn narrow(
             if part is .Ty(ty) {
                 narrow(program, ty, package, audience)?
             }
-            Ok(false)
+            return false
         })?
         .drop()
-    Ok(())
 }
 
 /// Who of `audience` sees `def` too. One of another package than `package` is seen by everyone: no

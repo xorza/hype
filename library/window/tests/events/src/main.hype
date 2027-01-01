@@ -40,7 +40,7 @@ comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells wha
 
 fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap)?)
+        return stop.tell{Out, Terminal}(heap)?
     }
     let ran: Result<(), DesktopError> = Desktop.run(heap, |session| {
         let window = session.open(
@@ -84,14 +84,14 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                 }
                 if is_busy {
                     window.ask_redraw(session)
-                    return Ok(())
+                    return
                 }
             }
             if asked.closes && event is .Redraw(id) && *id != window.id() {
                 if replace(&mut second, None) is Some(second) {
                     second.move().close(session)
                 }
-                return Ok(())
+                return
             }
             if second.as_ref() is Some(second) && event.window() == Some(second.id()) {
                 Out.write("Second ".as_bytes()) catch _ { }
@@ -123,11 +123,11 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                             if replace(&mut second, None) is Some(second) {
                                 second.move().close(session)
                             }
-                            return Ok(())
+                            return
                         }
                         if &asked.dialogs is Some(folder) {
                             ask_files(number, folder, &window, session)?
-                            return Ok(())
+                            return
                         }
                         comptime if target.os == .Windows {
                             if asked.pads {
@@ -135,14 +135,14 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                                 if result < 0 {
                                     Out.print("the gamepad is refused: ${result}")
                                 }
-                                return Ok(())
+                                return
                             }
                             if asked.composes && number < 6 {
                                 let result = text_hand.obey(heap, number, &mut hand)
                                 if result < 0 {
                                     Out.print("the text is refused: ${result}")
                                 }
-                                return Ok(())
+                                return
                             }
                         } else {
                             let _ = &mut pad
@@ -186,15 +186,14 @@ fn main{Desktop, Env, Out, Terminal, Threads}(heap: Heap) -> Result<u8, DesktopE
                 .MonitorsChanged => Out.print("MonitorsChanged"),
                 _ => Out.print("another"),
             }
-            Ok(())
         })
         if second.move() is Some(second) {
             second.move().close(session)
         }
-        ran
+        ran?
     })
     ran?
-    Ok(0)
+    return 0
 }
 
 /// Says what the pointer did, with the keys that are held if any is.
@@ -234,9 +233,9 @@ fn ask_files(
         },
         5 => FileDialog(kind: .Folder, folder:, filters: &filters),
         6 => FileDialog(kind: .OpenMany),
-        _ => return Ok(()),
+        _ => return,
     }
-    window.ask_files(session, &dialog)
+    window.ask_files(session, &dialog)?
 }
 
 /// Menus of two depths, and one of nothing but what `is_changed` says.
@@ -322,7 +321,6 @@ fn obey{Out}(
         12 => window.set_maximized(session, !window.state(session).is_maximized),
         _ => { },
     }
-    Ok(())
 }
 
 /// More than a pipe holds at once.

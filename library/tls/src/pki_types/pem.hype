@@ -66,7 +66,7 @@ impl Iterator for SliceIter {
         if section is Some(_) {
             return Some(Err(.MissingSectionEnd))
         }
-        None
+        return None
     }
 }
 
@@ -82,7 +82,7 @@ impl SliceIter {
         }
         let der_len = der_len catch _ { fail .Base64Decode }
         der.truncate(der_len)
-        Ok(Section(kind:, der: der.move()))
+        return Section(kind:, der: der.move())
     }
 }
 
@@ -111,7 +111,7 @@ fn label_of(line: &[u8]) -> Option<&[u8]> {
     if trailer != 5 {
         return None
     }
-    Some(&line[BEGIN.len()..pos])
+    return Some(&line[BEGIN.len()..pos])
 }
 
 fn is_end(label: &[u8], line: &[u8]) -> bool {
@@ -157,15 +157,15 @@ impl SectionKind {
 
     fn of(label: &[u8]) -> Option<SectionKind> {
         if label == "CERTIFICATE".as_bytes() {
-            Some(.Certificate)
+            return Some(.Certificate)
         } else if label == "RSA PRIVATE KEY".as_bytes() {
-            Some(.RsaPrivateKey)
+            return Some(.RsaPrivateKey)
         } else if label == "PRIVATE KEY".as_bytes() {
-            Some(.PrivateKey)
+            return Some(.PrivateKey)
         } else if label == "EC PRIVATE KEY".as_bytes() {
-            Some(.EcPrivateKey)
+            return Some(.EcPrivateKey)
         } else {
-            None
+            return None
         }
     }
 }

@@ -81,8 +81,8 @@ impl<T> Monitor<T> {
                 ).await().drop()
             }
         }
-        match taken.move() {
-            Some(taken) => Ok(taken.move()),
+        return match taken.move() {
+            Some(taken) => taken.move(),
             // Only one that was stopped has taken nothing.
             None => fail .Stopped,
         }
@@ -119,12 +119,12 @@ fn take_one(count: &mut u32) -> Option<u32> {
         return None
     }
     *count -= 1
-    Some(*count)
+    return Some(*count)
 }
 
 @when(test)
 fn is_seven(count: &mut u32) -> Option<()> {
-    if *count == 7 { Some(()) } else { None }
+    return if *count == 7 { Some(()) } else { None }
 }
 
 @when(test)
@@ -138,7 +138,7 @@ fn in_a_world{Random, Tasks}(
     heap: Heap,
     job: &mut async fn{dyn Tasks}() -> Result<(), OutOfMemory>,
 ) -> Result<(), OutOfMemory> {
-    World.new(heap, Weather.USUAL).run(async || job{Tasks}().await())
+    World.new(heap, Weather.USUAL).run(async || job{Tasks}().await())?
 }
 
 @cases(100)
@@ -177,7 +177,6 @@ test "those that wait are served in the order they came" fn{Random, Tasks}(heap:
             assert(first == Ok(2))
             assert(others.left == if *is_stopped { Err(.Stopped) } else { Ok(1) })
             assert(others.right == if *is_stopped { Ok(1) } else { Ok(0) })
-            Ok(())
         })?
     }
 }
@@ -198,7 +197,7 @@ test "what a wait changes may be what another waits for" fn{Random, Tasks}(heap:
                         return None
                     }
                     *count = 7
-                    Some(())
+                    return Some(())
                 }).await(),
                 async || {
                     sleep(1).await()
@@ -210,7 +209,6 @@ test "what a wait changes may be what another waits for" fn{Random, Tasks}(heap:
         assert(left.right == Ok(()))
         assert(right == Ok(()))
         assert(count.lock(|count| *count) == 7)
-        Ok(())
     })?
 }
 
@@ -221,7 +219,7 @@ test "who waits is asked by a change and not by a look" fn{Random, Tasks}(heap: 
         let both = Tasks.join(
             async || count.wait(|count| {
                 asked.add(1).drop()
-                is_seven(count)
+                return is_seven(count)
             }).await(),
             async || {
                 sleep(1).await()
@@ -235,7 +233,6 @@ test "who waits is asked by a change and not by a look" fn{Random, Tasks}(heap: 
             },
         ).await()
         assert(both.left == Ok(()))
-        Ok(())
     })?
 }
 
@@ -255,7 +252,7 @@ impl Taken {
 @when(test)
 fn taken_of(of: &Monitor<u32>, count: &mut u32) -> Option<Taken> from of {
     let _ = take_one(count)?
-    Some(Taken(of:))
+    return Some(Taken(of:))
 }
 
 test "what must be closed comes out of a wait and of a lock" async fn{Tasks}() {
@@ -310,7 +307,6 @@ test "a wait whose time is up is told from one that is stopped" fn{Random, Tasks
         ).await()
         assert(both.left.left == Err(.Stopped))
         assert(both.left.right == Err(.Stopped))
-        Ok(())
     })?
 }
 

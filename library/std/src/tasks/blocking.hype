@@ -173,7 +173,7 @@ impl Pool {
         request: *mut Request,
         thread: Option<*mut PoolThread>,
     ) -> Option<*mut Request> {
-        self.state.lock(|state| unsafe {
+        return self.state.lock(|state| unsafe {
             if (*request).bell.task is Some(_) {
                 (*request).bell.ring(.Other)
             } else if (*request).block is Some(block) {

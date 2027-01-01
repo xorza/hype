@@ -13,7 +13,7 @@ impl Request {
         for word in words.move() {
             arguments.push(word)?
         }
-        Ok(Request(operation:, heap:, arguments: arguments.move()))
+        return Request(operation:, heap:, arguments: arguments.move())
     }
 
     pub fn name(self: &Self, at: usize) -> &Str {
@@ -40,6 +40,6 @@ impl Request {
         }
         mut array = Array<u8, N>.filled(0)
         array.as_mut_slice().copy_from(&bytes)
-        Some(array)
+        return Some(array)
     }
 }

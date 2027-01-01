@@ -53,7 +53,7 @@ impl List {
             .Char('c') if has_ctrl => return Some(.Left),
             _ => { },
         }
-        None
+        return None
     }
 
     // Has the one that is picked be seen in a window of so many rows.
@@ -69,20 +69,20 @@ impl List {
 
 async fn main{Env, Out, Screens, Terminal}(heap: Heap) -> Result<u8, IoError> {
     let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return Ok(stop.tell{Out, Terminal}(heap)?)
+        return stop.tell{Out, Terminal}(heap)?
     }
     let choices = asked.choices.as_slice()
     if choices.is_empty() {
-        return Ok(LEFT)
+        return LEFT
     }
     mut list = List.new(choices.len())
     let done = pick(heap, choices, &mut list).await()?
-    match done {
+    return match done {
         .Picked => {
             Out.print(&choices[list.at])
-            Ok(0)
+            0
         },
-        .Left => Ok(LEFT),
+        .Left => LEFT,
     }
 }
 
@@ -93,7 +93,7 @@ async fn pick{Out, Screens, Terminal}(
 ) -> Result<Done, IoError> {
     mut screen = Screens.open(heap, ScreenOptions(is_full: true)) catch why {
         Out.print_error("pick: ${why}")
-        return Ok(.Left)
+        return .Left
     }
     defer screen.move().close{Screens}()
     let paint = Terminal.paint(.Error)
@@ -104,12 +104,12 @@ async fn pick{Out, Screens, Terminal}(
         }
         list.fit(size.rows)
         draw(heap, choices, list, size, &paint)?
-        let event = screen.next{Screens}().await() catch _ { return Ok(.Left) }
+        let event = screen.next{Screens}().await() catch _ { return .Left }
         match event {
             .Pressed(key:, held:) => if list.press(key, held.has_ctrl) is Some(done) {
-                return Ok(done.move())
+                return done.move()
             },
-            .Ended => return Ok(.Left),
+            .Ended => return .Left,
             // It is drawn anew, by the size there is.
             .Resized(_) | .Pasted(_) => { },
         }
@@ -137,7 +137,7 @@ fn draw{Out}(
             text.append("  ${choice}${end}")?
         }
     }
-    Out.write_error(text.as_str().as_bytes())
+    Out.write_error(text.as_str().as_bytes())?
 }
 
 // As much of the text as `columns` cells show.
@@ -151,7 +151,7 @@ fn start_of(heap: Heap, text: &Str, columns: usize) -> Result<String, OutOfMemor
         }
         start.append(c)?
     }
-    Ok(start.move())
+    return start.move()
 }
 
 test "a word is cut where the window ends" fn(heap: Heap) {

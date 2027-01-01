@@ -15,7 +15,7 @@ impl Processes for SystemProcesses {
             let input = match command.streams {
                 .Shared => {
                     let started = children.start_child(command, None)?
-                    return Ok(ChildFiles(process: started.process, end: started.end))
+                    return ChildFiles(process: started.process, end: started.end)
                 },
                 .Read(input) => {
                     if input.len() > INPUT_BYTES_MAX {
@@ -35,14 +35,12 @@ impl Processes for SystemProcesses {
                 },
             }
             defer files.close(error.to)
-            match children.start_child(command, Some([input, output.to, error.to])) {
-                Ok(started) => Ok(
-                    ChildFiles(
-                        process: started.process,
-                        end: started.end,
-                        output: Some(output.from),
-                        error: Some(error.from),
-                    ),
+            return match children.start_child(command, Some([input, output.to, error.to])) {
+                Ok(started) => ChildFiles(
+                    process: started.process,
+                    end: started.end,
+                    output: Some(output.from),
+                    error: Some(error.from),
                 ),
                 Err(why) => {
                     files.close(output.from)
@@ -60,18 +58,18 @@ impl Processes for SystemProcesses {
         until: Option<Instant>,
     ) -> Result<ChildRead, IoError> {
         assert(into.len() > 0)
-        unsafe {
+        return unsafe {
             loop {
                 mut left_ns: Option<i64> = None
                 if until is Some(until) {
                     let left = until.ns - clock.now_ns()
                     if left <= 0 {
-                        return Ok(.Late)
+                        return .Late
                     }
                     left_ns = Some(left)
                 }
                 if child.rest is Some(rest) {
-                    return read_rest(child, rest, into)
+                    return read_rest(child, rest, into)?
                 }
                 let ready = children.wait_ready(child, left_ns)?
                 if ready.is_ended {
@@ -82,14 +80,14 @@ impl Processes for SystemProcesses {
                 } else if ready.is_output && child.output is Some(output) {
                     let count = children.read_pipe(output, into)?
                     if count > 0 {
-                        return Ok(.Output(count))
+                        return .Output(count)
                     }
                     files.close(output)
                     child.output = None
                 } else if ready.is_error && child.error is Some(error) {
                     let count = children.read_pipe(error, into)?
                     if count > 0 {
-                        return Ok(.Error(count))
+                        return .Error(count)
                     }
                     files.close(error)
                     child.error = None
@@ -100,11 +98,11 @@ impl Processes for SystemProcesses {
 
     fn wait(self: &Self, child: ChildFiles) -> Result<Ended, IoError> {
         close_all(&child)
-        unsafe { children.wait_child(child.process) }
+        return unsafe { children.wait_child(child.process)? }
     }
 
     fn kill(self: &Self, child: &ChildFiles) -> Result<(), IoError> {
-        unsafe { children.kill_child(child.process) }
+        unsafe { children.kill_child(child.process)? }
     }
 }
 
@@ -116,23 +114,23 @@ fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result<Chil
         // They are in the pipe, and nobody else reads it.
         assert(count > 0)
         child.rest = Some(Rest(output: rest.output - count, error: rest.error))
-        return Ok(.Output(count))
+        return .Output(count)
     }
     if rest.error > 0 && child.error is Some(error) {
         let wanted = min(rest.error, into.len())
         let count = unsafe { children.read_pipe(error, &mut into[..wanted]) }?
         assert(count > 0)
         child.rest = Some(Rest(output: 0, error: rest.error - count))
-        return Ok(.Error(count))
+        return .Error(count)
     }
-    Ok(.Ended)
+    return .Ended
 }
 
 /// How many bytes a pipe holds: none where it was closed.
 fn left_in(file: Option<i32>) -> Result<usize, IoError> {
-    match file {
-        Some(file) => unsafe { children.unread(file) },
-        None => Ok(0),
+    return match file {
+        Some(file) => unsafe { children.unread(file)? },
+        None => 0,
     }
 }
 

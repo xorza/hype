@@ -53,13 +53,13 @@ impl TestProgram {
             let name = program.symbols.intern("other")?
             program.add_dependency(package, name, other)?
         }
-        Ok(program.move())
+        return program.move()
     }
 
     pub fn checked(self: &Self, heap: Heap) -> Result<Program, OutOfMemory> {
         mut program = self.read(heap)?
         check(&mut program)?
-        Ok(program.move())
+        return program.move()
     }
 }
 

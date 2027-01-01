@@ -63,14 +63,13 @@ impl Steps {
         stage: Stage,
     ) -> Result<(), OutOfMemory> {
         if self.verify == .Skip {
-            return Ok(())
+            return
         }
         if self.fault(instance, leaves, function, stage) is Err(fault) {
             mut text = String.new(self.heap)
             dump(self.program, instance, function, &mut text)?
             panic("after `${step}` this is not well formed: ${fault}\n${text}")
         }
-        Ok(())
     }
 
     fn fault(
@@ -81,7 +80,7 @@ impl Steps {
         stage: Stage,
     ) -> Result<(), Fault> {
         verify(self.heap, function, stage)?
-        check_signatures(self.heap, self.program, leaves, instance, function)
+        check_signatures(self.heap, self.program, leaves, instance, function)?
     }
 }
 
@@ -133,7 +132,7 @@ impl Functions {
         inlining.run(&mut workers)?
 
         let (functions:, places:) = inlining.move().into_functions()?
-        Ok(finish_reached(steps, &mut workers, entry, functions.move(), &places)?)
+        return finish_reached(steps, &mut workers, entry, functions.move(), &places)?
     }
 
     /// Appends as text what the program starts at and each function [of the program](Program.is_of_program) that one of them
@@ -156,14 +155,13 @@ impl Functions {
                 dump(program, *instance, function, out)?
             }
         }
-        Ok(())
     }
 }
 
 /// What each thread makes functions with.
 fn workers(steps: Steps) -> Result<Vec<Worker>, OutOfMemory> {
     let Steps(heap:, program:, ..) = steps
-    (0..WORKERS_MAX)
+    return (0..WORKERS_MAX)
         .map(
             |_| Worker(
                 builder: Builder.new(heap),
@@ -179,7 +177,7 @@ fn workers(steps: Steps) -> Result<Vec<Worker>, OutOfMemory> {
                 error: None,
             ),
         )
-        .collect(heap)
+        .collect(heap)?
 }
 
 /// Builds each function a program reaches, by their places.
@@ -203,7 +201,7 @@ fn build_all{Threads}(
         // Those that the threads call are of libraries too.
         check_imports(steps, &functions)?
     }
-    Ok(functions.move())
+    return functions.move()
 }
 
 fn calls_library(program: &Program, function: &Function) -> bool {
@@ -213,7 +211,7 @@ fn calls_library(program: &Program, function: &Function) -> bool {
 /// What an instruction needs of a library: the function it calls, or the variable it has the address
 /// of.
 fn imported(program: &Program, op: Op) -> Option<DefId> {
-    match op {
+    return match op {
         .Call(callee: .Extern(callee), ..) if program.is_extern(callee) =>
             Some(program.instances[callee].def),
         .Name(.Import(def)) => Some(def),
@@ -245,7 +243,6 @@ fn check_imports(steps: Steps, functions: &[Function]) -> Result<(), Unbuilt> {
             files.insert(file, other)?
         }
     }
-    Ok(())
 }
 
 /// Puts the C library's threads in the place of the library's own: what loads a library needs them, and
@@ -276,7 +273,6 @@ fn link_threads(
             steps.hold("link threads", reached.list[nth], leaves, function, .Finished)?
         }
     }
-    Ok(())
 }
 
 /// Builds each function reached that `functions` has not yet, and those it reaches.
@@ -295,9 +291,9 @@ fn build_reached{Threads}(
         let ready = &*forms
         let made = by_all(heap, workers, round.len(), |worker, nth| {
             if ready.get(round[nth]) is Some(form) {
-                return Ok(Some(form.fitted(heap)?))
+                return Some(form.fitted(heap)?)
             }
-            match worker.builder.build(steps.runtime, round[nth], &mut worker.work) {
+            return match worker.builder.build(steps.runtime, round[nth], &mut worker.work) {
                 Ok(_) => {
                     steps.hold(
                         "build",
@@ -307,13 +303,13 @@ fn build_reached{Threads}(
                         .Finished,
                     )?
                     simplify(steps, worker, round[nth])?
-                    Ok(Some(worker.work.fitted(heap)?))
+                    Some(worker.work.fitted(heap)?)
                 },
                 Err(error) => {
                     if worker.error is None {
                         worker.error = Some((nth:, error:))
                     }
-                    Ok(None)
+                    None
                 },
             }
         })?
@@ -340,7 +336,6 @@ fn build_reached{Threads}(
             reached.function(&functions[nth])?
         }
     }
-    Ok(())
 }
 
 /// Runs `make` for each of `count` numbers by several threads, each number once, and gives what each
@@ -363,9 +358,8 @@ fn by_all{Threads}(
                 worker.made.push((nth:, function: function.move()))?
             }
         }
-        Ok(())
     })?
-    gather(heap, workers, count)
+    return gather(heap, workers, count)?
 }
 
 fn workers_for(count: usize) -> usize {
@@ -385,7 +379,7 @@ fn gather(
             functions[nth] = Some(function.move())
         }
     }
-    Ok(functions.move())
+    return functions.move()
 }
 
 /// Makes the function that a thread works on simple.
@@ -399,13 +393,13 @@ fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId) -> Result<(
             steps.hold("thread", instance, &mut worker.builder.leaves, function, .Between)?
         } else if !has_more {
             if !worker.searcher.join(function)? {
-                return Ok(())
+                return
             }
             steps.hold("join", instance, &mut worker.builder.leaves, function, .Between)?
         }
     }
     worker.rewriter.rewrite(function)?.drop()
-    steps.hold("rewrite", instance, &mut worker.builder.leaves, function, .Finished)
+    steps.hold("rewrite", instance, &mut worker.builder.leaves, function, .Finished)?
 }
 
 /// Does what comes last to each function that `entry` still reaches, by several threads: what every call was put
@@ -436,7 +430,6 @@ fn finish_reached{Threads}(
             finish(steps, worker, reached.list[*nth], function)?
         }
         worker.made = made.move()
-        Ok(())
     })?
     mut finished = Functions(list: Map.new(heap), calls_library: false)
     for (at: nth, item: function) in gather(heap, workers, count)?.into_iter().enumerate() {
@@ -444,7 +437,7 @@ fn finish_reached{Threads}(
         finished.calls_library = finished.calls_library || calls_library(program, &function)
         finished.list.insert(reached.list[nth], function.move())?
     }
-    Ok(finished.move())
+    return finished.move()
 }
 
 /// What is done to a function that is final, in this order.
@@ -492,7 +485,6 @@ fn finish(
     if worker.sharer.share(steps.heap, function)? {
         steps.hold("share", instance, &mut worker.builder.leaves, function, .Finished)?
     }
-    Ok(())
 }
 
 /// What puts into each function what it calls.
@@ -523,8 +515,7 @@ impl Inlining {
                 }
                 self.make(worker, order[nth])?
             }
-            Ok(())
-        })
+        })?
     }
 
     /// Each function with what it calls in it, by its place.
@@ -540,7 +531,7 @@ impl Inlining {
                 functions[nth] = function.move()
             }
         }
-        Ok((functions: functions.move(), places: places.move()))
+        return (functions: functions.move(), places: places.move())
     }
 
     /// Has the function at `place` be made, and first those that go into it. Another thread took each of these before, as they stand before it
@@ -548,7 +539,7 @@ impl Inlining {
     fn make(self: &Self, worker: &mut Worker, place: usize) -> Result<(), OutOfMemory> {
         let made = &self.finished.made[place]
         if made.get() is Some(Ok(_)) {
-            return Ok(())
+            return
         }
         for callee in self.calls.of(place) {
             if self.finished.going[*callee] != .Apart {
@@ -556,7 +547,7 @@ impl Inlining {
             }
         }
         match made.get_or_make(|| self.made(worker, place)) {
-            Ok(_) => Ok(()),
+            Ok(_) => { },
             Err(error) => fail *error,
         }
     }
@@ -580,9 +571,9 @@ impl Inlining {
             simplify(self.steps, worker, instance)?
         }
         if is_changed {
-            Ok(Made(facts: Facts.of(&worker.work), function: Some(worker.work.fitted(heap)?)))
+            return Made(facts: Facts.of(&worker.work), function: Some(worker.work.fitted(heap)?))
         } else {
-            Ok(Made(facts: Facts.of(first), function: None))
+            return Made(facts: Facts.of(first), function: None)
         }
     }
 }
@@ -603,7 +594,7 @@ fn calls_of(heap: Heap, reached: &Reached, functions: &[Function]) -> Result<Cal
             }
         }
     }
-    Ok(calls.move())
+    return calls.move()
 }
 
 /// How each function may go into its callers.
@@ -642,7 +633,7 @@ fn going_of(
             ),
         )
         .collect(heap)?
-    Ok(going.move())
+    return going.move()
 }
 
 /// The functions reached, in the order they were first named, and the place of each among them.
@@ -669,7 +660,7 @@ impl Reached {
             reached.meet(lock)?
         }
         reached.root_count = reached.list.len()
-        Ok(reached.move())
+        return reached.move()
     }
 
     fn meet(self: &mut Self, instance: InstanceId) -> Result<(), OutOfMemory> {
@@ -677,7 +668,6 @@ impl Reached {
             self.places.insert(instance, self.list.len())?
             self.list.push(instance)?
         }
-        Ok(())
     }
 
     fn place(self: &Self, instance: InstanceId) -> usize {
@@ -691,7 +681,6 @@ impl Reached {
                 self.meet(instance)?
             }
         }
-        Ok(())
     }
 }
 
@@ -707,7 +696,7 @@ impl Iterator for NamedFunctions {
         }
         let first = self.slots.first() else { return None }
         self.slots = &self.slots[1..]
-        Some(*first)
+        return Some(*first)
     }
 }
 

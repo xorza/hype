@@ -26,12 +26,10 @@ impl<A: Alloc> Shaped for Page<A> { }
 fn page_on<A: Alloc>(alloc: A) -> Result<Page<A>, OutOfMemory> {
     mut by_name = OrderedMap<String<A>, bool>.new(alloc)
     by_name.insert(String.from(alloc, "a")?, true)?
-    Ok(
-        Page(
-            title: String.from(alloc, "one")?,
-            counts: Vec.from(alloc, [1, 300])?,
-            by_name: by_name.move(),
-        ),
+    return Page(
+        title: String.from(alloc, "one")?,
+        counts: Vec.from(alloc, [1, 300])?,
+        by_name: by_name.move(),
     )
 }
 
@@ -66,6 +64,5 @@ test "a write that finds no memory says so, and gives back what it took" fn(heap
             let _: Vec<u8, &FailingAlloc> = packed.write(alloc, &pages, *lists)?
             let _: Vec<u8, &FailingAlloc> = saved.write(alloc, &pages, *lists)?
         }
-        Ok(())
     })
 }

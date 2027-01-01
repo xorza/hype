@@ -98,7 +98,7 @@ impl PublicKey {
         mut a_bytes = Array<u8, PUBLIC_KEY_SIZE>.filled(0)
         a_bytes.as_mut_slice().copy_from(bytes)
         // from_bytes checks that the point is on the curve.
-        Some(PublicKey(a: Point.from_bytes(&a_bytes)?, a_bytes:))
+        return Some(PublicKey(a: Point.from_bytes(&a_bytes)?, a_bytes:))
     }
 
     export fn as_bytes(self: &Self) -> &Array<u8, PUBLIC_KEY_SIZE> {

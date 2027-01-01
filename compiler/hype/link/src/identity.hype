@@ -25,7 +25,6 @@ pub fn identify{Threads}(
     let id = id_of(heap, executable, &debug.bytes)?
     executable[id_at..id_at + ID_LEN].copy_from(&id)
     debug.bytes[debug.id_at..debug.id_at + ID_LEN].copy_from(&id)
-    Ok(())
 }
 
 /// The start of a hash of the hashes of the files' pieces, as
@@ -45,10 +44,7 @@ fn id_of{Threads}(
             start = end
         }
     }
-    Threads.each(&mut pieces, |piece| {
-        piece.hash = xxh64.hash(piece.bytes)
-        Ok(())
-    })?
+    Threads.each(&mut pieces, |piece| { piece.hash = xxh64.hash(piece.bytes) })?
     mut hashes = Vec.filled(heap, 8 * pieces.len(), 0_u8)?
     for nth in 0..pieces.len() {
         usize.from(pieces[nth].hash).put_le(&mut hashes[8 * nth..])
@@ -59,7 +55,7 @@ fn id_of{Threads}(
     let variant = id[8]
     id[6] = version & 0x0f | 0x30
     id[8] = variant & 0x3f | 0x80
-    Ok(id)
+    return id
 }
 
 test "an id is of every byte of both files" fn{Threads}(heap: Heap) {

@@ -42,7 +42,7 @@ impl Brought {
                 all.push(one)?
             }
         }
-        Ok(all.move())
+        return all.move()
     }
 
     /// The remark that a `use` of one of them brings it into the file of `from`, where there are any.
@@ -53,7 +53,7 @@ impl Brought {
     ) -> Result<Option<Note>, OutOfMemory> {
         let all = self.entities(program.heap)?
         if all.is_empty() {
-            return Ok(None)
+            return None
         }
         mut message = String.new(program.heap)
         for nth in 0..all.len() {
@@ -62,7 +62,7 @@ impl Brought {
             message.append("${before}`use ${path}`")?
         }
         message.append(" brings it")?
-        Ok(Some(Note(message: message.move(), location: None)))
+        return Some(Note(message: message.move(), location: None))
     }
 }
 
@@ -85,7 +85,7 @@ fn modules_named(program: &Program, from: ModuleId) -> Result<Vec<ModuleId>, Out
             }
         }
     }
-    Ok(modules.move())
+    return modules.move()
 }
 
 /// Whether something is wrong by a name that `std` may have, in a program that was read without it.
@@ -103,9 +103,9 @@ export fn seeks_std(program: &Program) -> bool {
 /// What has the name at `at`, which nothing declares there: items, and modules where a dot stands after it.
 pub fn named(program: &Program, at: Location) -> Result<Brought, OutOfMemory> {
     mut found = Brought.new()
-    let from = program.sources.module_of(at.file) else { return Ok(found) }
+    let from = program.sources.module_of(at.file) else { return found }
     let file = &program.sources.files()[at.file]
-    let name = program.symbols.find(file.slice(at.span)) else { return Ok(found) }
+    let name = program.symbols.find(file.slice(at.span)) else { return found }
     let is_before_dot = file.text()[at.span.end()..].trim_start().starts_with('.')
     for module in &modules_named(program, from)? {
         let Module(path:, items:, ..) = &program.sources.modules[*module]
@@ -116,7 +116,7 @@ pub fn named(program: &Program, at: Location) -> Result<Brought, OutOfMemory> {
             found.add(.Def(*def))
         }
     }
-    Ok(found)
+    return found
 }
 
 /// The traits with a function `name` that the file of `from` does not name, and may.
@@ -138,7 +138,7 @@ pub fn traits_with(
             }
         }
     }
-    Ok(found.move())
+    return found.move()
 }
 
 fn is_seen(program: &Program, from: ModuleId, def: DefId) -> bool {

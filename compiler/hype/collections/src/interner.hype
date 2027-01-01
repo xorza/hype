@@ -66,7 +66,6 @@ impl IdTable {
         }
         self.place(Slot(hash: kept(hash), index_plus_one: u32.from(index) + 1))
         self.len += 1
-        Ok(())
     }
 
     fn grow(self: &mut Self, heap: Heap) -> Result<(), OutOfMemory> {
@@ -78,7 +77,6 @@ impl IdTable {
                 self.place(*slot)
             }
         }
-        Ok(())
     }
 
     fn place(self: &mut Self, slot: Slot) {
@@ -122,22 +120,22 @@ impl<T: Hash + Eq> Interner<T> {
 
     /// The id of a value interned, or `None` where it is not.
     export fn find(self: &Self, value: &T) -> Option<Id<T>> {
-        self.find_hashed(hash_of(value), value)
+        return self.find_hashed(hash_of(value), value)
     }
 
     fn find_hashed(self: &Self, hash: u64, value: &T) -> Option<Id<T>> {
         let index = self.index.find(hash, |index| self.rows[Id<T>.new(index)] == *value)?
-        Some(Id.new(index))
+        return Some(Id.new(index))
     }
 
     export fn intern(self: &mut Self, value: T) -> Result<Id<T>, OutOfMemory> {
         let hash = hash_of(&value)
         if self.find_hashed(hash, &value) is Some(id) {
-            return Ok(id)
+            return id
         }
         let id = self.rows.push(value.move())?
         self.index.insert(self.heap, hash, id.index())?
-        Ok(id)
+        return id
     }
 }
 
@@ -168,11 +166,11 @@ impl<T: Hash + Eq + Copy> SliceInterner<T> {
     export fn intern(self: &mut Self, slice: &[T]) -> Result<Id<[T]>, OutOfMemory> {
         let hash = hash_of(slice)
         if self.index.find(hash, |index| &self.slices[Id.new(index)] == slice) is Some(index) {
-            return Ok(Id.new(index))
+            return Id.new(index)
         }
         let id = self.slices.push(slice)?
         self.index.insert(self.heap, hash, id.index())?
-        Ok(id)
+        return id
     }
 
     /// The slices, each under its id.
@@ -205,25 +203,25 @@ impl StrInterner {
 
     /// The id of `text`, where it is interned.
     export fn find(self: &Self, text: &Str) -> Option<Id<Str>> {
-        self.find_hashed(hash_of(text), text)
+        return self.find_hashed(hash_of(text), text)
     }
 
     fn find_hashed(self: &Self, hash: u64, text: &Str) -> Option<Id<Str>> {
         let index = self.index.find(hash, |index| self.row(index) == text)?
-        Some(Id.new(index))
+        return Some(Id.new(index))
     }
 
     export fn intern(self: &mut Self, text: &Str) -> Result<Id<Str>, OutOfMemory> {
         let hash = hash_of(text)
         if self.find_hashed(hash, text) is Some(id) {
-            return Ok(id)
+            return id
         }
         let start = self.text.len()
         self.text.append(text)?
         let index = self.runs.len()
         self.runs.push(Run.new(start, self.text.len()))?
         self.index.insert(self.heap, hash, index)?
-        Ok(Id.new(index))
+        return Id.new(index)
     }
 
     fn row(self: &Self, index: usize) -> &Str {

@@ -11,7 +11,7 @@ src/main.hype:14:45: error: `Other` does not implement `Has`
 fn b() { let k: fn(&Other) -> Option<i32> = gives }
                                             ^^^^^
 src/main.hype:9:16: note: required by this bound
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:15:27: error: nothing here states the argument of `T`: a call states it in `< >`
 fn c() { let k: fn(i32) = free }
@@ -23,7 +23,7 @@ src/main.hype:18:44: error: `Of` of `Crate` is `i32`, and `u8` is stated
 fn f() { let k: fn(&Crate) -> Option<u8> = gives }
                                            ^^^^^
 src/main.hype:9:16: note: required by this bound
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:19:20: error: `Other` does not implement `Has`
 fn g(it: &Other) { some(it) }
@@ -35,13 +35,13 @@ src/main.hype:20:20: error: `Other` does not implement `Has`
 fn h(it: &Other) { gives(it).drop() }
                    ^^^^^^^^^
 src/main.hype:9:16: note: required by this bound
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:21:41: error: `Other` does not implement `Has`
 fn i(it: &Other) { let k: Option<i32> = gives(it) }
                                         ^^^^^^^^^
 src/main.hype:9:16: note: required by this bound
-fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { None }
+fn gives<T, B: Has<Of = T>>(it: &B) -> Option<T> { return None }
                ^^^^^^^^^^^
 src/main.hype:22:40: error: `Other` does not implement `Has`
 fn j(it: &Other) { let k = |x: &Other| some(x) }

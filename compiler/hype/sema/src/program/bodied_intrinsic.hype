@@ -22,7 +22,7 @@ export enum BodiedIntrinsic {
 
 impl BodiedIntrinsic {
     pub fn find(name: &Str) -> Option<Self> {
-        Some(match name {
+        return Some(match name {
             "mul_wide" => .MulWide,
             "swap_bytes" => .SwapBytes,
             "hidden_address" => .HiddenAddress,

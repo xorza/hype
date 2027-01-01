@@ -94,7 +94,7 @@ impl NewClass {
             // An address, in 8 bytes that begin at a multiple of 2 to the 3.
             let types = "^v\0".as_bytes().as_ptr()
             assert(class_addIvar(class, OWNER.as_bytes().as_ptr(), size_of<usize>(), 3, types))
-            Some(NewClass(class:))
+            return Some(NewClass(class:))
         }
     }
 
@@ -144,7 +144,7 @@ export unsafe fn set_owner(object: Id, owner: Option<*mut u8>) {
 export unsafe fn owner_of(object: Id) -> Option<*mut u8> {
     mut owner: Option<*mut u8> = None
     unsafe { object_getInstanceVariable(object, OWNER.as_bytes().as_ptr(), &mut owner) }.drop()
-    owner
+    return owner
 }
 
 /// The number of the method `name`, which a zero ends.

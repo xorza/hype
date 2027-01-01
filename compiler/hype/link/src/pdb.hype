@@ -88,7 +88,7 @@ pub fn write(heap: Heap, object: &Object, sections: &[Section]) -> Result<DebugF
     }
     assert(size - symbols_len <= size_max)
     let Streams(bytes:, starts:) = msf.write(heap, &streams)?
-    Ok(DebugFile(bytes: bytes.move(), id_at: starts[1] + ID_AT))
+    return DebugFile(bytes: bytes.move(), id_at: starts[1] + ID_AT)
 }
 
 /// An id for each function that stands in the place of a call, by its name.
@@ -102,7 +102,7 @@ fn function_ids(heap: Heap, object: &Object) -> Result<Records, OutOfMemory> {
         ids.put_name(object.text(inlinee.name).as_bytes())?
         ids.end()?.drop()
     }
-    Ok(ids.move())
+    return ids.move()
 }
 
 /// The most bytes that the streams have together, but for the module's symbols, where the calls and the variables are:

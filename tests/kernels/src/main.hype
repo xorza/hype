@@ -33,5 +33,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("bytes ${sum_of(&bytes(heap, hidden(1000))?)}")
     Out.print("flips ${flips_of(heap, hidden(6))?.checksum}")
     Out.print("found ${found(heap, hidden(100))?}")
-    Ok(())
 }

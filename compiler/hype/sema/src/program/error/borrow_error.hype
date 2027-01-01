@@ -262,7 +262,7 @@ impl BorrowError {
                 location: at,
             ),
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 
@@ -385,10 +385,10 @@ fn lent_place(program: &Program, lent: Lent) -> Result<String, OutOfMemory> {
     if lent.place is Some(place) {
         let text = text_at(program, place)
         if !text.contains('\n') {
-            return String.from(program.heap, "`${text}`")
+            return String.from(program.heap, "`${text}`")?
         }
     }
-    String.from(program.heap, "this value")
+    return String.from(program.heap, "this value")?
 }
 
 fn lent_as(lent: Lent) -> &Str {

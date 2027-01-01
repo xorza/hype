@@ -23,7 +23,7 @@ impl Bench {
         mut commands = Commands.new(self.device)?
         record(&mut commands)
         Gpu.submit(commands.move())?
-        Gpu.wait(self.device)
+        Gpu.wait(self.device)?
     }
 
     /// Whether what takes `feature` is checked, which each device does that has it.
@@ -40,7 +40,7 @@ impl Bench {
         len: usize,
         memory: Memory,
     ) -> Result<Buffer<T>, GpuError> {
-        Buffer.new(self.device, BufferOptions(label: "checked", len:, memory:))
+        return Buffer.new(self.device, BufferOptions(label: "checked", len:, memory:))?
     }
 
     /// The first `len` values that `buffer` holds, of a buffer that only the GPU reads.
@@ -54,7 +54,7 @@ impl Bench {
         self.run(|commands| commands.copy_buffer(buffer, 0, &copy, 0, len))?
         mut values = Vec.filled(self.heap, len, empty)?
         copy.read(0, &mut values)
-        Ok(values.move())
+        return values.move()
     }
 
     /// What `region` holds, as `len` values.
@@ -69,7 +69,7 @@ impl Bench {
         self.run(|commands| commands.read_texture(texture, region, &copy))?
         mut values = Vec.filled(self.heap, len, empty)?
         copy.read(0, &mut values)
-        Ok(values.move())
+        return values.move()
     }
 }
 

@@ -33,18 +33,16 @@ impl Client {
     pub fn read(heap: Heap, message: &Str) -> Result<Client, Failure> {
         let Started(capabilities: abilities) = params(heap, message)?
         let is_utf8 = abilities.offers_utf8() == Some(true)
-        Ok(
-            Client(
-                encoding: if is_utf8 { Encoding.Utf8 } else { Encoding.Utf16 },
-                has_related: abilities.has_related() == Some(true),
-                has_snippets: abilities.has_snippets() == Some(true),
-                has_versions: abilities.has_versions() == Some(true),
-                resolves_actions: abilities.resolves_actions() == Some(true),
-                prepares_renames: abilities.prepares_renames() == Some(true),
-                tells_files: abilities.tells_files() == Some(true),
-                redraws_colors: abilities.redraws_colors() == Some(true),
-                redraws_hints: abilities.redraws_hints() == Some(true),
-            ),
+        return Client(
+            encoding: if is_utf8 { Encoding.Utf8 } else { Encoding.Utf16 },
+            has_related: abilities.has_related() == Some(true),
+            has_snippets: abilities.has_snippets() == Some(true),
+            has_versions: abilities.has_versions() == Some(true),
+            resolves_actions: abilities.resolves_actions() == Some(true),
+            prepares_renames: abilities.prepares_renames() == Some(true),
+            tells_files: abilities.tells_files() == Some(true),
+            redraws_colors: abilities.redraws_colors() == Some(true),
+            redraws_hints: abilities.redraws_hints() == Some(true),
         )
     }
 }
@@ -126,22 +124,22 @@ impl Abilities {
     /// Whether the editor counts places in bytes too, which every one does in units of UTF-16.
     fn offers_utf8(self: &Self) -> Option<bool> {
         let encodings = self.general.as_ref()?.position_encodings.as_ref()?
-        Some(encodings.iter().any(|encoding| encoding.as_str() == "utf-8"))
+        return Some(encodings.iter().any(|encoding| encoding.as_str() == "utf-8"))
     }
 
     fn has_related(self: &Self) -> Option<bool> {
-        self.text_document.as_ref()?.publish_diagnostics.as_ref()?.related_information
+        return self.text_document.as_ref()?.publish_diagnostics.as_ref()?.related_information
     }
 
     fn has_snippets(self: &Self) -> Option<bool> {
         let completion = self.text_document.as_ref()?.completion.as_ref()?
-        completion.completion_item.as_ref()?.snippet_support
+        return completion.completion_item.as_ref()?.snippet_support
     }
 
     fn resolves_actions(self: &Self) -> Option<bool> {
         let action = self.text_document.as_ref()?.code_action.as_ref()?
         let resolved = &action.resolve_support.as_ref()?.properties
-        Some(
+        return Some(
             action.code_action_literal_support == .Here &&
                 action.data_support == Some(true) &&
                 resolved.iter().any(|one| one.as_str() == "edit"),
@@ -149,23 +147,23 @@ impl Abilities {
     }
 
     fn prepares_renames(self: &Self) -> Option<bool> {
-        self.text_document.as_ref()?.rename.as_ref()?.prepare_support
+        return self.text_document.as_ref()?.rename.as_ref()?.prepare_support
     }
 
     fn has_versions(self: &Self) -> Option<bool> {
-        self.workspace.as_ref()?.workspace_edit.as_ref()?.document_changes
+        return self.workspace.as_ref()?.workspace_edit.as_ref()?.document_changes
     }
 
     fn tells_files(self: &Self) -> Option<bool> {
-        self.workspace.as_ref()?.did_change_watched_files.as_ref()?.dynamic_registration
+        return self.workspace.as_ref()?.did_change_watched_files.as_ref()?.dynamic_registration
     }
 
     fn redraws_colors(self: &Self) -> Option<bool> {
-        self.workspace.as_ref()?.semantic_tokens.as_ref()?.refresh_support
+        return self.workspace.as_ref()?.semantic_tokens.as_ref()?.refresh_support
     }
 
     fn redraws_hints(self: &Self) -> Option<bool> {
-        self.workspace.as_ref()?.inlay_hint.as_ref()?.refresh_support
+        return self.workspace.as_ref()?.inlay_hint.as_ref()?.refresh_support
     }
 }
 

@@ -18,18 +18,18 @@ impl Reader {
 
     pub fn align(self: &mut Self, to: usize) -> Option<()> {
         self.at += (to - self.at % to) % to
-        if self.at <= self.bytes.len() { Some(()) } else { None }
+        return if self.at <= self.bytes.len() { Some(()) } else { None }
     }
 
     pub fn byte(self: &mut Self) -> Option<u8> {
         let value = *self.bytes.get(self.at)?
         self.at += 1
-        Some(value)
+        return Some(value)
     }
 
     pub fn number(self: &mut Self) -> Option<u32> {
         self.align(4)?
-        Some(u32.from_le(self.take(4)?))
+        return Some(u32.from_le(self.take(4)?))
     }
 
     /// Of a text, a path or a list of bytes.
@@ -39,29 +39,29 @@ impl Reader {
         }
         let start = self.at
         self.at += len
-        Some(&self.bytes[start..self.at])
+        return Some(&self.bytes[start..self.at])
     }
 
     pub fn text(self: &mut Self) -> Option<&Str> from inner(self) {
         let len = usize.from(self.number()?)
-        self.ended_text(len)
+        return self.ended_text(len)
     }
 
     pub fn signature(self: &mut Self) -> Option<&Str> from inner(self) {
         let len = usize.from(self.byte()?)
-        self.ended_text(len)
+        return self.ended_text(len)
     }
 
     fn ended_text(self: &mut Self, len: usize) -> Option<&Str> from inner(self) {
         let text = Str.from_bytes(self.take(len)?)?
-        if self.byte()? == 0 { Some(text) } else { None }
+        return if self.byte()? == 0 { Some(text) } else { None }
     }
 
     /// Where a list ends that starts here, whose parts are each at a multiple of `align`.
     pub fn list(self: &mut Self, align: usize) -> Option<usize> {
         let len = usize.from(self.number()?)
         self.align(align)?
-        if len <= self.bytes.len() - self.at { Some(self.at + len) } else { None }
+        return if len <= self.bytes.len() - self.at { Some(self.at + len) } else { None }
     }
 
     pub fn is_before(self: &Self, end: usize) -> bool {
@@ -70,7 +70,7 @@ impl Reader {
 
     /// Goes past values of these types.
     pub fn skip(self: &mut Self, types: &Str) -> Option<()> {
-        self.skip_all(types.as_bytes(), 0)
+        return self.skip_all(types.as_bytes(), 0)
     }
 
     fn skip_all(self: &mut Self, types: &[u8], depth: usize) -> Option<()> {
@@ -80,7 +80,7 @@ impl Reader {
             self.skip_one(&types[..len], depth)?
             types = &types[len..]
         }
-        Some(())
+        return Some(())
     }
 
     fn skip_one(self: &mut Self, one: &[u8], depth: usize) -> Option<()> {
@@ -118,12 +118,12 @@ impl Reader {
             },
             _ => return None,
         }
-        Some(())
+        return Some(())
     }
 }
 
 fn align_of(type_: u8) -> Option<usize> {
-    match char.from(type_) {
+    return match char.from(type_) {
         'y' | 'g' | 'v' => Some(1),
         'n' | 'q' => Some(2),
         'b' | 'i' | 'u' | 'h' | 's' | 'o' | 'a' => Some(4),
@@ -147,7 +147,7 @@ fn len_of_first(types: &[u8], depth: usize) -> Option<usize> {
     while char.from(*types.get(at)?) != close {
         at += len_of_first(&types[at..], depth + 1)?
     }
-    Some(at + 1)
+    return Some(at + 1)
 }
 
 test "what is written is read, and every part of it that is cut is not" fn(heap: Heap) {

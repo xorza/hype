@@ -38,7 +38,7 @@ impl Unbuilt {
     export fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         let heap = program.heap
         let at = |def: DefId| Place.Span(program.def_location(def))
-        match *self {
+        return match *self {
             .OutOfMemory => fail OutOfMemory(),
             .NoSyscall(caller) => {
                 let system = if program.target.os == .Macos { "macOS" } else { "Windows" }
@@ -47,7 +47,7 @@ impl Unbuilt {
                     heap,
                     "`${instance_name(program, caller)}` makes a system call, which an executable for ${system} asks through its library",
                 )?
-                Ok(Diagnostic.error(heap, at(caller.def), message.move()))
+                Diagnostic.error(heap, at(caller.def), message.move())
             },
             .NoThreadEntry(caller) => {
                 let caller = program.instances[caller]
@@ -55,38 +55,32 @@ impl Unbuilt {
                     heap,
                     "`${instance_name(program, caller)}` asks for `thread_entry`, and Linux starts a thread by a system call that takes no function",
                 )?
-                Ok(Diagnostic.error(heap, at(caller.def), message.move()))
+                Diagnostic.error(heap, at(caller.def), message.move())
             },
             // What it lacks is written nowhere.
-            .NoRuntime(callee) => Ok(
-                Diagnostic.error(
+            .NoRuntime(callee) => Diagnostic.error(
+                heap,
+                .Nowhere,
+                String.from(
                     heap,
-                    .Nowhere,
-                    String.from(
-                        heap,
-                        "an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
-                    )?,
-                ),
+                    "an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
+                )?,
             ),
-            .NeedsStd(callee:, entry:) => Ok(
-                Diagnostic.error(
+            .NeedsStd(callee:, entry:) => Diagnostic.error(
+                heap,
+                at(entry),
+                String.from(
                     heap,
-                    at(entry),
-                    String.from(
-                        heap,
-                        "`${program.name(callee)}`, which `${program.name(entry)}` comes to call, is given by `std`, which no package of the program asks for: `dependencies: (std: Compiler)` in its manifest does",
-                    )?,
-                ),
+                    "`${program.name(callee)}`, which `${program.name(entry)}` comes to call, is given by `std`, which no package of the program asks for: `dependencies: (std: Compiler)` in its manifest does",
+                )?,
             ),
-            .NoExtern(callee) => Ok(
-                Diagnostic.error(
+            .NoExtern(callee) => Diagnostic.error(
+                heap,
+                at(callee),
+                String.from(
                     heap,
-                    at(callee),
-                    String.from(
-                        heap,
-                        "an external function names its library on Linux, as `extern \"libc.so.6\"`, and `${program.name(callee)}` names none",
-                    )?,
-                ),
+                    "an external function names its library on Linux, as `extern \"libc.so.6\"`, and `${program.name(callee)}` names none",
+                )?,
             ),
             .TwoLibraries(callee:, other:) => {
                 let message = String.from(
@@ -95,7 +89,7 @@ impl Unbuilt {
                 )?
                 mut error = Diagnostic.error(heap, at(callee), message.move())
                 error.notes.push(the_other(program, other)?)?
-                Ok(error.move())
+                error.move()
             },
             .OneFile(callee:, other:) => {
                 let message = String.from(
@@ -104,7 +98,7 @@ impl Unbuilt {
                 )?
                 mut error = Diagnostic.error(heap, at(callee), message.move())
                 error.notes.push(the_other(program, other)?)?
-                Ok(error.move())
+                error.move()
             },
         }
     }
@@ -115,10 +109,8 @@ fn library(program: &Program, def: DefId) -> &Str {
 }
 
 fn the_other(program: &Program, def: DefId) -> Result<Note, OutOfMemory> {
-    Ok(
-        Note(
-            message: String.from(program.heap, "the other is here")?,
-            location: Some(program.def_location(def)),
-        ),
+    return Note(
+        message: String.from(program.heap, "the other is here")?,
+        location: Some(program.def_location(def)),
     )
 }

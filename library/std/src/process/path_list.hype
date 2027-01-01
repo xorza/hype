@@ -11,7 +11,7 @@ use fs.tests.make_empty
 use process.find_program
 
 fn at(heap: Heap, folder: &String, inner: &Str) -> Result<String, OutOfMemory> {
-    path.join(heap, folder, inner)
+    return path.join(heap, folder, inner)?
 }
 
 test "a program is the first file of the name that may be run" fn{Fs}(heap: Heap) {

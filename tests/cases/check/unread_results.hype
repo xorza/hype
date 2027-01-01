@@ -5,7 +5,7 @@ Package(name: "corpus.unread_results")
 // binds it.
 struct Failed { }
 
-fn save(n: i32) -> Result<i32, Failed> { if n > 0 { Ok(n) } else { fail Failed() } }
+fn save(n: i32) -> Result<i32, Failed> { return if n > 0 { n } else { fail Failed() } }
 
 fn pair() -> (left: Result<i32, Failed>, right: Result<i32, Failed>) {
     (left: save(1), right: save(0))
@@ -46,7 +46,7 @@ fn read(given: Result<i32, Failed>) -> Result<i32, Failed> {
     // Another type may hold one, and this is no `Result`.
     let some = Some(save(1))
     let returned = save(1)
-    returned
+    return returned.move()?
 }
 
 // What is computed as the program is compiled loses one too, and so does a body that reflects.

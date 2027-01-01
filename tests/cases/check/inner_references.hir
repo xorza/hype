@@ -2,8 +2,9 @@ main.<&i64 as Lends>.lend(self: &i64) -> &i64
   Block: &i64
     value: Binding self: &i64
 main.<Refs<T> as Iterator>.next(self: &mut Refs<T>) -> Option<i32>
-  Block: Option<i32>
-    value: Variant None: Option<i32>
+  Block: Never
+    value: Return: Never
+      Variant None: Option<i32>
 main.forgotten() -> i64
   Block: i64
     Let a: i64

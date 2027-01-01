@@ -85,7 +85,6 @@ impl PadDevices {
                 self.add(app_kit, app_kit.object.item(list, nth), pads, events)?
             }
         }
-        Ok(())
     }
 
     /// Takes the controller that a notification tells of.
@@ -97,7 +96,6 @@ impl PadDevices {
         events: &mut EventQueue,
     ) -> Result<(), OutOfMemory> {
         unsafe { self.add(app_kit, get(note, &self.methods.object), pads, events)? }
-        Ok(())
     }
 
     pub unsafe fn go(self: &mut Self, note: Id, pads: &mut Pads, events: &mut EventQueue) {
@@ -121,13 +119,13 @@ impl PadDevices {
     ) -> Result<(), OutOfMemory> {
         // One that is there may be told of again.
         if self.open.iter().any(|it| it.controller.number == controller.number) {
-            return Ok(())
+            return
         }
         unsafe {
             let gamepad = get(controller, &self.methods.extendedGamepad)
             // A remote is a controller too.
             if gamepad.number == 0 {
-                return Ok(())
+                return
             }
             let name = app_kit.object.text(get(controller, &self.methods.vendorName))
             let reading = reading_of(&self.methods, gamepad)
@@ -140,7 +138,6 @@ impl PadDevices {
             (set.call)(gamepad, set.name, Some(block))
             self.open.push(Device(id:, controller:, gamepad:))?
         }
-        Ok(())
     }
 
     /// Where each stands now. While the program was not at the front it was told nothing.
@@ -152,7 +149,7 @@ impl PadDevices {
             let reading = unsafe { reading_of(&self.methods, device.gamepad) }
             readings.push((pad: device.id, reading:))?
         }
-        Ok(readings.move())
+        return readings.move()
     }
 
     unsafe fn read(self: &Self, gamepad: Id, pads: &mut Pads, events: &mut EventQueue) {

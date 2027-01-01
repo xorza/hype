@@ -33,7 +33,7 @@ fn negate(x: i64) -> i64 {
 }
 
 fn adder(heap: Heap, n: i64) -> Result<Box<fn(i64) -> i64>, OutOfMemory> {
-    Ok(Box.new(heap, move |x| x + n)?)
+    return Box.new(heap, move |x| x + n)?
 }
 
 fn same<T>(x: T) -> T {
@@ -110,5 +110,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${*boxed}")
 
     Out.print("${COUNTED} ${BY_NAME} ${CAPTURED}")
-    Ok(())
 }

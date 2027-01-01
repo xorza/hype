@@ -64,12 +64,12 @@ impl Sequences {
     local fn push(self: &mut Self, bytes: &[u8]) -> Result<(), OutOfMemory> {
         self.bytes.remove_range(0..self.at)
         self.at = 0
-        self.bytes.push_all(bytes)
+        self.bytes.push_all(bytes)?
     }
 
     /// Makes room for so many bytes to come.
     local fn make_room(self: &mut Self, count: usize) -> Result<(), OutOfMemory> {
-        self.bytes.reserve(count)
+        self.bytes.reserve(count)?
     }
 
     /// Whether it holds the start of what may be a key: an ESC is one by itself where nothing follows it soon.
@@ -81,17 +81,17 @@ impl Sequences {
     local fn next(self: &mut Self, is_all: bool) -> Result<Option<Event>, OutOfMemory> {
         loop {
             if self.pasted is Some(_) {
-                return self.next_pasted()
+                return self.next_pasted()?
             }
             if self.at == self.bytes.len() {
-                return Ok(None)
+                return None
             }
             if self.is_passing {
                 self.pass()
                 continue
             }
             match step(&self.bytes.as_slice()[self.at..], is_all) {
-                .More => return Ok(None),
+                .More => return None,
                 .Nothing(len) => self.at += len,
                 .TooLong(len) => {
                     self.is_passing = !is_all
@@ -99,7 +99,7 @@ impl Sequences {
                 },
                 .Pressed(len:, key:, held:) => {
                     self.at += len
-                    return Ok(Some(.Pressed(key:, held:)))
+                    return Some(.Pressed(key:, held:))
                 },
                 .Paste(len) => {
                     self.at += len
@@ -125,7 +125,7 @@ impl Sequences {
     }
 
     fn next_pasted(self: &mut Self) -> Result<Option<Event>, OutOfMemory> {
-        let paste = self.pasted.as_mut() else { return Ok(None) }
+        let paste = self.pasted.as_mut() else { return None }
         paste.bytes.push_all(&self.bytes.as_slice()[self.at..])?
         self.bytes.clear()
         self.at = 0
@@ -138,12 +138,12 @@ impl Sequences {
             let text = text_of(self.heap, &bytes[..end])?
             self.bytes.push_all(&bytes[end + PASTE_END.len()..])?
             self.pasted = None
-            return Ok(Some(.Pasted(text.move())))
+            return Some(.Pasted(text.move()))
         }
         if bytes.len() < PASTED_MAX + PASTE_END.len() {
             // It may have begun.
             paste.looked = bytes.len() - min(bytes.len(), PASTE_END.len() - 1)
-            return Ok(None)
+            return None
         }
         mut len = PASTED_MAX
         while bytes[len] & 0xc0 == 0x80 && len > PASTED_MAX - 3 {
@@ -155,7 +155,7 @@ impl Sequences {
         let text = text_of(self.heap, &bytes[..len])?
         paste.bytes.remove_range(0..len)
         paste.looked = 0
-        Ok(Some(.Pasted(text.move())))
+        return Some(.Pasted(text.move()))
     }
 }
 
@@ -176,7 +176,7 @@ fn text_of(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
             text.append("\n")?
         }
     }
-    Ok(text.move())
+    return text.move()
 }
 
 enum First {
@@ -359,11 +359,11 @@ impl Numbers {
                 _ => return None,
             }
         }
-        Some(Numbers(all: all.move()))
+        return Some(Numbers(all: all.move()))
     }
 
     fn get(self: &Self, nth: usize, part: usize) -> Option<u32> {
-        self.all[nth][part]
+        return self.all[nth][part]
     }
 
     /// What is held, the second number: 1 and a bit for each.
@@ -406,11 +406,11 @@ fn key_of_sequence(last: u8, numbers: &Numbers) -> Option<(key: Key, held: Modif
         // Any other has a 1, or nothing where nothing is held. `R` with more tells where the cursor is.
         letter => if first is None | Some(1) { key_of_letter(letter)? } else { return None },
     }
-    Some((key:, held:))
+    return Some((key:, held:))
 }
 
 fn key_of_letter(letter: u8) -> Option<Key> {
-    Some(match letter {
+    return Some(match letter {
         0x41 => .Up,
         0x42 => .Down,
         0x43 => .Right,
@@ -425,7 +425,7 @@ fn key_of_letter(letter: u8) -> Option<Key> {
 
 fn key_of_number(number: u32) -> Option<Key> {
     let function = |before: u32| Key.F(u8.wrapping_from(number - before))
-    Some(match number {
+    return Some(match number {
         1 | 7 => .Home,
         2 => .Insert,
         3 => .Delete,
@@ -507,10 +507,10 @@ fn key_of_code(
     if key is .Char(_) {
         held.has_shift = false
     }
-    Some((key:, held:))
+    return Some((key:, held:))
 }
 
 fn character(code: u32) -> Option<char> {
     let is_one = code >= 0x20 && code <= 0x10_ffff && !(code >= 0xd800 && code <= 0xdfff)
-    is_one.then(|| char.from(code))
+    return is_one.then(|| char.from(code))
 }

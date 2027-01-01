@@ -53,7 +53,7 @@ impl End {
         if len > u64.from(to) || from != u64.from(to) - len {
             fail .Malformed(u64.from(at))
         }
-        Ok(End(from: usize.from(from), to:, count:))
+        return End(from: usize.from(from), to:, count:)
     }
 }
 
@@ -71,20 +71,20 @@ impl Ends {
         wide_len: usize,
     ) -> Result<u64, ArchiveError> {
         let here = number(self.bytes, self.at + narrow, len)
-        let from = self.wide else { return Ok(here) }
+        let from = self.wide else { return here }
         let there = number(self.bytes, from + wide, wide_len)
         let all = if len == 2 { ALL_OF_2 } else { ALL_OF_4 }
         if here != there && here != all {
             fail .Malformed(u64.from(self.at))
         }
-        Ok(there)
+        return there
     }
 }
 
 /// Where the wide end stands that the one at `at` has before it, or `None` where it has none.
 fn wide_end(bytes: &[u8], at: usize) -> Result<Option<usize>, ArchiveError> {
     if at < WIDE_PLACE_LEN || !is_at(bytes, at - WIDE_PLACE_LEN, WIDE_PLACE) {
-        return Ok(None)
+        return None
     }
     let place = at - WIDE_PLACE_LEN
     let from = number(bytes, place + 8, 8)
@@ -99,7 +99,7 @@ fn wide_end(bytes: &[u8], at: usize) -> Result<Option<usize>, ArchiveError> {
     if number(bytes, place + 4, 4) != 0 || number(bytes, place + 16, 4) != 1 {
         fail .Unsupported(.SeveralDisks)
     }
-    Ok(Some(from))
+    return Some(from)
 }
 
 fn reaches_end(bytes: &[u8], at: usize) -> bool {

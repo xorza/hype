@@ -50,7 +50,7 @@ impl Leaves {
     /// of another's.
     pub fn of(self: &mut Self, program: &Program, ty: TyId) -> Result<Option<Run>, OutOfMemory> {
         if self.found.get(&ty) is Some(found) {
-            return Ok(*found)
+            return *found
         }
         let start = self.list.len()
         let run = if self.add(program, ty, 0, start)? {
@@ -60,7 +60,7 @@ impl Leaves {
             None
         }
         self.found.insert(ty, run)?
-        Ok(run)
+        return run
     }
 
     /// How a value of the type goes to a function called so, or comes from it.
@@ -71,9 +71,9 @@ impl Leaves {
         way: Way,
         ty: TyId,
     ) -> Result<Passed, OutOfMemory> {
-        match linkage {
-            .Extern if repr(program, ty) == .Aggregate => self.passed_to_c(program, way, ty),
-            _ => self.passed_to_own(program, ty),
+        return match linkage {
+            .Extern if repr(program, ty) == .Aggregate => self.passed_to_c(program, way, ty)?,
+            _ => self.passed_to_own(program, ty)?,
         }
     }
 
@@ -84,7 +84,7 @@ impl Leaves {
         ty: TyId,
     ) -> Result<Passed, OutOfMemory> {
         if self.to_c.get(&ToC(ty:, way:)) is Some(found) {
-            return Ok(*found)
+            return *found
         }
         let start = self.list.len()
         let passed = if CRules.of(program.target).add_parts(program, ty, way, &mut self.list)? {
@@ -93,18 +93,18 @@ impl Leaves {
             Passed.ByAddress
         }
         self.to_c.insert(ToC(ty:, way:), passed)?
-        Ok(passed)
+        return passed
     }
 
     /// How a value of the type is passed to a function called as Hype's are. A closure's is by its address however small, as a
     /// function called through a table is given it where it is.
     fn passed_to_own(self: &mut Self, program: &Program, ty: TyId) -> Result<Passed, OutOfMemory> {
         if program.types[ty] is .Closure(..) {
-            return Ok(.ByAddress)
+            return .ByAddress
         }
-        match self.of(program, ty)? {
-            Some(run) if run.len() <= PASSED_MAX => Ok(.Apart(run)),
-            _ => Ok(.ByAddress),
+        return match self.of(program, ty)? {
+            Some(run) if run.len() <= PASSED_MAX => .Apart(run),
+            _ => .ByAddress,
         }
     }
 
@@ -121,25 +121,25 @@ impl Leaves {
             // One that is hidden is in a scalar of the variant that holds it.
             if tag(program, ty) is .Stated(ty: stated, offset: at) &&
                     !self.add_scalar(.Int(stated), offset + at, start)? {
-                return Ok(false)
+                return false
             }
             for variant in 0..variants_of(program, ty).len() {
                 for field in 0..variant_fields(program, ty, variant).len() {
                     let slot = variant_field_slot(program, ty, variant, field)
                     if !self.add(program, slot.ty, offset + slot.offset, start)? {
-                        return Ok(false)
+                        return false
                     }
                 }
             }
-            return Ok(true)
+            return true
         }
         if vectors(program, ty) is Some(vectors) {
             for nth in 0..vectors.count {
                 if !self.add_leaf(vectors.access, offset + vectors.offset(nth), start)? {
-                    return Ok(false)
+                    return false
                 }
             }
-            return Ok(true)
+            return true
         }
         let parts = match program.types[ty] {
             // An array of values of no bytes has no leaf, however long it is.
@@ -148,15 +148,15 @@ impl Leaves {
                 _ => 0,
             },
             .Adt(..) | .Tuple(..) | .Closure(..) => field_count(program, ty),
-            _ => return self.add_whole(program, ty, offset, start),
+            _ => return self.add_whole(program, ty, offset, start)?,
         }
         for part in 0..parts {
             let slot = field_slot(program, ty, part)
             if !self.add(program, slot.ty, offset + slot.offset, start)? {
-                return Ok(false)
+                return false
             }
         }
-        Ok(true)
+        return true
     }
 
     /// Adds the leaves of a value that has no parts.
@@ -167,12 +167,10 @@ impl Leaves {
         offset: u64,
         start: usize,
     ) -> Result<bool, OutOfMemory> {
-        match repr(program, ty) {
-            .Scalar(scalar) => self.add_scalar(scalar, offset, start),
-            .Pair(first:, second:) => Ok(
-                self.add_scalar(first, offset, start)? &&
-                    self.add_scalar(second, offset + PAIR_SECOND, start)?,
-            ),
+        return match repr(program, ty) {
+            .Scalar(scalar) => self.add_scalar(scalar, offset, start)?,
+            .Pair(first:, second:) => self.add_scalar(first, offset, start)? &&
+                self.add_scalar(second, offset + PAIR_SECOND, start)?,
             .Aggregate => panic("a value with parts is taken apart"),
         }
     }
@@ -183,9 +181,9 @@ impl Leaves {
         offset: u64,
         start: usize,
     ) -> Result<bool, OutOfMemory> {
-        match Access.of(scalar) {
-            Some(access) => self.add_leaf(access, offset, start),
-            None => Ok(true),
+        return match Access.of(scalar) {
+            Some(access) => self.add_leaf(access, offset, start)?,
+            None => true,
         }
     }
 
@@ -204,18 +202,18 @@ impl Leaves {
                 continue
             }
             if found.offset != offset || found.access.bytes() != access.bytes() {
-                return Ok(false)
+                return false
             }
             if found.access != access {
                 self.list[nth].access = Access.raw(access.bytes())
             }
-            return Ok(true)
+            return true
         }
         if self.list.len() - start == LEAVES_MAX {
-            return Ok(false)
+            return false
         }
         self.list.push(Leaf(offset:, access:))?
-        Ok(true)
+        return true
     }
 }
 
@@ -288,7 +286,7 @@ fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) -> Resul
             }
         }
         assert((leaves.passed_to_own(program, ty)? is .Apart(..)) == (held == .Apart))
-        return Ok(())
+        return
     }
     panic("the program has `${name}`")
 }

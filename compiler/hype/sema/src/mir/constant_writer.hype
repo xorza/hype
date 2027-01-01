@@ -25,22 +25,20 @@ local fn is_constant(
     expr: ExprId,
 ) -> Result<bool, OutOfMemory> {
     match hir.tables.exprs[expr] {
-        .Global(_) => return Ok(true),
+        .Global(_) => return true,
         // The run of one that waits lies in it, so each is a value of its own.
         .Struct(inits) if program.types[hir.tables.tys[expr]] is .Closure(ClosureTy(def:, ..)) =>
-            return Ok(
-                inits.is_empty() &&
-                    written_generic_count(program, def) == 0 &&
-                    !program.is_async(def),
-            ),
+            return inits.is_empty() &&
+                written_generic_count(program, def) == 0 &&
+                !program.is_async(def),
         _ => { },
     }
     let ty = hir.tables.tys[expr]
     if !is_concrete(program, ty) || !is_part_constant(program, hir, env, expr)? {
-        return Ok(false)
+        return false
     }
     fill(program, ty, &NO_BOUNDS)?
-    Ok(layout(program, ty) is Some(_))
+    return layout(program, ty) is Some(_)
 }
 
 /// [`is_constant`] of a part of a value.
@@ -51,33 +49,32 @@ fn is_part_constant(
     expr: ExprId,
 ) -> Result<bool, OutOfMemory> {
     let ty = hir.tables.tys[expr]
-    match hir.tables.exprs[expr] {
-        .Literal(value) => Ok(!(program.types.values[value] is .Param(..))),
-        .Global(_) => Ok(true),
-        .Ref(borrow: .Shared, place:) => Ok(
+    return match hir.tables.exprs[expr] {
+        .Literal(value) => !(program.types.values[value] is .Param(..)),
+        .Global(_) => true,
+        .Ref(borrow: .Shared, place:) =>
             is_copy(program, hir.tables.tys[place], env)? && is_constant(program, hir, env, place)?,
-        ),
         // An array as a slice of it: a `dyn` and a `fn` have a table, which is no data.
         .Unsize(array) => {
             let is_slice = match program.types[ty] {
                 .Ref(pointee:, ..) => program.types[pointee] is .Slice(..),
                 _ => false,
             }
-            Ok(is_slice && is_part_constant(program, hir, env, array)?)
+            is_slice && is_part_constant(program, hir, env, array)?
         },
         // A closure is a struct of what it captures.
         .Struct(inits) =>
-            Ok(!(program.types[ty] is .Closure(..)) && are_constant(program, hir, env, inits)?),
-        .Variant(inits:, ..) => are_constant(program, hir, env, inits),
+            !(program.types[ty] is .Closure(..)) && are_constant(program, hir, env, inits)?,
+        .Variant(inits:, ..) => are_constant(program, hir, env, inits)?,
         .ArrayOf(items) => {
             for item in hir.tables.lists.get(items) {
                 if !is_part_constant(program, hir, env, *item)? {
-                    return Ok(false)
+                    return false
                 }
             }
-            Ok(true)
+            true
         },
-        _ => Ok(false),
+        _ => false,
     }
 }
 
@@ -89,10 +86,10 @@ fn are_constant(
 ) -> Result<bool, OutOfMemory> {
     for init in items_of(&hir.tables.inits, inits) {
         if !is_part_constant(program, hir, env, init.value)? {
-            return Ok(false)
+            return false
         }
     }
-    Ok(true)
+    return true
 }
 
 /// The data that `expr`, which [`is_constant`], is: a binding's own, or new.
@@ -103,12 +100,12 @@ local fn constant_data(
 ) -> Result<GlobalId, OutOfMemory> {
     let ty = hir.tables.tys[expr]
     match hir.tables.exprs[expr] {
-        .Global(global) => return Ok(global),
+        .Global(global) => return global,
         .Struct(_) if program.types[ty] is .Closure(..) => {
             // It holds nothing, so its data is that of a `()`.
             let unit = program.types.intern(.Unit)?
             let value = Constant.zeroed(program.heap, 0)?
-            return program.data.push(None, unit, &value)
+            return program.data.push(None, unit, &value)?
         },
         _ => { },
     }
@@ -121,7 +118,7 @@ local fn constant_data(
     }
     // A struct's fields are written in the order they are set in.
     value.links.as_mut_slice().sort_by_key(|it| it.at)
-    program.data.push(None, ty, &value)
+    return program.data.push(None, ty, &value)?
 }
 
 impl ConstantWriter {
@@ -181,6 +178,5 @@ impl ConstantWriter {
             },
             _ => panic("it is a constant"),
         }
-        Ok(())
     }
 }

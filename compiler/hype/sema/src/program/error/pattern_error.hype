@@ -246,7 +246,7 @@ impl PatternError {
                 location: at,
             ),
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 
@@ -263,10 +263,10 @@ pub enum OrDiffers {
 
 /// The note of the enum whose variants may grow, which is what a pattern leaves out.
 fn grown(program: &Program, grows: Option<Location>) -> Result<Vec<Note>, OutOfMemory> {
-    let at = grows else { return Ok(Vec.new(program.heap)) }
-    note(
+    let at = grows else { return Vec.new(program.heap) }
+    return note(
         program,
         "this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`",
         at,
-    )
+    )?
 }

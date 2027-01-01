@@ -24,7 +24,7 @@ impl TextList {
         let size = pointers + bytes
         let block = unsafe { heap_alloc(size, align_of<*mut u8>()) } else { fail OutOfMemory() }
         let next = unsafe { block.add(pointers) }
-        Ok(TextList(start: block.cast(), count: 0, room:, next:, size:))
+        return TextList(start: block.cast(), count: 0, room:, next:, size:)
     }
 
     /// The arguments of a command, the program's name the first.
@@ -39,7 +39,7 @@ impl TextList {
             unsafe { list.push(&[*arg]) }
         }
         list.end()
-        Ok(list.move())
+        return list.move()
     }
 
     /// The environment a command's child gets: this program's, less what the command has a variable of
@@ -61,7 +61,7 @@ impl TextList {
             }
         }
         list.end()
-        Ok(list.move())
+        return list.move()
     }
 
     /// Adds a text, by its pieces, for which there is room and for a zero.

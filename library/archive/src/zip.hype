@@ -86,7 +86,7 @@ impl<A: Alloc> Zip<A> {
                 ),
             )?
         }
-        Ok(it.move())
+        return it.move()
     }
 
     /// In the order of its directory, and no name twice.
@@ -96,7 +96,7 @@ impl<A: Alloc> Zip<A> {
 
     /// Which of the entries has this name.
     export fn find(self: &Self, name: &Str) -> Option<usize> {
-        Some(*self.names.get(name)?)
+        return Some(*self.names.get(name)?)
     }
 
     /// What the entry `nth` holds, or where it leads if it is a link. An error where that is more than `bytes_max`: 1 KiB may give 1 MiB.
@@ -126,7 +126,7 @@ impl<A: Alloc> Zip<A> {
         if sum.finish() != listed.sum {
             fail .WrongChecksum
         }
-        Ok(unpacked.move())
+        return unpacked.move()
     }
 
     /// What `read` gives, piece by piece. Where one by zstd says that more than `window_max` of its last bytes have to be kept, it is an error.
@@ -138,6 +138,6 @@ impl<A: Alloc> Zip<A> {
     ) -> Result<ZipFile<B>, OutOfMemory> from inner(self) {
         let (listed:, data:) = self.files[nth]
         let packed = &self.bytes[data..data + usize.from(listed.packed_len)]
-        ZipFile.new(alloc, &listed, packed, data, window_max)
+        return ZipFile.new(alloc, &listed, packed, data, window_max)?
     }
 }

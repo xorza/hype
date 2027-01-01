@@ -32,7 +32,6 @@ fn boxed(heap: Heap) -> Result<(), OutOfMemory> {
     let told: Box<dyn Told> = Box.new(heap, Held(value: none))?
     told.told().drop()
     let _: Option<u16> = none
-    Ok(())
 }
 
 fn lent() {
@@ -45,7 +44,6 @@ fn lent() {
 
 fn never_stated(heap: Heap) -> Result<(), OutOfMemory> {
     let _: Box<dyn Told> = Box.new(heap, Held(value: None))?
-    Ok(())
 }
 
 fn main() { }

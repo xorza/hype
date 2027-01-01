@@ -139,7 +139,7 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
             end_unstarted(watched)
             fail .TooMany
         }
-        Ok(watched.address())
+        return watched.address()
     }
 }
 
@@ -164,7 +164,7 @@ unsafe fn stream_of(watched: *mut Watched, root: &Str) -> Option<usize> {
             0.0,
             FLAGS,
         )
-        (stream != 0).then(|| stream)
+        return (stream != 0).then(|| stream)
     }
 }
 
@@ -252,7 +252,7 @@ local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
         let watched = at(number)
         wait_outside(task, || unsafe {
             (*watched).told.lock(|told| unsafe { told.bell.look(task) })
-        }).await()
+        }).await()?
     }
 }
 
@@ -281,7 +281,7 @@ local unsafe fn take(
             told.is_lost = false
             told.bell.is_rung = false
             Ok(())
-        })
+        })?
     }
 }
 
@@ -336,7 +336,7 @@ fn kept_of(heap: Heap, below: Below, paths: &[&Str]) -> Result<String, OutOfMemo
             _ => ".",
         })?
     }
-    Ok(kept.move())
+    return kept.move()
 }
 
 test "of one file nothing below its folder is noted" fn(heap: Heap) {

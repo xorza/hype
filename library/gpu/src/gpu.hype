@@ -45,7 +45,7 @@ struct SystemGpu { }
 @default
 impl Gpu for SystemGpu {
     fn open(self: &Self, heap: Heap) -> Result<Device, GpuError> {
-        Device.open(heap)
+        return Device.open(heap)?
     }
 
     fn close(self: &Self, device: Device) {
@@ -57,11 +57,10 @@ impl Gpu for SystemGpu {
             panic("the commands draw to a frame, whose `present` submits them")
         }
         commands.move().submit(&FrameSync())?.drop()
-        Ok(())
     }
 
     fn wait(self: &Self, device: &Device) -> Result<(), GpuError> {
-        device.wait_idle()
+        device.wait_idle()?
     }
 
     fn new_swapchain(
@@ -70,15 +69,15 @@ impl Gpu for SystemGpu {
         window: Surface,
         range: ColorRange,
     ) -> Result<Swapchain, GpuError> {
-        Swapchain.open(device, window.move(), range)
+        return Swapchain.open(device, window.move(), range)?
     }
 
     fn next_frame(self: &Self, swapchain: &mut Swapchain, size: Pixels) -> Result<(), GpuError> {
-        swapchain.advance(size)
+        swapchain.advance(size)?
     }
 
     fn present(self: &Self, swapchain: &mut Swapchain, commands: Commands) -> Result<(), GpuError> {
-        swapchain.submit(commands.move())
+        swapchain.submit(commands.move())?
     }
 
     fn close_swapchain(self: &Self, swapchain: Swapchain) {

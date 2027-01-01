@@ -62,7 +62,7 @@ impl Ready {
             unsafe { self.move_ahead() }.drop()
         }
         self.ahead_count = 0
-        Some(Popped(task: unsafe { self.queue.pop() }?, is_moved:))
+        return Some(Popped(task: unsafe { self.queue.pop() }?, is_moved:))
     }
 }
 

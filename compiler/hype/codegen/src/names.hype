@@ -75,22 +75,22 @@ impl Names {
 
     fn name(self: &mut Self, name: Named) -> Result<Id<Named>, OutOfMemory> {
         self.list.push(name)?
-        Ok(Id<Named>.new(self.list.len() - 1))
+        return Id<Named>.new(self.list.len() - 1)
     }
 
     pub fn function(self: &mut Self, item: Item) -> Result<Id<Named>, OutOfMemory> {
-        self.name(.Function(item))
+        return self.name(.Function(item))?
     }
 
     /// What the program names itself.
     pub fn data(self: &mut Self, name: Name) -> Result<Id<Named>, OutOfMemory> {
-        self.name(match name {
+        return self.name(match name {
             .Function(instance) => .Function(.Instance(instance)),
             .ThreadEntry(runtime) => .Function(.ThreadEntry(runtime)),
             .FaultEntry(runtime) => .Function(.FaultEntry(runtime)),
             .SignalReturn => .Function(.SignalReturn),
             _ => .Data(name),
-        })
+        })?
     }
 
     /// The function or the variable of `library`, or of the system's where that is `None`, of the name C has it
@@ -110,18 +110,18 @@ impl Names {
             },
             None => None,
         }
-        self.name(.Import(name:, library:))
+        return self.name(.Import(name:, library:))?
     }
 
     pub fn moved(self: &mut Self) -> Result<Id<Named>, OutOfMemory> {
-        self.name(.Moved)
+        return self.name(.Moved)?
     }
 
     /// A line that no panic prints.
     pub fn text(self: &mut Self, line: &Str) -> Result<Id<Named>, OutOfMemory> {
         let start = self.text.len()
         self.text.append(line)?
-        self.name(.Text(Span.new(start, self.text.len())))
+        return self.name(.Text(Span.new(start, self.text.len())))?
     }
 
     /// The line a panic of a kind at a place prints.
@@ -136,6 +136,6 @@ impl Names {
         self.text.append("\n")?
         let line = Span.new(start, self.text.len())
         let key = LineKey(kind:, file: at.file, at: at.span.start())
-        self.name(.Line(key:, line:))
+        return self.name(.Line(key:, line:))?
     }
 }

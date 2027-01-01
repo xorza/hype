@@ -13,7 +13,7 @@ use std.out.Out
 struct Item { name: &Str, seen: Option<Id<Item>> }
 
 fn run(f: fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> {
-    f()
+    f()?
 }
 
 fn both<T>(a: &mut T, b: T, f: fn(&mut T, T)) {
@@ -32,7 +32,6 @@ fn captured{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     }
     add(2)
     Out.print(kept.len())
-    Ok(())
 }
 
 fn given{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -44,11 +43,10 @@ fn given{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut last = "none"
     both(&mut last, kept[0], |into, name| *into = name)
     Out.print(last)
-    Ok(())
 }
 
 fn gives(items: &[Item]) -> Option<&Str> {
-    items.first().map(|item| item.name)
+    return items.first().map(|item| item.name)
 }
 
 fn updated{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -69,7 +67,6 @@ fn updated{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     if imp is Some(imp) {
         Out.print(items[imp?].name)
     }
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -78,5 +75,5 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     if gives(&[Item(name: "first", seen: None)]) is Some(name) {
         Out.print(name)
     }
-    updated(heap)
+    updated(heap)?
 }

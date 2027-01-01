@@ -25,12 +25,12 @@ impl GivenEnv {
 
     /// Sets the variable `name`, in place of what it was. Whether two names are one is as the system has it.
     export fn set(self: &mut Self, name: &Str, value: &Str) -> Result<(), OutOfMemory> {
-        self.put(name, Some(value))
+        self.put(name, Some(value))?
     }
 
     /// Sets the variable `name` to what is not UTF-8, so that to ask for it is an error.
     export fn set_not_utf8(self: &mut Self, name: &Str) -> Result<(), OutOfMemory> {
-        self.put(name, None)
+        self.put(name, None)?
     }
 
     /// The arguments, the program's name the first.
@@ -40,12 +40,10 @@ impl GivenEnv {
             list.push(kept(self.heap, *arg)?)?
         }
         self.args = list.move().into_box()?.leak()
-        Ok(())
     }
 
     export fn set_executable(self: &mut Self, path: &Str) -> Result<(), OutOfMemory> {
         self.executable = Some(kept(self.heap, path)?)
-        Ok(())
     }
 
     /// None is empty or holds an `=`, as no system has such a name.
@@ -59,35 +57,35 @@ impl GivenEnv {
         for nth in 0..self.vars.len() {
             if program.is_same_variable(self.vars[nth].name.as_bytes(), name.as_bytes()) {
                 self.vars[nth].value = value
-                return Ok(())
+                return
             }
         }
-        self.vars.push(Var(name: kept(self.heap, name)?, value:))
+        self.vars.push(Var(name: kept(self.heap, name)?, value:))?
     }
 }
 
 impl Env for GivenEnv {
     fn args(self: &Self) -> Result<&[&Str], ArgsError> {
-        Ok(unsafe { slice.from_parts(self.args.as_ptr().cast(), self.args.len()) })
+        return unsafe { slice.from_parts(self.args.as_ptr().cast(), self.args.len()) }
     }
 
     fn var(self: &Self, name: &Str) -> Result<Option<&Str>, VarError> from static {
         for one in self.vars.iter() {
             if program.is_same_variable(one.name.as_bytes(), name.as_bytes()) {
                 let value: *Str = one.value?
-                return Ok(Some(unsafe { &*value }))
+                return Some(unsafe { &*value })
             }
         }
-        Ok(None)
+        return None
     }
 
     fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
-        Ok(String.from(heap, self.executable else { fail .NotFound })?)
+        return String.from(heap, self.executable else { fail .NotFound })?
     }
 }
 
 fn kept(heap: Heap, text: &Str) -> Result<&Str, OutOfMemory> from static {
-    Ok(String.from(heap, text)?.into_box()?.leak())
+    return String.from(heap, text)?.into_box()?.leak()
 }
 
 test "it has what it is given, and at first nothing" fn(heap: Heap) {

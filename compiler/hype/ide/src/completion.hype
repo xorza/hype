@@ -38,12 +38,12 @@ export comptime CURSOR_NAME: &Str = "name_under_the_cursor"
 impl AskedText {
     /// `None` where a number is written.
     export fn new(heap: Heap, text: &Str, cursor: usize) -> Result<Option<AskedText>, OutOfMemory> {
-        let word = word_at(text, cursor) else { return Ok(None) }
+        let word = word_at(text, cursor) else { return None }
         let asked = String.from(
             heap,
             "${&text[..word.start()]}${CURSOR_NAME}${&text[word.end()..]}",
         )?
-        Ok(Some(AskedText(text: asked.move(), word:, cursor:)))
+        return Some(AskedText(text: asked.move(), word:, cursor:))
     }
 }
 
@@ -61,7 +61,7 @@ pub fn word_at(text: &Str, cursor: usize) -> Option<Span> {
     if start < end && char.from(bytes[start]).is_ascii_digit() {
         return None
     }
-    Some(Span.new(start, end))
+    return Some(Span.new(start, end))
 }
 
 export struct Completion {
@@ -142,10 +142,10 @@ export fn completion(
     asked: &AskedText,
     text: &Str,
 ) -> Result<Option<Completion>, OutOfMemory> {
-    let slot = ((program.editor.as_ref() else { return Ok(None) }).cursor.as_ref() else {
-        return Ok(None)
-    }).slot.as_ref() else { return Ok(None) }
-    let module = program.sources.module_of(file) else { return Ok(None) }
+    let slot = ((program.editor.as_ref() else { return None }).cursor.as_ref() else {
+        return None
+    }).slot.as_ref() else { return None }
+    let module = program.sources.module_of(file) else { return None }
     let typed = &text[asked.word.start()..asked.cursor]
     let after = &text[asked.word.end()..]
     mut offers = Offers(
@@ -188,7 +188,7 @@ export fn completion(
         .Name(locals:, sense:) => offers.names(locals, *sense)?,
     }
     let is_incomplete = slot is .Name(..) && (typed.is_empty() || offers.is_cut)
-    Ok(Some(Completion(at: asked.word, items: offers.items.move(), is_incomplete:)))
+    return Some(Completion(at: asked.word, items: offers.items.move(), is_incomplete:))
 }
 
 /// An item of another module that a `use` may bring in, whose name has `len` letters.
@@ -231,7 +231,7 @@ impl Offers {
                 docs: String.new(heap),
                 used: None,
             ),
-        )
+        )?
     }
 
     /// The one added last.
@@ -244,7 +244,6 @@ impl Offers {
         let docs = docs_of(self.program.sources.ast(node.file).node(node.node))
         let docs = docs_text(self.program, node.file, docs)?
         self.last().docs = docs.move()
-        Ok(())
     }
 
     fn field(self: &mut Self, field: OfferedField, form: Form) -> Result<(), OutOfMemory> {
@@ -257,13 +256,12 @@ impl Offers {
         if field.node is Some(node) {
             self.document(node)?
         }
-        Ok(())
     }
 
     fn variants(self: &mut Self, def: DefId) -> Result<(), OutOfMemory> {
         let program = self.program
         if !(program.defs.enum_variants[def] is .Done(Ok(_))) {
-            return Ok(())
+            return
         }
         for variant in variants(program, def) {
             self.plain(program.text(variant.name), .Variant, .Near)?
@@ -274,14 +272,13 @@ impl Offers {
             self.declaration(node)?
             self.document(node)?
         }
-        Ok(())
     }
 
     fn function(self: &mut Self, function: OfferedFunction) -> Result<(), OutOfMemory> {
         if function.is_in_scope {
             self.item(function.def, .Module, .Call)?
             self.method(function)
-            return Ok(())
+            return
         }
         // It is called once its trait is brought in.
         let .Trait(trait_def) = self.program.defs[function.def].parent else {
@@ -290,12 +287,11 @@ impl Offers {
         // One whose name the module has for another thing cannot be.
         let module = &self.program.sources.modules[self.module]
         if !self.sees(trait_def) || module.declares(self.program.defs[trait_def].name) {
-            return Ok(())
+            return
         }
         if self.bring_in(function.def, trait_def)? {
             self.method(function)
         }
-        Ok(())
     }
 
     /// Has the one added last be the function of a type.
@@ -332,7 +328,7 @@ impl Offers {
         } else if ast.node(of.node) is .ComptimeLet(..) | .ExternLet(..) | .EffectSet(..) {
             self.declaration(node)?
         }
-        self.document(node)
+        self.document(node)?
     }
 
     /// Has the one added last be told by its declaration.
@@ -341,7 +337,7 @@ impl Offers {
         let text = program.sources.files()[node.file].text()
         mut detail = String.new(program.heap)
         declaration(program.heap, program.sources.ast(node.file), text, node.node, &mut detail)?
-        in_one_line(&detail, &mut self.last().detail)
+        in_one_line(&detail, &mut self.last().detail)?
     }
 
     /// Whether the module being completed names `def`.
@@ -363,7 +359,6 @@ impl Offers {
                 self.item(*def, rank, form)?
             }
         }
-        Ok(())
     }
 
     /// What a `use` may name after `path`, of the package `package`.
@@ -396,7 +391,6 @@ impl Offers {
                 }
             }
         }
-        Ok(())
     }
 
     /// What a name alone may stand for.
@@ -451,7 +445,7 @@ impl Offers {
             }
         }
         if self.typed.is_empty() {
-            return Ok(())
+            return
         }
         mut away = self.away(&seen, sense)?
         // Stable, so of those alike the package's own stay first.
@@ -461,7 +455,6 @@ impl Offers {
         for one in &away {
             self.bring_in(one.def, one.def)?.drop()
         }
-        Ok(())
     }
 
     fn may_be(self: &Self, def: DefId, sense: Sense) -> bool {
@@ -488,18 +481,18 @@ impl Offers {
                 }
             }
         }
-        Ok(away.move())
+        return away.move()
     }
 
     /// Offers `def` with the line that brings in `named`, by which it is reached, and gives whether a line may.
     fn bring_in(self: &mut Self, def: DefId, named: DefId) -> Result<bool, OutOfMemory> {
         let heap = self.program.heap
-        let lines = self.lines.as_ref() else { return Ok(false) }
-        let path = used_path(self.program, self.module, .Def(named))? else { return Ok(false) }
+        let lines = self.lines.as_ref() else { return false }
+        let path = used_path(self.program, self.module, .Def(named))? else { return false }
         let edit = lines.adding(heap, &[String.from(heap, path.as_str())?])?
         self.item(def, .Away, .Call)?
         self.last().used = Some(edit.move())
         self.last().from = Some(path.move())
-        Ok(true)
+        return true
     }
 }

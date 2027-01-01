@@ -16,7 +16,7 @@ struct Item { name: String, health: i32, holder: Option<Id<Item>> }
 struct Burning { seconds: i32 }
 
 fn item(heap: Heap, name: &Str, health: i32) -> Result<Item, OutOfMemory> {
-    Ok(Item(name: String.from(heap, name)?, health:, holder: None))
+    return Item(name: String.from(heap, name)?, health:, holder: None)
 }
 
 fn say{Out}(items: &SlotMap<Item>) {
@@ -42,7 +42,7 @@ fn fight{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let left: Option<Result<i32, OutOfMemory>> = items.update(orc, |item, others| {
         item.health -= others[sword].health
         others.add(self_made(heap, item)?)?.drop()
-        Ok(item.health)
+        return item.health
     })
     Out.print((left else Ok(0))?)
     items.keep(|_, item| item.health != 6 || item.name.len() > 3)
@@ -63,12 +63,11 @@ fn fight{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     for (value:, ..) in items.move() {
         Out.print(&value.name)
     }
-    Ok(())
 }
 
 /// What the item leaves behind.
 fn self_made(heap: Heap, of: &Item) -> Result<Item, OutOfMemory> {
-    Ok(Item(name: String.from(heap, "shadow of ${of.name}")?, health: 0, holder: None))
+    return Item(name: String.from(heap, "shadow of ${of.name}")?, health: 0, holder: None)
 }
 
 /// Past the ends of a few runs, on an arena, and values that take no byte.
@@ -91,10 +90,9 @@ fn many{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(marks.len())
     marks.clear()
     Out.print(marks.is_empty())
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     fight(heap)?
-    many(heap)
+    many(heap)?
 }

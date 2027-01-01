@@ -20,7 +20,7 @@ impl Packed {
         for line in self.lines {
             text.append(*line)?
         }
-        Ok(base64.read(heap, &text, .Standard) catch _ { panic("it is base64") })
+        return base64.read(heap, &text, .Standard) catch _ { panic("it is base64") }
     }
 }
 
@@ -45,7 +45,7 @@ pub fn fed(
         read += stepped.read
         if read == bytes.len() && (stepped.is_done || whole.len() == had) {
             if stepped.is_done {
-                return Ok(whole.move())
+                return whole.move()
             }
             fail .CutShort
         }
@@ -58,7 +58,7 @@ pub struct Stepped { read: usize, is_done: bool }
 
 pub fn taken(step: Step, whole: &mut Vec<u8>) -> Result<Stepped, OutOfMemory> {
     whole.push_all(step.bytes)?
-    Ok(Stepped(read: step.read, is_done: step.is_done))
+    return Stepped(read: step.read, is_done: step.is_done)
 }
 
 comptime BYTES_MAX = 1_000_000_usize
@@ -89,7 +89,7 @@ pub fn broken(
             _ => bytes[at] ^= 1 << byte % 8,
         }
     }
-    Ok(bytes.move())
+    return bytes.move()
 }
 
 /// Holds that pieces of `bytes`, of `sizes`, give what `unpack` makes of the whole, that an error stays, and that each packer takes what
@@ -160,5 +160,4 @@ pub fn hold(
         },
         Err(error) => assert(why == Some(*error)),
     }
-    Ok(())
 }

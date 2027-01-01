@@ -48,14 +48,14 @@ pub fn item_name(program: &Program, def: DefId) -> ItemName {
 
 /// The type whose `impl` block of its functions declares a function, where one does.
 pub fn owner(program: &Program, def: DefId) -> Option<Owner> {
-    Some(owner_ref(program, def)?.owner)
+    return Some(owner_ref(program, def)?.owner)
 }
 
 /// The type, as its header writes it, of the `impl` block of functions that declares a function,
 /// where one does.
 pub fn owner_ref(program: &Program, def: DefId) -> Option<OwnerRef> {
     let block = program.defs[def].parent.block()?
-    match program.defs.impls[block].of {
+    return match program.defs.impls[block].of {
         .Ty(target: .Done(Ok(target)), ..) => Some(target),
         .Trait(..) => None,
         .Ty(..) => panic("a function of a block for no type is not checked"),
@@ -65,7 +65,7 @@ pub fn owner_ref(program: &Program, def: DefId) -> Option<OwnerRef> {
 /// A trait with its arguments but `Self`, as a program writes it: `` `Mul<Vec2>` ``.
 local fn trait_name(program: &Program, trait_ref: TraitRef) -> Result<String, OutOfMemory> {
     let of = TraitName(program:, of: trait_ref, naming: .Name)
-    String.from(program.heap, "`${of}`")
+    return String.from(program.heap, "`${of}`")?
 }
 
 /// What an error says of a step on the way to a trait not met.
@@ -88,7 +88,7 @@ local fn step_note(program: &Program, step: Step) -> Result<Note, OutOfMemory> {
             location: program.def_location(effect_def),
         ),
     }
-    Ok(Note(message: message.move(), location: Some(location)))
+    return Note(message: message.move(), location: Some(location))
 }
 
 /// The type of the argument `nth` of `args`, which is a type's.
@@ -132,10 +132,10 @@ export fn push_named(
             facts.holds_error ||
             facts.holds_closure ||
             facts.node_count > SAID_MAX {
-        return Ok(false)
+        return false
     }
     push_defs(program, ty, out)?
-    Ok(true)
+    return true
 }
 
 fn push_defs(program: &Program, ty: TyId, out: &mut Vec<DefId>) -> Result<(), OutOfMemory> {
@@ -175,7 +175,6 @@ fn push_defs(program: &Program, ty: TyId, out: &mut Vec<DefId>) -> Result<(), Ou
             push_defs(program, field.ty, out)?
         },
     }
-    Ok(())
 }
 
 fn push_args_defs(
@@ -188,7 +187,6 @@ fn push_args_defs(
             push_defs(program, ty, out)?
         }
     }
-    Ok(())
 }
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
@@ -217,14 +215,14 @@ pub fn is_fmt(program: &Program, ty: TyId) -> bool {
 /// The type as a sentence names it: in backticks, or a literal's that nothing states by
 /// what the literal is.
 pub fn ty_phrase(program: &Program, ty: TyId) -> Result<String, OutOfMemory> {
-    match program.types[ty] {
+    return match program.types[ty] {
         .Infer(var) => String.from(program.heap, match var.kind {
             .Int => "an integer",
             .Float => "a float",
             .Any => "a type not known yet",
-        }),
-        .Closure(..) => String.from(program.heap, "a closure"),
-        _ => String.from(program.heap, "`${ty_name(program, ty)}`"),
+        })?,
+        .Closure(..) => String.from(program.heap, "a closure")?,
+        _ => String.from(program.heap, "`${ty_name(program, ty)}`")?,
     }
 }
 
@@ -260,7 +258,7 @@ pub fn test_kind(program: &Program, def: DefId) -> Option<TestKind> {
     if program.sources.modules[module].tests.get(&name) != Some(&def) {
         return None
     }
-    match program.sources.ast(program.def_file(def)).node(node) {
+    return match program.sources.ast(program.def_file(def)).node(node) {
         .Test(kind:, ..) => Some(kind),
         _ => None,
     }

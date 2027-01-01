@@ -8,7 +8,7 @@ pub struct Held<A: Alloc = Heap> { bytes: Vec<u8, A>, count: usize }
 
 impl<A: Alloc> Held<A> {
     pub fn new(alloc: A) -> Result<Held<A>, OutOfMemory> {
-        Ok(Held(bytes: Vec.filled(alloc, 64 + 2 * PAD, 0)?, count: 0))
+        return Held(bytes: Vec.filled(alloc, 64 + 2 * PAD, 0)?, count: 0)
     }
 
     /// Whether `len` bytes are there, and then the next call begins with none. It takes no more than those of the input.
@@ -27,10 +27,10 @@ impl<A: Alloc> Held<A> {
         *read += count
         self.count += count
         if self.count < len {
-            return Ok(false)
+            return false
         }
         self.count = 0
-        Ok(true)
+        return true
     }
 
     /// The number of the next `len` bytes, the lowest first.
@@ -40,7 +40,7 @@ impl<A: Alloc> Held<A> {
         read: &mut usize,
         len: usize,
     ) -> Result<Option<u64>, OutOfMemory> {
-        Ok(if self.hold(input, read, len)? { Some(self.number_at(0, len)) } else { None })
+        return if self.hold(input, read, len)? { Some(self.number_at(0, len)) } else { None }
     }
 
     /// The number of `len` of the bytes that were held, up to 8, from `at` on.

@@ -8,7 +8,7 @@ use core.mem.forget
 struct Refs<T> { of: T }
 impl<T> Iterator for Refs<T> {
     type Item = i32
-    fn next(self: &mut Self) -> Option<i32> { None }
+    fn next(self: &mut Self) -> Option<i32> { return None }
 }
 
 // An iterator is its own `IntoIter`, which is of nothing beside it.

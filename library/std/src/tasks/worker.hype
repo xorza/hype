@@ -234,7 +234,7 @@ impl Worker {
     unsafe fn own(worker: *mut Worker) -> Option<(task: *mut Task, is_more: bool, is_moved: bool)> {
         unsafe {
             (*worker).steps_ahead = 0
-            Worker.with_ready(worker, |ready| unsafe {
+            return Worker.with_ready(worker, |ready| unsafe {
                 let Popped(task:, is_moved:) = ready.pop()?
                 Some((task:, is_more: ready.queue.free_count() > 0, is_moved:))
             })

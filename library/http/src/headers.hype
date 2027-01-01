@@ -103,7 +103,7 @@ impl HeaderView {
                 return Some(text_in(header.value))
             }
         }
-        None
+        return None
     }
 
     pub fn all(self: Self, name: &Str) -> Values from (self, name) {
@@ -124,7 +124,7 @@ impl HeaderView {
         mut copied = Headers.new(alloc)
         copied.text.push_all(self.text)?
         copied.fields.push_all(self.fields)?
-        Ok(copied.move())
+        return copied.move()
     }
 }
 
@@ -148,7 +148,7 @@ impl<A: Alloc> Headers<A> {
 
     /// The value of the first of the name, in whatever case.
     export fn get(self: &Self, name: &Str) -> Option<&Str> {
-        self.view().get(name)
+        return self.view().get(name)
     }
 
     /// The value of each of the name.
@@ -174,7 +174,6 @@ impl<A: Alloc> Headers<A> {
             fail .BadValue
         }
         self.push(header.name, value)?
-        Ok(())
     }
 
     /// Takes out each of the name, in whatever case.
@@ -220,7 +219,7 @@ impl<A: Alloc> Headers<A> {
             self.text.push(to_lower(*byte))?
         }
         self.fields.push(Field(start:, name_length: name.len(), value_length: 0))?
-        self.append(value)
+        self.append(value)?
     }
 
     /// Adds to the value of the last, of which there is one.
@@ -235,7 +234,6 @@ impl<A: Alloc> Headers<A> {
         }
         let last = self.fields.last_mut() else { panic("there is a header") }
         last.value_length = self.text.len() - last.start - last.name_length
-        Ok(())
     }
 
     /// Adds the line that the last goes on in, after a space, as
@@ -244,7 +242,7 @@ impl<A: Alloc> Headers<A> {
         if self.fields.last() is Some(last) && last.value_length > 0 && !more.is_empty() {
             self.append(" ".as_bytes())?
         }
-        self.append(more)
+        self.append(more)?
     }
 
     /// What they count as together.
@@ -263,7 +261,6 @@ impl<A: Alloc> Headers<A> {
             out.append(value)?
             out.append(",")?
         }
-        Ok(())
     }
 }
 
@@ -310,7 +307,7 @@ impl Iterator for Iter {
         }
         let header = self.headers.raw(self.nth)
         self.nth += 1
-        Some(Header(name: text_in(header.name), value: text_in(header.value)))
+        return Some(Header(name: text_in(header.name), value: text_in(header.value)))
     }
 }
 
@@ -328,7 +325,7 @@ impl Iterator for Values {
                 return Some(text_in(header.value))
             }
         }
-        None
+        return None
     }
 }
 
@@ -357,7 +354,7 @@ pub fn headers_of(heap: Heap, lines: &Str) -> Result<Headers, OutOfMemory> {
         let parts = line.split_once(":") else { panic("a header has a colon") }
         headers.push(parts.before.as_bytes(), parts.after.trim_ascii().as_bytes())?
     }
-    Ok(headers.move())
+    return headers.move()
 }
 
 @when(test)
@@ -369,7 +366,7 @@ fn text_of(heap: Heap, headers: &Headers) -> Result<Vec<u8>, OutOfMemory> {
         text.push_all(header.value.as_bytes())?
         text.push_all(";".as_bytes())?
     }
-    Ok(text.move())
+    return text.move()
 }
 
 test "a header is found by its name in any case" fn(heap: Heap) {

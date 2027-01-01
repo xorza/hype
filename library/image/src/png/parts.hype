@@ -100,7 +100,7 @@ impl<A: Alloc> Parts<A> {
         if header.raw_len() / GROWTH_MAX > packed_len {
             fail .CutShort
         }
-        Ok(parts.move())
+        return parts.move()
     }
 
     /// Takes one that says more of the picture. Where two say what the colors mean, the later here goes before the others, by [4.3](https://www.w3.org/TR/png-3/#4Concepts.ColourSpaces).
@@ -133,19 +133,18 @@ impl<A: Alloc> Parts<A> {
             .Exif => self.turn = Turn.of_exif(data),
             _ => (),
         }
-        Ok(())
     }
 }
 
 /// What a chunk has after a name that ends by a 0 and one more for how it is packed.
 fn profile_of<A: Alloc>(alloc: A, data: &[u8]) -> Result<Option<Vec<u8, A>>, OutOfMemory> {
-    let name_len = data.iter().position(|byte| *byte == 0) else { return Ok(None) }
+    let name_len = data.iter().position(|byte| *byte == 0) else { return None }
     if data.len() < name_len + 2 || data[name_len + 1] != 0 {
-        return Ok(None)
+        return None
     }
-    match Format.Zlib.unpack(alloc, &data[name_len + 2..], PROFILE_MAX) {
-        Ok(profile) => Ok(Some(profile.move())),
+    return match Format.Zlib.unpack(alloc, &data[name_len + 2..], PROFILE_MAX) {
+        Ok(profile) => Some(profile.move()),
         Err(.OutOfMemory) => fail OutOfMemory(),
-        Err(_) => Ok(None),
+        Err(_) => None,
     }
 }

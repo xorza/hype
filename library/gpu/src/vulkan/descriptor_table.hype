@@ -49,8 +49,8 @@ impl DescriptorTable {
             pool: VkDescriptorPool(),
             set: VkDescriptorSet(),
         )
-        match unsafe { table.fill(calls) } {
-            Ok(_) => Ok(table),
+        return match unsafe { table.fill(calls) } {
+            Ok(_) => table,
             Err(error) => {
                 unsafe { table.end(calls) }
                 fail error
@@ -113,7 +113,7 @@ impl DescriptorTable {
                 descriptorSetCount: 1,
                 pSetLayouts: &self.layout,
             )
-            check((commands.vkAllocateDescriptorSets)(device, &info, &mut self.set))
+            check((commands.vkAllocateDescriptorSets)(device, &info, &mut self.set))?
         }
     }
 

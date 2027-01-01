@@ -78,7 +78,7 @@ pub struct Press {
 impl BarKit {
     /// None where the compositor has not what it takes.
     pub fn of(globals: &Globals) -> Option<BarKit> {
-        Some(
+        return Some(
             BarKit(
                 compositor: globals.compositor(),
                 subcompositor: globals.subcompositor?,
@@ -103,7 +103,7 @@ impl BarKit {
                 }
                 part.viewport = Some(viewport)
             }
-            Ok(part)
+            return part
         }
     }
 }
@@ -138,7 +138,7 @@ impl TitleBar {
         window: XdgSurface,
         toplevel: XdgToplevel,
     ) -> Result<TitleBar, OutOfMemory> {
-        Ok(unsafe {
+        return unsafe {
             let bar = kit.part(content)?
             bar.place.set_position(0, -BAR_HEIGHT)
             let part = kit.part(content) catch why {
@@ -175,7 +175,7 @@ impl TitleBar {
                 held: None,
                 last_press: None,
             )
-        })
+        }
     }
 
     pub unsafe fn end(self: &Self) {
@@ -191,11 +191,11 @@ impl TitleBar {
 
     pub fn zone_of(self: &Self, surface: WlSurface) -> Option<Zone> {
         if self.bar.surface.is_same(surface) {
-            Some(.Bar)
+            return Some(.Bar)
         } else if &self.edge is Some(edge) && edge.part.surface.is_same(surface) {
-            Some(.Edge)
+            return Some(.Edge)
         } else {
-            None
+            return None
         }
     }
 
@@ -223,7 +223,7 @@ impl TitleBar {
         let look = self.look
         let now = Shown(extent:, size:, look: if is_hidden { None } else { Some(look) })
         if self.shown == Some(now) {
-            return Ok(())
+            return
         }
         self.is_late = false
         unsafe {
@@ -240,7 +240,7 @@ impl TitleBar {
                 let picture = self.canvas.paint(size, |pixels| look.paint(pixels, size, scale))?
                 if picture is None {
                     self.is_late = true
-                    return Ok(())
+                    return
                 }
                 match self.bar.viewport {
                     Some(viewport) => viewport.set_destination(extent.width, BAR_HEIGHT),
@@ -250,7 +250,6 @@ impl TitleBar {
             }
         }
         self.shown = Some(now)
-        Ok(())
     }
 
     /// Whether there is a picture again for a bar that waits for one.
@@ -274,7 +273,7 @@ impl TitleBar {
     }
 
     fn button_at(self: &Self, place: Place) -> Option<BarButton> {
-        self.look.button_at(place, self.shown?.extent.width)
+        return self.look.button_at(place, self.shown?.extent.width)
     }
 
     fn edge_at(self: &Self, place: Place) -> u32 {
@@ -295,7 +294,7 @@ impl TitleBar {
                 }
                 return None
             }
-            match press.button {
+            return match press.button {
                 .Left if press.is_down => self.press_bar(press),
                 .Left => {
                     // A button does what it says once it is up on the one where it went down.
@@ -330,7 +329,7 @@ impl TitleBar {
         }
         self.last_press = Some((time_ms: press.time_ms, place: press.place))
         unsafe { self.toplevel.move_(press.seat, press.serial) }
-        None
+        return None
     }
 }
 
@@ -340,13 +339,13 @@ impl EdgePart {
             if is_hidden {
                 self.is_painted = false
                 self.part.show(None)
-                return Ok(())
+                return
             }
             let height = extent.height + BAR_HEIGHT + 2 * EDGE
             self.viewport.set_destination(extent.width + 2 * EDGE, height)
             if self.is_painted {
                 self.part.surface.commit()
-                return Ok(())
+                return
             }
             let size = Pixels(width: 1, height: 1)
             if self.canvas.paint(size, |pixels| pixels[0] = 0)? is Some(picture) {
@@ -354,6 +353,5 @@ impl EdgePart {
                 self.part.show(Some(picture))
             }
         }
-        Ok(())
     }
 }

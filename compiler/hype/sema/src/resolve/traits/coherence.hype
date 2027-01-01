@@ -49,7 +49,7 @@ pub fn coherence(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         }
     }
     resolver.program.solver.set_impls(resolver.program.heap, index.move())
-    converted_iterators(resolver)
+    converted_iterators(resolver)?
 }
 
 /// The first impl of the trait `def` before `block` that some type fits as it fits `block`.
@@ -69,13 +69,13 @@ fn first_overlapped(
     if head is .Any {
         for row in index.of_trait(def) {
             if row.block == block {
-                return Ok(None)
+                return None
             }
             if fits_with(row.block)? {
-                return Ok(Some(row.block))
+                return Some(row.block)
             }
         }
-        return Ok(None)
+        return None
     }
     // Those of its head and those for any type are each in order.
     mut first: Option<ImplId> = None
@@ -90,14 +90,14 @@ fn first_overlapped(
             }
         }
     }
-    Ok(first)
+    return first
 }
 
 /// Reports each impl of `IntoIterator` that fits a type with an impl of `Iterator`, which the
 /// language makes an iterator by itself.
 fn converted_iterators(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
-    let iterator = resolver.program.lang.get(.Iterator) else { return Ok(()) }
-    let into_iterator = resolver.program.lang.get(.IntoIterator) else { return Ok(()) }
+    let iterator = resolver.program.lang.get(.Iterator) else { return }
+    let into_iterator = resolver.program.lang.get(.IntoIterator) else { return }
     let iterators = headers_of(resolver, iterator)?
     mut refused = Vec<ImplId>.new(resolver.program.heap)
     for (block:, header:) in headers_of(resolver, into_iterator)? {
@@ -114,7 +114,7 @@ fn converted_iterators(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         }
     }
     if refused.is_empty() {
-        return Ok(())
+        return
     }
     mut kept = Vec<(def: DefId, block: ImplId)>.new(resolver.program.heap)
     for row in resolver.program.solver.impls().rows() {
@@ -124,7 +124,6 @@ fn converted_iterators(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     }
     let index = ImplIndex.of(resolver.program, kept.move())?
     resolver.program.solver.set_impls(resolver.program.heap, index.move())
-    Ok(())
 }
 
 /// The impls of the trait `def`, each with its header.
@@ -136,7 +135,7 @@ fn headers_of(
     for row in resolver.program.solver.impls().of_trait(def) {
         all.push((block: row.block, header: header_of(resolver.program, row.block)))?
     }
-    Ok(all.move())
+    return all.move()
 }
 
 /// What `ty` is, a `&T` standing for its `T`.

@@ -171,7 +171,7 @@ impl Builder {
             frame: program.frames.get(instance),
             hidden: None,
         )
-        building.function()
+        building.function()?
     }
 
     /// Finds the blocks something leads to and their order, each after one that leads to it: the
@@ -224,7 +224,6 @@ impl Builder {
                 },
             }
         }
-        Ok(())
     }
 }
 
@@ -276,7 +275,6 @@ impl Building {
             let block = self.by.order[nth]
             self.block(block)?
         }
-        Ok(())
     }
 
     /// How the function is called.
@@ -368,13 +366,12 @@ impl Building {
         variables.add(self)?
         variables.mark_given(self)?
         self.end(.Jump(to: self.target(FIRST), args: NO_RUN))
-        Ok(())
     }
 
     /// Writes a reference of the type `ty` to a value of no bytes: an address one could be at.
     pub fn write_nowhere(self: &mut Self, home: ValueId, ty: TyId) -> Result<(), OutOfMemory> {
         let align = self.word(known_layout(self.program, self.program.pointee(ty)).align)?
-        self.store_at(home, 0, .Word, align)
+        self.store_at(home, 0, .Word, align)?
     }
 
     /// The statements of a block, and its end.
@@ -443,7 +440,7 @@ impl Building {
             .Call(callee:, args:, dest:, next:) => {
                 if self.frame is Some(frame) && wait_at(self.program, mir, block) is Some(of) {
                     wait(self, frame, block, of)?
-                    return Ok(())
+                    return
                 }
                 call_any(self, callee, mir.operands(args), dest)?
                 if way_count(self.program, mir, block) == 0 {
@@ -461,7 +458,6 @@ impl Building {
             .Return => self.returned()?,
         }
         assert(self.hidden is None)
-        Ok(())
     }
 
     /// Finds the locals that may stay in memory.
@@ -472,7 +468,6 @@ impl Building {
             let ty = mir.locals[local].ty
             self.by.is_memory.push(self.by.leaves.of(self.program, ty)? is None)?
         }
-        Ok(())
     }
 
     /// Says that the memory of a local holds nothing yet, or nothing more.
@@ -484,7 +479,6 @@ impl Building {
             let at = self.past(base, offset)?
             self.push(.Fresh(at:, size:), .Nothing)?.drop()
         }
-        Ok(())
     }
 
     /// The first block a block of the `Mir` is.
@@ -500,11 +494,10 @@ impl Building {
                 Origin(instance: last.instance, node:, inlined_at: None),
             )?
         }
-        Ok(())
     }
 
     pub fn push(self: &mut Self, op: Op, class: Class) -> Result<ValueId, OutOfMemory> {
-        self.out.insts.push(Inst(op:, class:, origin: self.origin))
+        return self.out.insts.push(Inst(op:, class:, origin: self.origin))?
     }
 
     pub fn end(self: &mut Self, end: End) {
@@ -517,7 +510,7 @@ impl Building {
     }
 
     pub fn word(self: &mut Self, bits: u64) -> Result<ValueId, OutOfMemory> {
-        self.push(.Const(bits), .Word)
+        return self.push(.Const(bits), .Word)?
     }
 
     /// An operator of two words that wraps.
@@ -527,7 +520,7 @@ impl Building {
         lhs: ValueId,
         rhs: ValueId,
     ) -> Result<ValueId, OutOfMemory> {
-        self.push(.Int(op:, ty: .Usize, lhs:, rhs:), .Word)
+        return self.push(.Int(op:, ty: .Usize, lhs:, rhs:), .Word)?
     }
 
     fn compare(
@@ -536,41 +529,41 @@ impl Building {
         lhs: ValueId,
         rhs: ValueId,
     ) -> Result<ValueId, OutOfMemory> {
-        self.push(.Compare(Test(cond:, lhs:, rhs:)), .Word)
+        return self.push(.Compare(Test(cond:, lhs:, rhs:)), .Word)?
     }
 
     /// `count` values of `stride` bytes, in bytes.
     fn bytes_of(self: &mut Self, count: ValueId, stride: u64) -> Result<ValueId, OutOfMemory> {
         let stride = self.word(stride)?
-        self.int(.MulWrapping, count, stride)
+        return self.int(.MulWrapping, count, stride)?
     }
 
     /// The address of memory for a value of the type.
     pub fn slot(self: &mut Self, ty: TyId) -> Result<ValueId, OutOfMemory> {
         let layout = known_layout(self.program, ty)
-        self.slot_of(layout.size, layout.align)
+        return self.slot_of(layout.size, layout.align)?
     }
 
     pub fn slot_of(self: &mut Self, size: u64, align: u64) -> Result<ValueId, OutOfMemory> {
         let slot = self.out.slots.push(Slot(size:, align:))?
-        self.push(.Slot(slot), .Word)
+        return self.push(.Slot(slot), .Word)?
     }
 
     /// `offset` bytes past `base`, as a load or a store takes it.
     fn address(self: &mut Self, base: ValueId, offset: u64) -> Result<Address, OutOfMemory> {
         if offset < 0x8000_0000 {
-            return Ok(Address(base:, index: None, offset: i32.from(offset)))
+            return Address(base:, index: None, offset: i32.from(offset))
         }
-        Ok(Address(base: self.past(base, offset)?, index: None, offset: 0))
+        return Address(base: self.past(base, offset)?, index: None, offset: 0)
     }
 
     /// The address `offset` bytes past `base`.
     pub fn past(self: &mut Self, base: ValueId, offset: u64) -> Result<ValueId, OutOfMemory> {
         if offset == 0 {
-            return Ok(base)
+            return base
         }
         let offset = self.word(offset)?
-        self.int(.AddWrapping, base, offset)
+        return self.int(.AddWrapping, base, offset)?
     }
 
     pub fn load_at(
@@ -580,7 +573,7 @@ impl Building {
         access: Access,
     ) -> Result<ValueId, OutOfMemory> {
         let from = self.address(base, offset)?
-        self.push(.Load(access:, from:), access.class())
+        return self.push(.Load(access:, from:), access.class())?
     }
 
     pub fn store_at(
@@ -592,7 +585,6 @@ impl Building {
     ) -> Result<(), OutOfMemory> {
         let to = self.address(base, offset)?
         self.push(.Store(access:, to:, value:), .Nothing)?.drop()
-        Ok(())
     }
 
     /// Where a place is. Each index is inside what it indexes, as the `Assert` before it holds.
@@ -646,13 +638,13 @@ impl Building {
                 },
             }
         }
-        Ok(at)
+        return at
     }
 
     /// What the local of an index holds.
     fn position(self: &mut Self, local: LocalId) -> Result<ValueId, OutOfMemory> {
         let Where(base:, offset:) = self.by.homes[local.index()]
-        self.load_at(base, offset, .Word)
+        return self.load_at(base, offset, .Word)?
     }
 
     /// The address `index` values of the type `elem` past a place.
@@ -664,25 +656,25 @@ impl Building {
     ) -> Result<ValueId, OutOfMemory> {
         let base = self.pointer(at)?
         let bytes = self.bytes_of(index, stride(self.program, elem))?
-        self.int(.AddWrapping, base, bytes)
+        return self.int(.AddWrapping, base, bytes)?
     }
 
     /// The address of a place.
     pub fn pointer(self: &mut Self, at: At) -> Result<ValueId, OutOfMemory> {
-        self.past(at.base, at.offset)
+        return self.past(at.base, at.offset)?
     }
 
     /// The address of a place that is lent. One of no byte is wherever it is aligned, so nothing of what is around it is lent with
     /// it, and that stays in registers. All of what a pointer leads to is not asked for here: a handle of C may be a type of no byte.
     fn lent(self: &mut Self, at: At) -> Result<ValueId, OutOfMemory> {
         let layout = known_layout(self.program, at.ty)
-        Ok(if layout.size == 0 { self.word(layout.align)? } else { self.pointer(at)? })
+        return if layout.size == 0 { self.word(layout.align)? } else { self.pointer(at)? }
     }
 
     /// An operand that is a scalar.
     pub fn scalar(self: &mut Self, operand: Operand) -> Result<Read, OutOfMemory> {
         let program = self.program
-        match operand {
+        return match operand {
             .Const(value) => {
                 let value = program.value(value)
                 let scalar = scalar_of(value)
@@ -690,7 +682,7 @@ impl Building {
                     Some(access) => access.class(),
                     None => .Word,
                 }
-                Ok(Read(value: self.push(.Const(bits_of(value)), class)?, scalar:))
+                Read(value: self.push(.Const(bits_of(value)), class)?, scalar:)
             },
             .Copy(place) | .Move(place) => {
                 let at = self.place(place)?
@@ -702,18 +694,18 @@ impl Building {
                     Some(access) => self.load_at(at.base, at.offset, access)?,
                     None => self.word(0)?,
                 }
-                Ok(Read(value:, scalar:))
+                Read(value:, scalar:)
             },
         }
     }
 
     /// The first word of an operand that is a reference or a pointer.
     pub fn first_word(self: &mut Self, operand: Operand) -> Result<ValueId, OutOfMemory> {
-        match operand {
-            .Const(..) => Ok(self.scalar(operand)?.value),
+        return match operand {
+            .Const(..) => self.scalar(operand)?.value,
             .Copy(place) | .Move(place) => {
                 let at = self.place(place)?
-                self.load_at(at.base, at.offset, .Word)
+                self.load_at(at.base, at.offset, .Word)?
             },
         }
     }
@@ -725,7 +717,7 @@ impl Building {
     ) -> Result<(first: ValueId, second: ValueId), OutOfMemory> {
         let at = self.operand_place(operand)?
         let first = self.load_at(at.base, at.offset, .Word)?
-        Ok((first:, second: self.load_at(at.base, at.offset + PAIR_SECOND, .Word)?))
+        return (first:, second: self.load_at(at.base, at.offset + PAIR_SECOND, .Word)?)
     }
 
     /// Adds each leaf of an operand to the values.
@@ -748,7 +740,6 @@ impl Building {
                 self.read_values(at, leaves)?
             },
         }
-        Ok(())
     }
 
     /// Adds the leaves of what is at a place to the values.
@@ -758,7 +749,6 @@ impl Building {
             let value = self.load_at(at.base, at.offset + leaf.offset, leaf.access)?
             self.by.values.push(value)?
         }
-        Ok(())
     }
 
     /// Writes the values from `start` on to the leaves of what is at a place, and takes them away.
@@ -774,14 +764,13 @@ impl Building {
             self.store_at(at.base, at.offset + leaf.offset, leaf.access, value)?
         }
         self.by.values.truncate(start)
-        Ok(())
     }
 
     /// The address of what an operand holds.
     pub fn operand_place(self: &mut Self, operand: Operand) -> Result<At, OutOfMemory> {
-        match operand {
+        return match operand {
             .Const(..) => panic("a value in memory is no constant"),
-            .Copy(place) | .Move(place) => self.place(place),
+            .Copy(place) | .Move(place) => self.place(place)?,
         }
     }
 
@@ -801,7 +790,7 @@ impl Building {
                 to.offset += inside
                 self.write_values(to, leaves, start)?
             }
-            return Ok(())
+            return
         }
         let from = self.operand_place(operand)?
         mut to = self.place(to)?
@@ -811,9 +800,9 @@ impl Building {
             if operand is .Move(place) {
                 variables.mark_local(self, place.local, .Nowhere)?
             }
-            return Ok(())
+            return
         }
-        self.copy(to, from, ty)
+        self.copy(to, from, ty)?
     }
 
     /// Writes an operand to the whole of memory that is no place of the `Mir`.
@@ -822,10 +811,10 @@ impl Building {
             let start = self.by.values.len()
             self.read(operand, leaves)?
             self.write_values(to, leaves, start)?
-            return Ok(())
+            return
         }
         let from = self.operand_place(operand)?
-        self.copy(to, from, to.ty)
+        self.copy(to, from, to.ty)?
     }
 
     /// Copies a value of the type `ty` from one place to another: apart, or as memory.
@@ -834,13 +823,12 @@ impl Building {
             let start = self.by.values.len()
             self.read_values(from, leaves)?
             self.write_values(to, leaves, start)?
-            return Ok(())
+            return
         }
         let to = self.pointer(to)?
         let from = self.pointer(from)?
         let size = known_layout(self.program, ty).size
         self.push(.Copy(to:, from:, size:), .Nothing)?.drop()
-        Ok(())
     }
 
     /// Writes a scalar to a place.
@@ -854,7 +842,6 @@ impl Building {
             let to = self.place(to)?
             self.store_at(to.base, to.offset, access, value)?
         }
-        Ok(())
     }
 
     /// Has the enum at a place hold `variant`, whose fields are written apart: where one has the tag
@@ -870,7 +857,6 @@ impl Building {
             let number = self.word(as_held(scalar, number))?
             self.store_at(to.base, to.offset + offset, Access.of_tag(scalar), number)?
         }
-        Ok(())
     }
 
     /// Says that what the fields of the one variant with any were given, by the instructions from `start` on, is not the number by which
@@ -890,20 +876,19 @@ impl Building {
                 let number = self.word(as_held(spare.scalar, spare.first))?
                 let test = Test(cond: .Ne, lhs: value, rhs: number)
                 self.push(.Holds(test), .Nothing)?.drop()
-                return Ok(())
+                return
             }
         }
-        Ok(())
     }
 
     /// What a switch on `value` tests. It takes the hidden tag last read, whose variant's position nothing
     /// but the switch may read.
     fn switched(self: &mut Self, value: Operand) -> Result<Switched, OutOfMemory> {
         let read = replace(&mut self.hidden, None) else {
-            return Ok(.Number(self.scalar(value)?.value))
+            return .Number(self.scalar(value)?.value)
         }
         assert(value.place() is Some(place) && place.local == read.position)
-        Ok(Switched.Variant(read))
+        return Switched.Variant(read)
     }
 
     /// The test that an enum holds `variant`, by its hidden tag.
@@ -915,12 +900,12 @@ impl Building {
         let HiddenRead(tag:, held:, ..) = read
         if tag.number(variant) is Some(number) {
             let number = self.word(as_held(tag.spare.scalar, number))?
-            return Ok(Test(cond: .Eq, lhs: held, rhs: number))
+            return Test(cond: .Eq, lhs: held, rhs: number)
         }
         // The holder, whose scalar is none of the numbers of the others.
         let first = self.word(as_held(tag.spare.scalar, tag.spare.first))?
         if tag.variant_count == 2 {
-            return Ok(Test(cond: .Ne, lhs: held, rhs: first))
+            return Test(cond: .Ne, lhs: held, rhs: first)
         }
         mut nth = self.int(.SubWrapping, held, first)?
         // Those taken may go on past the greatest number with a sign, from where the scalar is held as
@@ -930,7 +915,7 @@ impl Building {
             nth = self.push(.Extend(ty:, value: nth), .Word)?
         }
         let others = self.word(u64.from(tag.variant_count) - 1)?
-        Ok(Test(cond: .BelowEq, lhs: others, rhs: nth))
+        return Test(cond: .BelowEq, lhs: others, rhs: nth)
     }
 
     /// Writes a value of two words to a place, as a reference or a pair of numbers is.
@@ -942,11 +927,11 @@ impl Building {
     ) -> Result<(), OutOfMemory> {
         let to = self.place(to)?
         self.store_at(to.base, to.offset, .Word, first)?
-        self.store_at(to.base, to.offset + PAIR_SECOND, .Word, second)
+        self.store_at(to.base, to.offset + PAIR_SECOND, .Word, second)?
     }
 
     fn table(self: &mut Self, ty: TyId, of: TyId) -> Result<ValueId, OutOfMemory> {
-        self.push(.Name(.Table(vtable(self.program, ty, of))), .Word)
+        return self.push(.Name(.Table(vtable(self.program, ty, of))), .Word)?
     }
 
     /// What an operand that is a reference or a pointer points to.
@@ -963,7 +948,7 @@ impl Building {
     fn repeat(self: &mut Self, place: Place, ty: TyId, value: Operand) -> Result<(), OutOfMemory> {
         let size = known_layout(self.program, ty).size
         if size == 0 {
-            return Ok(())
+            return
         }
         let elem = field_slot(self.program, ty, 0).ty
         let stride = stride(self.program, elem)
@@ -971,7 +956,7 @@ impl Building {
             for nth in 0..size / stride {
                 self.write(place, nth * stride, elem, value)?
             }
-            return Ok(())
+            return
         }
         self.write(place, 0, elem, value)?
         let whole = self.place(place)?
@@ -985,7 +970,6 @@ impl Building {
             self.push(.Copy(to:, from:, size: next), .Nothing)?.drop()
             written += next
         }
-        Ok(())
     }
 
     fn assign(self: &mut Self, place: Place, value: Rvalue) -> Result<(), OutOfMemory> {
@@ -1183,7 +1167,6 @@ impl Building {
                 self.write_pair(place, first, len)?
             },
         }
-        Ok(())
     }
 
     /// How many values of `stride` bytes `pointer` is past `origin`, a whole number of them: the
@@ -1196,7 +1179,7 @@ impl Building {
         stride: u64,
     ) -> Result<ValueId, OutOfMemory> {
         if stride == 0 {
-            return self.push(.Undefined, .Word)
+            return self.push(.Undefined, .Word)?
         }
         mut value = self.int(.SubWrapping, pointer, origin)?
         mut odd = stride
@@ -1213,7 +1196,7 @@ impl Building {
             let inverse = self.word(inverse(odd))?
             value = self.int(.MulWrapping, value, inverse)?
         }
-        Ok(value)
+        return value
     }
 
     /// `lhs op rhs`, both of the scalar `lhs` is.
@@ -1227,58 +1210,57 @@ impl Building {
                     let by = float.computed(self, ty)
                     let lhs = float.converted(self, lhs.value, ty, by)?
                     let rhs = float.converted(self, rhs, ty, by)?
-                    return Ok(Read(value: self.compare(cond, lhs, rhs)?, scalar: .Bool))
+                    return Read(value: self.compare(cond, lhs, rhs)?, scalar: .Bool)
                 }
                 let value = float.binary(self, op, ty, lhs.value, rhs)?
-                return Ok(Read(value:, scalar: lhs.scalar))
+                return Read(value:, scalar: lhs.scalar)
             },
             .Unit => panic("no operator takes nothing"),
         }
         if Cond.of(op, ty.signedness()) is Some(cond) {
-            return Ok(Read(value: self.compare(cond, lhs.value, rhs)?, scalar: .Bool))
+            return Read(value: self.compare(cond, lhs.value, rhs)?, scalar: .Bool)
         }
         if needed(op, ty) is Some((cond:, number:, kind:)) {
             let number = self.word(number)?
             self.check(Test(cond:, lhs: rhs, rhs: number), kind)?
         }
         let value = self.push(.Int(op:, ty:, lhs: lhs.value, rhs:), .Word)?
-        Ok(Read(value:, scalar: lhs.scalar))
+        return Read(value:, scalar: lhs.scalar)
     }
 
     fn check(self: &mut Self, test: Test, kind: PanicKind) -> Result<(), OutOfMemory> {
         self.push(.Check(test:, kind:), .Nothing)?.drop()
-        Ok(())
     }
 
     fn unary(self: &mut Self, op: UnOp, operand: Read) -> Result<ValueId, OutOfMemory> {
-        match op, operand.scalar {
+        return match op, operand.scalar {
             // As a difference from zero, which overflows where the negation does.
             .Neg, .Int(ty) => {
                 let zero = self.word(0)?
-                self.push(.Int(op: .Sub, ty:, lhs: zero, rhs: operand.value), .Word)
+                self.push(.Int(op: .Sub, ty:, lhs: zero, rhs: operand.value), .Word)?
             },
             .Neg | .Sqrt | .Floor | .Ceil | .Trunc, .Float(ty) =>
-                float.unary(self, op, ty, operand.value),
-            .CountOnes, .Int(_) => self.push(.Count(op:, value: operand.value), .Word),
+                float.unary(self, op, ty, operand.value)?,
+            .CountOnes, .Int(_) => self.push(.Count(op:, value: operand.value), .Word)?,
             .LeadingZeros, .Int(ty) => {
                 let count = self.push(.Count(op:, value: operand.value), .Word)?
                 let above = self.word(64 - ty.bits())?
-                self.int(.SubWrapping, count, above)
+                self.int(.SubWrapping, count, above)?
             },
             // A one past the bits of the type ends the count of zero there.
             .TrailingZeros, .Int(ty) => {
                 let end = self.word(if ty.bits() < 64 { 1_u64 << ty.bits() } else { 0 })?
                 let value = self.int(.BitOr, operand.value, end)?
-                self.push(.Count(op:, value:), .Word)
+                self.push(.Count(op:, value:), .Word)?
             },
             // Every bit of the type changes, and those above stay an extension.
             .Not, .Int(ty) => {
                 let ones = self.word(int.extend(ty, 0xffff_ffff_ffff_ffff))?
-                self.push(.Int(op: .BitXor, ty:, lhs: operand.value, rhs: ones), .Word)
+                self.push(.Int(op: .BitXor, ty:, lhs: operand.value, rhs: ones), .Word)?
             },
             .Not, .Bool => {
                 let zero = self.word(0)?
-                self.compare(.Eq, operand.value, zero)
+                self.compare(.Eq, operand.value, zero)?
             },
             _, _ => panic("the operator takes no such scalar"),
         }
@@ -1288,7 +1270,7 @@ impl Building {
     fn returned(self: &mut Self) -> Result<(), OutOfMemory> {
         if self.frame is Some(_) {
             end_run(self)?
-            return Ok(())
+            return
         }
         let home = self.by.homes[RESULT.index()].base
         let ty = self.mir.locals[RESULT].ty
@@ -1318,14 +1300,13 @@ impl Building {
             },
         }
         self.end(.Return(values))
-        Ok(())
     }
 
     /// The values from `start` on as a run of the function's list, taken away here.
     pub fn listed(self: &mut Self, start: usize) -> Result<Run, OutOfMemory> {
         let run = self.out.push_list(&self.by.values[start..])?
         self.by.values.truncate(start)
-        Ok(run)
+        return run
     }
 }
 

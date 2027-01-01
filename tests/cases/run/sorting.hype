@@ -26,12 +26,12 @@ fn is_sorted(heap: Heap, count: u64, ranks: u64) -> Result<bool, OutOfMemory> {
             let a = cards[at - 1]
             let b = cards[at]
             if a.rank > b.rank || a.rank == b.rank && a.came >= b.came {
-                return Ok(false)
+                return false
             }
         }
     }
     // Each is there once.
-    Ok(count == 0 || sum == count * (count - 1) / 2)
+    return count == 0 || sum == count * (count - 1) / 2
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -76,5 +76,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         "${below_3} ${to_3} ${steps.count_before(|n| *n < 0)} ${steps.count_before(|_| true)}",
     )
     Out.print("ab".cmp("b") == Ordering.Less && "ab".cmp("a") == Ordering.Greater)
-    Ok(())
 }

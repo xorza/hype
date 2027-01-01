@@ -13,23 +13,23 @@ comptime PATH_AT = 2_u32
 
 /// Connects to the first that answers of those that the environment names, or to where systemd has it where it names none.
 pub fn connect(heap: Heap) -> Result<Option<File>, OutOfMemory> {
-    Ok(unsafe {
+    return unsafe {
         if system.getenv("DBUS_SESSION_BUS_ADDRESS\0".as_bytes().as_ptr()) is Some(named) {
             for one in text(named).split(';') {
                 if socket_of(heap, one)? is Some((address:, len:)) &&
                         connect_to(&address, len) is Some(file) {
-                    return Ok(Some(file.move()))
+                    return Some(file.move())
                 }
             }
-            return Ok(None)
+            return None
         }
         let folder = text(
-            (system.getenv("XDG_RUNTIME_DIR\0".as_bytes().as_ptr()) else { return Ok(None) }),
+            (system.getenv("XDG_RUNTIME_DIR\0".as_bytes().as_ptr()) else { return None }),
         )
         let path = String.from(heap, "${folder}/bus")?
-        let (address:, len:) = (address_of(&path, false) else { return Ok(None) })
+        let (address:, len:) = (address_of(&path, false) else { return None })
         connect_to(&address, len)
-    })
+    }
 }
 
 unsafe fn connect_to(address: &sockaddr_un, len: u32) -> Option<File> {
@@ -43,7 +43,7 @@ unsafe fn connect_to(address: &sockaddr_un, len: u32) -> Option<File> {
         if system.fcntl(file.number, system.F_SETFL, system.O_NONBLOCK) < 0 {
             return None
         }
-        Some(file.move())
+        return Some(file.move())
     }
 }
 
@@ -52,19 +52,19 @@ fn socket_of(
     heap: Heap,
     one: &Str,
 ) -> Result<Option<(address: sockaddr_un, len: u32)>, OutOfMemory> {
-    let parts = one.strip_prefix("unix:") else { return Ok(None) }
+    let parts = one.strip_prefix("unix:") else { return None }
     for part in parts.split(',') {
-        let (before:, after:) = (part.split_once('=') else { return Ok(None) })
+        let (before:, after:) = (part.split_once('=') else { return None })
         let is_abstract = before == "abstract"
         if before == "path" || is_abstract {
             return match percent.read(heap, after) {
-                Ok(path) => Ok(address_of(&path, is_abstract)),
+                Ok(path) => address_of(&path, is_abstract),
                 Err(.OutOfMemory) => fail OutOfMemory(),
-                Err(_) => Ok(None),
+                Err(_) => None,
             }
         }
     }
-    Ok(None)
+    return None
 }
 
 /// An abstract name follows a zero and ends where the address does.
@@ -77,7 +77,7 @@ fn address_of(path: &Str, is_abstract: bool) -> Option<(address: sockaddr_un, le
     }
     let end = start + path.len()
     address.sun_path.as_mut_slice()[start..end].copy_from(path.as_bytes())
-    Some((address:, len: PATH_AT + u32.from(if is_abstract { end } else { end + 1 })))
+    return Some((address:, len: PATH_AT + u32.from(if is_abstract { end } else { end + 1 })))
 }
 
 test "an address names a socket" fn(heap: Heap) {

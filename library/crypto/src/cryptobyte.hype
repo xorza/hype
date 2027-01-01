@@ -67,7 +67,7 @@ impl String {
             return None
         }
         self.bytes = &bytes[header_len + len..]
-        Some(&bytes[header_len..header_len + len])
+        return Some(&bytes[header_len..header_len + len])
     }
 
     /// The big-endian bytes of a DER-encoded integer that is not negative, without zeros before them.
@@ -84,7 +84,7 @@ impl String {
             // Value is not minimally encoded.
             return None
         }
-        Some(if bytes[0] == 0 { &bytes[1..] } else { bytes })
+        return Some(if bytes[0] == 0 { &bytes[1..] } else { bytes })
     }
 }
 

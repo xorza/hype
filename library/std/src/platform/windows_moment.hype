@@ -86,7 +86,6 @@ fn hold(path: &Str, access: u32, sharing: u32) -> isize {
 @when(test)
 fn touch{Fs}(path: &Str, mode: OpenMode) -> Result<(), IoError> {
     File.open(path, mode)?.close()
-    Ok(())
 }
 
 /// Lets go of a file in `ms`.

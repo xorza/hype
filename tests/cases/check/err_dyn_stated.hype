@@ -82,7 +82,7 @@ fn other(it: &Crate, labelled: &dyn Labelled<Tag = i64>) {
     let four: &dyn Labelled<Tag = i32> = labelled
     let five: &dyn Both<Out = i32> = it
 }
-fn boxed(heap: Heap) -> Result<Box<dyn Tagged<Tag = i32>>, OutOfMemory> { Ok(Box.new(heap, Crate(side: 1))?) }
+fn boxed(heap: Heap) -> Result<Box<dyn Tagged<Tag = i32>>, OutOfMemory> { return Box.new(heap, Crate(side: 1))? }
 fn boxed_up(of: Box<dyn Labelled<Tag = i64>>) -> Box<dyn Tagged<Tag = i32>> { of.move() }
 fn read<T>(it: &dyn Tagged<Tag = T>) -> T { it.tag() }
 fn read_as(it: &Crate) {

@@ -118,7 +118,7 @@ impl Within {
     pub fn made(self: &Self, local: LocalId) -> Option<Made> {
         let nth = self.member_of[local.index()]?
         let Member(root:, offset:, ..) = self.members[nth]
-        (root != nth).then(|| Made(local: self.members[root].local, offset:))
+        return (root != nth).then(|| Made(local: self.members[root].local, offset:))
     }
 
     /// Whether what a local holds where its storage begins is of no use to any that is made in the same memory.
@@ -136,7 +136,7 @@ impl Within {
     /// Every local has memory of its own.
     pub fn clear(self: &mut Self, mir: &Mir) -> Result<(), OutOfMemory> {
         self.members.clear()
-        self.member_of.refill(mir.locals.len(), None)
+        self.member_of.refill(mir.locals.len(), None)?
     }
 
     /// Finds them in a body, of which `order` are the blocks, each before those that lead to it but for loops.
@@ -163,13 +163,12 @@ impl Within {
         let count = self.members.len()
         if count == 0 || count > MEMBERS_MAX {
             self.clear(mir)?
-            return Ok(())
+            return
         }
         self.gather(program, mir, order)?
         self.flow(mir, order)?
         self.find_apart(order)?
         self.settle()
-        Ok(())
     }
 
     /// Finds the locals that an assignment moves whole into a part of another.
@@ -199,7 +198,6 @@ impl Within {
                 self.comes[into] = Some(member)
             }
         }
-        Ok(())
     }
 
     fn member(
@@ -209,7 +207,7 @@ impl Within {
         local: LocalId,
     ) -> Result<usize, OutOfMemory> {
         if self.member_of[local.index()] is Some(member) {
-            return Ok(member)
+            return member
         }
         let member = self.members.len()
         let size = known_layout(program, mir.locals[local].ty).size
@@ -219,7 +217,7 @@ impl Within {
         self.comes.push(None)?
         self.comes_next.push(None)?
         self.member_of[local.index()] = Some(member)
-        Ok(member)
+        return member
     }
 
     /// Finds what the blocks do to the members.
@@ -258,7 +256,6 @@ impl Within {
             self.end_statement(first)
             self.events_of[block.index()] = Run.new(start, self.events.len())
         }
-        Ok(())
     }
 
     fn end_statement(self: &mut Self, first: usize) {
@@ -288,7 +285,7 @@ impl Within {
                     _ => {
                         self.value(program, mir, *value)?
                         self.uses(program, mir, place)?
-                        return Ok(())
+                        return
                     },
                 }
                 for nth in 0..part_count(mir, value) {
@@ -320,7 +317,6 @@ impl Within {
                 }
             },
         }
-        Ok(())
     }
 
     /// A value whose operands are read together, before it is written.
@@ -336,7 +332,6 @@ impl Within {
         for operand in mir.value_operands(value) {
             self.operand(program, mir, operand, None)?
         }
-        Ok(())
     }
 
     fn tag(
@@ -348,13 +343,12 @@ impl Within {
         variant: usize,
     ) -> Result<(), OutOfMemory> {
         if self.member_of[place.local.index()] is None {
-            return Ok(())
+            return
         }
         if tag(program, ty).value(variant) is Some(TagValue(offset:, scalar:, ..)) {
             let size = Access.of_tag(scalar).bytes()
             self.uses_bytes(reach(program, mir, place).part(offset, size))?
         }
-        Ok(())
     }
 
     fn operand(
@@ -364,11 +358,11 @@ impl Within {
         operand: Operand,
         other: Option<usize>,
     ) -> Result<(), OutOfMemory> {
-        let place = operand.place() else { return Ok(()) }
-        let member = self.member_of[place.local.index()] else { return Ok(()) }
+        let place = operand.place() else { return }
+        let member = self.member_of[place.local.index()] else { return }
         let is_moved = operand is .Move(_) && mir.projection(place).is_empty()
         let does = if is_moved { Does.Move } else { Does.Use }
-        self.push(member, reach(program, mir, place), does, other)
+        self.push(member, reach(program, mir, place), does, other)?
     }
 
     fn uses(
@@ -380,14 +374,12 @@ impl Within {
         if self.member_of[place.local.index()] is Some(_) {
             self.uses_bytes(reach(program, mir, place))?
         }
-        Ok(())
     }
 
     fn uses_bytes(self: &mut Self, bytes: Bytes) -> Result<(), OutOfMemory> {
         if self.member_of[bytes.local.index()] is Some(member) {
             self.push(member, bytes, .Use, None)?
         }
-        Ok(())
     }
 
     fn event(self: &mut Self, local: LocalId, does: Does) -> Result<(), OutOfMemory> {
@@ -395,7 +387,6 @@ impl Within {
             let bytes = Bytes(local:, start: 0, end: self.members[member].size, is_place: true)
             self.push(member, bytes, does, None)?
         }
-        Ok(())
     }
 
     fn push(
@@ -406,7 +397,7 @@ impl Within {
         other: Option<usize>,
     ) -> Result<(), OutOfMemory> {
         let Bytes(start:, end:, ..) = bytes
-        self.events.push(Event(member:, start:, end:, does:, other:, is_first: false))
+        self.events.push(Event(member:, start:, end:, does:, other:, is_first: false))?
     }
 
     /// Finds which members may hold something as each block starts.
@@ -452,7 +443,6 @@ impl Within {
                 break
             }
         }
-        Ok(())
     }
 
     /// Finds which members are of use at once.
@@ -488,7 +478,6 @@ impl Within {
                 start = end
             }
         }
-        Ok(())
     }
 
     /// Keeps a member that something is done to from those that hold something then. One that goes into it, or that it goes into, may
@@ -575,7 +564,7 @@ impl Iterator for MadeIn {
     fn next(self: &mut Self) -> Option<usize> {
         let nth = self.next else { return None }
         self.next = self.members[nth].before
-        Some(nth)
+        return Some(nth)
     }
 }
 
@@ -607,7 +596,7 @@ fn part(program: &Program, mir: &Mir, place: Place, value: &Rvalue, nth: usize) 
         .Variant(ty:, variant:, ..) => variant_field_slot(program, *ty, *variant, nth),
         _ => return Some(bytes),
     }
-    Some(bytes.part(field.offset, known_layout(program, field.ty).size))
+    return Some(bytes.part(field.offset, known_layout(program, field.ty).size))
 }
 
 /// The bytes of a local that a place is, or that lead to it: a pointer, or all that an index picks from.
@@ -633,5 +622,5 @@ fn reach(program: &Program, mir: &Mir, place: Place) -> Bytes {
 /// The local that an operand reads whole.
 fn whole_of(mir: &Mir, operand: Operand) -> Option<LocalId> {
     let place = operand.place()?
-    mir.projection(place).is_empty().then(|| place.local)
+    return mir.projection(place).is_empty().then(|| place.local)
 }

@@ -20,7 +20,7 @@ impl<T: FloatPart> View<T> {
         let ahead = (self.target - self.eye).normalized()?
         let right = ahead.cross(self.up).normalized()?
         let turn = Mat3.of_columns([right, right.cross(ahead), -ahead]).transposed()
-        Some(
+        return Some(
             Mat4.of_columns(
                 [
                     turn.column(0).with_w(number(0)),

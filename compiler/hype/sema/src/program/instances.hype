@@ -74,12 +74,12 @@ impl Instances {
             let row = self.rows.push(InstanceRow(caller: None, body: .Named, is_runnable: false))?
             assert(row == id)
         }
-        Ok(id)
+        return id
     }
 
     /// The id of one that is named.
     export fn find(self: &Self, instance: &Instance) -> Option<InstanceId> {
-        self.named.find(instance)
+        return self.named.find(instance)
     }
 
     /// Says that `caller` reached `id`, of a generic function: the first to is kept.
@@ -92,7 +92,7 @@ impl Instances {
 
     /// What reached `id` first, of a generic function.
     pub fn caller(self: &Self, id: InstanceId) -> Option<Caller> {
-        self.rows[id].caller
+        return self.rows[id].caller
     }
 
     pub fn body(self: &Self, id: InstanceId) -> InstanceBody {
@@ -137,7 +137,6 @@ impl Instances {
         if self.named[id].args != NO_ARGS {
             self.generic_count += 1
         }
-        Ok(())
     }
 
     /// Says that the body of `id` has an error. One that names a constant which calls it has it twice.
@@ -164,7 +163,7 @@ impl Instances {
     }
 
     pub fn made_of(self: &Self, id: InstanceId) -> Option<&MadeInstance> {
-        match self.rows[id].body {
+        return match self.rows[id].body {
             .Made(made) => Some(&self.made[made]),
             _ => None,
         }
@@ -185,11 +184,10 @@ impl Instances {
     ) -> Result<(), OutOfMemory> {
         let before = self.generic.replace(def, mir.copied(heap)?)?
         assert(before is None)
-        Ok(())
     }
 
     pub fn generic(self: &Self, def: DefId) -> Option<&Mir> {
-        self.generic.get(&def)
+        return self.generic.get(&def)
     }
 }
 

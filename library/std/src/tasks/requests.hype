@@ -156,12 +156,12 @@ impl Requests {
                 is_made
             })
             if is_made {
-                return Ok(())
+                return
             }
             wait_outside(
                 task,
                 || self.state.lock(|state| unsafe { state.waiters.poll(at) }),
-            ).await()
+            ).await()?
         }
     }
 }

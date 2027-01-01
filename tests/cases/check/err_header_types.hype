@@ -9,7 +9,7 @@ struct Names { }
 impl Iterator for Names {
     type Item = u8
 
-    fn next(self: &mut Self) -> Option<u8> { None }
+    fn next(self: &mut Self) -> Option<u8> { return None }
 }
 
 impl Listed for Names { }

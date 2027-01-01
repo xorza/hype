@@ -128,19 +128,17 @@ pub fn handle_server_hello<A: Alloc>(
     mut sent_tls13_fake_ccs = sent_tls13_fake_ccs
     emit_fake_ccs(&mut sent_tls13_fake_ccs, common)?
 
-    Ok(
-        .ExpectEncryptedExtensions(
-            ExpectEncryptedExtensions(
-                hs: Handshake(
-                    server_name: server_name.move(),
-                    suite:,
-                    transcript: transcript.move(),
-                    key_schedule: key_schedule.move(),
-                    verified_s: 0,
-                ),
-                resuming: resuming.move(),
-                hello: hello.move(),
+    return .ExpectEncryptedExtensions(
+        ExpectEncryptedExtensions(
+            hs: Handshake(
+                server_name: server_name.move(),
+                suite:,
+                transcript: transcript.move(),
+                key_schedule: key_schedule.move(),
+                verified_s: 0,
             ),
+            resuming: resuming.move(),
+            hello: hello.move(),
         ),
     )
 }
@@ -158,7 +156,7 @@ pub fn prepare_resumption<A: Alloc>(
     let binder = PayloadU8<NonEmpty>.new(
         Vec.filled(alloc, session.suite.hash().output_len(), 0_u8)?,
     )
-    PresharedKeyOffer.new(alloc, identity.move(), binder.move())
+    return PresharedKeyOffer.new(alloc, identity.move(), binder.move())?
 }
 
 /// Shows that this side has the secret of the session that `hello` offers, by the hash of what is before the binder.
@@ -175,7 +173,6 @@ pub fn fill_in_psk_binder<A: Alloc>(
     if hello is .ClientHello(ch) && ch.extensions.preshared_key_offer.as_mut() is Some(offer) {
         offer.binders[0] = PayloadU8.new(Vec.from_slice(alloc, real_binder.as_slice())?)
     }
-    Ok(())
 }
 
 /// The key exchange that a hello offers, with the classical half of it by itself too where that is offered.
@@ -184,12 +181,12 @@ pub struct KeyShares<A: Alloc = Heap> { kx: ActiveKeyExchange<A>, offers_compone
 impl<A: Alloc> KeyShares<A> {
     /// That of a first hello, which any server that knows X25519 takes one of.
     pub fn initial{Random}(alloc: A) -> Result<KeyShares<A>, OutOfMemory> {
-        Ok(KeyShares(kx: KxGroup.X25519MlKem768.start(alloc)?, offers_component: true))
+        return KeyShares(kx: KxGroup.X25519MlKem768.start(alloc)?, offers_component: true)
     }
 
     /// A single key exchange, that a server asked for.
     pub fn single{Random}(alloc: A, group: KxGroup) -> Result<KeyShares<A>, OutOfMemory> {
-        Ok(KeyShares(kx: group.start(alloc)?, offers_component: false))
+        return KeyShares(kx: group.start(alloc)?, offers_component: false)
     }
 
     pub fn entries(self: &Self, alloc: A) -> Result<Vec<KeyShareEntry<A>, A>, OutOfMemory> {
@@ -199,7 +196,7 @@ impl<A: Alloc> KeyShares<A> {
         if self.offers_component && self.kx.hybrid_component() is Some(component) {
             entries.push(KeyShareEntry.new(alloc, component.group.name(), component.pub_key)?)?
         }
-        Ok(entries.move())
+        return entries.move()
     }
 
     pub fn offers(self: &Self, name: NamedGroup) -> bool {
@@ -216,14 +213,14 @@ impl<A: Alloc> KeyShares<A> {
                 component.group.name() == name {
             return Some(component.group)
         }
-        None
+        return None
     }
 
     fn complete(self: &Self, group: KxGroup, peer_pub_key: &[u8]) -> Result<SecretBlock, Error> {
         if group == self.kx.group() {
-            self.kx.complete(peer_pub_key)
+            return self.kx.complete(peer_pub_key)?
         } else {
-            self.kx.complete_hybrid_component(peer_pub_key)
+            return self.kx.complete_hybrid_component(peer_pub_key)?
         }
     }
 }
@@ -233,9 +230,9 @@ pub fn emit_fake_ccs<A: Alloc>(
     common: &mut CommonState<A>,
 ) -> Result<(), OutOfMemory> {
     if replace(sent_tls13_fake_ccs, true) {
-        return Ok(())
+        return
     }
-    common.send_msg(&PlainMessage.build_change_cipher_spec(common.alloc)?)
+    common.send_msg(&PlainMessage.build_change_cipher_spec(common.alloc)?)?
 }
 
 fn validate_encrypted_extensions<A: Alloc>(
@@ -249,7 +246,7 @@ fn validate_encrypted_extensions<A: Alloc>(
     if exts.contains_any(&ALLOWED_PLAINTEXT_EXTS) || exts.contains_any(&DISALLOWED_TLS13_EXTS) {
         fail common.misbehaved(.UnsupportedExtension, .DisallowedEncryptedExtension)
     }
-    return Ok(())
+    return
 }
 
 pub struct ExpectEncryptedExtensions<A: Alloc = Heap> {
@@ -290,12 +287,12 @@ impl<A: Alloc> ExpectEncryptedExtensions<A> {
             common.peer_certificates = Some(
                 clone_chain(common.alloc, &session.common.server_cert_chain)?,
             )
-            return Ok(.ExpectFinished(ExpectFinished(hs: hs.move(), asked_schemes: None)))
+            return .ExpectFinished(ExpectFinished(hs: hs.move(), asked_schemes: None))
         }
         if common.handshake_kind is None {
             common.handshake_kind = Some(.Full)
         }
-        Ok(.ExpectCertificateOrCertReq(ExpectCertificateOrCertReq(hs: hs.move())))
+        return .ExpectCertificateOrCertReq(ExpectCertificateOrCertReq(hs: hs.move()))
     }
 }
 
@@ -309,9 +306,9 @@ impl<A: Alloc> ExpectCertificateOrCertReq<A> {
     ) -> Result<ClientState<A>, Error> {
         let hs = self.hs.move()
         if &m.payload is .Handshake(parsed: .CertificateRequestTls13(certreq), encoded:) {
-            return hs.move().handle_certificate_request(common, certreq, *encoded)
+            return hs.move().handle_certificate_request(common, certreq, *encoded)?
         }
-        ExpectCertificate(hs: hs.move(), asked_schemes: None).handle(common, m.move())
+        return ExpectCertificate(hs: hs.move(), asked_schemes: None).handle(common, m.move())?
     }
 }
 
@@ -349,10 +346,8 @@ impl<A: Alloc> Handshake<A> {
             )
         }
 
-        Ok(
-            .ExpectCertificate(
-                ExpectCertificate(hs: hs.move(), asked_schemes: Some(compatible.move())),
-            ),
+        return .ExpectCertificate(
+            ExpectCertificate(hs: hs.move(), asked_schemes: Some(compatible.move())),
         )
     }
 }
@@ -385,16 +380,14 @@ impl<A: Alloc> ExpectCertificate<A> {
         }
 
         let (chain:, ocsp:) = cert_chain.move().into_certificate_chain(common.alloc)?
-        Ok(
-            .ExpectCertificateVerify(
-                ExpectCertificateVerify(
-                    hs: hs.move(),
-                    server_cert: ServerCertDetails(
-                        cert_chain: chain.move(),
-                        ocsp_response: ocsp.move(),
-                    ),
-                    asked_schemes: asked_schemes.move(),
+        return .ExpectCertificateVerify(
+            ExpectCertificateVerify(
+                hs: hs.move(),
+                server_cert: ServerCertDetails(
+                    cert_chain: chain.move(),
+                    ocsp_response: ocsp.move(),
                 ),
+                asked_schemes: asked_schemes.move(),
             ),
         )
     }
@@ -421,15 +414,13 @@ impl<A: Alloc> ExpectCertificateVerify<A> {
         }
         let signed = construct_server_verify_message(&hs.transcript.current_hash())
         hs.transcript.add(encoded)?
-        Ok(
-            .AwaitVerdict(
-                AwaitVerdict(
-                    hs: hs.move(),
-                    server_cert: server_cert.move(),
-                    asked_schemes: asked_schemes.move(),
-                    cert_verify: cert_verify.move(),
-                    signed:,
-                ),
+        return .AwaitVerdict(
+            AwaitVerdict(
+                hs: hs.move(),
+                server_cert: server_cert.move(),
+                asked_schemes: asked_schemes.move(),
+                cert_verify: cert_verify.move(),
+                signed:,
             ),
         )
     }
@@ -469,7 +460,7 @@ impl<A: Alloc> AwaitVerdict<A> {
             fail common.send_cert_verify_error_alert(error)
         }
         common.peer_certificates = Some(server_cert.cert_chain.move())
-        Ok(.ExpectFinished(ExpectFinished(hs: hs.move(), asked_schemes: asked_schemes.move())))
+        return .ExpectFinished(ExpectFinished(hs: hs.move(), asked_schemes: asked_schemes.move()))
     }
 }
 
@@ -544,6 +535,6 @@ impl<A: Alloc> ExpectFinished<A> {
         common.start_traffic()
         let tickets = Tickets.new(config.heap, suite, resumption.move(), verified_s)
         let traffic = Traffic(key_schedule: key_schedule.move(), tickets: Some(tickets.move()))
-        Ok(.ExpectTraffic(traffic: .Tls13(traffic.move()), server_name: server_name.move()))
+        return .ExpectTraffic(traffic: .Tls13(traffic.move()), server_name: server_name.move())
     }
 }

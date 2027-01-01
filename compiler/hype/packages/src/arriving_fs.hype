@@ -49,7 +49,7 @@ impl Fs for ArrivingFs {
             fail .NotFound
         }
         self.read_size.store(0)
-        Ok(0)
+        return 0
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
@@ -59,7 +59,7 @@ impl Fs for ArrivingFs {
             into[nth] = rest[nth]
         }
         self.read_size.add(size).drop()
-        Ok(size)
+        return size
     }
 
     fn close(self: &Self, file: i32) { }
@@ -68,11 +68,11 @@ impl Fs for ArrivingFs {
         if !self.has_come() || path != self.folder {
             fail .NotFound
         }
-        Ok(FileInfo(kind: .Folder, size: 0, modified: Time.from_unix(0, 0)))
+        return FileInfo(kind: .Folder, size: 0, modified: Time.from_unix(0, 0))
     }
 
     fn info_itself(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
-        with Fs = self { Fs.info(path) }
+        with Fs = self { return Fs.info(path)? }
     }
 
     fn read_link(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {

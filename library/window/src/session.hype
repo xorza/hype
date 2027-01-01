@@ -19,7 +19,7 @@ export struct Session { pub windows: &mut dyn Windows }
 impl Session {
     /// Opens a window, which is seen once something was presented to it.
     export fn open(self: &mut Self, options: WindowOptions) -> Result<Window, DesktopError> {
-        Ok(Window.new(self.windows.open(options)?))
+        return Window.new(self.windows.open(options)?)
     }
 
     /// Calls `step` with each event, and waits where there is none, until `stop` was called or `step` fails. The system may
@@ -39,7 +39,7 @@ impl Session {
                 },
             }
         })?
-        result.move()
+        result.move()?
     }
 
     /// Has `run` return once the event it told of is dealt with.
@@ -48,29 +48,29 @@ impl Session {
     }
 
     export fn has(self: &Self, feature: Feature) -> Result<bool, OutOfMemory> {
-        self.windows.has(feature)
+        return self.windows.has(feature)?
     }
 
     /// The monitors there are, in no order that means something.
     export fn monitors(self: &Self, heap: Heap) -> Result<Vec<Monitor>, OutOfMemory> {
-        self.windows.monitors(heap)
+        return self.windows.monitors(heap)?
     }
 
     /// Gives `text` to the other programs, where the person did something in a window of this one last.
     export fn set_clipboard(self: &mut Self, text: &Str) -> Result<(), OutOfMemory> {
-        self.windows.set_clipboard(text)
+        self.windows.set_clipboard(text)?
     }
 
     /// Has the program told what text the clipboard has, by an `Event.ClipboardRead`. It comes once the program that gave it
     /// has sent it, and a second call before that gives up the first.
     export fn ask_clipboard(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.windows.ask_clipboard()
+        self.windows.ask_clipboard()?
     }
 
     /// Has the program told of the gamepads that are plugged in, now and later, and of what is done with them. A program that never
     /// calls it opens no device.
     export fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.windows.listen_to_pads()
+        self.windows.listen_to_pads()?
     }
 
     /// What wakes `run` from another thread.
@@ -92,7 +92,6 @@ impl Windows for Told {
             let event = self.events.remove(0)
             turn(self, &event)
         }
-        Ok(())
     }
 
     fn stop(self: &mut Self) {
@@ -208,7 +207,7 @@ impl Windows for Told {
 fn told(heap: Heap) -> Result<Told, OutOfMemory> {
     let id = WindowId(number: 7)
     let events = Vec.from(heap, [Event.Redraw(id), .CloseAsked(id), .Woken])?
-    Ok(Told(events: events.move(), is_stopped: false))
+    return Told(events: events.move(), is_stopped: false)
 }
 
 test "a session tells each event until it is stopped" fn(heap: Heap) {
@@ -220,7 +219,6 @@ test "a session tells each event until it is stopped" fn(heap: Heap) {
         if event is .CloseAsked(_) {
             session.stop()
         }
-        Ok(())
     })
     assert(result is Ok(_))
     assert(count == 2)
@@ -230,7 +228,9 @@ test "a session ends with the error of the program, and with that of the desktop
     mut failing = told(heap)?
     mut session = Session(windows: &mut failing)
     let of_program: Result<(), DesktopError> = session.run(|_session, event| {
-        if event is .CloseAsked(_) { fail .Refused(5) } else { Ok(()) }
+        if event is .CloseAsked(_) {
+            fail .Refused(5)
+        }
     })
     assert(of_program is Err(DesktopError.Refused(5)))
     mut lost = told(heap)?

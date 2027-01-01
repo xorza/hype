@@ -26,7 +26,7 @@ impl<T, V: Copy + Eq> Eq for Entry<T, V> {
 impl<T, V: Copy> SparseMap<T, V> {
     /// The empty map over a table of `row_count` rows.
     export fn new(heap: Heap, row_count: usize) -> Result<SparseMap<T, V>, OutOfMemory> {
-        Ok(SparseMap(entries: Vec.new(heap), slots: Vec.filled(heap, row_count, 0)?))
+        return SparseMap(entries: Vec.new(heap), slots: Vec.filled(heap, row_count, 0)?)
     }
 
     export fn len(self: &Self) -> usize {
@@ -39,18 +39,17 @@ impl<T, V: Copy> SparseMap<T, V> {
 
     export fn get(self: &Self, id: Id<T>) -> Option<V> {
         let slot = usize.from(self.slots[id.index()])
-        if slot == 0 { None } else { Some(self.entries[slot - 1].value) }
+        return if slot == 0 { None } else { Some(self.entries[slot - 1].value) }
     }
 
     export fn insert(self: &mut Self, id: Id<T>, value: V) -> Result<(), OutOfMemory> {
         let slot = usize.from(self.slots[id.index()])
         if slot != 0 {
             self.entries[slot - 1].value = value
-            return Ok(())
+            return
         }
         self.entries.push(Entry(id:, value:))?
         self.slots[id.index()] = u32.from(self.entries.len())
-        Ok(())
     }
 
     /// Takes a row's value out, and says whether it had one.
@@ -82,7 +81,6 @@ impl<T, V: Copy> SparseMap<T, V> {
                 self.remove(id).drop()
             }
         }
-        Ok(())
     }
 
     export fn clear(self: &mut Self) {
@@ -99,7 +97,6 @@ impl<T, V: Copy> SparseMap<T, V> {
             assert(!self.contains(entry.id))
             self.insert(entry.id, entry.value)?
         }
-        Ok(())
     }
 
     export fn entries(self: &Self) -> &[Entry<T, V>] {
@@ -122,7 +119,7 @@ fn sorted(heap: Heap, map: &SparseMap<u8, char>) -> Result<Vec<Entry<u8, char>>,
         rows.push(entry)?
     }
     rows.as_mut_slice().sort_by_key(|it| it.id)
-    Ok(rows.move())
+    return rows.move()
 }
 
 test "a row has the value last given until it is taken out" fn(heap: Heap) {
@@ -159,7 +156,7 @@ test "each row is asked about once" fn(heap: Heap) {
     mut asked = Vec.filled(heap, 6, 0_usize)?
     map.retain(|id| {
         asked[id.index()] += 1
-        Ok(id.index() % 3 == 1)
+        return id.index() % 3 == 1
     })?
     assert(asked.as_slice() == &[1, 1, 1, 1, 1, 1])
     assert(sorted(heap, &map)?.as_slice() == &[of(1, 'a'), of(4, 'a')])

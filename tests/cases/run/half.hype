@@ -103,7 +103,7 @@ fn all_gathered() -> u32 {
 
 @cold
 fn narrowed(wide: f32) -> Option<f16> {
-    f16.checked_from(wide)
+    return f16.checked_from(wide)
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -161,5 +161,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // As it is compiled and as it runs.
     Out.print("${all_gathered():x} ${all_gathered() == GATHERED}")
     Out.print(f16.from(LARGEST.mul_add(1.0, 0.0) + f16.from(65_520_i32)))
-    Ok(())
 }

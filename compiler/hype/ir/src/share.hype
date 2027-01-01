@@ -127,13 +127,13 @@ impl Sharer {
     ) -> Result<bool, OutOfMemory> {
         let count = function.slots.len()
         if count == 0 || count > SLOTS_MAX {
-            return Ok(false)
+            return false
         }
         self.now.refill(words(count), 0)?
         self.gather(function)?
         let is_reached = (0..count).all(|slot| has(self.named.as_slice(), slot))
         if count == 1 && is_reached {
-            return Ok(false)
+            return false
         }
         self.preds.find(function)?
         self.flow(function)?
@@ -141,10 +141,10 @@ impl Sharer {
         self.find_apart(function)?
         self.join(function)?
         if self.order.len() == count && is_reached {
-            return Ok(false)
+            return false
         }
         self.write(heap, function)?
-        Ok(true)
+        return true
     }
 
     /// Finds what the instructions do to the slots, and those whose address goes anywhere but to a load, a store or a copy.
@@ -164,23 +164,22 @@ impl Sharer {
             self.hand_on(function, before, function.list(operands.listed))?
             self.events_of.push(Run.new(start, self.events.len()))?
         }
-        Ok(())
     }
 
     fn inst(self: &mut Self, function: &Function, inst: ValueId) -> Result<(), OutOfMemory> {
         let before = inst.index()
         let op = function.insts[inst].op
         match op {
-            .Const(..) | .Slot(..) | .Undefined | .Name(..) => return Ok(()),
+            .Const(..) | .Slot(..) | .Undefined | .Name(..) => return,
             .Fresh(at:, size:) => {
-                let place = function.slot_place(at) else { return Ok(()) }
+                let place = function.slot_place(at) else { return }
                 if place.offset == 0 && size >= function.slots[place.slot].size {
                     self.events.push(Event(before:, slot: place.slot.index(), does: .Begin))?
                 }
-                return Ok(())
+                return
             },
             // What reads the sum is asked about.
-            .Int(op: .AddWrapping, ..) if function.slot_place(inst) is Some(_) => return Ok(()),
+            .Int(op: .AddWrapping, ..) if function.slot_place(inst) is Some(_) => return,
             .Load(from:, ..) => self.reach(function, before, from)?,
             .Store(to:, value:, ..) => {
                 self.reach(function, before, to)?
@@ -196,7 +195,6 @@ impl Sharer {
                 self.hand_on(function, before, function.list(operands.listed))?
             },
         }
-        Ok(())
     }
 
     fn name(
@@ -212,7 +210,6 @@ impl Sharer {
                 set(self.named.as_mut_slice(), at.slot.index())
             }
         }
-        Ok(())
     }
 
     /// Notes the slot that a load or a store reaches. Of one that is an index nothing says where it is reached.
@@ -226,7 +223,6 @@ impl Sharer {
         if address.index is Some(index) {
             self.hand_on(function, before, &[index.value])?
         }
-        Ok(())
     }
 
     /// Notes the slots whose address goes where it is not followed. It is named there, as nothing may name it before what it
@@ -242,7 +238,7 @@ impl Sharer {
                 set(self.lent.as_mut_slice(), at.slot.index())
             }
         }
-        self.name(function, before, values, .Name)
+        self.name(function, before, values, .Name)?
     }
 
     /// Finds which slots may hold something as each block starts.
@@ -275,7 +271,6 @@ impl Sharer {
                 break
             }
         }
-        Ok(())
     }
 
     /// Finds which slots are named on a way from each block's start before they begin anew.
@@ -302,7 +297,6 @@ impl Sharer {
                 break
             }
         }
-        Ok(())
     }
 
     /// Adds the next event of a block to what is known of it as a whole.
@@ -339,7 +333,6 @@ impl Sharer {
         for to in function.blocks[id].end.targets() {
             join(self.now.as_mut_slice(), self.reads.of(to.index()))
         }
-        Ok(())
     }
 
     /// Finds which slots are of use at once: one is named while another holds something that is read later.
@@ -371,7 +364,6 @@ impl Sharer {
                 start = end
             }
         }
-        Ok(())
     }
 
     /// The first of the events before `end` that are of one instruction, none before `start`.
@@ -416,7 +408,7 @@ impl Sharer {
     ) -> Result<(), OutOfMemory> {
         let Event(before:, does:, ..) = self.events[start]
         if does == .Begin {
-            return Ok(())
+            return
         }
         // The end of a block is no copy.
         let copied = if does == .CopyWhole {
@@ -450,7 +442,6 @@ impl Sharer {
                 unset(row, other)
             }
         }
-        Ok(())
     }
 
     /// Joins the two slots of each copy where nothing keeps them apart, and has the others lie together, the largest first.
@@ -485,7 +476,6 @@ impl Sharer {
             }
         }
         self.order.truncate(left)
-        Ok(())
     }
 
     /// Has the slots that lie with one lie with another, where none is kept from any that lies there.
@@ -565,7 +555,6 @@ impl Sharer {
         for slot in &self.slots {
             function.slots.push(*slot)?.drop()
         }
-        Ok(())
     }
 
     fn place(self: &Self, slot: Id<Slot>) -> Id<Slot> {
@@ -582,7 +571,7 @@ impl Sharer {
             self.places.as_slice(),
             self.slots.len(),
         )? {
-            return Ok(())
+            return
         }
         self.marks.clear()
         for id in function.blocks.ids() {
@@ -627,7 +616,7 @@ impl Sharer {
         }
         // It is kept, so it has no room to grow.
         function.marks = Vec.new(heap)
-        function.marks.push_all(self.marks.as_slice())
+        function.marks.push_all(self.marks.as_slice())?
     }
 
     /// Says which variables are gone at an event: those of a slot that begins anew, and of one that lies where another is named.
@@ -645,7 +634,6 @@ impl Sharer {
                 }
             },
         }
-        Ok(())
     }
 }
 
@@ -697,7 +685,7 @@ impl Telling {
                 give(mark.variable.index(), mark.bytes)
             }
         })?
-        Ok(is_found)
+        return is_found
     }
 
     fn say_gone(
@@ -711,7 +699,6 @@ impl Telling {
             let bytes = Bytes(offset: 0, size: function.variables[*variable].told())
             marks.push(Mark(before:, variable: *variable, bytes:, shown: .Nowhere))?
         }
-        Ok(())
     }
 
     /// Of what is shown as a value anywhere, the function's own marks alone say where it is there.
@@ -740,7 +727,6 @@ impl Telling {
                 offset = max(offset, next.end())
             }
         }
-        Ok(())
     }
 }
 
@@ -772,7 +758,7 @@ fn copied(function: &Function, op: Op) -> Option<Copied> {
         from.offset == 0 &&
         function.slots[to.slot].size == size &&
         function.slots[from.slot].size == size
-    is_whole.then(|| Copied(to: to.slot.index(), from: from.slot.index()))
+    return is_whole.then(|| Copied(to: to.slot.index(), from: from.slot.index()))
 }
 
 /// Whether a slot is in both.

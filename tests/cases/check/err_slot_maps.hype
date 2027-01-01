@@ -15,7 +15,6 @@ fn wrong(heap: Heap) -> Result<(), OutOfMemory> {
     let one = items.add(Item(health: 1))?
     numbers.get(one).drop()
     let made: Id<Item> = Id(slot: 16, version: 0)
-    Ok(())
 }
 
 fn closed(heap: Heap) {

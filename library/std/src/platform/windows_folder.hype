@@ -93,12 +93,12 @@ unsafe fn kind_of(file: isize) -> Result<Kind, IoError> {
             0 {
         fail error(unsafe { last_error() })
     }
-    Ok(Kind(attributes: words[0], tag: words[1]))
+    return Kind(attributes: words[0], tag: words[1])
 }
 
 /// Opens what is at a path, and no link as what it leads to, or gives the system's error.
 unsafe fn open_itself(path: *u16, access: u32) -> Result<isize, u32> {
-    unsafe { open_by(path, access, .Itself) }
+    return unsafe { open_by(path, access, .Itself)? }
 }
 
 unsafe fn open_by(path: *u16, access: u32, links: Links) -> Result<isize, u32> {
@@ -107,7 +107,7 @@ unsafe fn open_by(path: *u16, access: u32, links: Links) -> Result<isize, u32> {
         .Itself => FILE_FLAG_OPEN_REPARSE_POINT,
     }
     let (file:, code:) = unsafe { open_at_last(path, access, OPEN_EXISTING, flags) }
-    if file == -1 { fail code } else { Ok(file) }
+    return if file == -1 { fail code } else { file }
 }
 
 /// As `open_by`, of a path of the program's, where an error is told as each system has it.
@@ -117,7 +117,7 @@ unsafe fn open_at(path: &Str, access: u32, wanted: Wanted, links: Links) -> Resu
     loop {
         unsafe {
             let code = match open_by(path.start(), access, links) {
-                Ok(file) => return Ok(file),
+                Ok(file) => return file,
                 Err(code) => code,
             }
             if !moment.is_over(code) {
@@ -159,7 +159,7 @@ unsafe fn open_in(folder: isize, name: &[u8], access: u32) -> Result<isize, IoEr
                 OPENED_AS_ITSELF,
             )
             if status >= 0 {
-                return Ok(file)
+                return file
             }
             if status == STATUS_DELETE_PENDING {
                 fail .NotFound
@@ -183,7 +183,7 @@ comptime OPENED_AS_ITSELF = 0x20_4020_u32
 /// `file`, where it is a folder that names can be read of.
 unsafe fn checked_folder(file: isize) -> Result<usize, IoError> {
     let why = match unsafe { kind_of(file) } {
-        Ok(kind) if kind.is_folder() => return Ok(usize.wrapping_from(file)),
+        Ok(kind) if kind.is_folder() => return usize.wrapping_from(file),
         Ok(_) => IoError.NotAFolder,
         Err(why) => why,
     }
@@ -192,11 +192,11 @@ unsafe fn checked_folder(file: isize) -> Result<usize, IoError> {
 }
 
 local unsafe fn open_folder(path: &Str, links: Links) -> Result<usize, IoError> {
-    unsafe { checked_folder(open_at(path, READ_FOLDER, .Folder, links)?) }
+    return unsafe { checked_folder(open_at(path, READ_FOLDER, .Folder, links)?)? }
 }
 
 local unsafe fn open_below(folder: usize, name: &[u8]) -> Result<usize, IoError> {
-    unsafe { checked_folder(open_in(isize.wrapping_from(folder), name, READ_FOLDER)?) }
+    return unsafe { checked_folder(open_in(isize.wrapping_from(folder), name, READ_FOLDER)?)? }
 }
 
 comptime READ_FOLDER: u32 = FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
@@ -229,7 +229,7 @@ local unsafe fn read_entries(
             kernel32.GetFileInformationByHandleEx(folder, class, into.as_mut_ptr(), size)
         }
         if is_read != 0 {
-            return Ok(into.len())
+            return into.len()
         }
         let code = unsafe { last_error() }
         if is_first && is_no_way(code) && *told != .KindsAlone {
@@ -238,7 +238,7 @@ local unsafe fn read_entries(
         }
         // The second is of a disk's root with nothing in it.
         return if code == ERROR_NO_MORE_FILES || code == ERROR_FILE_NOT_FOUND {
-            Ok(0)
+            0
         } else {
             fail error(code)
         }
@@ -275,7 +275,9 @@ unsafe fn told_of(entry: *u32, kind: &Kind, disk: u64) -> Option<Seen> {
         if file == 0 || file == 0xffff_ffff_ffff_ffff {
             return None
         }
-        Some(Seen(info: info_of(kind, two_words(entry, 10), two_words(entry, 6)), disk:, file:))
+        return Some(
+            Seen(info: info_of(kind, two_words(entry, 10), two_words(entry, 6)), disk:, file:),
+        )
     }
 }
 
@@ -288,16 +290,16 @@ local unsafe fn look_below(folder: usize, name: &[u8]) -> Result<Seen, IoError> 
     unsafe {
         let file = open_in(isize.wrapping_from(folder), name, FILE_READ_ATTRIBUTES)?
         defer kernel32.CloseHandle(file).drop()
-        seen_of(file)
+        return seen_of(file)?
     }
 }
 
 local unsafe fn remove_below(folder: usize, name: &[u8], what: Wanted) -> Result<(), IoError> {
-    unsafe { remove(.In(folder: isize.wrapping_from(folder), name:), what) }
+    unsafe { remove(.In(folder: isize.wrapping_from(folder), name:), what)? }
 }
 
 local unsafe fn remove_at(path: &Str, what: Wanted) -> Result<(), IoError> {
-    unsafe { remove(.At(path), what) }
+    unsafe { remove(.At(path), what)? }
 }
 
 /// What is to be taken away.
@@ -306,10 +308,10 @@ enum Target { At(path: &Str), In(folder: isize, name: &[u8]) }
 
 impl Target {
     unsafe fn open(self: Self, access: u32, what: Wanted) -> Result<isize, IoError> {
-        unsafe {
+        return unsafe {
             match self {
-                .At(path) => open_at(path, access, what, .Itself),
-                .In(folder:, name:) => open_in(folder, name, access),
+                .At(path) => open_at(path, access, what, .Itself)?,
+                .In(folder:, name:) => open_in(folder, name, access)?,
             }
         }
     }
@@ -337,7 +339,9 @@ unsafe fn remove(target: Target, what: Wanted) -> Result<(), IoError> {
                 code = remove_marked(file, kind.attributes)
             }
         }
-        if code == 0 { Ok(()) } else { fail error(code) }
+        if code != 0 {
+            fail error(code)
+        }
     }
 }
 
@@ -368,7 +372,6 @@ local unsafe fn remove_marked_at(path: &Str) -> Result<(), IoError> {
         defer kernel32.CloseHandle(file).drop()
         assert(remove_once_closed(file) == ERROR_ACCESS_DENIED)
         assert(remove_marked(file, kind_of(file)?.attributes) == 0)
-        Ok(())
     }
 }
 
@@ -402,7 +405,7 @@ local unsafe fn itself(path: &Str) -> Result<Seen, IoError> {
     unsafe {
         let file = open_at(path, FILE_READ_ATTRIBUTES, .File, .Itself)?
         defer kernel32.CloseHandle(file).drop()
-        seen_of(file)
+        return seen_of(file)?
     }
 }
 
@@ -414,7 +417,7 @@ local unsafe fn look(path: &Str) -> Result<Seen, IoError> {
         if name(path) is Some(name) && !is_named(file, name) {
             fail .NotFound
         }
-        Ok(seen)
+        return seen
     }
 }
 
@@ -460,7 +463,6 @@ local unsafe fn read_link(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
         }
         push_utf8(if is_marked { without_mark(units) } else { units }, into)?
     }
-    Ok(())
 }
 
 /// Of 8 bytes: `MAXIMUM_REPARSE_DATA_BUFFER_SIZE`, the most that is kept of a link.
@@ -525,16 +527,14 @@ unsafe fn seen_of(file: isize) -> Result<Seen, IoError> {
         if kernel32.GetFileInformationByHandle(file, at.cast()) == 0 {
             fail error(last_error())
         }
-        Ok(
-            Seen(
-                info: info_of(
-                    &kind,
-                    u64.from(words[8]) << 32 | u64.from(words[9]),
-                    u64.from(words[6]) << 32 | u64.from(words[5]),
-                ),
-                disk: u64.from(words[7]),
-                file: u64.from(words[11]) << 32 | u64.from(words[12]),
+        return Seen(
+            info: info_of(
+                &kind,
+                u64.from(words[8]) << 32 | u64.from(words[9]),
+                u64.from(words[6]) << 32 | u64.from(words[5]),
             ),
+            disk: u64.from(words[7]),
+            file: u64.from(words[11]) << 32 | u64.from(words[12]),
         )
     }
 }
@@ -562,7 +562,7 @@ local unsafe fn close_folder(folder: usize) {
 @when(test)
 local unsafe fn make_alias(path: &Str) -> Result<(), IoError> {
     // The tag, the length of what follows the 8th byte, and a version alone.
-    unsafe { set_link(path, &[0x8000001b_u32, 4, 3]) }
+    unsafe { set_link(path, &[0x8000001b_u32, 4, 3])? }
 }
 
 @when(test)
@@ -583,7 +583,9 @@ unsafe fn set_link(path: &Str, data: &[u32]) -> Result<(), IoError> {
             &mut returned,
             0,
         )
-        if is_set == 0 { fail error(last_error()) } else { Ok(()) }
+        if is_set == 0 {
+            fail error(last_error())
+        }
     }
 }
 
@@ -612,7 +614,7 @@ local unsafe fn make_junction(path: &Str, to: &Str) -> Result<(), IoError> {
         units.add(2).write(bytes + 12)
         units.add(5).write(bytes)
         units.add(6).write(bytes + 2)
-        set_link(path, slice.from_parts(start.cast(), SIZE / 4))
+        set_link(path, slice.from_parts(start.cast(), SIZE / 4))?
     }
 }
 

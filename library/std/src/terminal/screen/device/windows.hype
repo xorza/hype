@@ -54,16 +54,14 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
         if event == 0 {
             fail OpenError.from(windows.error(windows.last_error()))
         }
-        Ok(
-            Device(
-                input:,
-                output:,
-                woken: event,
-                wakes: event,
-                before:,
-                at_size: [0, 0, 0, 0],
-                is_full: options.is_full,
-            ),
+        return Device(
+            input:,
+            output:,
+            woken: event,
+            wakes: event,
+            before:,
+            at_size: [0, 0, 0, 0],
+            is_full: options.is_full,
         )
     }
 }
@@ -74,7 +72,6 @@ local unsafe fn change(device: &Device) -> Result<(), IoError> {
         if kernel32.SetConsoleMode(device.input, mode) == 0 {
             fail windows.error(windows.last_error())
         }
-        Ok(())
     }
 }
 

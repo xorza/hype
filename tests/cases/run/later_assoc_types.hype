@@ -15,7 +15,7 @@ trait Holds {
 impl<T> Holds for Vec<T> {
     type Out = Option<T>
     fn last(self: &Self) -> Option<T> {
-        None
+        return None
     }
 }
 
@@ -47,14 +47,14 @@ trait Reads {
 impl Reads for Vec<u8> {
     type Out = Option<u16>
     fn read(self: &Self) -> Option<u16> {
-        Some(256)
+        return Some(256)
     }
 }
 
 impl Reads for Vec<bool> {
     type Out = Option<u8>
     fn read(self: &Self) -> Option<u8> {
-        None
+        return None
     }
 }
 
@@ -83,5 +83,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let is_same = is_read(&flags, &Some(7_u8))
     flags.push(true)?
     Out.print("${is_byte} ${is_flag} ${is_same} ${bytes[0]} ${flags[0]}")
-    Ok(())
 }

@@ -42,7 +42,7 @@ impl Written {
             put(out, self.len, 8)?
             put(out, self.packed_len, 8)?
         }
-        self.write_time(out)
+        self.write_time(out)?
     }
 
     /// Puts what the directory says of it behind `out`.
@@ -74,7 +74,7 @@ impl Written {
                 }
             }
         }
-        self.write_time(out)
+        self.write_time(out)?
     }
 
     /// What is the same in both, up to how long the name is.
@@ -93,7 +93,7 @@ impl Written {
         put(out, u64.from(self.sum), 4)?
         put(out, packed_len, 4)?
         put(out, len, 4)?
-        put(out, u64.from(self.name.len()), 2)
+        put(out, u64.from(self.name.len()), 2)?
     }
 
     /// What a program needs to be of to read it: of 2.0 for folders and Deflate, 4.5 for wide numbers and 6.3 for zstd.
@@ -104,7 +104,7 @@ impl Written {
     /// The time in UTC, where it is one of 32 bits.
     fn unix_s(self: Self) -> Option<i64> {
         let s = self.modified.unix_s()
-        if s >= -(1 << 31) && s < 1 << 31 { Some(s) } else { None }
+        return if s >= -(1 << 31) && s < 1 << 31 { Some(s) } else { None }
     }
 
     fn time_len(self: Self) -> u64 {
@@ -118,7 +118,6 @@ impl Written {
             put(out, 1, 1)?
             put(out, u64.from(u32.wrapping_from(s)), 4)?
         }
-        Ok(())
     }
 }
 
@@ -147,7 +146,7 @@ pub fn write_end<A: Alloc>(out: &mut Vec<u8, A>, from: u64, count: u64) -> Resul
     put(out, few, 2)?
     put(out, least(to - from), 4)?
     put(out, least(from), 4)?
-    put(out, 0, 2)
+    put(out, 0, 2)?
 }
 
 /// As four bytes say it, which is all ones for what they have no room for.

@@ -128,7 +128,7 @@ impl Defs {
         assert(computed == id)
         let type_name = self.type_names.push(.Pending)?
         assert(type_name == id)
-        Ok(id)
+        return id
     }
 
     /// Adds a definition of the compiler's own. It has no generic parameters and no bounds, but for a
@@ -161,7 +161,7 @@ impl Defs {
             },
             .Computed(None) | .Start => { },
         }
-        Ok(id)
+        return id
     }
 
     /// Adds an `impl` block, of which nothing is read yet.
@@ -171,18 +171,18 @@ impl Defs {
         assert(generics == id)
         let bounds = self.impl_bounds.push(NO_RUN)?
         assert(bounds == id)
-        Ok(id)
+        return id
     }
 
     /// Keeps the bounds that one item or `impl` block states, one run.
     pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Result<Run, OutOfMemory> {
         if bounds.is_empty() {
             // What is found where none hold is found once, whichever item asks.
-            return Ok(NO_RUN)
+            return NO_RUN
         }
         let start = self.predicates.len()
         self.predicates.push_all(bounds)?
-        Ok(Run.new(start, self.predicates.len()))
+        return Run.new(start, self.predicates.len())
     }
 
     /// The bounds `def` states of its parameters.

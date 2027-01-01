@@ -43,7 +43,7 @@ pub struct Destroyer {
 impl Destroyer {
     /// Writes out `mir`'s drops, where the program declares `Destroy`.
     pub fn run(program: &mut Program, mir: &mut Mir) -> Result<(), OutOfMemory> {
-        let trait_def = program.lang.get(.Destroy) else { return Ok(()) }
+        let trait_def = program.lang.get(.Destroy) else { return }
         let name = program.symbols.intern("destroy")?
         let destroy = program.members.item(trait_def, name) else {
             panic("a checked `Destroy` declares `destroy`")
@@ -63,7 +63,6 @@ impl Destroyer {
                 destroyer.mir.blocks[block].terminator = .Goto(first)
             }
         }
-        Ok(())
     }
 
     /// The first block of the end of the value `place` holds, of the type `ty`, which goes
@@ -117,7 +116,7 @@ impl Destroyer {
             .Dyn(..) | .Fn(..) => {
                 // No table says how to end what it is of where `core` declares no `drop_in_place`.
                 if self.program.intrinsics.drop_in_place() is None {
-                    return Ok(next)
+                    return next
                 }
                 // A `fn` held by value says where its closure is itself.
                 let holder = if self.mir.is_behind(place) {
@@ -125,24 +124,24 @@ impl Destroyer {
                 } else {
                     place
                 }
-                return self.erased(holder, next, node)
+                return self.erased(holder, next, node)?
             },
             _ => panic("a type that may run a destructor holds values"),
         }
-        let .Adt(def:, ..) = self.program.types[ty] else { return Ok(next) }
+        let .Adt(def:, ..) = self.program.types[ty] else { return next }
         if !has_destructor(self.program, def) {
-            return Ok(next)
+            return next
         }
         let generics = self.program.types.args.intern(&[.Ty(ty)])?
         let goal = self.program.trait_ref(self.trait_def, generics)
         if or_unmet(solve(self.program, goal, NO_BOUNDS))? is Err(_) {
             // A destructor runs for every value of its type, so the impl is told to be wrong.
             self.program.assert_reported().drop()
-            return Ok(next)
+            return next
         }
         let (to:, lend:) = self.lent(place, ty)?
         let callee = Callee.Item(def: self.destroy, args: generics)
-        self.call(&[lend], callee, .Move(to), next, node)
+        return self.call(&[lend], callee, .Move(to), next, node)?
     }
 
     /// [`end`](Destroyer.end) of a part of a value, which is written out where that is short, and else a call
@@ -156,10 +155,10 @@ impl Destroyer {
         node: NodeId,
     ) -> Result<BlockId, OutOfMemory> {
         let drop_def = self.program.intrinsics.drop_in_place() else {
-            return self.end(heap, place, ty, next, node)
+            return self.end(heap, place, ty, next, node)?
         }
         if part_count(self.program, ty, INLINE_PARTS_MAX)? <= INLINE_PARTS_MAX {
-            return self.end(heap, place, ty, next, node)
+            return self.end(heap, place, ty, next, node)?
         }
         let (to:, lend:) = self.lent(place, ty)?
         let pointer = self.program.types.intern(.Ptr(mutability: .Mutable, pointee: ty))?
@@ -167,7 +166,7 @@ impl Destroyer {
         let point = Statement.Assign(place: pointer, value: .Pointer(.Move(to)))
         let args = self.program.types.args.intern(&[.Ty(ty)])?
         let callee = Callee.Item(def: drop_def, args:)
-        self.call(&[lend, point], callee, .Copy(pointer), next, node)
+        return self.call(&[lend, point], callee, .Copy(pointer), next, node)?
     }
 
     /// A new local that `place`, of the type `ty`, is lent to as `&mut`, and what lends it.
@@ -179,7 +178,7 @@ impl Destroyer {
         let reference = self.program.types.intern(.Ref(mutability: .Mutable, pointee: ty))?
         let to = self.mir.push_local(reference)?
         let lend = Statement.Assign(place: to, value: .Ref(borrow: .Mutable, place:))
-        Ok((to:, lend:))
+        return (to:, lend:)
     }
 
     /// A block that does `first`, then calls `callee`, which gives `()`, with `arg`, and goes on to `next`.
@@ -194,7 +193,7 @@ impl Destroyer {
         let unit = self.program.types.intern(.Unit)?
         let args = self.mir.operands.push(&[arg])?
         let call = Terminator.Call(callee:, args:, dest: self.mir.push_local(unit)?, next:)
-        self.mir.push_block(first, call, node)
+        return self.mir.push_block(first, call, node)?
     }
 
     /// The end of a value whose type a `dyn` or a `fn` hides, where `holder` says it is: the
@@ -208,13 +207,13 @@ impl Destroyer {
         let unit = self.program.types.intern(.Unit)?
         let no_params = self.program.types.lists.intern(&[])?
         let callee = virtual_callee(self.program, .Plain, no_params, unit, DROP_SLOT)?
-        self.call(&[], callee, .Copy(holder), next, node)
+        return self.call(&[], callee, .Copy(holder), next, node)?
     }
 
     /// The `usize` `bits`.
     fn usize_ty(self: &mut Self, bits: u64) -> Result<Operand, OutOfMemory> {
         let value = Value.Int(ty: .Usize, bits:)
-        Ok(Operand.Const(self.program.types.values.intern(value)?))
+        return Operand.Const(self.program.types.values.intern(value)?)
     }
 
     /// The end of each part of the variant an enum, `ty`, holds in `place`, after a switch on
@@ -243,7 +242,7 @@ impl Destroyer {
             }
         }
         if cases.is_empty() {
-            return Ok(next)
+            return next
         }
         let tag = self.mir.push_local(position_ty(self.program, ty))?
         let read = Statement.Assign(place: tag, value: .Discriminant(place))
@@ -252,7 +251,7 @@ impl Destroyer {
             cases: self.mir.cases.push(&cases)?,
             otherwise: next,
         )
-        self.mir.push_block(&[read], switch, node)
+        return self.mir.push_block(&[read], switch, node)?
     }
 
     /// The end of each of the `len` values of the array or the slice `place` holds, of the type `elem`,
@@ -293,7 +292,7 @@ impl Destroyer {
             otherwise: next,
         )
         let begin = Statement.Assign(place: at, value: .Use(zero))
-        self.mir.push_block(&[begin], .Goto(test), node)
+        return self.mir.push_block(&[begin], .Goto(test), node)?
     }
 }
 
@@ -306,7 +305,7 @@ fn part_count(program: &mut Program, ty: TyId, max: usize) -> Result<usize, OutO
         push_parts(program, parts[nth], &mut parts)?
         nth += 1
     }
-    Ok(parts.len())
+    return parts.len()
 }
 
 /// Adds the type of each part of a value of the type `ty` that may run a destructor to `parts`.
@@ -316,10 +315,10 @@ fn push_parts(program: &mut Program, ty: TyId, parts: &mut Vec<TyId>) -> Result<
         .Tuple(..) | .Closure(..) => false,
         .ArrayTy(elem:, ..) | .Slice(elem) => {
             parts.push(elem)?
-            return Ok(())
+            return
         },
         // Its table says how it ends.
-        _ => return Ok(()),
+        _ => return,
     }
     if is_enum {
         for variant in 0..variants_of(program, ty).len() {
@@ -331,7 +330,7 @@ fn push_parts(program: &mut Program, ty: TyId, parts: &mut Vec<TyId>) -> Result<
                 }
             }
         }
-        return Ok(())
+        return
     }
     for field in 0..field_count(program, ty) {
         let part = field_ty(program, ty, field)
@@ -339,7 +338,6 @@ fn push_parts(program: &mut Program, ty: TyId, parts: &mut Vec<TyId>) -> Result<
             parts.push(part)?
         }
     }
-    Ok(())
 }
 
 test "what ends in many parts is counted up to one more than is written in place" fn(heap: Heap) {

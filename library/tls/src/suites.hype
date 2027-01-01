@@ -15,7 +15,7 @@ impl SupportedCipherSuite {
         if Tls13CipherSuite.of(suite) is Some(known) {
             return Some(.Tls13(known))
         }
-        Some(.Tls12(Tls12CipherSuite.of(suite)?))
+        return Some(.Tls12(Tls12CipherSuite.of(suite)?))
     }
 
     pub fn version(self: Self) -> ProtocolVersion {

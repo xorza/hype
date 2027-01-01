@@ -57,7 +57,7 @@ impl<N: usize> Nat<N> {
         while x.len > 0 && x.limbs[x.len - 1] == 0 {
             x.len -= 1
         }
-        Some(x)
+        return Some(x)
     }
 
     /// The limbs, little-endian, as many as the announced length.
@@ -98,7 +98,7 @@ impl<N: usize> Nat<N> {
         if !x.set_bytes(b) || x.cmp_geq(&m.nat) == 1 {
             return None
         }
-        Some(x)
+        return Some(x)
     }
 
     /// The big-endian number `b` modulo `m`, with the length of `m`, or `None` where it has more bits than `m`.
@@ -113,7 +113,7 @@ impl<N: usize> Nat<N> {
             return None
         }
         x.maybe_subtract_modulus(0, m)
-        Some(x)
+        return Some(x)
     }
 
     /// Whether `b` fits in the announced length. The number has to be 0 before.
@@ -519,7 +519,7 @@ impl<N: usize> Modulus<N> {
             m.m0inv = minus_inverse_mod_w(nat.limbs[0])
             m.rr = rr(&m)
         }
-        Some(m)
+        return Some(m)
     }
 
     /// The size in bytes.
@@ -608,7 +608,6 @@ test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) {
         mut bytes = Vec.filled(heap, text.len() / 2, 1_u8)?
         found.write_bytes(&mut bytes)
         assert(hex(heap, &bytes)?.as_str() == text)
-        Ok(())
     }
     for (m:, a:, b: b_text, sum:, diff:, product:, power:, root:) in &[
         (

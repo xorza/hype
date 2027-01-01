@@ -1,21 +1,21 @@
-src/main.hype:9:68: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
-fn wrapped{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { Ok(Box.new(heap, |n| wraps(n))?) }
-                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:10:65: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
-fn made{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { Ok(Box.new(heap, |n| unsafe { says(n) })?) }
-                                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:11:67: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
-fn nested{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { Ok(Box.new(heap, |n| run(|| unsafe { says(n) }))?) }
-                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:12:80: error: the result refers to `Out`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
-fn lent{Out}(heap: Heap, out: &dyn Out) -> Result<Box<fn(i32)>, OutOfMemory> { Ok(Box.new(heap, move |n| out.print(n))?) }
-                                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:32:9: error: the result refers to `self`, and an operation's result depends on its one other parameter that holds a reference
-        Ok(Box.new(heap, |n| unsafe { says(n) })?)
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:32:39: error: the result refers to `says(n)`, which ends with the call
-        Ok(Box.new(heap, |n| unsafe { says(n) })?)
-                                      ^^^^^^^
-src/main.hype:32:49: note: it ends here
-        Ok(Box.new(heap, |n| unsafe { says(n) })?)
-                                                ^
+src/main.hype:9:75: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+fn wrapped{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { return Box.new(heap, |n| wraps(n))? }
+                                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:10:72: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+fn made{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { return Box.new(heap, |n| unsafe { says(n) })? }
+                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:11:74: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+fn nested{Out}(heap: Heap) -> Result<Box<fn(i32)>, OutOfMemory> { return Box.new(heap, |n| run(|| unsafe { says(n) }))? }
+                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:12:87: error: the result refers to `Out`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
+fn lent{Out}(heap: Heap, out: &dyn Out) -> Result<Box<fn(i32)>, OutOfMemory> { return Box.new(heap, move |n| out.print(n))? }
+                                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:31:16: error: the result refers to `self`, and an operation's result depends on its one other parameter that holds a reference
+        return Box.new(heap, |n| unsafe { says(n) })?
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:31:43: error: the result refers to `says(n)`, which ends with the call
+        return Box.new(heap, |n| unsafe { says(n) })?
+                                          ^^^^^^^
+src/main.hype:31:53: note: it ends here
+        return Box.new(heap, |n| unsafe { says(n) })?
+                                                    ^

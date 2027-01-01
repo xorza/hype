@@ -38,7 +38,7 @@ fn find() -> Option<i32> {
     })
     run(|| fail 1_i32)
     run(|| return)
-    None
+    return None
 }
 
 fn pass(f: &fn() -> i32) -> &fn() -> i32 { f }

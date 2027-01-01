@@ -48,7 +48,7 @@ impl UnrolledList {
         mut unrolled = UnrolledList(steps: Vec.new(heap), names: Vec.new(heap), is_whole: true)
         let mark = checker.names.scope.locals_mark()
         unrolled.add_all(checker, mark, list)?
-        Ok(unrolled.move())
+        return unrolled.move()
     }
 
     local fn check<W: ListWork>(
@@ -78,7 +78,6 @@ impl UnrolledList {
                 .LeftEnd => work.left_ends(checker)?,
             }
         }
-        Ok(())
     }
 
     fn add_all(
@@ -90,7 +89,6 @@ impl UnrolledList {
         for nth in 0..list.len() {
             self.add(checker, mark, checker.names.nth(list, nth))?
         }
-        Ok(())
     }
 
     /// Adds what is written at `node`, in loops whose names are declared from `mark` on.
@@ -111,7 +109,7 @@ impl UnrolledList {
             .For(pattern:, iterable:, body:) if holds_items(checker, node) => {
                 let turns = or_reported(
                     each_turn(checker, pattern, iterable, |checker| {
-                        self.add(checker, mark, body)
+                        self.add(checker, mark, body)?
                     }),
                 )?
                 match turns {
@@ -127,7 +125,6 @@ impl UnrolledList {
                 self.steps.push(.Item(node:, names:, name_count:, known:))?
             },
         }
-        Ok(())
     }
 
     /// Adds the branch that `branches`, an `if`, picks, after the one it does not. `node` is what its condition is declared
@@ -144,7 +141,7 @@ impl UnrolledList {
             picked(checker, branches, node, &mut names),
         )? catch _ {
             self.is_whole = false
-            return Ok(())
+            return
         }
         let around = checker.names.scope.known
         if left is Some((node: items, known:)) {
@@ -166,6 +163,5 @@ impl UnrolledList {
             checker.names.scope.leave(scope)?
         }
         checker.names.scope.known = around
-        Ok(())
     }
 }

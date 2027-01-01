@@ -18,7 +18,7 @@ struct Runtime { pools: u64 }
 
 @lang(runtime_alloc)
 fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option<*mut u8> {
-    unsafe {
+    return unsafe {
         match started(state) {
             Some(all) => pools.alloc(all, pool_here(), size, align),
             None => None,
@@ -57,13 +57,13 @@ unsafe fn started(state: *mut Runtime) -> Option<*mut Pools> {
         }
         // Another thread was first.
         memory.unmap(made, size)
-        found
+        return found
     }
 }
 
 /// What a word of the runtime's block says.
 fn pools_at(word: u64) -> Option<*mut Pools> {
-    from_address(usize.from(word))
+    return from_address(usize.from(word))
 }
 
 /// What the program's heap gave up to now, or `None` where nothing counts it.
@@ -71,7 +71,7 @@ pub unsafe fn heap_counts() -> Option<Counts> {
     comptime if !IS_COUNTED {
         return None
     }
-    unsafe {
+    return unsafe {
         Some(match pools_at(atomic_load(program.shared_word(program.HEAP))) {
             Some(all) => pools.counts(all),
             None => Counts(blocks: 0, bytes: 0, mapped_max: 0),
@@ -204,7 +204,7 @@ pub unsafe fn keep_change(kept: *Erased) -> Option<*mut Erased> {
     unsafe {
         let own = u64.from(kept.address())
         let first = atomic_compare_swap(program.shared_word(program.CHANGE), 0, own)
-        from_address(usize.from(first))
+        return from_address(usize.from(first))
     }
 }
 
@@ -216,7 +216,7 @@ pub unsafe fn forget_change() {
 
 /// What `keep_change` was given first.
 pub unsafe fn kept_change() -> Option<*mut Erased> {
-    unsafe { from_address(usize.from(atomic_load(program.shared_word(program.CHANGE)))) }
+    return unsafe { from_address(usize.from(atomic_load(program.shared_word(program.CHANGE)))) }
 }
 
 pub unsafe fn put_back() {

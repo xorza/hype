@@ -63,15 +63,15 @@ pub struct Head<A: Alloc = Heap> {
 impl<A: Alloc> Head<A> {
     /// The one that `block` is, or `None` where it is none.
     pub fn read(alloc: A, block: &[u8]) -> Result<Option<Head<A>>, OutOfMemory> {
-        let sum = number_of(block, SUM) else { return Ok(None) }
+        let sum = number_of(block, SUM) else { return None }
         // Old ones took each byte for a number from -128 on.
         let (plain:, signed:) = sums(block)
         if sum != plain && sum != signed {
-            return Ok(None)
+            return None
         }
-        let size = number_of(block, SIZE) else { return Ok(None) }
+        let size = number_of(block, SIZE) else { return None }
         if size < 0 {
-            return Ok(None)
+            return None
         }
         mut name = Vec<u8>.new(alloc)
         // GNU's has times where the start of a long name is in that of POSIX, and one from before both has neither.
@@ -83,28 +83,26 @@ impl<A: Alloc> Head<A> {
             }
         }
         name.push_all(text_of(block, NAME))?
-        Ok(
-            Some(
-                Head(
-                    kind: match block[KIND] {
-                        0x30 | 0x37 => .File,
-                        0 => .Old,
-                        0x35 => .Folder,
-                        0x32 => .Link,
-                        0x31 => .SameAs,
-                        0x78 => .More(.Lines),
-                        0x67 => .More(.LinesOfAll),
-                        0x4c => .More(.Name),
-                        0x4b => .More(.Link),
-                        0x53 => .Sparse,
-                        _ => .Other,
-                    },
-                    name: name.move(),
-                    link: Vec.from_slice(alloc, text_of(block, LINK))?,
-                    size: u64.from(size),
-                    modified_s: (number_of(block, MODIFIED) else { return Ok(None) }),
-                    is_program: (number_of(block, MODE) else { return Ok(None) }) & 0o100 != 0,
-                ),
+        return Some(
+            Head(
+                kind: match block[KIND] {
+                    0x30 | 0x37 => .File,
+                    0 => .Old,
+                    0x35 => .Folder,
+                    0x32 => .Link,
+                    0x31 => .SameAs,
+                    0x78 => .More(.Lines),
+                    0x67 => .More(.LinesOfAll),
+                    0x4c => .More(.Name),
+                    0x4b => .More(.Link),
+                    0x53 => .Sparse,
+                    _ => .Other,
+                },
+                name: name.move(),
+                link: Vec.from_slice(alloc, text_of(block, LINK))?,
+                size: u64.from(size),
+                modified_s: (number_of(block, MODIFIED) else { return None }),
+                is_program: (number_of(block, MODE) else { return None }) & 0o100 != 0,
             ),
         )
     }
@@ -139,7 +137,6 @@ impl<A: Alloc> Head<A> {
         // Of six digits, a zero and a space, by all that write one.
         put_number(block, Field(at: SUM.at, len: 7), sum)
         block[SUM.at + 7] = 0x20
-        Ok(())
     }
 }
 
@@ -186,7 +183,7 @@ fn number_of(block: &[u8], field: Field) -> Option<i64> {
             return None
         }
     }
-    Some(number)
+    return Some(number)
 }
 
 /// All bytes together, as if there were spaces in place of the sum.

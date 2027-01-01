@@ -34,22 +34,20 @@ fn read(
     let standing = Standing.Alone
     let manifest = Manifest.read(heap, &ast, &text, standing, &mut symbols, &mut errors)?
     assert((manifest is Some(_)) == errors.is_empty())
-    Ok((manifest: manifest.move(), errors: errors.move()))
+    return (manifest: manifest.move(), errors: errors.move())
 }
 
 fn release(heap: Heap, folder: &Str, at: At) -> Result<Source, OutOfMemory> {
-    Ok(
-        Source.Repository(
-            Release(
-                name: PackageName.new(heap, "mona.json")? else { panic("a name") },
-                origin: Origin(
-                    repository: Repository.new(heap, "https://x.org/json")? else {
-                        panic("an address")
-                    },
-                    folder: String.from(heap, folder)?,
-                    at:,
-                    hash: ContentHash.new(HASH) else { panic("a hash") },
-                ),
+    return Source.Repository(
+        Release(
+            name: PackageName.new(heap, "mona.json")? else { panic("a name") },
+            origin: Origin(
+                repository: Repository.new(heap, "https://x.org/json")? else {
+                    panic("an address")
+                },
+                folder: String.from(heap, folder)?,
+                at:,
+                hash: ContentHash.new(HASH) else { panic("a hash") },
             ),
         ),
     )
@@ -246,7 +244,7 @@ fn read_workspace(
     mut errors = Vec<ManifestError>.new(heap)
     let workspace = Workspace.read(heap, &ast, text, symbols, &mut errors)?
     assert((workspace is Some(_)) == errors.is_empty())
-    Ok((workspace: workspace.move(), errors: errors.move()))
+    return (workspace: workspace.move(), errors: errors.move())
 }
 
 test "a workspace has the pins of its members" fn(heap: Heap) {
@@ -362,7 +360,7 @@ fn told(heap: Heap, text: &Str, errors: &[ManifestError]) -> Result<String, OutO
         }
         told.append("${diagnostic.message}\n")?
     }
-    Ok(told.move())
+    return told.move()
 }
 
 test "a package says that it opens windows, or it does not" fn(heap: Heap) {
@@ -402,7 +400,7 @@ fn told_of_none(
     let ast = Ast.parse_hon(heap, text)?
     mut errors = Vec<ManifestError>.new(heap)
     assert(Manifest.read(heap, &ast, text, standing, symbols, &mut errors)? is None)
-    told(heap, text, &errors)
+    return told(heap, text, &errors)?
 }
 
 test "each error says what is written there" fn(heap: Heap) {

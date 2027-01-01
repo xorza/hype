@@ -105,7 +105,6 @@ fn library{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(rounded.as_str())
     assert(run(9007199254740993.0_f64).round() == 9007199254740993.0)
     assert(run(1.0_f64 / 0.0).round() == 1.0 / 0.0)
-    Ok(())
 }
 
 comptime POWER: i32 = 3_i32.pow(4) - (-1_i32).abs()
@@ -182,5 +181,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(f32_bits(LESS) == f32_bits(-0.0))
     assert(DIGEST == digest(run(200)))
     Out.print("${DIGEST}")
-    Ok(())
 }

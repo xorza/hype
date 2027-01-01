@@ -49,7 +49,7 @@ impl Recorder {
             return None
         }
         let room = self.rooms.pop()?
-        Some(room.place)
+        return Some(room.place)
     }
 
     /// Memory for `size` bytes from a multiple of `align` on that the program writes, there until the commands are done.
@@ -68,14 +68,13 @@ impl Recorder {
             start = 0
         }
         self.used = start + size
-        Ok(self.rooms[self.rooms.len() - 1].place.further(start))
+        return self.rooms[self.rooms.len() - 1].place.further(start)
     }
 
     fn add_room(self: &mut Self, device: &Device, size: u64) -> Result<(), GpuError> {
         self.rooms.reserve(1)?
         let place = device.take_buffer(size, .Upload)?
         self.rooms.push(Room(place:, size:))?
-        Ok(())
     }
 }
 
@@ -117,7 +116,7 @@ impl Recording {
             return None
         }
         write(unsafe { slice.from_parts_mut(place.mapped?, len) })
-        Some(place)
+        return Some(place)
     }
 
     /// Gives the shaders of what comes next the bytes of `root`.

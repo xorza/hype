@@ -22,17 +22,17 @@ impl<A: Alloc> KeptLog<A> {
     /// Whether there is a record of `level` with this text, whatever its fields. An error where a record was lost, as in
     /// `lines`.
     export fn has(self: &Self, level: Level, text: &Str) -> Result<bool, OutOfMemory> {
-        self.records.lock(|records| {
+        return self.records.lock(|records| {
             let is_there = records.list
                 .iter()
                 .any(|record| record.level == level && record.text.as_str() == text)
-            if !is_there && records.is_short { fail OutOfMemory() } else { Ok(is_there) }
-        })
+            return if !is_there && records.is_short { fail OutOfMemory() } else { is_there }
+        })?
     }
 
     /// Every record in its order, each a line as `LineLog` writes it, with no time: `info served path=/a status=200`.
     export fn lines(self: &Self) -> Result<String<A>, OutOfMemory> {
-        self.records.lock(|records| {
+        return self.records.lock(|records| {
             if records.is_short {
                 fail OutOfMemory()
             }
@@ -40,8 +40,8 @@ impl<A: Alloc> KeptLog<A> {
             for record in &records.list {
                 lines.append("${record.line}\n")?
             }
-            Ok(lines.move())
-        })
+            return lines.move()
+        })?
     }
 }
 
@@ -65,5 +65,5 @@ impl<A: Alloc> Log for KeptLog<A> {
 fn kept_of<A: Alloc>(alloc: A, record: &Record) -> Result<Kept<A>, OutOfMemory> {
     let text = String.from(alloc, record.text)?
     let line = String.from(alloc, LogLine(time: None, record:))?
-    Ok(Kept(level: record.level, text: text.move(), line: line.move()))
+    return Kept(level: record.level, text: text.move(), line: line.move())
 }

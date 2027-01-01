@@ -22,7 +22,7 @@ impl<A: Alloc> AnswerHead<A> {
         alloc: B,
         url: &Url<C>,
     ) -> Result<Option<Url<B>>, HttpError> {
-        moved_to(alloc, url.view(), self.status, self.headers.view())
+        return moved_to(alloc, url.view(), self.status, self.headers.view())?
     }
 }
 
@@ -34,10 +34,10 @@ pub fn moved_to<A: Alloc>(
     headers: HeaderView,
 ) -> Result<Option<Url<A>>, HttpError> {
     if !(status.code() is 301 | 302 | 303 | 307 | 308) {
-        return Ok(None)
+        return None
     }
-    let location = headers.get("location") else { return Ok(None) }
-    Ok(Some(url.join(alloc, location) catch error { fail .BadRedirect(error) }))
+    let location = headers.get("location") else { return None }
+    return Some(url.join(alloc, location) catch error { fail .BadRedirect(error) })
 }
 
 test "an answer of a redirect says where to, if it does" fn(heap: Heap) {

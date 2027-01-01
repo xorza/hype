@@ -36,7 +36,7 @@ use value.int.value
 /// change, lend or take: an operand, what stands before a dot, what is assigned to.
 local fn place(checker: &mut Checker, node: NodeId, expect: Expect) -> Result<ExprId, OutOfMemory> {
     let expr = checker.infer_expr(node, expect)?
-    held_to(checker, expr, expect)
+    return held_to(checker, expr, expect)?
 }
 
 /// How an expression names a place, where it does: a value of its own is in none, and a
@@ -51,25 +51,23 @@ local fn reach(checker: &mut Checker, mut expr: ExprId) -> Result<Option<Reach>,
                 } else {
                     Reach.Owned
                 }
-                return Ok(Some(captured_reach(checker, binding) else own))
+                return Some(captured_reach(checker, binding) else own)
             },
             .Deref(through) => {
                 let ty = checker.ty(through)?
-                return Ok(
-                    Some(
-                        .Borrowed(match checker.kind(ty) {
-                            .Ptr(..) => .Pointer,
-                            _ => .Reference,
-                        }),
-                    ),
+                return Some(
+                    .Borrowed(match checker.kind(ty) {
+                        .Ptr(..) => .Pointer,
+                        _ => .Reference,
+                    }),
                 )
             },
-            .Index(..) | .Slice(..) => return Ok(Some(.Indexed)),
+            .Index(..) | .Slice(..) => return Some(.Indexed),
             .Field(base:, ..) => {
                 expr = base
                 is_field = true
             },
-            _ => return Ok(is_field.then(|| Reach.Owned)),
+            _ => return is_field.then(|| Reach.Owned),
         }
     }
 }
@@ -126,13 +124,13 @@ local fn reference(
         .Fn(..), _ => {
             let at = checker.names.at(node)
             checker.names.error(.Place(.LendsOwnedFn(at)))?.drop()
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         },
         _, _ => { },
     }
     let ty = types.reference(&mut checker.names, mutability, pointee)?
     let borrow = Borrow.of(mutability)
-    checker.push(.Ref(borrow:, place:), ty, node)
+    return checker.push(.Ref(borrow:, place:), ty, node)?
 }
 
 /// `*operand`
@@ -149,20 +147,20 @@ local fn deref(
         }
     }
     let ty = known(checker, checker.body.hir.tys[reference], operand)?
-    match checker.kind(ty) {
-        .Ref(pointee:, ..) => checker.push(.Deref(reference), pointee, node),
+    return match checker.kind(ty) {
+        .Ref(pointee:, ..) => checker.push(.Deref(reference), pointee, node)?,
         .Ptr(pointee:, ..) => {
             if checker.walk.unsafe_depth == 0 {
                 let at = checker.names.at_token(checker.names.first_token(node))
                 checker.names.error(.Check(.UnsafeDeref(at)))?.drop()
             }
-            checker.push(.Deref(reference), pointee, node)
+            checker.push(.Deref(reference), pointee, node)?
         },
-        .Error => checker.error_expr(node),
+        .Error => checker.error_expr(node)?,
         _ => {
             let at = checker.names.at(operand)
             checker.names.error(.Check(.Operand(ty:, at:)))?.drop()
-            checker.error_expr(node)
+            checker.error_expr(node)?
         },
     }
 }
@@ -174,7 +172,7 @@ local fn library_variable(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let signature = or_reported(signature(&mut checker.names, def))? catch _ {
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     if checker.walk.unsafe_depth == 0 {
         let at = checker.names.at(node)
@@ -182,7 +180,7 @@ local fn library_variable(
     }
     let call = Expr.Call(callee: def, generics: NO_ARGS, args: no_ids())
     let address = checker.push(call, signature.ret, node)?
-    checker.push(.Deref(address), checker.names.program.pointee(signature.ret), node)
+    return checker.push(.Deref(address), checker.names.program.pointee(signature.ret), node)?
 }
 
 /// What an expression refers to through every reference, and itself where it is none.
@@ -192,7 +190,7 @@ local fn through_references(
 ) -> Result<ExprId, OutOfMemory> {
     loop {
         let ty = checker.ty(expr)?
-        let .Ref(pointee:, ..) = checker.kind(ty) else { return Ok(expr) }
+        let .Ref(pointee:, ..) = checker.kind(ty) else { return expr }
         expr = checker.push(.Deref(expr), pointee, checker.node(expr))?
     }
 }
@@ -208,7 +206,7 @@ local fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
     if args.len() != 2 || checker.names.program.lang.get(.Box) != Some(def) {
         return None
     }
-    match args[0], args[1] {
+    return match args[0], args[1] {
         .Ty(value), .Ty(alloc) => Some(Boxed(value:, alloc:)),
         _, _ => None,
     }
@@ -218,10 +216,10 @@ local fn boxed(checker: &Checker, ty: TyId) -> Option<Boxed> {
 /// library's `box_get`, which [`changeable`] turns into `box_get_mut`'s
 /// where the value is changed.
 local fn box_get(checker: &mut Checker, expr: ExprId) -> Result<Option<ExprId>, OutOfMemory> {
-    let def = checker.names.program.lang.get(.BoxGet) else { return Ok(None) }
+    let def = checker.names.program.lang.get(.BoxGet) else { return None }
     let ty = checker.ty(expr)?
     let ty = behind_references(checker, ty)
-    (boxed(checker, ty) else { return Ok(None) }).drop()
+    (boxed(checker, ty) else { return None }).drop()
     let .Adt(args:, ..) = checker.kind(ty) else { panic("a `Box` is a struct") }
     let args = Vec.from_slice(checker.heap, &checker.names.program.types.args[args])?
     let place = through_references(checker, expr)?
@@ -229,26 +227,26 @@ local fn box_get(checker: &mut Checker, expr: ExprId) -> Result<Option<ExprId>, 
     // Its bounds are those of the type of the `Box`, held where that is written.
     let call = call_of_bounds_met(checker, def, &args, &[lent], checker.node(expr))?
     checker.body.lendings.insert(call, .Box)?
-    Ok(Some(call))
+    return Some(call)
 }
 
 /// [`box_get`], but in the module of `Box`, whose code names its fields.
 fn value_of_box(checker: &mut Checker, expr: ExprId) -> Result<Option<ExprId>, OutOfMemory> {
-    let def = checker.names.program.lang.get(.Box) else { return Ok(None) }
+    let def = checker.names.program.lang.get(.Box) else { return None }
     if checker.names.program.defs[def].module == checker.names.scope.module {
-        return Ok(None)
+        return None
     }
-    box_get(checker, expr)
+    return box_get(checker, expr)?
 }
 
 /// Whether `ty`, a struct or a tuple, has a field `name`.
 local fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> Result<bool, OutOfMemory> {
     let name = checker.names.symbol(name)?
     let program = &*checker.names.program
-    match checker.kind(ty) {
-        .Adt(def:, ..) => Ok(program.adts.field_indices.contains(&MemberKey(def:, name:))),
-        .Tuple(fields) => Ok(program.types.tuples[fields].iter().any(|field| field.name == name)),
-        _ => Ok(false),
+    return match checker.kind(ty) {
+        .Adt(def:, ..) => program.adts.field_indices.contains(&MemberKey(def:, name:)),
+        .Tuple(fields) => program.types.tuples[fields].iter().any(|field| field.name == name),
+        _ => false,
     }
 }
 
@@ -261,30 +259,30 @@ local fn fn_field(
 ) -> Result<Option<ExprId>, OutOfMemory> {
     let ty = checker.ty(base)?
     let ty = behind_references(checker, ty)
-    let .Adt(def:, args:) = checker.kind(ty) else { return Ok(None) }
+    let .Adt(def:, args:) = checker.kind(ty) else { return None }
     let is_struct = checker.names.program.defs[def].kind == .Struct
     if !is_struct ||
             is_derived(checker.names.program, def) && !is_concrete(checker.names.program, ty) {
-        return Ok(None)
+        return None
     }
     let of = or_reported(struct_fields(checker, def, args, checker.node(base)))? catch _ {
-        return Ok(None)
+        return None
     }
     let .Struct(def:, args:) = of else { panic("a struct's fields are a struct's") }
     let name = checker.field_name(name)?
     let field = *(checker.names.program.adts.field_indices.get(
         &MemberKey(def:, name: name.symbol),
-    ) else { return Ok(None) })
-    let fields = adt_fields(checker.names.program, def) else { return Ok(None) }
+    ) else { return None })
+    let fields = adt_fields(checker.names.program, def) else { return None }
     let declared = adt.fields(checker.names.program, fields)[field].ty
     mut ty = generic_args.declared(checker, declared, args)?
     ty = resolved(checker, ty)?
     loop {
         ty = match checker.kind(ty) {
             .Fn(..) | .ExternFn(..) | .Closure(..) =>
-                return Ok(Some(field_of(checker, base, name, checker.node(base))?)),
+                return Some(field_of(checker, base, name, checker.node(base))?),
             .Ref(pointee:, ..) => pointee,
-            _ => (boxed(checker, ty) else { return Ok(None) }).value,
+            _ => (boxed(checker, ty) else { return None }).value,
         }
     }
 }
@@ -299,7 +297,7 @@ local fn changeable(
     change: Change,
 ) -> Result<(), OutOfMemory> {
     let at = checker.names.at(checker.node(place))
-    changeable_from(checker, place, change, false, at)
+    changeable_from(checker, place, change, false, at)?
 }
 
 /// Reports, at `at`, what `holder` or a part of it, a `&mut`, leads to and is lent as
@@ -309,7 +307,7 @@ local fn changeable_through(
     holder: ExprId,
     at: Location,
 ) -> Result<(), OutOfMemory> {
-    changeable_from(checker, holder, .Borrow, true, at)
+    changeable_from(checker, holder, .Borrow, true, at)?
 }
 
 /// [`changeable`] from `expr` on. Past a `&mut`, `is_through_mut`, only
@@ -345,7 +343,7 @@ fn changeable_from(
                     .Ptr(mutability:, ..) => (through: .Pointer, mutability:),
                     // Its type was not known yet where it was read, and what asked for it
                     // since is reported.
-                    .Error => return Ok(()),
+                    .Error => return,
                     _ => panic("only a reference and a pointer are read through"),
                 }
                 if mutability == .Shared {
@@ -362,11 +360,11 @@ fn changeable_from(
                             .Assign | .Borrow => .Place(.BehindShared(through:, at:)),
                         })?
                         .drop()
-                    return Ok(())
+                    return
                 }
                 // A `*mut` is copied out of whatever holds it, a `&` too.
                 if through == .Pointer {
-                    return Ok(())
+                    return
                 }
                 is_through_mut = true
                 expr = reference
@@ -375,25 +373,25 @@ fn changeable_from(
                 if is_guarded(checker, binding) {
                     let name = checker.body.hir.bindings[binding].name
                     checker.names.error(.Pattern(.GuardChanges(name:, at:)))?.drop()
-                    return Ok(())
+                    return
                 }
                 // What a `&mut` a closure captures refers to is changed through it.
                 if is_through_mut {
-                    return capture_changed(checker, binding, at)
+                    return capture_changed(checker, binding, at)?
                 }
                 changed = Some(binding)
             },
-            .Error => return Ok(()),
+            .Error => return,
             _ => {
                 if !is_through_mut && is_comptime(checker, expr) {
                     let at = checker.names.at(checker.node(expr))
                     checker.names.error(.Comptime(.ComptimeChanged(at)))?.drop()
-                    return Ok(())
+                    return
                 }
                 if change == .Assign && !is_through_mut {
                     checker.names.error(.Place(.NotAPlace(at)))?.drop()
                 }
-                return Ok(())
+                return
             },
         }
     }
@@ -405,7 +403,6 @@ fn changeable_from(
         let declared = checker.names.at_token(declared)
         checker.names.error(.Place(.NotMutable(name:, at:, declared:)))?.drop()
     }
-    Ok(())
 }
 
 /// Whether `expr` is a value known at compile time that something stands for: a number is written
@@ -426,62 +423,62 @@ local fn field(
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
     if checker.names.is_cursor(name)? {
-        return after_dot(checker, base, name, node)
+        return after_dot(checker, base, name, node)?
     }
     match reflected(&mut checker.names, node)? {
-        Some(Ok(reflected)) => return reflected_value(checker, reflected, node),
-        Some(Err(_)) => return checker.error_expr(node),
+        Some(Ok(reflected)) => return reflected_value(checker, reflected, node)?,
+        Some(Err(_)) => return checker.error_expr(node)?,
         None => { },
     }
     if module_before_dot(checker, base)? is Some(module) {
         return match or_reported(checker.names.member(module, name))? {
-            Ok(def) => named_value(checker, .Def(def), node, expect),
-            Err(_) => checker.error_expr(node),
+            Ok(def) => named_value(checker, .Def(def), node, expect)?,
+            Err(_) => checker.error_expr(node)?,
         }
     }
     if checker.names.token_kind(name) is .KwDrop | .KwMove {
         let word = checker.names.symbol(name)?
         let at = checker.names.at(node)
         checker.names.error(.Place(.EndUncalled(word:, at:)))?.drop()
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     // `Shape.Empty`, a variant with no fields.
     if named_before_dot(checker, base)? is Some((named:, stated: written)) {
         if named is Ok(named) &&
                 constant_of(checker, named, written, base, name, node)? is Some(constant) {
-            return Ok(constant)
+            return constant
         }
         return match named {
             Ok(.Def(def)) => match checker.names.program.defs[def].kind {
-                .Enum => variant_without_fields(checker, def, written, name, node),
+                .Enum => variant_without_fields(checker, def, written, name, node)?,
                 .Struct => {
                     let at = checker.names.at_token(name)
                     let of = FieldsOwner.Def(def)
                     checker.names.error(.Check(.NoConstant(of:, at:)))?.drop()
-                    checker.error_expr(node)
+                    checker.error_expr(node)?
                 },
                 // An operation is called, and is no value, where the effect alone is one.
                 .Effect => {
                     checker.expected(.Value, base)?
-                    checker.error_expr(node)
+                    checker.error_expr(node)?
                 },
                 // A function's name is a closure, which has no fields.
                 _ => {
                     let base = named_value(checker, .Def(def), base, .Anything)?
                     let name = checker.field_name(name)?
-                    field_of(checker, base, name, node)
+                    field_of(checker, base, name, node)?
                 },
             },
             Ok(named) => {
                 named_value(checker, named, base, .Anything)?.drop()
-                checker.error_expr(node)
+                checker.error_expr(node)?
             },
-            Err(_) => checker.error_expr(node),
+            Err(_) => checker.error_expr(node)?,
         }
     }
     let base = place(checker, base, .Anything)?
     let name = checker.field_name(name)?
-    field_of(checker, base, name, node)
+    return field_of(checker, base, name, node)?
 }
 
 /// The field `name` of `base`, through every reference and every `Box` whose module this
@@ -501,23 +498,23 @@ local fn field_of(
     let of = match checker.kind(ty) {
         .Adt(def:, args:) if checker.names.program.defs[def].kind == .Struct => or_reported(
             struct_fields(checker, def, args, node),
-        )? catch _ { return checker.error_expr(node) },
+        )? catch _ { return checker.error_expr(node)? },
         .Tuple(..) => .Tuple(ty),
-        .Error => return checker.error_expr(node),
+        .Error => return checker.error_expr(node)?,
         _ => {
             let of = FieldsOwner.of_ty(checker.names.program, ty)
             let FieldName(symbol:, at:, ..) = name
             checker.names.error(.Check(.NoField(of:, name: symbol, at:)))?.drop()
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         },
     }
     let field = or_reported(field_position(checker, of, name))? catch _ {
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let ty = or_reported(field_visible_ty(checker, of, field, name))? catch _ {
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
-    checker.push(.Field(base:, field:), ty, node)
+    return checker.push(.Field(base:, field:), ty, node)?
 }
 
 /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
@@ -537,7 +534,7 @@ local fn index(
             },
             Err(_) => { },
         }
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     mut base = place(checker, base, .Anything)?
     loop {
@@ -549,7 +546,7 @@ local fn index(
     let ty = known_for(checker, checker.body.hir.tys[base], Some(.Index), node_of_base)?
     let usize_ty = checker.usize_ty
     if ty == checker.error {
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let at = checker.names.at(node)
     let is_range = checker.names.node(arg) is .Range(..)
@@ -560,13 +557,13 @@ local fn index(
             ty
         } else {
             checker.names.error(.Check(.NotIndexable(ty:, at:)))?.drop()
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         },
         _ => if !is_builtin_operand(checker, ty) {
-            return index_trait(checker, base, arg, node)
+            return index_trait(checker, base, arg, node)?
         } else {
             checker.names.error(.Check(.NotIndexable(ty:, at:)))?.drop()
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         },
     }
     match checker.names.node(arg) {
@@ -580,10 +577,10 @@ local fn index(
                 None => None,
             }
             let slice = if elem == ty { ty } else { checker.names.intern(.Slice(elem))? }
-            return checker.push(.Slice(base:, start:, end:, limits:), slice, node)
+            return checker.push(.Slice(base:, start:, end:, limits:), slice, node)?
         },
         _ => { },
     }
     let index = checker.expr(arg, .Ty(usize_ty))?
-    checker.push(.Index(base:, index:), elem, node)
+    return checker.push(.Index(base:, index:), elem, node)?
 }

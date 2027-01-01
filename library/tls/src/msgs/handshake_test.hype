@@ -34,8 +34,8 @@ fn is_refused<T: Codec<Heap>>(heap: Heap, bytes: &[u8]) -> bool {
 
 /// Whether bytes are read and written back as they were.
 fn round_trips<T: Codec<Heap>>(heap: Heap, bytes: &[u8]) -> Result<bool, OutOfMemory> {
-    let read = T.read_bytes(heap, bytes) catch _ { return Ok(false) }
-    Ok(read.get_encoding(heap)?.as_slice() == bytes)
+    let read = T.read_bytes(heap, bytes) catch _ { return false }
+    return read.get_encoding(heap)?.as_slice() == bytes
 }
 
 test "a random is of 32 bytes" fn(heap: Heap) {
@@ -245,7 +245,6 @@ fn are_refused_cut<T: Codec<Heap>>(heap: Heap, value: &T) -> Result<(), OutOfMem
         put_u16(u16.from(l), &mut enc)
         assert(is_refused<T>(heap, &enc))
     }
-    Ok(())
 }
 
 test "every message of 1.2 goes there and back, and is refused where it is cut" fn(heap: Heap) {
@@ -291,7 +290,6 @@ fn check_all(
             }
         }
     }
-    Ok(())
 }
 
 /// What the whole of the bytes says.
@@ -303,7 +301,7 @@ fn read_as(
     mut rd = Reader.init(heap, bytes)
     let message = HandshakePayload.read_version(&mut rd, version)?
     rd.expect_empty()?
-    Ok(message.move())
+    return message.move()
 }
 
 test "a hash of messages stands in no message" fn(heap: Heap) {
@@ -339,119 +337,106 @@ test "the exchange of keys of 1.2 goes there and back" fn(heap: Heap) {
 }
 
 fn identity(heap: Heap, id: &[u8], age: u32) -> Result<PresharedKeyIdentity, OutOfMemory> {
-    Ok(
-        PresharedKeyIdentity(
-            identity: PayloadU16.new(Vec.from_slice(heap, id)?),
-            obfuscated_ticket_age: age,
-        ),
+    return PresharedKeyIdentity(
+        identity: PayloadU16.new(Vec.from_slice(heap, id)?),
+        obfuscated_ticket_age: age,
     )
 }
 
 fn sample_hello_retry_request(heap: Heap) -> Result<HelloRetryRequest, OutOfMemory> {
-    Ok(
-        HelloRetryRequest(
-            legacy_version: .Tls12,
-            session_id: SessionId.empty(),
-            cipher_suite: .Unknown(0),
-            extensions: HelloRetryRequestExtensions(
-                key_share: Some(.X25519),
-                cookie: Some(PayloadU16.new(Vec.from(heap, [0])?)),
-                supported_versions: Some(.Tls12),
-            ),
+    return HelloRetryRequest(
+        legacy_version: .Tls12,
+        session_id: SessionId.empty(),
+        cipher_suite: .Unknown(0),
+        extensions: HelloRetryRequestExtensions(
+            key_share: Some(.X25519),
+            cookie: Some(PayloadU16.new(Vec.from(heap, [0])?)),
+            supported_versions: Some(.Tls12),
         ),
     )
 }
 
 fn sample_client_hello_payload(heap: Heap) -> Result<ClientHelloPayload, OutOfMemory> {
-    Ok(
-        ClientHelloPayload(
-            client_version: .Tls12,
-            random: HelloRandom(bytes: Array<u8, 32>.filled(0)),
-            session_id: SessionId.empty(),
-            cipher_suites: Vec.from(heap, [CipherSuite.Unknown(0)])?,
-            compression_methods: Vec.from(heap, [Compression.Null])?,
-            extensions: ClientExtensions(
-                server_name: Some(.SingleDnsName(String.from(heap, "hello")?)),
-                cookie: Some(PayloadU16.new(Vec.from(heap, [1, 2, 3])?)),
-                signature_schemes: Some(Vec.from(heap, [SignatureScheme.EcdsaNistp256Sha256])?),
-                session_ticket: Some(.Request),
-                ec_point_formats: Some(SupportedEcPointFormats(uncompressed: true)),
-                named_groups: Some(Vec.from(heap, [NamedGroup.X25519])?),
-                protocols: Some(Vec.from(heap, [PayloadU8.new(Vec.from(heap, [0])?)])?),
-                supported_versions: Some(SupportedProtocolVersions(tls13: true, tls12: false)),
-                key_shares: Some(Vec.from(heap, [KeyShareEntry.new(heap, .X25519, &[1, 2, 3])?])?),
-                preshared_key_modes: Some(PskKeyExchangeModes(psk_dhe: true, psk: false)),
-                preshared_key_offer: Some(
-                    PresharedKeyOffer(
-                        identities: Vec.from(
-                            heap,
-                            [
-                                identity(heap, &[3, 4, 5], 123456)?,
-                                identity(heap, &[6, 7, 8], 7891011)?,
-                            ],
-                        )?,
-                        binders: Vec.from(
-                            heap,
-                            [
-                                PayloadU8.new(Vec.from(heap, [1, 2, 3])?),
-                                PayloadU8.new(Vec.from(heap, [3, 4, 5])?),
-                            ],
-                        )?,
-                    ),
+    return ClientHelloPayload(
+        client_version: .Tls12,
+        random: HelloRandom(bytes: Array<u8, 32>.filled(0)),
+        session_id: SessionId.empty(),
+        cipher_suites: Vec.from(heap, [CipherSuite.Unknown(0)])?,
+        compression_methods: Vec.from(heap, [Compression.Null])?,
+        extensions: ClientExtensions(
+            server_name: Some(.SingleDnsName(String.from(heap, "hello")?)),
+            cookie: Some(PayloadU16.new(Vec.from(heap, [1, 2, 3])?)),
+            signature_schemes: Some(Vec.from(heap, [SignatureScheme.EcdsaNistp256Sha256])?),
+            session_ticket: Some(.Request),
+            ec_point_formats: Some(SupportedEcPointFormats(uncompressed: true)),
+            named_groups: Some(Vec.from(heap, [NamedGroup.X25519])?),
+            protocols: Some(Vec.from(heap, [PayloadU8.new(Vec.from(heap, [0])?)])?),
+            supported_versions: Some(SupportedProtocolVersions(tls13: true, tls12: false)),
+            key_shares: Some(Vec.from(heap, [KeyShareEntry.new(heap, .X25519, &[1, 2, 3])?])?),
+            preshared_key_modes: Some(PskKeyExchangeModes(psk_dhe: true, psk: false)),
+            preshared_key_offer: Some(
+                PresharedKeyOffer(
+                    identities: Vec.from(
+                        heap,
+                        [identity(heap, &[3, 4, 5], 123456)?, identity(heap, &[6, 7, 8], 7891011)?],
+                    )?,
+                    binders: Vec.from(
+                        heap,
+                        [
+                            PayloadU8.new(Vec.from(heap, [1, 2, 3])?),
+                            PayloadU8.new(Vec.from(heap, [3, 4, 5])?),
+                        ],
+                    )?,
                 ),
-                extended_master_secret_request: Some(()),
-                certificate_status_request: Some(CertificateStatusRequest.build_ocsp(heap)),
-                early_data_request: Some(()),
-                certificate_authority_names: Some(
-                    Vec.from(heap, [PayloadU16.new(Vec.from(heap, [1, 2, 3])?)])?,
-                ),
-                renegotiation_info: Some(PayloadU8.new(Vec.from(heap, [0])?)),
-                order_seed: 0,
             ),
+            extended_master_secret_request: Some(()),
+            certificate_status_request: Some(CertificateStatusRequest.build_ocsp(heap)),
+            early_data_request: Some(()),
+            certificate_authority_names: Some(
+                Vec.from(heap, [PayloadU16.new(Vec.from(heap, [1, 2, 3])?)])?,
+            ),
+            renegotiation_info: Some(PayloadU8.new(Vec.from(heap, [0])?)),
+            order_seed: 0,
         ),
     )
 }
 
 fn sample_server_extensions(heap: Heap) -> Result<ServerExtensions, OutOfMemory> {
-    Ok(
-        ServerExtensions(
-            ec_point_formats: Some(SupportedEcPointFormats(uncompressed: true)),
-            server_name_ack: Some(()),
-            session_ticket_ack: Some(()),
-            renegotiation_info: Some(PayloadU8.new(Vec.from(heap, [0])?)),
-            selected_protocol: Some(SingleProtocolName(name: PayloadU8.new(Vec.from(heap, [0])?))),
-            key_share: Some(KeyShareEntry.new(heap, .X25519, &[1, 2, 3])?),
-            preshared_key: Some(3),
-            early_data_ack: Some(()),
-            extended_master_secret_ack: Some(()),
-            certificate_status_request_ack: Some(()),
-            selected_version: Some(.Tls12),
-            unknown_extensions: Set.new(heap),
-        ),
+    return ServerExtensions(
+        ec_point_formats: Some(SupportedEcPointFormats(uncompressed: true)),
+        server_name_ack: Some(()),
+        session_ticket_ack: Some(()),
+        renegotiation_info: Some(PayloadU8.new(Vec.from(heap, [0])?)),
+        selected_protocol: Some(SingleProtocolName(name: PayloadU8.new(Vec.from(heap, [0])?))),
+        key_share: Some(KeyShareEntry.new(heap, .X25519, &[1, 2, 3])?),
+        preshared_key: Some(3),
+        early_data_ack: Some(()),
+        extended_master_secret_ack: Some(()),
+        certificate_status_request_ack: Some(()),
+        selected_version: Some(.Tls12),
+        unknown_extensions: Set.new(heap),
     )
 }
 
 fn sample_server_hello_payload(heap: Heap) -> Result<ServerHelloPayload, OutOfMemory> {
-    Ok(
-        ServerHelloPayload(
-            legacy_version: .Tls12,
-            random: HelloRandom(bytes: Array<u8, 32>.filled(0)),
-            session_id: SessionId.empty(),
-            cipher_suite: .Unknown(0),
-            compression_method: .Null,
-            extensions: sample_server_extensions(heap)?,
-        ),
+    return ServerHelloPayload(
+        legacy_version: .Tls12,
+        random: HelloRandom(bytes: Array<u8, 32>.filled(0)),
+        session_id: SessionId.empty(),
+        cipher_suite: .Unknown(0),
+        compression_method: .Null,
+        extensions: sample_server_extensions(heap)?,
     )
 }
 
 fn sample_payload(heap: Heap) -> Result<Payload, OutOfMemory> {
-    Ok(Payload(bytes: Vec.from(heap, [1_u8, 2, 3])?))
+    return Payload(bytes: Vec.from(heap, [1_u8, 2, 3])?)
 }
 
 /// What is the same in both versions.
 fn common_handshake_payloads(heap: Heap) -> Result<Vec<HandshakePayload>, OutOfMemory> {
     let payload = || sample_payload(heap)
-    Vec.from(
+    return Vec.from(
         heap,
         [
             HandshakePayload.HelloRequest,
@@ -471,7 +456,7 @@ fn common_handshake_payloads(heap: Heap) -> Result<Vec<HandshakePayload>, OutOfM
             ),
             .Unknown(typ: .Unknown(99), message: payload()?),
         ],
-    )
+    )?
 }
 
 fn all_tls12_handshake_payloads(heap: Heap) -> Result<Vec<HandshakePayload>, OutOfMemory> {
@@ -494,7 +479,7 @@ fn all_tls12_handshake_payloads(heap: Heap) -> Result<Vec<HandshakePayload>, Out
             ),
         ),
     )?
-    Ok(all.move())
+    return all.move()
 }
 
 fn all_tls13_handshake_payloads(heap: Heap) -> Result<Vec<HandshakePayload>, OutOfMemory> {
@@ -544,7 +529,7 @@ fn all_tls13_handshake_payloads(heap: Heap) -> Result<Vec<HandshakePayload>, Out
             ),
         ),
     )?
-    Ok(all.move())
+    return all.move()
 }
 
 test "an answer of OCSP is never empty" fn(heap: Heap) {

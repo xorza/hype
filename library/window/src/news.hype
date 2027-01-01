@@ -62,7 +62,7 @@ impl News {
             return None
         }
         self.pace.draw()
-        Some(.Redraw(self.id))
+        return Some(.Redraw(self.id))
     }
 
     pub fn has_event(self: &Self) -> bool {

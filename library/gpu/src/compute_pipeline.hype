@@ -20,7 +20,7 @@ impl ComputePipeline {
             device.forget()
             fail error
         }
-        Ok(ComputePipeline(device:, handle:))
+        return ComputePipeline(device:, handle:)
     }
 }
 

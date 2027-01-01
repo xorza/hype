@@ -74,7 +74,6 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result<(), Stopp
             _ => { },
         }
     }
-    Ok(())
 }
 
 /// Finds the layout of `ty`, held where the bounds `env` hold, or reports that it has none for its size
@@ -91,7 +90,7 @@ fn prepare_ty(
         fail .Reported(program.assert_reported())
     }
     if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
-        return Ok(())
+        return
     }
     let said = &program.told.errors()[errors..]
     let is_said = said.iter().any(|error| match *error {
@@ -102,7 +101,6 @@ fn prepare_ty(
         let at = program.def_location(def)
         program.report(.Instance(.ValueTooLarge(ty:, at:)))?.drop()
     }
-    Ok(())
 }
 
 fn prepare_operand(
@@ -113,8 +111,8 @@ fn prepare_operand(
     errors: usize,
 ) -> Result<(), Stopped> {
     match operand.place() {
-        Some(place) => prepare_place(program, mir, place, def, errors),
-        None => Ok(()),
+        Some(place) => prepare_place(program, mir, place, def, errors)?,
+        None => { },
     }
 }
 
@@ -157,5 +155,4 @@ fn prepare_place(
         .Ptr(pointee:, ..) => fill(program, pointee, &mir.env)?,
         _ => { },
     }
-    Ok(())
 }

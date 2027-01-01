@@ -15,8 +15,9 @@ main.<Bag as IntoIterator>.into_iter(self: Bag) -> Down
       left: Field left: i32
         Binding self: Bag
 main.<Down as Iterator>.next(self: &mut Down) -> Option<i32>
-  Block: Option<i32>
-    value: Variant None: Option<i32>
+  Block: Never
+    value: Return: Never
+      Variant None: Option<i32>
 main.<I as Paired>.is_empty(self: &mut I) -> bool
   Block: bool
     Let first: Option<I.Item>
@@ -85,22 +86,24 @@ main.<Row as IndexMut<Range<usize>>>.index_mut(self: &mut Row, index: Range<usiz
         end: Field end: usize
           Binding index: Range<usize>
 main.<Row as Stored>.slot(self: &Row) -> Option<(key: i32, value: i64)>
-  Block: Option<(key: i32, value: i64)>
-    value: Variant Some: Option<(key: i32, value: i64)>
-      value: Tuple: (key: i32, value: i64)
-        key: Index: i32
-          Field cells: Array<i32, 4>
-            Deref: Row
-              Binding self: &Row
-          index: Literal 0: usize
-        value: Literal 1: i64
+  Block: Never
+    value: Return: Never
+      Variant Some: Option<(key: i32, value: i64)>
+        value: Tuple: (key: i32, value: i64)
+          key: Index: i32
+            Field cells: Array<i32, 4>
+              Deref: Row
+                Binding self: &Row
+            index: Literal 0: usize
+          value: Literal 1: i64
 main.<Walk<W> as Iterator>.next(self: &mut Walk<W>) -> Option<W.Item>
-  Block: Option<W.Item>
-    value: Call Iterator.next<W>: Option<W.Item>
-      Ref mut: &mut W
-        Field held: W
-          Deref: Walk<W>
-            Binding self: &mut Walk<W>
+  Block: Never
+    value: Return: Never
+      Call Iterator.next<W>: Option<W.Item>
+        Ref mut: &mut W
+          Field held: W
+            Deref: Walk<W>
+              Binding self: &mut Walk<W>
 main.begin(from: I) -> I.IntoIter
   Block: I.IntoIter
     value: Call IntoIterator.into_iter<I>: I.IntoIter
@@ -149,14 +152,15 @@ main.direct(from: I) -> I
       Move: I
         Binding from: I
 main.first(from: I) -> Option<I.IntoIter.Item>
-  Block: Option<I.IntoIter.Item>
+  Block: Never
     Let mut iter: I.IntoIter
       Call IntoIterator.into_iter<I>: I.IntoIter
         Move: I
           Binding from: I
-    value: Call Iterator.next<I.IntoIter>: Option<I.IntoIter.Item>
-      Ref mut: &mut I.IntoIter
-        Binding iter: I.IntoIter
+    value: Return: Never
+      Call Iterator.next<I.IntoIter>: Option<I.IntoIter.Item>
+        Ref mut: &mut I.IntoIter
+          Binding iter: I.IntoIter
 main.held(from: I) -> I
   Block: I
     value: Move: I
@@ -278,14 +282,15 @@ main.shows(box: &Box) -> i32
     value: Call show<Box>: i32
       Binding box: &Box
 main.stepped(from: I) -> Option<I.Item>
-  Block: Option<I.Item>
+  Block: Never
     Let mut iter: I
       Call begin<I>: I
         Move: I
           Binding from: I
-    value: Call Iterator.next<I>: Option<I.Item>
-      Ref mut: &mut I
-        Binding iter: I
+    value: Return: Never
+      Call Iterator.next<I>: Option<I.Item>
+        Ref mut: &mut I
+          Binding iter: I
 main.twice(from: I) -> I.IntoIter
   Block: I.IntoIter
     value: Call begin<I.IntoIter>: I.IntoIter

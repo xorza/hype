@@ -69,7 +69,7 @@ impl<A: Alloc> ByteSink<A> {
     /// As `ByteBuffer.finish`.
     pub fn finish(self: Self, into: &mut Vec<u8, A>, len: usize) -> Result<(), OutOfMemory> {
         let ByteSink(out:, columns: _) = self.move()
-        out.move().finish(into, len)
+        out.move().finish(into, len)?
     }
 
     fn open(self: &mut Self) {

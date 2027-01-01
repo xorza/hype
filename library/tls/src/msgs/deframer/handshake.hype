@@ -39,7 +39,7 @@ impl<A: Alloc> HandshakeDeframer<A> {
         // capacity: a typical upper limit on handshake messages in a single flight
         mut spans = Vec<FragmentSpan>.new(alloc)
         spans.reserve(16)?
-        Ok(HandshakeDeframer(spans: spans.move(), outer_discard: 0))
+        return HandshakeDeframer(spans: spans.move(), outer_discard: 0)
     }
 
     /// Accepts the text of a record, which is the bytes from `start` to `end` of `containing_buffer`. The record itself ends
@@ -61,12 +61,12 @@ impl<A: Alloc> HandshakeDeframer<A> {
         // `coalesce()` will later move this new message to be contiguous with it, and reparse the result.
         if self.spans.last() is Some(last) && !last.is_complete() {
             self.spans.push(FragmentSpan(version:, size: None, start:, end:))?
-            return Ok(())
+            return
         }
 
         // otherwise, we can expect it to contain a handshake header introducing a new message (and perhaps several of
         // them.)
-        self.dissect(self.spans.len(), version, start, end, containing_buffer)
+        self.dissect(self.spans.len(), version, start, end, containing_buffer)?
     }
 
     /// Returns a `BufferProgress` that skips over unprocessed handshake data.
@@ -103,7 +103,7 @@ impl<A: Alloc> HandshakeDeframer<A> {
             start: span.start,
             end: span.end,
         )
-        Some((message:, discard:))
+        return Some((message:, discard:))
     }
 
     /// Coalesce the handshake portions of the given buffer, if needed.
@@ -132,7 +132,7 @@ impl<A: Alloc> HandshakeDeframer<A> {
                 fail .HandshakePayloadTooLarge
             }
         }
-        return Ok(())
+        return
     }
 
     /// Within `containing_buffer`, move `spans[index + 1]` to be contiguous with `spans[index]`.
@@ -145,7 +145,7 @@ impl<A: Alloc> HandshakeDeframer<A> {
         let first = self.spans.remove(index)
         containing_buffer.copy_within(second.start..second.end, first.end)
         let end = first.end + (second.end - second.start)
-        self.dissect(index, first.version, first.start, end, containing_buffer)
+        self.dissect(index, first.version, first.start, end, containing_buffer)?
     }
 
     /// We require coalescing if any span except the last is not complete.
@@ -157,7 +157,7 @@ impl<A: Alloc> HandshakeDeframer<A> {
                 return Some(i - 1)
             }
         }
-        None
+        return None
     }
 
     /// Inserts a span at `index` for each message, whole or not, that the bytes from `start` to `end` hold.
@@ -187,7 +187,6 @@ impl<A: Alloc> HandshakeDeframer<A> {
             index += 1
             start = span_end
         }
-        Ok(())
     }
 }
 
@@ -212,7 +211,7 @@ fn add_bytes<A: Alloc>(
     start: usize,
     end: usize,
 ) -> Result<(), OutOfMemory> {
-    hs.input_message(.Tls13, start, end, within, end)
+    hs.input_message(.Tls13, start, end, within, end)?
 }
 
 test "parts of a message are moved together" fn(heap: Heap) {
@@ -261,7 +260,7 @@ test "a message of 64 KiB is refused, also by a header that came in parts" fn(he
         mut hs = HandshakeDeframer.new(heap)?
         add_bytes(&mut hs, &input, 0, 3)?
         add_bytes(&mut hs, &input, 4, 6)?
-        hs.coalesce(&mut input)
+        hs.coalesce(&mut input)?
     }
     assert(coalesced([0x21, 0x01, 0x00, 0x00]) == Err(.HandshakePayloadTooLarge))
     assert(coalesced([0x21, 0x00, 0xff, 0xff]) == Ok(()))

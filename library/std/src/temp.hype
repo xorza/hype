@@ -21,19 +21,19 @@ impl TempFolder {
         comptime if target.os != .Windows {
             match Env.var("TMPDIR") {
                 Ok(Some(folder)) if path.is_absolute(folder) =>
-                    return TempFolder.new_in(heap, folder),
+                    return TempFolder.new_in(heap, folder)?,
                 Ok(_) => { },
                 Err(why) => fail IoError.from(why),
             }
         }
-        TempFolder.new_in(heap, &Fs.temp_folder(heap)?)
+        return TempFolder.new_in(heap, &Fs.temp_folder(heap)?)?
     }
 
     /// One in a folder that is there, as on a disk with more room. What is moved out of it is the user's alone on Windows still, where a file
     /// keeps the rights it was made with.
     export fn new_in{Fs, Random}(heap: Heap, folder: &Str) -> Result<TempFolder, IoError> from Fs {
         let (path:, made: _) = make_anew(heap, folder, "tmp-", |path| Fs.make_own_folder(path))?
-        Ok(TempFolder(heap:, path: path.move(), fs: Fs))
+        return TempFolder(heap:, path: path.move(), fs: Fs)
     }
 
     export fn path(self: &Self) -> &Str {

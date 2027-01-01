@@ -24,13 +24,11 @@ impl<A: Alloc> Chains<A> {
     ) -> Result<Chains<A>, OutOfMemory> {
         let bits = bits_of(len)
         let head_bits = min(bits, head_bits_max)
-        Ok(
-            Chains(
-                heads: Vec.filled(alloc, 1 << usize.from(head_bits), 0)?,
-                head_bits:,
-                before: Vec.filled(alloc, 1 << usize.from(min(bits, window_bits)), 0)?,
-                known: 0,
-            ),
+        return Chains(
+            heads: Vec.filled(alloc, 1 << usize.from(head_bits), 0)?,
+            head_bits:,
+            before: Vec.filled(alloc, 1 << usize.from(min(bits, window_bits)), 0)?,
+            known: 0,
         )
     }
 
@@ -66,7 +64,7 @@ impl Farther {
         }
         self.nearer = distance
         self.place = self.before[self.at - distance & self.before.len() - 1]
-        Some(distance)
+        return Some(distance)
     }
 }
 

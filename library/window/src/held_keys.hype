@@ -24,7 +24,7 @@ impl HeldKeys {
         if key >= KEYS_MAX {
             return None
         }
-        match state {
+        return match state {
             .Pressed => {
                 self.here.set(key, true)
                 self.told.set(key, true)

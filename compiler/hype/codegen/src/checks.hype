@@ -43,13 +43,13 @@ impl Site {
             let label = check.label
             let last = self.checks.list.last_mut() else { panic("there is one") }
             last.last = self.value
-            return Ok(label)
+            return label
         }
         let label = code.label()?
         self.checks.list.push(
             Check(kind:, origin: self.origin, label:, first: self.value, last: self.value),
         )?
-        Ok(label)
+        return label
     }
 }
 

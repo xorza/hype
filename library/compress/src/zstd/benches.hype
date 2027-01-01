@@ -8,12 +8,12 @@ use std.bench.Bench
 use zstd
 
 fn pack(heap: Heap, bench: Bench, bytes: &Vec<u8>, effort: Effort) -> Result<(), OutOfMemory> {
-    bench.move().run(|| zstd.pack(heap, bytes, effort))
+    bench.move().run(|| zstd.pack(heap, bytes, effort))?
 }
 
 fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) -> Result<(), OutOfMemory> {
     let packed = zstd.pack(heap, bytes, .Default)?
-    bench.move().run(|| zstd.unpack(heap, &packed, bytes.len()) catch _ { panic("it was packed") })
+    bench.move().run(|| zstd.unpack(heap, &packed, bytes.len()) catch _ { panic("it was packed") })?
 }
 
 /// Unpacks what comes in pieces of 64 KiB.
@@ -30,10 +30,10 @@ fn unpack_by_parts(heap: Heap, bench: Bench, bytes: &Vec<u8>) -> Result<(), OutO
             read += step.read
             count += step.bytes.len()
             if step.is_done {
-                return Ok(count)
+                return count
             }
         }
-    })
+    })?
 }
 
 bench "1 MB of a log is unpacked" fn(heap: Heap, bench: Bench) {

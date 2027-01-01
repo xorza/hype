@@ -11,7 +11,7 @@ pub struct SystemTerminal { }
 @default
 impl Terminal for SystemTerminal {
     fn size(self: &Self, stream: StandardStream) -> Option<Size> {
-        unsafe { terminal.terminal_size(stream.number()) }
+        return unsafe { terminal.terminal_size(stream.number()) }
     }
 
     fn colors(self: &Self, stream: StandardStream) -> Colors {

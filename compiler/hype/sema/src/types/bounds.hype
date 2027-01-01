@@ -14,7 +14,7 @@ pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> Result<TraitR
     mut args = Vec.from_slice(program.heap, &program.types.args[of.args])?
     args[0] = .Ty(ty)
     let args = program.types.args.intern(&args)?
-    Ok(program.trait_ref(of.def, args))
+    return program.trait_ref(of.def, args)
 }
 
 /// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
@@ -30,7 +30,7 @@ local fn bounds_for(
     if program.types[ty] is .Assoc(assoc) {
         assoc_bounds(program, assoc, &mut held)?
     }
-    Ok(held.move())
+    return held.move()
 }
 
 /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
@@ -39,7 +39,7 @@ local fn bounds_hold(
     held: Vec<TraitRef>,
     goal: TraitRef,
 ) -> Result<bool, OutOfMemory> {
-    Ok(held.contains(&goal) || with_supertraits(program, held.move())?.contains(&goal))
+    return held.contains(&goal) || with_supertraits(program, held.move())?.contains(&goal)
 }
 
 /// The bounds `held` and the traits they are bounded by in turn, each once, whatever ways lead to
@@ -48,7 +48,7 @@ pub fn with_supertraits(
     program: &mut Program,
     held: Vec<TraitRef>,
 ) -> Result<Vec<TraitRef>, OutOfMemory> {
-    supertraits_past(program, held.move(), None)
+    return supertraits_past(program, held.move(), None)?
 }
 
 /// [`with_supertraits`], left once more than `max` are found, where there is one.
@@ -67,7 +67,7 @@ pub fn supertraits_past(
             }
         }
         if next == found.len() || max is Some(max) && found.len() > max {
-            return Ok(found.move())
+            return found.move()
         }
         open.clear()
         supertraits(program, found[next], &mut open)?
@@ -86,7 +86,6 @@ pub fn assoc_bounds(
         let args = subst_args(program, bound.args, assoc.args, .Open)?
         out.push(TraitRef(def: bound.def, args:))?
     }
-    Ok(())
 }
 
 /// What a trait bounds its associated type `item` by, after `Self`'s bound by the trait and the
@@ -115,7 +114,6 @@ fn supertraits(
         let args = subst_args(program, bound.args, held.args, .Open)?
         out.push(TraitRef(def: bound.def, args:))?
     }
-    Ok(())
 }
 
 /// Whether a type is a trait's `Self`, its first parameter.

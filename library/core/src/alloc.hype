@@ -61,7 +61,7 @@ impl Heap {
 unsafe impl Alloc for Heap {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         let pointer = unsafe { heap_alloc(size, align) } else { fail OutOfMemory() }
-        Ok(pointer)
+        return pointer
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
@@ -73,7 +73,7 @@ unsafe impl Alloc for Heap {
 /// `Option<Vec<u8>>` that is always `None` is dropped.
 @lang(core_alloc)
 fn core_alloc(state: *mut u8, size: usize, align: usize) -> Option<*mut u8> {
-    None
+    return None
 }
 
 @lang(core_free)
@@ -87,7 +87,7 @@ pub fn bytes_of(count: usize, size: usize) -> Result<usize, OutOfMemory> {
     if size > 0 && count > BYTES_MAX / size {
         fail OutOfMemory()
     }
-    Ok(count * size)
+    return count * size
 }
 
 /// Gives back the memory at `start` that `alloc` gave for `room` values: where that is 0, none was asked for.

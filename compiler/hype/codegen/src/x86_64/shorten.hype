@@ -72,20 +72,20 @@ impl Stretches {
     ) -> Result<(), OutOfMemory> {
         let start = code.here()
         long_branch(cond).encode(&mut code.bytes)?
-        self.push(code, .Branch(cond:, to:), start)
+        self.push(code, .Branch(cond:, to:), start)?
     }
 
     /// Fills the code up to where a loop may start.
     pub fn align_loop(self: &mut Self, code: &mut Code) -> Result<(), OutOfMemory> {
         let start = code.here()
         fill(&mut code.bytes, filling(start))?
-        self.push(code, .Filling, start)
+        self.push(code, .Filling, start)?
     }
 
     /// Adds what was written from `start` on.
     fn push(self: &mut Self, code: &Code, kind: Kind, start: usize) -> Result<(), OutOfMemory> {
         let written = code.here() - start
-        self.list.push(Stretch(kind:, start:, written:, len: written, gone: 0))
+        self.list.push(Stretch(kind:, start:, written:, len: written, gone: 0))?
     }
 
     /// Makes each branch as short as it reaches, now that every label has its place, and writes the distances: whether each fits
@@ -111,7 +111,7 @@ impl Stretches {
                 break
             }
         }
-        self.write(code)
+        return self.write(code)?
     }
 
     /// Finds where each stretch is by how long those before it are.
@@ -127,7 +127,6 @@ impl Stretches {
             stretch.gone = gone
             code.shifts.push(stretch.end(), gone)?
         }
-        Ok(())
     }
 
     /// Makes the branches as long as they were written that do not reach: whether there was one.
@@ -173,7 +172,7 @@ impl Stretches {
         bytes.push_all(&code.bytes[from..])?
         self.bytes = replace(&mut code.bytes, bytes.move())
         code.move_places()?
-        Ok(fits)
+        return fits
     }
 }
 
@@ -206,5 +205,4 @@ fn fill(bytes: &mut Vec<u8>, len: usize) -> Result<(), OutOfMemory> {
     if len % NOP_LEN_MAX > 0 {
         Inst.Nop(len % NOP_LEN_MAX).encode(bytes)?
     }
-    Ok(())
 }

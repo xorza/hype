@@ -37,17 +37,17 @@ impl FileChooser {
         } else {
             shobjidl.CLSID_FileSaveDialog
         }
-        Ok(unsafe {
+        return unsafe {
             mut made: Option<*mut u8> = None
             let kind = shobjidl.IID_IFileDialog
             CoCreateInstance(&class, 0, CLSCTX_INPROC_SERVER, &kind, &mut made).drop()
-            let made: *mut IFileDialog = (made else { return Ok(None) }).cast()
+            let made: *mut IFileDialog = (made else { return None }).cast()
             if set_up(heap, made, dialog) is Err(_) {
                 ((*(*made).lpVtbl).Release)(made).drop()
                 fail OutOfMemory()
             }
             Some(FileChooser(window:, dialog: made, is_open:, is_shown: false))
-        })
+        }
     }
 
     pub unsafe fn end(self: &Self) {
@@ -91,19 +91,19 @@ impl Shower {
         unsafe {
             let table = (*dialog).lpVtbl
             if ((*table).Show)(dialog, owner) != S_OK {
-                return Ok(paths.move())
+                return paths.move()
             }
             if self.is_open {
                 // The dialog has another table for it, though the class is one that opens files.
                 mut made: Option<*mut u8> = None
                 let kind = shobjidl.IID_IFileOpenDialog
                 ((*table).QueryInterface)(dialog, &kind, &mut made).drop()
-                let made = made else { return Ok(paths.move()) }
+                let made = made else { return paths.move() }
                 let open: *mut IFileOpenDialog = made.cast()
                 mut items: Option<*mut IShellItemArray> = None
                 ((*(*open).lpVtbl).GetResults)(open, &mut items).drop()
                 ((*(*open).lpVtbl).Release)(open).drop()
-                let items = items else { return Ok(paths.move()) }
+                let items = items else { return paths.move() }
                 let of = (*items).lpVtbl
                 mut count = 0_u32
                 ((*of).GetCount)(items, &mut count).drop()
@@ -123,7 +123,7 @@ impl Shower {
                 take_path(heap, item, &mut paths)?
             }
         }
-        Ok(paths.move())
+        return paths.move()
     }
 }
 
@@ -133,20 +133,20 @@ unsafe fn take_path(
     item: Option<*mut IShellItem>,
     paths: &mut Vec<String>,
 ) -> Result<(), OutOfMemory> {
-    let item = item else { return Ok(()) }
+    let item = item else { return }
     unsafe {
         let of = (*item).lpVtbl
         mut name: Option<*mut u16> = None
         ((*of).GetDisplayName)(item, shobjidl.SIGDN_FILESYSPATH, &mut name).drop()
         ((*of).Release)(item).drop()
-        let name = name else { return Ok(()) }
+        let name = name else { return }
         mut len = 1_usize
         while name.add(len - 1).read() != 0 {
             len += 1
         }
         let done = add_path(heap, slice.from_parts(name, len), paths)
         CoTaskMemFree(name.cast())
-        done
+        done?
     }
 }
 
@@ -157,7 +157,6 @@ fn add_path(heap: Heap, units: &[u16], paths: &mut Vec<String>) -> Result<(), Ou
     if wide(heap, &path)?.as_slice() == units {
         paths.push(path.move())?
     }
-    Ok(())
 }
 
 /// Says to the dialog what is asked for. What it refuses is left as it is.
@@ -201,7 +200,6 @@ unsafe fn set_up(
             set_filters(heap, made, dialog)?
         }
     }
-    Ok(())
 }
 
 unsafe fn set_filters(
@@ -223,7 +221,7 @@ unsafe fn set_filters(
             ),
         )?
     }
-    let first = dialog.filters.first() else { return Ok(()) }
+    let first = dialog.filters.first() else { return }
     unsafe {
         let table = (*made).lpVtbl
         let count = u32.from(filters.len())
@@ -234,12 +232,11 @@ unsafe fn set_filters(
             ((*table).SetDefaultExtension)(made, extension.as_slice().as_ptr()).drop()
         }
     }
-    Ok(())
 }
 
 fn patterns_of(heap: Heap, extensions: &[&Str]) -> Result<String, OutOfMemory> {
     if extensions.is_empty() {
-        return String.from(heap, "*.*")
+        return String.from(heap, "*.*")?
     }
     mut all = String.new(heap)
     for extension in extensions {
@@ -248,7 +245,7 @@ fn patterns_of(heap: Heap, extensions: &[&Str]) -> Result<String, OutOfMemory> {
         }
         all.append("*.${*extension}")?
     }
-    Ok(all.move())
+    return all.move()
 }
 
 test "extensions are patterns of Windows" fn(heap: Heap) {

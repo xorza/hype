@@ -105,7 +105,7 @@ impl<R: Copy> Goal<R> {
             }
             given.push(ArgRegions.new(program.heap, arg, regions.move()))?
         }
-        Ok(Goal(trait_ref:, args: given.move()))
+        return Goal(trait_ref:, args: given.move())
     }
 }
 
@@ -149,9 +149,8 @@ fn bound_regions<R: Copy>(
             },
             .Inferred => panic("a bound is declared"),
         }
-        Ok(())
     })?
-    Ok(regions.move())
+    return regions.move()
 }
 
 /// The regions that one call's goals speak of, in classes of those that are one.
@@ -218,7 +217,7 @@ impl Same {
         classes.join_bound(program, bound, &goal, .Here, header.args, &env)?
         mut goals = Vec<OpenGoal>.new(heap)
         goals.push(OpenGoal(goal: goal.move(), told: .Here))?
-        classes.solve(program, 0, &mut goals)
+        return classes.solve(program, 0, &mut goals)?
     }
 
     /// What a value of `from` hidden behind `dyn_ty` goes by: of the regions of `from` and then those of
@@ -237,14 +236,14 @@ impl Same {
         classes.join_stated(program, dyn_ty.stated, &goal, &stated, .Here)?
         mut goals = Vec<OpenGoal>.new(heap)
         goals.push(OpenGoal(goal: goal.move(), told: .Here))?
-        classes.solve(program, own, &mut goals)
+        return classes.solve(program, own, &mut goals)?
     }
 
     /// The error of a bound that writes a reference and is met for one alone, asked at `at`.
     pub fn error(self: &Self, at: Location, bound_at: Option<Location>) -> Option<SemaError> {
         let goal = self.narrow?
         let error = TraitError.Unmet(goal:, at:, bound_at:, chain: NO_RUN, why: .Narrow)
-        Some(.Trait(error))
+        return Some(.Trait(error))
     }
 }
 
@@ -279,7 +278,6 @@ impl SameRegions {
                 }
             }
         }
-        Ok(())
     }
 
     fn read_call(
@@ -288,7 +286,7 @@ impl SameRegions {
         callee: Instance,
     ) -> Result<(), OutOfMemory> {
         if program.types.args[callee.args].is_empty() || self.calls.contains(&callee) {
-            return Ok(())
+            return
         }
         mut classes = Classes.new(program.heap)
         let args = classes.args(program, callee.args)?
@@ -303,7 +301,7 @@ impl SameRegions {
             goals.push(OpenGoal(goal: goal.move(), told: .Here))?
         }
         let same = classes.solve(program, own, &mut goals)?
-        self.calls.insert(callee, same.move())
+        self.calls.insert(callee, same.move())?
     }
 
     /// What a call of `def` with the generic arguments `args` goes by, or a value of it made.
@@ -315,14 +313,14 @@ impl SameRegions {
 
     /// What a value hidden behind a `dyn` goes by: `None` of a `fn`.
     local fn of_erased(self: &Self, erased: Erased) -> Option<&Same> {
-        self.erased.get(&erased)
+        return self.erased.get(&erased)
     }
 }
 
 /// The struct or the enum with bounds of its own that a statement makes a value of, with its
 /// arguments: what they ask is held there, as a call holds what its function asks.
 local fn made_by(program: &Program, statement: Statement) -> Option<Instance> {
-    match statement {
+    return match statement {
         .Assign(value: .Aggregate(ty:, ..) | .Variant(ty:, ..), ..) => match program.types[ty] {
             .Adt(def:, args:) if !program.defs.bounds[def].is_empty() =>
                 Some(Instance(def:, args:)),
@@ -334,7 +332,7 @@ local fn made_by(program: &Program, statement: Statement) -> Option<Instance> {
 
 /// What a statement hides behind a `dyn` or a `fn`.
 local fn erased_by(program: &Program, mir: &Mir, statement: Statement) -> Option<Erased> {
-    match statement {
+    return match statement {
         .Assign(value: .Erase(operand: .Copy(place) | .Move(place), ty:), ..) =>
             Some(Erased(from: program.pointee(mir.place_ty(program, place)), to: ty)),
         _ => None,
@@ -354,7 +352,7 @@ impl Classes {
     fn add(self: &mut Self) -> Result<RegionId, OutOfMemory> {
         let region = RegionId.new(self.before.len())
         self.before.push(region)?
-        Ok(region)
+        return region
     }
 
     fn first(self: &Self, region: RegionId) -> RegionId {
@@ -381,7 +379,7 @@ impl Classes {
         for arg in &program.types.args[args] {
             found.push(self.arg(program, *arg)?)?
         }
-        Ok(found.move())
+        return found.move()
     }
 
     fn arg(
@@ -397,7 +395,7 @@ impl Classes {
         for _ in 0..count {
             regions.push(self.add()?)?
         }
-        Ok(ArgRegions.new(program.heap, arg, regions.move()))
+        return ArgRegions.new(program.heap, arg, regions.move())
     }
 
     /// The bound `declared`, with `args` put in for the parameters, whose regions `env` has.
@@ -410,13 +408,13 @@ impl Classes {
         env: &[ArgRegions<RegionId>],
     ) -> Result<Goal<RegionId>, OutOfMemory> {
         let heap = program.heap
-        Goal.of_bound(
+        return Goal.of_bound(
             program,
             declared,
             args,
             env,
             |unnamed| self.unnamed(heap, told, unnamed.move()),
-        )
+        )?
     }
 
     fn unnamed(
@@ -425,13 +423,13 @@ impl Classes {
         told: Told,
         unnamed: Unnamed<RegionId>,
     ) -> Result<RegionId, OutOfMemory> {
-        match unnamed {
+        return match unnamed {
             .Any(bound) => {
                 let region = self.add()?
                 self.any.push(AnyRegion(region:, bound:, told:))?
-                Ok(region)
+                region
             },
-            .Every(item:, ty:, position:, of:) => self.every(heap, item, ty, position, of),
+            .Every(item:, ty:, position:, of:) => self.every(heap, item, ty, position, of)?,
         }
     }
 
@@ -447,7 +445,7 @@ impl Classes {
         env: &[ArgRegions<RegionId>],
     ) -> Result<(), OutOfMemory> {
         if bound.stated == NO_STATED {
-            return Ok(())
+            return
         }
         let heap = program.heap
         let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, .Open)?
@@ -465,7 +463,7 @@ impl Classes {
             )?
             regions.push(ArgRegions.new(heap, .Ty(ty), own.move()))?
         }
-        self.join_stated(program, stated.items, goal, &regions, told)
+        self.join_stated(program, stated.items, goal, &regions, told)?
     }
 
     /// Adds each of `bounds` that was not asked yet, as [`goal`](Self.goal) has it.
@@ -506,7 +504,6 @@ impl Classes {
             self.asked.push((goal: named.move(), told:))?
             goals.push(OpenGoal(goal: goal.move(), told:))?
         }
-        Ok(())
     }
 
     /// The region of an [`Unnamed.Every`]: one for a position of what an impl gives, whichever
@@ -540,19 +537,19 @@ impl Classes {
             }
         }
         if of.len() == 1 {
-            return Ok(of[0])
+            return of[0]
         }
         for every in &self.every {
             if every.item == item &&
                     every.ty == ty &&
                     every.position == position &&
                     every.of == of {
-                return Ok(every.region)
+                return every.region
             }
         }
         let region = self.add()?
         self.every.push(EveryRegion(region:, item:, ty:, position:, of: of.move()))?
-        Ok(region)
+        return region
     }
 
     /// Whether a region is one with another.
@@ -630,7 +627,7 @@ impl Classes {
                 }
             }
         }
-        Ok(is_of)
+        return is_of
     }
 
     /// Joins the regions of `stated`, the types stated for `items`, with those that the type which
@@ -644,7 +641,7 @@ impl Classes {
         told: Told,
     ) -> Result<(), OutOfMemory> {
         if stated.iter().all(|stated| stated.regions.is_empty()) {
-            return Ok(())
+            return
         }
         let heap = program.heap
         mut args = Vec<ArgRegions<Option<RegionId>>>.new(heap)
@@ -681,7 +678,6 @@ impl Classes {
                 }
             }
         }
-        Ok(())
     }
 
     /// Joins what the impl that meets each goal has one parameter for, and what the bounds of the
@@ -755,7 +751,6 @@ impl Classes {
                         }
                     }
                     next = end
-                    Ok(())
                 })?
             }
             mut inner = Vec<ArgRegions<RegionId>>.new(program.heap)
@@ -794,7 +789,7 @@ impl Classes {
                 break
             }
         }
-        Ok(Same(joined: joined.move(), constant: constant.move(), narrow:))
+        return Same(joined: joined.move(), constant: constant.move(), narrow:)
     }
 }
 
@@ -822,10 +817,10 @@ fn with_built_on(
         }
         nth += 1
     }
-    Ok(held.move())
+    return held.move()
 }
 
 fn somes(heap: Heap, regions: &[RegionId]) -> Result<Vec<Option<RegionId>>, OutOfMemory> {
     let found = regions.iter().map(|region| Some(*region)).collect(heap)?
-    Ok(found.move())
+    return found.move()
 }

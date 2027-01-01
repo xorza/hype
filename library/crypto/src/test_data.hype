@@ -24,7 +24,7 @@ export fn some<T>(value: Option<T>) -> T {
 }
 
 export fn hex(heap: Heap, bytes: &[u8]) -> Result<String, OutOfMemory> {
-    String.from(heap, of(bytes))
+    return String.from(heap, of(bytes))?
 }
 
 /// `len` bytes, each another than the one before.
@@ -33,7 +33,7 @@ export fn pattern(heap: Heap, len: usize) -> Result<Vec<u8>, OutOfMemory> {
     for i in 0..len {
         bytes.push(u8.wrapping_from(i * 7 + 3))?
     }
-    Ok(bytes.move())
+    return bytes.move()
 }
 
 pub struct Sums {
@@ -96,7 +96,6 @@ pub fn hold<H: Hash>(heap: Heap, new: H, sums: Sums) -> Result<(), OutOfMemory> 
     all.reset()
     all.finish(sum)
     assert(hex(heap, sum)?.as_str() == sums.empty)
-    Ok(())
 }
 
 fn sum_of<H: Hash>(heap: Heap, new: &H, text: &[u8]) -> Result<String, OutOfMemory> {
@@ -104,5 +103,5 @@ fn sum_of<H: Hash>(heap: Heap, new: &H, text: &[u8]) -> Result<String, OutOfMemo
     hash.write(text)
     mut sum = Vec.filled(heap, new.size(), 0_u8)?
     hash.finish(&mut sum)
-    hex(heap, &sum)
+    return hex(heap, &sum)?
 }

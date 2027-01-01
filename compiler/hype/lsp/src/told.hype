@@ -46,10 +46,10 @@ impl Told {
         }
         if version is None && errors.is_empty() {
             self.files.remove(name).drop()
-            return Ok(())
+            return
         }
         let telling = Telling(by: kept(heap, by)?, version:, errors: errors.move())
-        self.files.insert(String.from(heap, name)?, telling.move())
+        self.files.insert(String.from(heap, name)?, telling.move())?
     }
 
     /// Takes back what was told of the file `name`.
@@ -57,7 +57,6 @@ impl Told {
         if self.files.remove(name) is Some(_) {
             write(self.heap, name, None, &[], out)?
         }
-        Ok(())
     }
 
     /// Takes back what the check of `by` told of the files that are not among `still`.
@@ -76,7 +75,6 @@ impl Told {
         for name in &gone {
             self.take_back(name, out)?
         }
-        Ok(())
     }
 
     /// Whether the errors of the file `name` are those that another check than that of `by` told.
@@ -92,11 +90,11 @@ impl Told {
 }
 
 pub fn text_of(text: &Option<String>) -> Option<&Str> {
-    Some(text.as_ref()?)
+    return Some(text.as_ref()?)
 }
 
 fn kept(heap: Heap, text: Option<&Str>) -> Result<Option<String>, OutOfMemory> {
-    Ok(Some(String.from(heap, (text else { return Ok(None) }))?))
+    return Some(String.from(heap, (text else { return None }))?)
 }
 
 fn write(
@@ -107,5 +105,5 @@ fn write(
     out: &mut String,
 ) -> Result<(), OutOfMemory> {
     let params = PublishDiagnosticsParams(uri: name, version:, diagnostics: errors)
-    notify(heap, "textDocument/publishDiagnostics", params.move(), out)
+    notify(heap, "textDocument/publishDiagnostics", params.move(), out)?
 }

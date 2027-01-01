@@ -44,6 +44,7 @@ Expr *check_block(Checker *c, const Node *n, Expect expect) {
     const Node *statements = child(n, R_STATEMENTS);
     BlockNames names = {0};
     start_names(c, &names, statements);
+    bool has_value = false;
     for (const Node *stmt = statements; stmt; stmt = stmt->next) {
         const bool value = !stmt->next && stmt->kind != N_LET && stmt->kind != N_COMPTIME_LET &&
                            stmt->kind != N_COMPTIME_CHECK && stmt->kind != N_DEFER;
@@ -62,6 +63,7 @@ Expr *check_block(Checker *c, const Node *n, Expect expect) {
         }
         *tail = e;
         tail = &e->next;
+        has_value = value;
         if (value) {
             block->type = e->kind == UNPACK ? unit_type() : e->type;
         }
@@ -70,7 +72,7 @@ Expr *check_block(Checker *c, const Node *n, Expect expect) {
     end_names(c, &names);
     c->bindings = outer;
     c->turn = saved_turn;
-    return block;
+    return gives_result(expect.use) && !has_value ? give_result(c, n, block, expect) : block;
 }
 Binding *bind_name(Checker *c, const Token *at, Type type) {
     Binding *b = new_binding(c, at, type);
@@ -307,7 +309,15 @@ Expr *return_expr(Checker *c, const Node *n) {
         if (result.kind == UNKNOWN && (!c->function->enclosing || told_result(c))) {
             returned.state = MISPLACED;
         }
+        if (c->function->gives == LI_RESULT) {
+            returned = expects(success_type(result), VALUE);
+        }
         value = check_as(c, v, returned);
+    } else if (c->function->gives == LI_RESULT) {
+        value = ok_unit(c, n);
+        if (!value) {
+            require_type(c, n, result, unit_type());
+        }
     } else if (result.kind != UNIT && success_type(result).kind == UNIT) {
         check_error(c, n,
                     COMBINE(c->arena, "expected `", result.name, "`, found `()`: write `return ",

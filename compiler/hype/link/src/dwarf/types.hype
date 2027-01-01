@@ -104,7 +104,7 @@ local fn put_abbreviations(file: &mut File) -> Result<(), OutOfMemory> {
     abbreviation(file, VARIANTS, DW_TAG_VARIANT_PART, 1, &variants)?
     abbreviation(file, TAG, DW_TAG_MEMBER, 0, &tag)?
     abbreviation(file, VARIANT, DW_TAG_VARIANT, 1, &variant)?
-    abbreviation(file, OTHER_VARIANT, DW_TAG_VARIANT, 1, &[])
+    abbreviation(file, OTHER_VARIANT, DW_TAG_VARIANT, 1, &[])?
 }
 
 /// A place that waits for where a type's entry starts.
@@ -133,7 +133,7 @@ local fn put(heap: Heap, object: &Object, file: &mut File) -> Result<Vec<usize>,
         let start = u32.from(starts[wait.ty.index()])
         start.put_le(&mut types.file.bytes[wait.at..])
     }
-    Ok(starts.move())
+    return starts.move()
 }
 
 impl Types {
@@ -207,7 +207,6 @@ impl Types {
                 self.file.put_uleb(0)?
             },
         }
-        Ok(())
     }
 
     /// What an enum holds as one of its variants: a field of the variant's name, of a type of that name
@@ -217,7 +216,7 @@ impl Types {
         self.file.put_text(self.object.text(variant.name))?
         self.held.push(self.file.len())?
         self.file.put_u32(0)?
-        self.file.put_uleb(0)
+        self.file.put_uleb(0)?
     }
 
     /// The types of what an enum holds, right in it, as gdb reads the fields of no type that is in a
@@ -235,7 +234,6 @@ impl Types {
             self.put_struct(object.text(name), size, items_of(&object.fields, fields))?
         }
         self.held.clear()
-        Ok(())
     }
 
     fn put_struct(
@@ -256,12 +254,11 @@ impl Types {
         if !fields.is_empty() {
             self.file.put_uleb(0)?
         }
-        Ok(())
     }
 
     /// Where the entry of a type starts, once that is known.
     fn refer(self: &mut Self, ty: Id<Type>) -> Result<(), OutOfMemory> {
         self.waiting.push(Wait(at: self.file.len(), ty:))?
-        self.file.put_u32(0)
+        self.file.put_u32(0)?
     }
 }

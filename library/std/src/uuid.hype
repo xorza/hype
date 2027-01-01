@@ -111,6 +111,6 @@ impl Parse for Uuid {
         if all.len() > TEXT_LEN {
             fail .Wrong(TEXT_LEN)
         }
-        Ok(Uuid(bytes:))
+        return Uuid(bytes:)
     }
 }

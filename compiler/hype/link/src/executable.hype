@@ -15,10 +15,10 @@ use target.platform.Target
 export fn link{Threads}(heap: Heap, object: &Object, output: &Output) -> Result<Linked, LinkError> {
     assert(object.functions.len() != 0)
     let Output(target:, name:, is_windowed:, macos:) = *output
-    match target.os, target.arch {
-        .Linux, _ => elf.link(heap, object, target, name),
-        .Macos, .Aarch64 => macho.link(heap, object, name, macos),
-        .Windows, .X86_64 => pe.link(heap, object, name, is_windowed),
+    return match target.os, target.arch {
+        .Linux, _ => elf.link(heap, object, target, name)?,
+        .Macos, .Aarch64 => macho.link(heap, object, name, macos)?,
+        .Windows, .X86_64 => pe.link(heap, object, name, is_windowed)?,
         _, _ => panic("no code is generated for `${target}`"),
     }
 }

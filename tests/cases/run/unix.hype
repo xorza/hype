@@ -30,7 +30,7 @@ async fn read_all{Net}(
     loop {
         let len = stream.read{Net}(into).await()?
         if len == 0 {
-            return Ok((count:, sum:))
+            return (count:, sum:)
         }
         for byte in &into[..len] {
             sum += u64.from(*byte)
@@ -45,7 +45,7 @@ async fn echo{Net}(listener: &Listener, into: &mut [u8]) -> Result<(), NetError>
     loop {
         let len = stream.read{Net}(into).await()?
         if len == 0 {
-            return stream.finish{Net}()
+            return stream.finish{Net}()?
         }
         stream.write{Net}(&into[..len]).await()?
     }
@@ -53,7 +53,7 @@ async fn echo{Net}(listener: &Listener, into: &mut [u8]) -> Result<(), NetError>
 
 async fn send_all{Net}(stream: &Stream, bytes: &[u8]) -> Result<(), NetError> {
     stream.write{Net}(bytes).await()?
-    stream.finish{Net}()
+    stream.finish{Net}()?
 }
 
 // More than a socket holds goes there and back, so both ends wait.
@@ -77,11 +77,10 @@ async fn large{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), N
     right.left?
     let got = right.right?
     tell("large: ${got.count} bytes, ${got.sum}")
-    Ok(())
 }
 
 async fn failure{Net}(path: &Str) -> Option<NetError> {
-    match Net.connect_at(path).await() {
+    return match Net.connect_at(path).await() {
         Ok(stream) => {
             stream.move().close{Net}()
             None
@@ -94,7 +93,7 @@ async fn failure{Net}(path: &Str) -> Option<NetError> {
 async fn until_there{Net}(path: &Str) -> Result<(), NetError> {
     loop {
         match failure(path).await() {
-            None => return Ok(()),
+            None => return,
             Some(.Stopped) => fail NetError.Stopped,
             Some(_) => { },
         }
@@ -102,7 +101,7 @@ async fn until_there{Net}(path: &Str) -> Result<(), NetError> {
 }
 
 fn listen_failure{Net}(path: &Str) -> Option<NetError> {
-    match Net.listen_at(path) {
+    return match Net.listen_at(path) {
         Ok(listener) => {
             listener.move().close{Net}()
             None
@@ -125,7 +124,6 @@ async fn met{Net, Tasks, Out}(heap: Heap, listener: &Listener) -> Result<(), Net
     left?
     tell("one: ${right}")
     ends(listener).await()?
-    Ok(())
 }
 
 async fn read_one{Net, Out}(listener: &Listener) -> Result<usize, NetError> {
@@ -134,7 +132,7 @@ async fn read_one{Net, Out}(listener: &Listener) -> Result<usize, NetError> {
     if stream.peer() != .Unix {
         tell("it came over the network")
     }
-    stream.read{Net}(&mut [0_u8]).await()
+    return stream.read{Net}(&mut [0_u8]).await()?
 }
 
 // The other end writes its last as it is accepted and read, so the two meet in any order.
@@ -149,7 +147,6 @@ async fn ends{Net, Tasks, Out}(listener: &Listener) -> Result<(), NetError> {
         }
     }
     tell("ends")
-    Ok(())
 }
 
 async fn all{Net, Fs, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
@@ -167,7 +164,6 @@ async fn all{Net, Fs, Tasks, Out}(heap: Heap) -> Result<(), NetError> {
     let never = Tasks.timeout(SHORT, async || until_there("no-folder/a").await()).await()
     tell("again and again: ${never is Err(.TimedOut)}")
     tell("empty: ${failure("").await()} ${listen_failure("a\0b")}")
-    Ok(())
 }
 
 async fn main{Net, Fs, Tasks, Out}(heap: Heap) {

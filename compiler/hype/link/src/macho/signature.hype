@@ -96,7 +96,6 @@ local fn sign{Threads}(
     let hashes = page_hashes(heap, &file.bytes[..covered])?
     file.put_bytes(&hashes)?
     assert(file.len() == covered + size)
-    Ok(())
 }
 
 /// The hash of each page of `covered`, one after another.
@@ -118,13 +117,12 @@ fn page_hashes{Threads}(heap: Heap, covered: &[u8]) -> Result<Vec<u8>, OutOfMemo
             run.hashes.push_all(&digest(&run.bytes[start..end]))?
             start = end
         }
-        Ok(())
     })?
     mut hashes = Vec<u8>.new(heap)
     for run in &runs {
         hashes.push_all(&run.hashes)?
     }
-    Ok(hashes.move())
+    return hashes.move()
 }
 
 test "a signature has a hash of each 4 KiB and of what is left" fn() {

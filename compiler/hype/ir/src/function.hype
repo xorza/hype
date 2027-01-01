@@ -107,7 +107,7 @@ impl End {
     /// The block that one of its arms leads to.
     pub fn along(self: Self, arm: Arm) -> Option<BlockId> {
         let targets = self.targets()
-        match arm {
+        return match arm {
             .First => targets.first,
             .Second => targets.second,
         }
@@ -144,7 +144,7 @@ impl Iterator for Targets {
         let next = self.first
         self.first = self.second
         self.second = None
-        next
+        return next
     }
 }
 
@@ -170,7 +170,7 @@ impl Function {
                 _ => return None,
             }
         }
-        None
+        return None
     }
 
     export fn new(heap: Heap) -> Self {
@@ -197,14 +197,14 @@ impl Function {
         self.origins.copy_from(&other.origins)?
         self.variables.copy_from(&other.variables)?
         self.marks.clear()
-        self.marks.push_all(&other.marks)
+        self.marks.push_all(&other.marks)?
     }
 
     /// A copy to keep, with room for what it has alone.
     pub fn fitted(self: &Self, heap: Heap) -> Result<Self, OutOfMemory> {
         mut fitted = Function.new(heap)
         fitted.copy_from(self)?
-        Ok(fitted.move())
+        return fitted.move()
     }
 
     /// Ends it, and keeps the memory for another.
@@ -232,11 +232,10 @@ impl Function {
         let start = self.marks.len()
         self.push_lost(before, other, said, start)?
         if self.marks.len() == start {
-            return Ok(())
+            return
         }
         self.push_marks(own)?
         self.blocks[block].marks = Run.new(start, self.marks.len())
-        Ok(())
     }
 
     /// Has the end of a block say so of what the marks of others tell of: none of them is on a way from it
@@ -256,10 +255,9 @@ impl Function {
         }
         if self.marks.len() == lost {
             self.marks.truncate(start)
-            return Ok(())
+            return
         }
         self.blocks[block].marks = Run.new(start, self.marks.len())
-        Ok(())
     }
 
     /// Adds that what the marks of `other` tell of is nowhere, but where one of `said` or of those from
@@ -280,7 +278,6 @@ impl Function {
                 self.marks.push(mark)?
             }
         }
-        Ok(())
     }
 
     fn push_marks(self: &mut Self, marks: Run) -> Result<(), OutOfMemory> {
@@ -288,7 +285,6 @@ impl Function {
             let mark = self.marks[nth]
             self.marks.push(mark)?
         }
-        Ok(())
     }
 
     /// Has a block that now stands for another too say that what the marks of the two tell of is nowhere, but
@@ -305,12 +301,12 @@ impl Function {
                     mark.shown == other.shown
             })
         if is_same {
-            return Ok(())
+            return
         }
         for nth in marks {
             self.marks[nth].shown = .Nowhere
         }
-        self.forget(block, other)
+        self.forget(block, other)?
     }
 
     /// Has a block read what `now` gives for each value that it reads. Its marks stay as they are.
@@ -331,7 +327,6 @@ impl Function {
             .Jump(args:, ..) | .Return(args) => self.replace_listed(args, now)?,
             .Stop => { },
         }
-        Ok(())
     }
 
     fn replace_listed(
@@ -342,7 +337,6 @@ impl Function {
         for nth in listed {
             self.values[nth] = now(self.values[nth])?
         }
-        Ok(())
     }
 
     /// Whether a run of instructions writes no code.
@@ -367,7 +361,7 @@ impl Function {
     export fn push_list(self: &mut Self, values: &[ValueId]) -> Result<Run, OutOfMemory> {
         let start = self.values.len()
         self.values.push_all(values)?
-        Ok(Run.new(start, self.values.len()))
+        return Run.new(start, self.values.len())
     }
 
     /// Begins the next block, with a parameter for each class.
@@ -383,7 +377,9 @@ impl Function {
         let end = self.insts.len()
         let marks = Run.new(self.marks.len(), self.marks.len())
         let params = Run.new(start, end)
-        self.blocks.push(Block(params:, insts: Run.new(end, end), marks:, end: .Stop, origin:))
+        return self.blocks.push(
+            Block(params:, insts: Run.new(end, end), marks:, end: .Stop, origin:),
+        )?
     }
 
     /// Ends the block begun last.

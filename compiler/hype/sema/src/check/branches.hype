@@ -40,14 +40,13 @@ impl Branches {
                 }
             },
         }
-        Ok(())
     }
 
     /// The type of them all: `Never` where each leaves, or there is none.
     local fn ty(self: &Self, checker: &mut Checker) -> Result<TyId, OutOfMemory> {
-        match self.ty {
-            Some(ty) => resolved(checker, ty),
-            None => Ok(checker.never),
+        return match self.ty {
+            Some(ty) => resolved(checker, ty)?,
+            None => checker.never,
         }
     }
 }

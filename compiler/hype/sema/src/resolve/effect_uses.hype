@@ -35,7 +35,14 @@ pub fn effect_named(
     node: NodeId,
     audience: Audience,
 ) -> Result<DefId, Stopped> {
-    trait_written(resolver, node, audience, .Effect, .Refused, &mut Vec.new(resolver.program.heap))
+    return trait_written(
+        resolver,
+        node,
+        audience,
+        .Effect,
+        .Refused,
+        &mut Vec.new(resolver.program.heap),
+    )?
 }
 
 /// An effect of a list, and where in the tree it is written.
@@ -100,8 +107,8 @@ pub fn used_effects(
             Err(reported) => result = Err(reported),
         }
     }
-    match result {
-        Ok(()) => Ok(found.move()),
+    return match result {
+        Ok(()) => found.move(),
         Err(reported) => fail .Reported(reported),
     }
 }
@@ -119,25 +126,24 @@ fn add_use(
     } else {
         found.push(ReadUse(used:, node:))?
     }
-    Ok(())
 }
 
 /// The set of effects named at `node`, where one is.
 fn set_named(resolver: &mut Resolver, node: NodeId) -> Result<Option<DefId>, Stopped> {
-    Ok(match item_at(resolver, node)? {
+    return match item_at(resolver, node)? {
         Some(.Def(def)) if resolver.program.defs[def].kind == .EffectSet => Some(def),
         _ => None,
-    })
+    }
 }
 
 /// The effects that the set `def` holds, read when it is first named.
 fn effects_of_set(resolver: &mut Resolver, def: DefId) -> Result<EffectsId, Stopped> {
     if resolver.program.traits.effect_sets.get(&def) is Some(known) {
-        return Ok((*known)?)
+        return (*known)?
     }
     let known = or_reported(resolver.read_of(def, |resolver| read_set(resolver, def)))?
     resolver.program.traits.effect_sets.insert(def, known)?
-    Ok(known?)
+    return known?
 }
 
 fn read_set(resolver: &mut Resolver, def: DefId) -> Result<EffectsId, Stopped> {
@@ -154,7 +160,7 @@ fn read_set(resolver: &mut Resolver, def: DefId) -> Result<EffectsId, Stopped> {
     let audience = audience_of(resolver.program, def)
     let read = effect_uses.used_effects(resolver, used_effects, .Set, audience)?
     let effects = read.iter().map(|read| read.used).collect(resolver.program.heap)?
-    Ok(resolver.program.types.effects.intern(&effects)?)
+    return resolver.program.types.effects.intern(&effects)?
 }
 
 /// Reads each set of effects that nothing named, for what is wrong with it to be told.
@@ -164,7 +170,6 @@ local fn effect_sets(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             let _ = or_reported(effects_of_set(resolver, def))?
         }
     }
-    Ok(())
 }
 
 /// Reads the effects of the function `def`, that `audience` sees. For each that it is compiled for, it takes a
@@ -178,7 +183,7 @@ local fn read_uses(
     bounds: &mut Vec<Bound>,
 ) -> Result<(), OutOfMemory> {
     if used_effects.is_empty() {
-        return Ok(())
+        return
     }
     let of = match resolver.program.linkage(def) {
         .Extern => UsesOf.ExternFn,
@@ -189,7 +194,7 @@ local fn read_uses(
         Ok(read) => read.move(),
         Err(reported) => {
             resolver.program.traits.used_effects.insert(def, Err(reported))?
-            return Ok(())
+            return
         },
     }
     read.as_mut_slice().sort_by_key(|it| it.used.def)
@@ -197,7 +202,7 @@ local fn read_uses(
     let known = resolver.program.types.effects.intern(&effects)?
     resolver.program.traits.used_effects.insert(def, Ok(known))?
     if !effects.iter().any(|used| used.passing == .Direct) {
-        return Ok(())
+        return
     }
     let params = &mut resolver.program.defs.generic_params
     let written = resolver.program.defs.generics[def]
@@ -228,14 +233,13 @@ local fn read_uses(
             nth += 1
         }
     }
-    Ok(())
 }
 
 /// The effects of a list, in the one order that every list of them has.
 fn in_order(resolver: &Resolver, read: &[ReadUse]) -> Result<Vec<UsedEffect>, OutOfMemory> {
     mut effects = read.iter().map(|read| read.used).collect(resolver.program.heap)?
     effects.as_mut_slice().sort_by_key(|it| it.def)
-    Ok(effects.move())
+    return effects.move()
 }
 
 /// That the parameter `nth` of the scope implements `effect_def`, as `node` states.
@@ -248,13 +252,13 @@ fn effect_bound(
     let implementation = effect_param(resolver, nth)?
     let args = resolver.program.types.args.intern(&[.Ty(implementation)])?
     let trait_ref = resolver.program.trait_ref(effect_def, args)
-    Ok(Bound(trait_ref:, stated: NO_STATED, node:))
+    return Bound(trait_ref:, stated: NO_STATED, node:)
 }
 
 /// The generic parameter `nth` of the scope, one that stands for an implementation.
 fn effect_param(resolver: &mut Resolver, nth: usize) -> Result<TyId, OutOfMemory> {
-    match or_reported(resolver.param_arg(nth))? {
-        Ok(.Ty(ty)) => Ok(ty),
+    return match or_reported(resolver.param_arg(nth))? {
+        Ok(.Ty(ty)) => ty,
         _ => panic("an implementation is a type"),
     }
 }
@@ -271,7 +275,6 @@ local fn effect_bounds(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         let run = resolver.program.defs.keep_bounds(&[bound])?
         resolver.program.traits.effect_bounds.insert(def, run.start())?
     }
-    Ok(())
 }
 
 /// Adds to `tys`, what the function `def` takes by its declaration, what it is passed for
@@ -295,7 +298,6 @@ local fn effect_params_of(
             .Table => effect_pair(resolver.program, def)?,
         })?
     }
-    Ok(())
 }
 
 /// Holds the operation `def` of an effect, of `signature`, to what every implementation is
@@ -327,7 +329,6 @@ local fn operation_form(
     if why is Some(why) {
         resolver.error(.Effect(.OperationForm(why:, at:)))?.drop()
     }
-    Ok(())
 }
 
 /// Reads the effects of every `impl`, which one of an effect alone has: the effects that the
@@ -367,7 +368,6 @@ local fn impl_effects(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         let effects = resolver.program.types.effects.intern(&effects)?
         resolver.program.traits.impl_effects.insert(block, effects)?
     }
-    Ok(())
 }
 
 /// Reads whether the impl `block` of `header` is marked `@default`: one of an effect, on a
@@ -380,7 +380,7 @@ local fn effect_default(
     let node = resolver.program.defs.impls[block].node
     match resolver.program.defs.impls[block].of {
         .Trait(derived: None, ..) => { },
-        _ => return Ok(()),
+        _ => return,
     }
     let .Impl(attributes:, ..) = resolver.node(node) else {
         panic("a written block's node is its `impl`")
@@ -391,7 +391,7 @@ local fn effect_default(
         .list(attributes)
         .iter()
         .find(|marker| MarkerKind.of(resolver.program, file, **marker) == .Default)
-    let marker = marker else { return Ok(()) }
+    let marker = marker else { return }
     let at = resolver.at(*marker)
     let self_ty = self_arg(resolver.program, header)
     let program = &*resolver.program
@@ -406,18 +406,18 @@ local fn effect_default(
     }
     if !is_effect(resolver.program, header.def) || !has_no_field {
         resolver.error(.Effect(.DefaultForm(at)))?.drop()
-        return Ok(())
+        return
     }
     if resolver.program.traits.effect_defaults.get(&header.def) is Some(first) {
         let first = resolver.program.header_location(*first)
         resolver.error(.Effect(.DefaultTwice(at:, first:)))?.drop()
-        return Ok(())
+        return
     }
     let known = condition_of(resolver.program, header.def)?
     let needed = condition_of_impl(resolver.program, block)
     if !resolver.program.conditions.implies(known, needed)? {
         resolver.error(.Effect(.WhenOfDefault(at)))?.drop()
-        return Ok(())
+        return
     }
-    resolver.program.traits.effect_defaults.insert(header.def, block)
+    resolver.program.traits.effect_defaults.insert(header.def, block)?
 }

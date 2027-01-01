@@ -42,7 +42,7 @@ fn in_a_guard(o: Option<Pair>) {
 fn tried(o: &Option<Q>, all: &[Option<Q>], own: Option<Q>) -> Option<Q> {
     let a = (*o)?
     let b = all[0]?
-    Some(own?)
+    return Some(own?)
 }
 
 fn left(kept: &Kept) -> i32 {

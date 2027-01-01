@@ -69,7 +69,7 @@ impl Runtime {
             self.end_told(NOT_MOVED)?
         }
         self.asm.code.bind(lacking)
-        self.end_told(floor.LACKING)
+        self.end_told(floor.LACKING)?
     }
 
     /// Prints a line to the standard error and ends the program.
@@ -77,7 +77,7 @@ impl Runtime {
         let line = self.names.text(line)?
         self.asm.address_of(RDI, line)?
         self.read_line()?
-        self.end_panicked()
+        self.end_panicked()?
     }
 
     /// Prints the line at `rdi`, its length before it, to the standard error and ends the program, once `lock`
@@ -90,7 +90,7 @@ impl Runtime {
         if lock is Some(lock) {
             self.asm.call(lock)?
         }
-        self.end_panicked()
+        self.end_panicked()?
     }
 
     /// Prints the text at `rdi`, of the length in `rsi`, to the standard error.
@@ -101,20 +101,20 @@ impl Runtime {
         self.asm.mov(BYTES, RDI)?
         self.asm.mov(LEN, RSI)?
         self.write_panic()?
-        self.asm.leave(&saved, frame_size)
+        self.asm.leave(&saved, frame_size)?
     }
 
     /// Leaves the line at `rdi` in the two registers that it is printed from, which a call keeps.
     fn read_line(self: &mut Self) -> Result<(), OutOfMemory> {
         self.asm.load(.W, .Zero, LEN, Mem(base: RDI, offset: 0))?
-        self.asm.address(BYTES, Mem(base: RDI, offset: i64.from(LINE_LEN_SIZE)))
+        self.asm.address(BYTES, Mem(base: RDI, offset: i64.from(LINE_LEN_SIZE)))?
     }
 
     /// Prints the `LEN` bytes at `BYTES` to the standard error and ends the program.
     fn end_panicked(self: &mut Self) -> Result<(), OutOfMemory> {
         self.write_panic()?
         self.asm.mov_imm(RAX, EXIT_PANIC)?
-        self.exit()
+        self.exit()?
     }
 
     /// Where a library starts a thread, with a word: runs `run`, given the word, and ends the thread.
@@ -136,7 +136,6 @@ impl Runtime {
                 windows.exit_thread(self.asm, self.names)?
             },
         }
-        Ok(())
     }
 
     /// What the system calls at a fault, on a stack that has room.
@@ -164,7 +163,6 @@ impl Runtime {
                 self.asm.leave(&[], windows.FRAME_SIZE)?
             },
         }
-        Ok(())
     }
 
     /// Writes the `LEN` bytes at `BYTES` to the standard error, in as many writes as the system
@@ -186,7 +184,6 @@ impl Runtime {
         self.asm.arith(.Sub, LEN, RAX)?
         self.asm.branch_if(.Ne, more)?
         self.asm.code.bind(done)
-        Ok(())
     }
 
     /// Ends the program with the status in `rax`, where a function returned it.
@@ -196,6 +193,5 @@ impl Runtime {
             .Macos => panic("no code is written for macOS on x86-64"),
             .Windows => windows.exit(self.asm, self.names)?,
         }
-        Ok(())
     }
 }

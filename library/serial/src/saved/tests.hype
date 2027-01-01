@@ -34,7 +34,6 @@ fn becomes<T: Encode + Shaped, U: Decode + Eq + Show + Shaped>(
             panic("${read} was read, and expected ${expected}")
         }
     }
-    Ok(())
 }
 
 test "a file is its head, its schema and what `packed` writes" fn(heap: Heap) {
@@ -282,7 +281,6 @@ fn is_not<T: Encode + Shaped, U: Decode + Shaped>(
     if error.as_str() != text {
         panic("it says ${error}")
     }
-    Ok(())
 }
 
 test "any other change is an error with its field and both types" fn(heap: Heap) {
@@ -333,13 +331,13 @@ impl Encode for Color {
 impl Decode for Color {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
         let name = from.text()?
-        Ok(Color(red: if name.as_str() == "red" { 255 } else { 0 }))
+        return Color(red: if name.as_str() == "red" { 255 } else { 0 })
     }
 }
 
 impl Shaped for Color {
     fn shape<A: Alloc>(to: &mut Shapes<A>) -> Result<Shape, OutOfMemory> {
-        shape_of<String, A>(to)
+        return shape_of<String, A>(to)?
     }
 }
 
@@ -377,18 +375,16 @@ fn all(heap: Heap) -> Result<All, OutOfMemory> {
     line.push_back(-1_i8)?
     mut map = OrderedMap<String, Vec<Side>>.new(heap)
     map.insert(String.from(heap, "k")?, Vec.from(heap, [Side.Right])?)?
-    Ok(
-        All(
-            a: (),
-            b: Nothing(),
-            c: [],
-            e: line.move(),
-            f: map.move(),
-            g: Ok('é'),
-            h: Vec.from(heap, [0.5])?,
-            i: -300,
-            j: .Bool(true),
-        ),
+    return All(
+        a: (),
+        b: Nothing(),
+        c: [],
+        e: line.move(),
+        f: map.move(),
+        g: Ok('é'),
+        h: Vec.from(heap, [0.5])?,
+        i: -300,
+        j: .Bool(true),
     )
 }
 
@@ -440,7 +436,6 @@ fn is_held<T: Encode + Shaped, U: Decode + Shaped>(
             bytes[at] = was
         }
     }
-    Ok(())
 }
 
 test "bytes that are cut short or changed are an error or a value" fn(heap: Heap) {

@@ -88,9 +88,9 @@ src/main.hype:77:42: error: expected `&dyn Labelled<Tag = i32>`, found `&dyn Lab
 src/main.hype:78:38: error: `Out` of `Crate` is `u8`, and `i32` is stated
     let five: &dyn Both<Out = i32> = it
                                      ^^
-src/main.hype:80:78: error: `Tag` of `Crate` is `i64`, and `i32` is stated
-fn boxed(heap: Heap) -> Result<Box<dyn Tagged<Tag = i32>>, OutOfMemory> { Ok(Box.new(heap, Crate(side: 1))?) }
-                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:80:82: error: `Tag` of `Crate` is `i64`, and `i32` is stated
+fn boxed(heap: Heap) -> Result<Box<dyn Tagged<Tag = i32>>, OutOfMemory> { return Box.new(heap, Crate(side: 1))? }
+                                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:81:79: error: `Tag` of `dyn Labelled<Tag = i64>` is `i64`, and `i32` is stated
 fn boxed_up(of: Box<dyn Labelled<Tag = i64>>) -> Box<dyn Tagged<Tag = i32>> { of.move() }
                                                                               ^^

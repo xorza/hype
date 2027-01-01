@@ -33,7 +33,7 @@ use source.source_file.{FileId, file_of}
 /// was written, and an error found in it could be an error of the tree alone. As Go's
 /// compiler stops after the parser where a file does not parse.
 export fn check(program: &mut Program) -> Result<(), OutOfMemory> {
-    check_into(program, RUN)
+    check_into(program, RUN)?
 }
 
 /// Has each body that has nothing wrong written as it is checked, with the type of every expression, for [`append_hir`]: what a
@@ -46,14 +46,13 @@ export fn keep_hir(program: &mut Program) {
 
 /// Appends the bodies of a checked program for which [`keep_hir`] was asked.
 export fn append_hir(program: &mut Program, out: &mut String) -> Result<(), OutOfMemory> {
-    append_bodies((replace(&mut program.told.hir_dump, None) else { unreachable() }), out)
+    append_bodies((replace(&mut program.told.hir_dump, None) else { unreachable() }), out)?
 }
 
 /// As [`check`], to other limits: a test lowers one to reach it.
 pub fn check_into(program: &mut Program, limits: Limits) -> Result<(), OutOfMemory> {
     read_program(program, limits)?
     assert(check_more(program, || false)?)
-    Ok(())
 }
 
 /// Checks the bodies in a file of `program` that are not checked yet, and its imports, once the declarations are read,
@@ -63,13 +62,13 @@ export fn check_file(
     file: FileId,
     pause: &mut fn() -> bool,
 ) -> Result<bool, OutOfMemory> {
-    let module = program.sources.module_of(file) else { return Ok(true) }
+    let module = program.sources.module_of(file) else { return true }
     let package = program.sources.modules[module].package
     let end = match &program.progress {
         .Checking(checking) => checking.end,
         // Where the check is through they were checked with the rest, but for those of a package that it left at being right.
         .Done(checking) if program.is_taken(package) => checking.end,
-        _ => return Ok(true),
+        _ => return true,
     }
     {
         mut checker = Checker.new(program, module)?
@@ -79,7 +78,7 @@ export fn check_file(
                 continue
             }
             if pause() {
-                return Ok(false)
+                return false
             }
             definition(&mut checker, def)?
         }
@@ -88,7 +87,7 @@ export fn check_file(
         checking.import_checked.insert(module)
         warn_unread_imports(program, module)?
     }
-    Ok(true)
+    return true
 }
 
 /// Checks the body in `file` that holds `offset`, where the cursor of an editor is, and no other.
@@ -100,9 +99,9 @@ export fn check_cursor(
     // A library that is not what the compiler asks for has no body to check.
     let end = match &program.progress {
         .Checking(checking) => checking.end,
-        _ => return Ok(()),
+        _ => return,
     }
-    let module = program.sources.module_of(file) else { return Ok(()) }
+    let module = program.sources.module_of(file) else { return }
     mut checker = Checker.new(program, module)?
     for index in 0..end {
         let def = checker.names.program.defs[DefId.new(index)]
@@ -113,7 +112,6 @@ export fn check_cursor(
             }
         }
     }
-    Ok(())
 }
 
 /// Goes on with the check, in the order of its [parts](Checking) and in each in that the program is written in,
@@ -127,13 +125,13 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> Result<
         .Checking(checking) => checking.move(),
         through => {
             program.progress = through.move()
-            return Ok(true)
+            return true
         },
     }
     loop {
         if !check_part(program, &mut checking, pause)? {
             program.progress = .Checking(checking.move())
-            return Ok(false)
+            return false
         }
         if !checking.go_on(program) {
             break
@@ -145,7 +143,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> Result<
     }
     program.told.assert_paid()
     program.progress = .Done(checking.move())
-    Ok(true)
+    return true
 }
 
 /// Has those of `packages` that are [proven](program.package.BodiesKnown) checked as the others are, by [`check_more`]: an editor may ask
@@ -160,7 +158,7 @@ export fn check_proven(program: &mut Program, packages: &[PackageId]) -> Result<
         }
     }
     if added.is_empty() {
-        return Ok(())
+        return
     }
     program.progress = match replace(&mut program.progress, .Working) {
         .Checking(mut checking) => {
@@ -177,7 +175,6 @@ export fn check_proven(program: &mut Program, packages: &[PackageId]) -> Result<
         // Nothing says yet what is left, or nothing is checked.
         before => before.move(),
     }
-    Ok(())
 }
 
 /// Goes on with the check of one part. Gives whether it is through.
@@ -192,14 +189,14 @@ fn check_part(
         if check_definitions(Checker.new(program, first)?, part, next, checking.end, pause)? is
                 Some(next) {
             checking.step = .Bodies(next)
-            return Ok(false)
+            return false
         }
         checking.step = .Defaults(0)
     }
     if checking.step is .Defaults(next) {
         if check_defaults(program, part, next, pause)? is Some(next) {
             checking.step = .Defaults(next)
-            return Ok(false)
+            return false
         }
         entries(program, part)?
         refuse_dyns(&mut Resolver.new(program, first), 0)?
@@ -217,14 +214,14 @@ fn check_part(
             }
             if pause() {
                 checking.step = .Imports(index)
-                return Ok(false)
+                return false
             }
             checking.import_checked.insert(module)
             warn_unread_imports(program, module)?
         }
         checking.step = .Instances
     }
-    let reached = checking.reach.run(program, pause)? else { return Ok(false) }
+    let reached = checking.reach.run(program, pause)? else { return false }
     // One with an error is reported, so what is not reached is not asked for.
     if reached is Err(_) {
         program.assert_reported().drop()
@@ -246,7 +243,7 @@ fn check_part(
             }
         },
     }
-    Ok(true)
+    return true
 }
 
 /// A program of two modules, each with an error, an import that nothing reads, an instance and a comptime value.
@@ -271,7 +268,7 @@ fn two_modules(heap: Heap) -> Result<(program: Program, b: FileId), OutOfMemory>
     program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)?)?.drop()
     let b = program.add_module(package, &["b"], file_of(heap, "src/b.hype", b)?)?
     let b = program.sources.modules[b].file
-    Ok((program: program.move(), b:))
+    return (program: program.move(), b:)
 }
 
 test "a program with no module has nothing to check" fn(heap: Heap) {

@@ -26,9 +26,9 @@ use value.ValueId
 /// parameters.
 local fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> Result<TyId, OutOfMemory> {
     if checker.names.program.types.args[args].is_empty() {
-        return Ok(ty)
+        return ty
     }
-    subst(checker.names.program, ty, args, .InForce(checker.names.scope.env))
+    return subst(checker.names.program, ty, args, .InForce(checker.names.scope.env))?
 }
 
 /// The generic arguments of `def` where it is named at `node`, with the arguments
@@ -42,13 +42,13 @@ local fn item_args(
 ) -> Result<ArgsId, Stopped> {
     let params = checker.names.program.defs.generics[def]
     match written {
-        .Unstated => if params.is_empty() { return Ok(NO_ARGS) } else { },
-        .Own(args) => return Ok(args),
+        .Unstated => if params.is_empty() { return NO_ARGS },
+        .Own(args) => return args,
         .First(..) => { },
     }
     let mark = checker.walk.arg_stack.len()
     let pushed = or_reported(push_args(checker, def, params, written.first(), node))?
-    Ok(take_args(checker, def, mark, pushed?, node)?)
+    return take_args(checker, def, mark, pushed?, node)?
 }
 
 /// The generic arguments of a method, `def`, of the type `owner` with its arguments
@@ -69,7 +69,7 @@ local fn method_args(
         panic("a method is declared by a block of functions")
     }
     if !checker.names.program.types.are_params(target.args) {
-        return args_of_header(checker, def, target, owner_args, written, at, node)
+        return args_of_header(checker, def, target, owner_args, written, at, node)?
     }
     let params = checker.names.program.defs.generics[def]
     let owned = checker.names.program.types.args[owner_args].len()
@@ -100,7 +100,7 @@ local fn method_args(
         }
     }
     if owned == params.end() - params.start() && written is None {
-        return Ok(owner_args)
+        return owner_args
     }
     let mark = checker.walk.arg_stack.len()
     for nth in 0..owned {
@@ -112,7 +112,7 @@ local fn method_args(
         checker.walk.arg_stack.truncate(mark)
         fail .Reported(reported)
     }
-    Ok(take_args(checker, def, mark, inference, node)?)
+    return take_args(checker, def, mark, inference, node)?
 }
 
 /// The generic arguments of `def`, a function of a block for `target`, for which the block's
@@ -148,7 +148,7 @@ fn args_of_header(
     let found = OwnerRef(owner: target.owner, args: owner_args).ty(types)?
     let expected = OwnerRef(owner: target.owner, args: header).ty(types)?
     if is_same(checker, found, expected, at)? {
-        return Ok(args)
+        return args
     }
     forget_args(checker, args)
     let error = CheckError.MethodOfOther(
@@ -226,7 +226,7 @@ local fn push_args(
     if result is Err(_) {
         checker.walk.arg_stack.truncate(mark)
     }
-    Ok(result?)
+    return result?
 }
 
 /// The arguments of `def` pushed to `arg_stack` since it was `mark` long, named at
@@ -243,7 +243,7 @@ local fn take_args(
     if inference == .SomeLeft {
         checker.body.pending.inferred.push(Inferred(def:, args:, node:))?
     }
-    Ok(args)
+    return args
 }
 
 /// Binds each variable of `args` that is free to the error: what is reported says why

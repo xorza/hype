@@ -17,12 +17,12 @@ impl<T> Table<T> {
     export fn push(self: &mut Self, row: T) -> Result<Id<T>, OutOfMemory> {
         let id = Id<T>.new(self.rows.len())
         self.rows.push(row.move())?
-        Ok(id)
+        return id
     }
 
     /// Holds room for `more` rows past those it has.
     export fn reserve(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
-        self.rows.reserve(more)
+        self.rows.reserve(more)?
     }
 
     /// The rows, in the order of their ids.
@@ -56,7 +56,7 @@ impl<T: Copy> Table<T> {
     /// is pushed to has up to twice as much.
     export fn copy_from(self: &mut Self, other: &Self) -> Result<(), OutOfMemory> {
         self.rows.clear()
-        self.rows.push_all(&other.rows)
+        self.rows.push_all(&other.rows)?
     }
 }
 
@@ -100,7 +100,7 @@ impl<T> Iterator for Ids<T> {
             return None
         }
         self.next += 1
-        Some(Id.new(self.next - 1))
+        return Some(Id.new(self.next - 1))
     }
 }
 
@@ -117,7 +117,7 @@ impl<T, V> SideTable<T, V> {
     export fn push(self: &mut Self, value: V) -> Result<Id<T>, OutOfMemory> {
         let id = Id<T>.new(self.values.len())
         self.values.push(value.move())?
-        Ok(id)
+        return id
     }
 
     export fn len(self: &Self) -> usize {
@@ -144,7 +144,7 @@ impl<T, V> SideTable<T, V> {
 impl<T, V: Copy> SideTable<T, V> {
     /// Takes one value for each of `count` rows, in place of those it has.
     export fn refill(self: &mut Self, count: usize, value: V) -> Result<(), OutOfMemory> {
-        self.values.refill(count, value)
+        self.values.refill(count, value)?
     }
 }
 

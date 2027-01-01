@@ -39,7 +39,7 @@ local fn add(b: &mut Building) -> Result<(), OutOfMemory> {
                 give(slot.index(), id)
             }
         }
-    })
+    })?
 }
 
 /// A place as a variable has it.
@@ -52,7 +52,6 @@ fn push(b: &mut Building, named: Named, at: Reached) -> Result<(), OutOfMemory> 
     b.out.variables
         .push(Variable(instance: b.instance, call: None, named:, size:, reach:, home: Some(home)))?
         .drop()
-    Ok(())
 }
 
 /// How a place is reached, but for one behind more references than a variable has.
@@ -86,7 +85,7 @@ fn reached(b: &Building, place: Place) -> Option<Reached> {
             _ => panic("a capture is a field of what its closure is given"),
         }
     }
-    Some(Reached(home:, reach:, ty:))
+    return Some(Reached(home:, reach:, ty:))
 }
 
 /// The memory of a local, by its address.
@@ -118,7 +117,7 @@ fn mark(
 ) -> Result<(), OutOfMemory> {
     // One added since is of no variable.
     if slot.index() >= b.by.in_slots.count() {
-        return Ok(())
+        return
     }
     for variable in b.by.in_slots.of(slot.index()) {
         let variable = *variable
@@ -126,7 +125,6 @@ fn mark(
             b.out.marks.push(Mark(before:, variable:, bytes:, shown:))?
         }
     }
-    Ok(())
 }
 
 /// What the function is given is in its slots only once the block that stores it there ends.
@@ -141,7 +139,6 @@ local fn mark_given(b: &mut Building) -> Result<(), OutOfMemory> {
         let Given(slot:, bytes:, ..) = b.by.given[nth]
         mark(b, end, slot, bytes, .Home)?
     }
-    Ok(())
 }
 
 /// Says from the next instruction on what all of a local is, whose memory is at `address`.
@@ -150,13 +147,12 @@ local fn mark_whole(b: &mut Building, address: ValueId, shown: Shown) -> Result<
         let bytes = Bytes(offset: 0, size: b.out.slots[slot].size)
         mark(b, b.out.insts.len(), slot, bytes, shown)?
     }
-    Ok(())
 }
 
 /// Says from the next instruction on what all of a local is.
 local fn mark_local(b: &mut Building, local: LocalId, shown: Shown) -> Result<(), OutOfMemory> {
     if b.mir.locals[local].known is None {
-        return Ok(())
+        return
     }
     for id in b.out.variables.ids() {
         let variable = b.out.variables[id]
@@ -165,5 +161,4 @@ local fn mark_local(b: &mut Building, local: LocalId, shown: Shown) -> Result<()
             b.out.marks.push(Mark(before: b.out.insts.len(), variable: id, bytes:, shown:))?
         }
     }
-    Ok(())
 }

@@ -40,7 +40,7 @@ fn line_of<A: Alloc>(alloc: A, time: Time, record: &Record) -> Result<String<A>,
         text: String.from(alloc, record.text)?,
         fields: LineFields(alloc:, of: record.fields),
     )
-    json.write(alloc, &line, .OneLine)
+    return json.write(alloc, &line, .OneLine)?
 }
 
 struct Line<A: Alloc = Heap> {

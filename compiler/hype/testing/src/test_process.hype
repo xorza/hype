@@ -27,7 +27,7 @@ export fn run_to_end{Processes}(
     place: TestPlace,
     args: &[&Str],
 ) -> Result<Outcome, IoError> {
-    Run.start(heap, place, args, &[])?.to_end()
+    return Run.start(heap, place, args, &[])?.to_end()?
 }
 
 /// A test that runs, with what it wrote so far.
@@ -52,13 +52,11 @@ impl Run {
         )
         let room = Vec.filled(heap, 0x2000, 0_u8)?
         let child = Child.start{Processes}(&command)?
-        Ok(
-            Run(
-                child: child.move(),
-                output: Tail.new(heap),
-                error: Tail.new(heap),
-                room: room.move(),
-            ),
+        return Run(
+            child: child.move(),
+            output: Tail.new(heap),
+            error: Tail.new(heap),
+            room: room.move(),
         )
     }
 
@@ -69,7 +67,7 @@ impl Run {
             let kept = match run.child.read{Processes}(&mut run.room, until) {
                 Ok(.Output(count)) => run.output.push(&run.room[..count]),
                 Ok(.Error(count)) => run.error.push(&run.room[..count]),
-                Ok(.Late) => return Ok(.Late(run.move())),
+                Ok(.Late) => return .Late(run.move()),
                 Ok(.Ended) => break,
                 Err(cause) => {
                     run.move().stop()
@@ -82,20 +80,18 @@ impl Run {
             }
         }
         let Run(child:, output:, error:, ..) = run.move()
-        Ok(
-            .Ended(
-                Outcome(
-                    ended: child.move().wait{Processes}()?,
-                    output: output.move(),
-                    error: error.move(),
-                ),
+        return .Ended(
+            Outcome(
+                ended: child.move().wait{Processes}()?,
+                output: output.move(),
+                error: error.move(),
             ),
         )
     }
 
     export fn to_end{Processes}(self: Self) -> Result<Outcome, IoError> {
-        match self.move().read(None)? {
-            .Ended(outcome) => Ok(outcome.move()),
+        return match self.move().read(None)? {
+            .Ended(outcome) => outcome.move(),
             .Late(run) => {
                 run.move().stop()
                 panic("it is read to its end")
@@ -174,10 +170,10 @@ impl<S: Script> Processes for &ScriptedChildren<S> {
         )
         let nth: Result<usize, OutOfMemory> = self.children.lock(move |children| {
             children.push(child.move())?
-            Ok(children.len() - 1)
+            return children.len() - 1
         })
         let process = i64.wrapping_from(nth?)
-        Ok(ChildFiles(process:))
+        return ChildFiles(process:)
     }
 
     fn read(
@@ -206,25 +202,24 @@ impl<S: Script> Processes for &ScriptedChildren<S> {
                 (waited >= child.after).then(|| ChildRead.Ended)
             })
             if read is Some(read) {
-                return Ok(read)
+                return read
             }
         }
-        Ok(.Ended)
+        return .Ended
     }
 
     fn wait(self: &Self, files: ChildFiles) -> Result<Ended, IoError> {
-        self.children.lock(|children| {
+        return self.children.lock(|children| {
             let child = &mut children[usize.from(files.process)]
             assert(!child.is_waited)
             child.is_waited = true
             assert(child.is_killed || child.ended is Some(_))
-            Ok(child.ended else .Killed(9))
-        })
+            return child.ended else .Killed(9)
+        })?
     }
 
     fn kill(self: &Self, files: &ChildFiles) -> Result<(), IoError> {
         self.children.lock(|children| children[usize.from(files.process)].is_killed = true)
-        Ok(())
     }
 }
 
@@ -236,7 +231,7 @@ impl Script for EndsOrNot {
     fn child(self: &Self, command: &Command) -> Result<ChildScript, IoError> from static {
         let does_end = command.args[0] == "ends"
         let ended = if does_end { Some(Ended.Exited(3)) } else { None }
-        Ok(ChildScript(ended:, output: "out"))
+        return ChildScript(ended:, output: "out")
     }
 }
 
@@ -256,7 +251,7 @@ test "a run is read until it ends, or a moment is past" fn{Clock}(heap: Heap) {
     let children = ScriptedChildren.new(heap, EndsOrNot())
     let place = TestPlace(executable: "x", folder: ".")
     let is_whole = |outcome: &Outcome| -> Result<bool, OutOfMemory> {
-        Ok(outcome.ended == .Exited(3) && outcome.output.text(heap)?.as_str() == "out")
+        return outcome.ended == .Exited(3) && outcome.output.text(heap)?.as_str() == "out"
     }
     with Processes = &children {
         let run = late(heap, "ends")

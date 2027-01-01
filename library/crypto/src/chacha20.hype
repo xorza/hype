@@ -333,7 +333,6 @@ fn held_to_blocks(heap: Heap, first: u32, blocks: u32) -> Result<(), OutOfMemory
         // No block comes after the last there is, as it would be the first again.
         assert(cipher.overflow == (u64.from(first) + u64.from(blocks) == 1 << 32))
     }
-    Ok(())
 }
 
 test "eight blocks at once are each as it is alone, up to the last that there is" fn(heap: Heap) {

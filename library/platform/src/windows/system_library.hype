@@ -14,6 +14,6 @@ comptime LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800_u32
 pub unsafe fn find(file: &Str, name: &Str) -> Option<*u8> {
     unsafe {
         let library = LoadLibraryExA(file.as_bytes().as_ptr(), 0, LOAD_LIBRARY_SEARCH_SYSTEM32)
-        if library == 0 { None } else { GetProcAddress(library, name.as_bytes().as_ptr()) }
+        return if library == 0 { None } else { GetProcAddress(library, name.as_bytes().as_ptr()) }
     }
 }

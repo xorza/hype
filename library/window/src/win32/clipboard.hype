@@ -39,39 +39,39 @@ impl Clipboard {
     ) -> Result<Option<Event>, OutOfMemory> {
         self.given = Some(String.from(self.heap, text)?)
         self.tries = 0
-        Ok(unsafe { self.go_on(window)? })
+        return unsafe { self.go_on(window)? }
     }
 
     pub unsafe fn ask(self: &mut Self, window: isize) -> Result<Option<Event>, OutOfMemory> {
         self.is_asked = true
         self.tries = 0
-        Ok(unsafe { self.go_on(window)? })
+        return unsafe { self.go_on(window)? }
     }
 
     /// Does what is asked of it, or has the timer of `window` try it again. It gives what the program is to be told, as Windows may
     /// call a window's function while it asks another program for the text.
     pub unsafe fn go_on(self: &mut Self, window: isize) -> Result<Option<Event>, OutOfMemory> {
-        Ok(unsafe {
+        return unsafe {
             if self.given is None && !self.is_asked {
                 KillTimer(window, TIMER).drop()
-                return Ok(None)
+                return None
             }
             let is_open = OpenClipboard(window) != 0
             self.tries += 1
             if !is_open && self.tries < TRIES_MAX {
                 SetTimer(window, TIMER, AGAIN_MS, 0).drop()
-                return Ok(None)
+                return None
             }
             KillTimer(window, TIMER).drop()
             let text = replace(&mut self.given, None)
             let is_asked = replace(&mut self.is_asked, false)
             if !is_open {
-                return Ok(if is_asked { Some(.ClipboardRead(None)) } else { None })
+                return if is_asked { Some(.ClipboardRead(None)) } else { None }
             }
             let told = use_open(self.heap, text.move(), is_asked)
             CloseClipboard().drop()
             told.move()?
-        })
+        }
     }
 }
 
@@ -85,7 +85,7 @@ unsafe fn use_open(
         if text.move() is Some(text) {
             give(heap, &text)?
         }
-        if is_asked { Ok(Some(.ClipboardRead(read(heap)?))) } else { Ok(None) }
+        return if is_asked { Some(.ClipboardRead(read(heap)?)) } else { None }
     }
 }
 
@@ -94,7 +94,7 @@ unsafe fn give(heap: Heap, text: &Str) -> Result<(), OutOfMemory> {
     let units = wide(heap, &with_returns(heap, text)?)?
     unsafe {
         let memory = GlobalAlloc(kernel32.GMEM_MOVEABLE, units.len() * 2)
-        let to = GlobalLock(memory) else { return Ok(()) }
+        let to = GlobalLock(memory) else { return }
         for (at:, item:) in units.iter().enumerate() {
             to.add(at).write(*item)
         }
@@ -105,20 +105,19 @@ unsafe fn give(heap: Heap, text: &Str) -> Result<(), OutOfMemory> {
             GlobalFree(memory).drop()
         }
     }
-    Ok(())
 }
 
 unsafe fn read(heap: Heap) -> Result<Option<String>, OutOfMemory> {
-    Ok(unsafe {
+    return unsafe {
         let memory = GetClipboardData(user32.CF_UNICODETEXT)
         if memory == 0 {
-            return Ok(None)
+            return None
         }
-        let from = GlobalLock(memory) else { return Ok(None) }
+        let from = GlobalLock(memory) else { return None }
         let text = narrow(heap, slice.from_parts(from, GlobalSize(memory) / 2))
         GlobalUnlock(memory).drop()
         Some(without_returns(heap, &text.move()?)?)
-    })
+    }
 }
 
 /// Windows' programs end a line in the clipboard by two characters, and those of this library by one, as everywhere.
@@ -132,7 +131,7 @@ fn with_returns(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
         given.append(it)?
         before = it
     }
-    Ok(given.move())
+    return given.move()
 }
 
 fn without_returns(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
@@ -150,7 +149,7 @@ fn without_returns(heap: Heap, text: &Str) -> Result<String, OutOfMemory> {
     if is_held {
         read.append('\r')?
     }
-    Ok(read.move())
+    return read.move()
 }
 
 test "a line ends as the system has it in the clipboard, and by one character for the program"

@@ -22,7 +22,7 @@ impl NewFile {
         let written = if bytes.is_empty() { Ok(()) } else { file.file.write{Fs}(bytes) }
         file.left -= u64.from(bytes.len())
         if written is Ok(_) && file.left > 0 {
-            return Ok(Some(file.move()))
+            return Some(file.move())
         }
         let done = if written is Ok(_) {
             file.file.set_modified{Fs}(file.modified)
@@ -32,7 +32,7 @@ impl NewFile {
         let NewFile(heap:, file:, path:, ..) = file.move()
         file.move().close{Fs}()
         done.move() catch why { fail ExtractError.of_file(heap, &path, why)? }
-        Ok(None)
+        return None
     }
 
     pub fn close{Fs}(self: Self) {

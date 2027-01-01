@@ -1,0 +1,72 @@
+//- package.hon
+Package(name: "corpus.err_results_given", has_unsafe: true)
+//- src/main.hype
+// What a function returns that gives an `Option` or a `Result` stands after a `return`, and a `return` makes the `Ok`.
+enum Bad { Low, High }
+enum Other { Worse }
+
+fn found(x: i32) -> Result<i32, Bad> { return x }
+fn saved(x: i32) -> Result<(), Bad> { }
+fn first(x: i32) -> Option<i32> { return None }
+
+// The last expression.
+fn whole(x: i32) -> Result<i32, Bad> { Ok(x) }
+fn bare(x: i32) -> Result<i32, Bad> { x }
+fn called(x: i32) -> Result<i32, Bad> { found(x) }
+fn tried(x: i32) -> Result<i32, Bad> { found(x)? }
+fn error(x: i32) -> Result<i32, Bad> { Err(.Low) }
+fn none(x: i32) -> Option<i32> { None }
+fn some(x: i32) -> Option<i32> { Some(x) }
+fn held(x: i32) -> Option<i32> { x }
+fn handed(x: i32) -> Option<i32> { first(x) }
+fn nothing(x: i32) -> Result<i32, Bad> { let y = x }
+
+// Each branch that ends the body gives its own.
+fn branches(x: i32) -> Result<i32, Bad> {
+    match x {
+        0 => Ok(1),
+        1 => return 2,
+        2 => unsafe { found(3) },
+        3 => if x > 0 { (x) } else { fail .High },
+        _ => panic("no"),
+    }
+}
+
+// After a `return`.
+fn made(x: i32) -> Result<i32, Bad> { return Ok(x) }
+fn taken(x: i32) -> Result<i32, Bad> { return found(x) }
+fn failed(x: i32) -> Result<i32, Bad> { return Err(.Low) }
+fn in_full(x: i32) -> Result<i32, Bad> { return Result.Err(.Low) }
+fn in_short(x: i32) -> Result<i32, Bad> { return .Ok(x) }
+fn mistyped(x: i32) -> Result<i32, Bad> { return "a" }
+fn empty(x: i32) -> Result<i32, Bad> { return }
+fn absent(x: i32) -> Option<i32> { return x }
+fn chosen(x: i32) -> Result<i32, Bad> { return if x > 0 { Ok(x) } else { found(x) } }
+fn lines(x: i32) -> Result<i32, Bad> {
+    return Ok(
+        x,
+    )
+}
+
+// The end of a body gives `Ok(())` by itself.
+fn ended(x: i32) -> Result<(), Bad> { Ok(()) }
+fn left(x: i32) -> Result<(), Bad> { return Ok(()) }
+fn passed(x: i32) -> Result<(), Bad> { saved(x) }
+fn unused(x: i32) -> Result<(), Bad> { x + 1 }
+fn unlike(x: i32) -> Result<(), Other> { saved(x)? }
+
+// A `Result` that holds another is made by a `return` too.
+fn nested(x: i32) -> Result<Result<i32, Other>, Bad> { return Ok(Ok(x)) }
+
+// A closure with braces is held to what it states, and to what its place does.
+fn take(job: &fn(i32) -> Result<i32, Bad>) { }
+fn run<R>(job: &fn() -> R) -> R { job() }
+fn closures() -> Result<i32, Bad> {
+    take(|x| { Ok(x) })
+    take(|x| { found(x) })
+    take(|x| { return Ok(x) })
+    let stated = |x: i32| -> Option<i32> { Some(x) }
+    return run(|| { found(1) })?
+}
+
+fn main() { }

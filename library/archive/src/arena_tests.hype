@@ -71,7 +71,7 @@ test "what finds no memory leaves an archive as it was" fn(heap: Heap) {
             }
         }
         assert(writer.move().finish()?.as_slice() == tar.as_slice())
-        result
+        result?
     })
     FailingAlloc.each(heap, |alloc| {
         mut writer = ZipWriter.new(alloc, .Deflate(.Fast))
@@ -82,11 +82,11 @@ test "what finds no memory leaves an archive as it was" fn(heap: Heap) {
                 result = Err(OutOfMemory())
                 if writer.add(entry, &bytes) is Err(why) {
                     assert(why == .OutOfMemory)
-                    return result
+                    return result?
                 }
             }
         }
         assert(writer.move().finish()?.as_slice() == zip.as_slice())
-        result
+        result?
     })
 }

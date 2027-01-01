@@ -64,25 +64,25 @@ impl Net {
     /// on macOS, where one may have it at an address of its own.
     export fn listen{Net}(at: Address) -> Result<Listener, NetError> from Net {
         let Bound(socket:, address:) = Net.listen_tcp(at.plain())?
-        Ok(Listener(number: socket, address: Some(address), net: Net))
+        return Listener(number: socket, address: Some(address), net: Net)
     }
 
     /// A socket that sends messages from `at` and receives those sent there, from here on.
     export fn bind{Net}(at: Address) -> Result<UdpSocket, NetError> from Net {
         let Bound(socket:, address:) = Net.bind_udp(at.plain())?
-        Ok(UdpSocket(number: socket, address:, net: Net))
+        return UdpSocket(number: socket, address:, net: Net)
     }
 
     /// Takes the connections programs of this machine make to a path, where it makes a file. One that is there
     /// already is `AddressInUse`, also where its listener is gone, so the program removes what it left:
     /// `close` does not, as the file may be another's by then.
     export fn listen_at{Net}(path: &Str) -> Result<Listener, NetError> from Net {
-        Ok(Listener(number: Net.listen_unix(path)?, address: None, net: Net))
+        return Listener(number: Net.listen_unix(path)?, address: None, net: Net)
     }
 
     /// A connection to who listens at a path.
     export async fn connect_at{Net}(path: &Str) -> Result<Stream, NetError> from Net {
-        Ok(Stream(number: Net.connect_unix(path).await()?, peer: .Unix, net: Net))
+        return Stream(number: Net.connect_unix(path).await()?, peer: .Unix, net: Net)
     }
 
     /// A connection to the port of a name, or of an address as a text. The addresses of a name are tried one after
@@ -93,7 +93,7 @@ impl Net {
         name: &Str,
         port: u16,
     ) -> Result<Stream, NetError> from Net {
-        Connector.new().connect(heap, name, port).await()
+        return Connector.new().connect(heap, name, port).await()?
     }
 
     /// A connection to `to`, once it is there. To an address that is no machine's it is one to this machine,
@@ -101,7 +101,7 @@ impl Net {
     export async fn connect_to{Net}(to: Address) -> Result<Stream, NetError> from Net {
         let to = to.reached()
         let number = Net.connect_tcp(to).await()?
-        Ok(Stream(number:, peer: .Tcp(to), net: Net))
+        return Stream(number:, peer: .Tcp(to), net: Net)
     }
 
     /// As `Tasks.each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
@@ -121,7 +121,6 @@ impl Net {
                 }
             }).await()?
         }
-        Ok(())
     }
 }
 

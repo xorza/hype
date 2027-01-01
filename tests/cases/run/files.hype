@@ -16,13 +16,13 @@ use std.time.Time
 fn read{Fs}(heap: Heap, path: &Str) -> Result<String, IoError> {
     let text = Fs.read_text(heap, path)?
     assert(Fs.read_all(heap, path) == Ok(Vec.from_slice(heap, text.as_str().as_bytes())?))
-    Ok(text.move())
+    return text.move()
 }
 
 fn save{Fs}(path: &Str, mode: OpenMode, text: &Str) -> Result<(), IoError> {
     let f = File.open{Fs}(path, mode)?
     defer f.move().close{Fs}()
-    f.write{Fs}(text.as_bytes())
+    f.write{Fs}(text.as_bytes())?
 }
 
 fn name(e: IoError) -> &Str {
@@ -56,7 +56,7 @@ impl Fs for Memory {
             fail IoError.NotFound
         }
         unsafe { *self.at = 0 }
-        Ok(7)
+        return 7
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
@@ -67,7 +67,7 @@ impl Fs for Memory {
             unsafe { *self.at += 1 }
             count += 1
         }
-        Ok(count)
+        return count
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
@@ -157,7 +157,7 @@ impl Fs for Memory {
 
 fn main{Fs, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // A file of the case's own.
-    let counted = read(heap, "files/src/counted.hype") catch _ { return Ok(()) }
+    let counted = read(heap, "files/src/counted.hype") catch _ { return }
     Out.print(counted.len())
 
     let path = "files/out.txt"
@@ -174,7 +174,7 @@ fn main{Fs, Out}(heap: Heap) -> Result<(), OutOfMemory> {
         long.append("0123456789")?
     }
     save(path, OpenMode.Write, long.as_str()) catch _ { }
-    let back = read(heap, path) catch _ { return Ok(()) }
+    let back = read(heap, path) catch _ { return }
     Out.print(back.len())
     Out.print(usize.from(back.as_str().as_bytes()[9_999]))
 
@@ -196,7 +196,7 @@ fn main{Fs, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     show(heap, "files/\0")
     show(heap, long.as_str())
 
-    let f = File.open{Fs}(path, OpenMode.Write) catch _ { return Ok(()) }
+    let f = File.open{Fs}(path, OpenMode.Write) catch _ { return }
     f.write{Fs}([0x61_u8, 0xff].as_slice()) catch _ { }
     f.move().close{Fs}()
     show(heap, path)
@@ -214,7 +214,6 @@ fn main{Fs, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     }
     // Each of the three opens of the file 7.
     Out.print(closed)
-    Ok(())
 }
 //- src/counted.hype
 // Its bytes are counted.

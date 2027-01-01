@@ -41,9 +41,9 @@ impl From<OutOfMemory> for Unsolved {
 
 /// `result` where the solver answered, by a trait or by why there is none.
 pub fn or_unmet<T>(result: Result<T, Unsolved>) -> Result<Result<T, Unmet>, OutOfMemory> {
-    match result.move() {
-        Ok(value) => Ok(Ok(value.move())),
-        Err(.Unmet(unmet)) => Ok(Err(unmet.move())),
+    return match result.move() {
+        Ok(value) => Ok(value.move()),
+        Err(.Unmet(unmet)) => Err(unmet.move()),
         Err(.OutOfMemory) => fail OutOfMemory(),
     }
 }

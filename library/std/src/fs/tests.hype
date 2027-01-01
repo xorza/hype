@@ -16,7 +16,7 @@ use time.Time
 @when(test)
 pub fn make_empty{Fs}(heap: Heap, path: &Str) -> Result<(), IoError> {
     match Fs.remove_all(heap, path) {
-        Ok(_) | Err(.NotFound) => Fs.make_folders(path),
+        Ok(_) | Err(.NotFound) => Fs.make_folders(path)?,
         Err(why) => fail why,
     }
 }
@@ -413,7 +413,7 @@ fn flush_twice{Fs}(path: &Str) -> Result<(), IoError> {
     file.write("one".as_bytes())?
     file.flush()?
     file.write(" two".as_bytes())?
-    file.flush()
+    file.flush()?
 }
 
 test "a file is flushed as it is written, and goes on" fn{Fs}(heap: Heap) {
@@ -613,5 +613,5 @@ pub fn names_in{Fs}(heap: Heap, path: &Str) -> Result<Vec<String>, IoError> {
     for name in Fs.list(heap, path)? {
         names.push(name.move()?.name.move())?
     }
-    Ok(names.move())
+    return names.move()
 }

@@ -299,7 +299,7 @@ impl PlaceError {
                 )
             },
         }
-        Ok(told(message.move(), location, notes.move()))
+        return told(message.move(), location, notes.move())
     }
 }
 

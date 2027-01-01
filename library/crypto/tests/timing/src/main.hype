@@ -15,7 +15,7 @@ use std.random.Random
 fn main{Env, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     assert(is_under_valgrind())
     if has_leaked() {
-        return Ok(())
+        return
     }
     by_hash(sha256.Digest.new())
     by_hash(sha512.Digest.new384())
@@ -32,7 +32,6 @@ fn main{Env, Out}(heap: Heap) -> Result<(), OutOfMemory> {
     by_mlkem()
     by_rsa()
     Out.print("every function ran")
-    Ok(())
 }
 
 fn by_hash<H: Hash>(new: H) {
@@ -69,7 +68,6 @@ fn by_cipher<C: Aead>(heap: Heap, cipher: &C) -> Result<(), OutOfMemory> {
         assert(cipher.open(&nonce, &mut text, &tag, &[1, 2, 3]) is Ok(_))
         assert(cipher.open(&nonce, &mut text, &tag, &[1, 2]) is Err(_))
     }
-    Ok(())
 }
 
 fn by_agreement(curve: ecdh.Curve) {

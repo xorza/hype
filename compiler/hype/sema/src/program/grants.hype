@@ -58,7 +58,6 @@ pub fn hold_to_grants(program: &mut Program) -> Result<(), OutOfMemory> {
             program.told.warn(warning)?
         }
     }
-    Ok(())
 }
 
 /// What the packages of `taken` do, by the names of the effects and then of the packages, `unsafe` code first.
@@ -89,7 +88,7 @@ fn needed(program: &Program, taken: &[Taken]) -> Result<Vec<Grant>, OutOfMemory>
         .Equal => named(program, a.package).name.cmp(named(program, b.package).name),
         order => order,
     })
-    Ok(needed.move())
+    return needed.move()
 }
 
 /// The name of the effect that `grant` is of, and nothing for `unsafe` code.
@@ -119,7 +118,7 @@ fn tell_unused(
     rules: &RootRules,
     warnings: &mut Vec<Warning>,
 ) -> Result<(), OutOfMemory> {
-    let allowed = rules.allow_effects.as_ref() else { return Ok(()) }
+    let allowed = rules.allow_effects.as_ref() else { return }
     for list in &allowed.lists {
         let effect_name = list.effect_name
         for taken in taken {
@@ -134,7 +133,6 @@ fn tell_unused(
             }
         }
     }
-    Ok(())
 }
 
 /// Says what `file` does not allow, with the fields that do in the place of its own.
@@ -175,14 +173,12 @@ pub fn missing_grants(program: &Program, file: FileId) -> Result<Diagnostic, Out
     }
     let message =
         "this file does not allow all that its build takes, and does with these lines, in the place of any it has of them:"
-    Ok(
-        Diagnostic(
-            severity: .Error,
-            message: String.from(heap, message)?,
-            lines: Some(fields(program, rules, &missing)?),
-            place: .File(file),
-            notes: notes.move(),
-        ),
+    return Diagnostic(
+        severity: .Error,
+        message: String.from(heap, message)?,
+        lines: Some(fields(program, rules, &missing)?),
+        place: .File(file),
+        notes: notes.move(),
     )
 }
 
@@ -196,13 +192,13 @@ export fn grant_warnings(program: &Program) -> Result<Vec<Diagnostic>, OutOfMemo
             warnings.push(warning.move())?
         }
     }
-    Ok(warnings.move())
+    return warnings.move()
 }
 
 fn shown(program: &Program, at: Location) -> Result<String, OutOfMemory> {
     let file = &program.sources.files()[at.file]
     let LineCol(line:, col:, ..) = file.line_col(at.span.start())
-    String.from(program.heap, "${file.name()}:${line + 1}:${col + 1}")
+    return String.from(program.heap, "${file.name()}:${line + 1}:${col + 1}")?
 }
 
 /// The fields that allow what `rules` do and `missing`, those of the two that miss any.
@@ -240,7 +236,7 @@ fn fields(program: &Program, rules: &RootRules, missing: &[Grant]) -> Result<Str
         }
         fields.append("),\n")?
     }
-    Ok(fields.move())
+    return fields.move()
 }
 
 /// Appends the packages of `list`, and those of `missing` that need the effect `effect_name`, or `unsafe` code where that is none.
@@ -271,5 +267,5 @@ fn push_list(
         out.append(if nth == 0 { "" } else { ", " })?
         out.append("\"${*name}\"")?
     }
-    out.append("],\n")
+    out.append("],\n")?
 }

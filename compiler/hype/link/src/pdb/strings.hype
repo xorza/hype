@@ -37,7 +37,7 @@ impl Strings {
             file.put_u32(*place)?
         }
         file.put_u32(names.len())?
-        Ok(Strings(file: file.move(), offsets: offsets.move()))
+        return Strings(file: file.move(), offsets: offsets.move())
     }
 }
 

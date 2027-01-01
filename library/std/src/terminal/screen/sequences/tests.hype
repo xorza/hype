@@ -19,7 +19,7 @@ fn events(heap: Heap, parts: &[&[u8]]) -> Result<Vec<Event>, OutOfMemory> {
         events.push(event.move())?
     }
     assert(!sequences.is_waiting())
-    Ok(events.move())
+    return events.move()
 }
 
 /// Holds what `text` gives to one key, at once and cut at each byte.
@@ -31,7 +31,6 @@ fn gives(heap: Heap, text: &Str, key: Key, held: Modifiers) -> Result<(), OutOfM
             panic("`${text}` cut at ${cut} gives ${events.len()} events, and none is ${key} alone")
         }
     }
-    Ok(())
 }
 
 comptime SHIFT: Modifiers = Modifiers(has_shift: true)
@@ -210,7 +209,7 @@ test "bytes that are no character" fn(heap: Heap) {
                 _ => panic("it is no character"),
             }
         }
-        Ok(shown.move())
+        return shown.move()
     }
     // Latin-1's `é`, the end of a character with no start, and one past the last that there is.
     assert(shown(&[0xe9])?.as_str() == "\u{fffd}")

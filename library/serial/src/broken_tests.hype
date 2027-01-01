@@ -65,7 +65,6 @@ fn breaks(heap: Heap, bytes: &mut Vec<u8>, edits: &[u32]) -> Result<(), OutOfMem
         }
         bytes.push_all(&rest)?
     }
-    Ok(())
 }
 
 /// `value` is written by every format, and comes back from each as it was.
@@ -88,7 +87,6 @@ fn is_written<T: Encode + Decode + Shaped>(heap: Heap, value: &T) -> Result<(), 
         let back: T = saved.read(heap, &bytes) catch error { panic("${shown}: ${error}") }
         assert(hon.write(heap, &back, .OneLine)? == shown)
     }
-    Ok(())
 }
 
 /// Each form of `value`, broken by `edits`, is an error, or a value that every format writes.
@@ -130,7 +128,6 @@ fn holds<T: Encode + Decode + Shaped>(
             is_written(heap, value)?
         }
     }
-    Ok(())
 }
 
 @cases(1_000)

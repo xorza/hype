@@ -11,7 +11,7 @@ unsafe impl Sync for Own { }
 unsafe impl Alloc for Own {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         if size > 4096 { fail OutOfMemory() }
-        Ok(self.at)
+        return self.at
     }
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) { }
 }

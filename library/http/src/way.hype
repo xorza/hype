@@ -36,13 +36,11 @@ impl<A: Alloc> Http<A> {
             transport.move().close()
             fail error
         }
-        Ok(
-            if is_of_two {
-                Http.Two(Mux.new(alloc, transport.move(), end, Clock.now())?)
-            } else {
-                Http.One(Connection.new(alloc, transport.move(), end)?)
-            },
-        )
+        return if is_of_two {
+            Http.Two(Mux.new(alloc, transport.move(), end, Clock.now())?)
+        } else {
+            Http.One(Connection.new(alloc, transport.move(), end)?)
+        }
     }
 
     /// The way of the request at `place`, which is 0 where there is but one.
@@ -72,8 +70,8 @@ impl<A: Alloc> Http<A> {
     /// Waits until it is known how many requests may go over it at once.
     pub async fn settle{Web}(self: &Self) -> Result<(), HttpError> {
         match self {
-            .One(_) => Ok(()),
-            .Two(http) => http.settle().await(),
+            .One(_) => { },
+            .Two(http) => http.settle().await()?,
         }
     }
 
@@ -96,26 +94,26 @@ impl<A: Alloc> Http<A> {
 impl<A: Alloc> Way<A> {
     /// Whether the other end is there for a request, as far as was heard of it by now.
     pub async fn is_open{Web}(self: Self) -> Result<bool, HttpError> {
-        match self {
-            .One(http) => http.is_quiet().await(),
-            .Two(http:, ..) => http.is_open().await(),
+        return match self {
+            .One(http) => http.is_quiet().await()?,
+            .Two(http:, ..) => http.is_open().await()?,
         }
     }
 
     /// Sends the start of a request with the first of its body, `PIECE_MAX` bytes at most.
     pub async fn ask{Web}(self: Self, head: &RequestHead, first: &[u8]) -> Result<(), HttpError> {
         match self {
-            .One(http) => http.ask(head, first).await(),
-            .Two(http:, place:) => http.ask(place, head, first).await(),
+            .One(http) => http.ask(head, first).await()?,
+            .Two(http:, place:) => http.ask(place, head, first).await()?,
         }
     }
 
     /// The answer, up to its body. It is waited for while the request goes out, and from then on as long as for a piece of a
     /// body.
     pub async fn answer{Web}(self: Self) -> Result<AnswerHead<A>, HttpError> {
-        match self {
-            .One(http) => http.answer().await(),
-            .Two(http:, place:) => http.answer(place).await(),
+        return match self {
+            .One(http) => http.answer().await()?,
+            .Two(http:, place:) => http.answer(place).await()?,
         }
     }
 
@@ -128,16 +126,16 @@ impl<A: Alloc> Way<A> {
         first: &[u8],
     ) -> Result<(), HttpError> {
         match self {
-            .One(http) => http.reply(status, headers, length, first).await(),
-            .Two(http:, place:) => http.reply(place, status, headers, length, first).await(),
+            .One(http) => http.reply(status, headers, length, first).await()?,
+            .Two(http:, place:) => http.reply(place, status, headers, length, first).await()?,
         }
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
     pub async fn read{Web}(self: Self, into: &mut [u8]) -> Result<usize, HttpError> {
-        match self {
-            .One(http) => http.read(into).await(),
-            .Two(http:, place:) => http.read(place, into).await(),
+        return match self {
+            .One(http) => http.read(into).await()?,
+            .Two(http:, place:) => http.read(place, into).await()?,
         }
     }
 
@@ -151,25 +149,25 @@ impl<A: Alloc> Way<A> {
 
     /// How many bytes of the body are to be read yet, where that is known.
     pub async fn left(self: Self) -> Result<Option<u64>, HttpError> {
-        match self {
-            .One(http) => http.left().await(),
-            .Two(http:, place:) => Ok(http.left(place)),
+        return match self {
+            .One(http) => http.left().await()?,
+            .Two(http:, place:) => http.left(place),
         }
     }
 
     /// The trailers of the body, which was read to its end.
     pub async fn trailers<B: Alloc>(self: Self, alloc: B) -> Result<Headers<B>, HttpError> {
-        match self {
-            .One(http) => http.trailers(alloc).await(),
-            .Two(http:, place:) => Ok(http.trailers(place, alloc)?),
+        return match self {
+            .One(http) => http.trailers(alloc).await()?,
+            .Two(http:, place:) => http.trailers(place, alloc)?,
         }
     }
 
     /// Writes more of the body.
     pub async fn write{Web}(self: Self, bytes: &[u8]) -> Result<(), HttpError> {
         match self {
-            .One(http) => http.write(bytes).await(),
-            .Two(http:, place:) => http.write(place, bytes).await(),
+            .One(http) => http.write(bytes).await()?,
+            .Two(http:, place:) => http.write(place, bytes).await()?,
         }
     }
 
@@ -179,8 +177,8 @@ impl<A: Alloc> Way<A> {
         trailers: Option<HeaderView>,
     ) -> Result<(), HttpError> {
         match self {
-            .One(http) => http.finish(trailers).await(),
-            .Two(http:, place:) => http.finish(place, trailers).await(),
+            .One(http) => http.finish(trailers).await()?,
+            .Two(http:, place:) => http.finish(place, trailers).await()?,
         }
     }
 
@@ -195,9 +193,9 @@ impl<A: Alloc> Way<A> {
         self: Self,
         alloc: B,
     ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
-        match self {
-            .One(http) => http.peer_certificates(alloc),
-            .Two(http:, ..) => http.peer_certificates(alloc),
+        return match self {
+            .One(http) => http.peer_certificates(alloc)?,
+            .Two(http:, ..) => http.peer_certificates(alloc)?,
         }
     }
 

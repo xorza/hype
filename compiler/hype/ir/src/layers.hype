@@ -19,11 +19,11 @@ impl Calls {
 
     /// The function `push` adds to is the next one.
     pub fn start(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.starts.push(self.list.len())
+        self.starts.push(self.list.len())?
     }
 
     pub fn push(self: &mut Self, callee: usize) -> Result<(), OutOfMemory> {
-        self.list.push(callee)
+        self.list.push(callee)?
     }
 
     pub fn len(self: &Self) -> usize {
@@ -121,7 +121,7 @@ impl Layers {
                 stack.truncate(start)
             }
         }
-        Ok(Layers(of: layer_of.move(), are_rings: are_rings.move()))
+        return Layers(of: layer_of.move(), are_rings: are_rings.move())
     }
 
     /// The layer of a function.
@@ -143,7 +143,7 @@ impl Layers {
                 ordering => ordering,
             }
         })
-        Ok(order.move())
+        return order.move()
     }
 
     /// Whether a function calls itself, by itself or through others.

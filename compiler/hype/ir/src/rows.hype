@@ -10,7 +10,7 @@ impl Rows {
     /// Has them be `count` empty sets of the numbers below `below`.
     pub fn refill(self: &mut Self, count: usize, below: usize) -> Result<(), OutOfMemory> {
         self.words = words(below)
-        self.bits.refill(count * self.words, 0)
+        self.bits.refill(count * self.words, 0)?
     }
 
     pub fn of(self: &Self, nth: usize) -> &[u64] {

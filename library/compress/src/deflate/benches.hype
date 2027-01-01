@@ -8,14 +8,14 @@ use samples.{grain_of, log_of}
 use std.bench.Bench
 
 fn pack(heap: Heap, bench: Bench, bytes: &Vec<u8>, effort: Effort) -> Result<(), OutOfMemory> {
-    bench.move().run(|| Format.Zlib.pack(heap, bytes, effort))
+    bench.move().run(|| Format.Zlib.pack(heap, bytes, effort))?
 }
 
 fn unpack(heap: Heap, bench: Bench, bytes: &Vec<u8>) -> Result<(), OutOfMemory> {
     let packed = Format.Zlib.pack(heap, bytes, .Default)?
     bench.move().run(|| Format.Zlib.unpack(heap, &packed, bytes.len()) catch _ {
         panic("it was packed")
-    })
+    })?
 }
 
 /// Unpacks what comes in pieces of 64 KiB.
@@ -32,10 +32,10 @@ fn unpack_by_parts(heap: Heap, bench: Bench, bytes: &Vec<u8>) -> Result<(), OutO
             read += step.read
             count += step.bytes.len()
             if step.is_done {
-                return Ok(count)
+                return count
             }
         }
-    })
+    })?
 }
 
 bench "1 MB of a log is unpacked" fn(heap: Heap, bench: Bench) {

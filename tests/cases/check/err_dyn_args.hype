@@ -89,7 +89,6 @@ fn boxed_short(heap: Heap) -> Result<(), OutOfMemory> {
         sink.put(&short)
     }
     sink.put(&long)
-    Ok(())
 }
 
 // What a signature writes is one reference of the caller's.
@@ -175,14 +174,12 @@ trait Shape { fn area(self: &Self) -> i64 }
 trait Hide<T> { fn hide(self: &mut Self, x: T) -> Result<(), OutOfMemory> }
 struct Shelf { kept: Box<dyn Shape>, heap: Heap }
 impl<T: Shape> Hide<T> for Shelf {
-    fn hide(self: &mut Self, x: T) -> Result<(), OutOfMemory> { self.kept = Box.new(self.heap, x.move())?
-Ok(()) }
+    fn hide(self: &mut Self, x: T) -> Result<(), OutOfMemory> { self.kept = Box.new(self.heap, x.move())? }
 }
 
 struct Jobs { kept: Box<fn() -> i64>, heap: Heap }
 impl<T: Shape> Hide<T> for Jobs {
-    fn hide(self: &mut Self, x: T) -> Result<(), OutOfMemory> { self.kept = Box.new(self.heap, move || x.area())?
-Ok(()) }
+    fn hide(self: &mut Self, x: T) -> Result<(), OutOfMemory> { self.kept = Box.new(self.heap, move || x.area())? }
 }
 
 trait Make<T> {
@@ -192,25 +189,22 @@ trait Make<T> {
 struct Boxer { heap: Heap }
 impl<T: Shape> Make<T> for Boxer {
     type Out = Box<dyn Shape>
-    fn make(self: &Self, x: T) -> Result<Box<dyn Shape>, OutOfMemory> { Ok(Box.new(self.heap, x.move())?) }
+    fn make(self: &Self, x: T) -> Result<Box<dyn Shape>, OutOfMemory> { return Box.new(self.heap, x.move())? }
 }
 
 // Hidden by a closure, whose maker answers for it.
-fn run(f: fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> { f() }
+fn run(f: fn() -> Result<(), OutOfMemory>) -> Result<(), OutOfMemory> { f()? }
 struct Later { kept: Box<dyn Shape>, heap: Heap }
 impl<T: Shape> Hide<T> for Later {
     fn hide(self: &mut Self, x: T) -> Result<(), OutOfMemory> {
-        run(move || { self.kept = Box.new(self.heap, x.move())?
-Ok(()) })
+        run(move || { self.kept = Box.new(self.heap, x.move())? })?
     }
 }
 
 // A function says it, and its caller holds the two together.
-fn keep<T: Shape>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { shelf.kept = Box.new(shelf.heap, x.move())?
-Ok(()) }
+fn keep<T: Shape>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> { shelf.kept = Box.new(shelf.heap, x.move())? }
 fn keep_later<T: Shape>(shelf: &mut Shelf, x: T) -> Result<(), OutOfMemory> {
-    run(move || { shelf.kept = Box.new(shelf.heap, x.move())?
-Ok(()) })
+    run(move || { shelf.kept = Box.new(shelf.heap, x.move())? })?
 }
 
 struct Side { length: &i64 }
@@ -218,12 +212,12 @@ impl Shape for Side { fn area(self: &Self) -> i64 { *self.length * *self.length 
 
 fn kept_short(shelf: &mut Shelf) -> Result<(), OutOfMemory> {
     let short = 2_i64
-    keep(shelf, Side(length: &short))
+    keep(shelf, Side(length: &short))?
 }
 
 fn kept_short_later(shelf: &mut Shelf) -> Result<(), OutOfMemory> {
     let short = 2_i64
-    keep_later(shelf, Side(length: &short))
+    keep_later(shelf, Side(length: &short))?
 }
 
 // What a hidden value gives goes no further than the value.
@@ -234,10 +228,8 @@ trait Named {
 fn names<T: Named>(x: T, names: &mut &Str, heap: Heap) -> Result<(), OutOfMemory> {
     let held: Box<dyn Named> = Box.new(heap, x.move())?
     *names = held.name()
-    Ok(())
 }
 fn inner_names<T: Named>(x: T, names: &mut &Str, heap: Heap) -> Result<(), OutOfMemory> {
     let held: Box<dyn Named> = Box.new(heap, x.move())?
     *names = held.inner_name()
-    Ok(())
 }

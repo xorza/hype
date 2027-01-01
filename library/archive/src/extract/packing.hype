@@ -16,22 +16,22 @@ pub comptime TOLD_BY = 6_usize
 impl Packing {
     pub fn of(heap: Heap, start: &[u8], window_max: usize) -> Result<Packing, OutOfMemory> {
         if start.starts_with(&[0x1f, 0x8b]) {
-            Ok(Packing.Gzip(deflate.Unpacker.new(heap, .Gzip)?))
+            return Packing.Gzip(deflate.Unpacker.new(heap, .Gzip)?)
         } else if start.starts_with(&[0x28, 0xb5, 0x2f, 0xfd]) || is_passed_over(start) {
-            Ok(Packing.Zstd(zstd.Unpacker.new(heap, window_max)?))
+            return Packing.Zstd(zstd.Unpacker.new(heap, window_max)?)
         } else if start.starts_with(&[0xfd, 0x37, 0x7a, 0x58, 0x5a, 0]) {
-            Ok(Packing.Xz(xz.Unpacker.new(heap, window_max)?))
+            return Packing.Xz(xz.Unpacker.new(heap, window_max)?)
         } else {
-            Ok(Packing.Plain)
+            return Packing.Plain
         }
     }
 
     pub fn step(self: &mut Self, input: &[u8]) -> Result<Step, UnpackError> from (self, input) {
-        match self {
-            .Plain => Ok(Step(read: input.len(), bytes: input, is_done: true)),
-            .Gzip(unpacker) => unpacker.step(input),
-            .Zstd(unpacker) => unpacker.step(input),
-            .Xz(unpacker) => unpacker.step(input),
+        return match self {
+            .Plain => Step(read: input.len(), bytes: input, is_done: true),
+            .Gzip(unpacker) => unpacker.step(input)?,
+            .Zstd(unpacker) => unpacker.step(input)?,
+            .Xz(unpacker) => unpacker.step(input)?,
         }
     }
 }

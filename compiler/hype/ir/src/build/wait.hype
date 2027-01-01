@@ -36,7 +36,7 @@ struct Target { frame: Option<ValueId>, table: Option<ValueId> }
 
 /// The wait a block of the `Mir` ends with.
 local fn wait_at(program: &Program, mir: &Mir, block: mir.BlockId) -> Option<WaitOf> {
-    match mir.blocks[block].terminator {
+    return match mir.blocks[block].terminator {
         .Call(callee:, args:, ..) => wait_of(program, mir, callee, mir.operands(args)),
         _ => None,
     }
@@ -124,7 +124,6 @@ local fn start_run(b: &mut Building, frame: &Frame) -> Result<(), OutOfMemory> {
         variables.mark_whole(b, b.by.homes[local.index()].base, .Home)?
     }
     b.goto(mir.ENTRY)
-    Ok(())
 }
 
 /// The block a run in the state `state` goes on in: where the function starts, or the one after a
@@ -154,7 +153,7 @@ local fn end_run(b: &mut Building) -> Result<(), OutOfMemory> {
     let to = b.past(FRAME, result_offset(b.program, ty))?
     let from = b.by.homes[RESULT.index()].base
     b.copy(whole(to, ty), whole(from, ty), ty)?
-    give(b, 1)
+    give(b, 1)?
 }
 
 /// Ends the block with whether the run is over.
@@ -164,7 +163,6 @@ fn give(b: &mut Building, is_over: u64) -> Result<(), OutOfMemory> {
     let start = b.by.values.len() - 1
     let values = b.listed(start)?
     b.end(.Return(values))
-    Ok(())
 }
 
 /// The call at the end of `block`, which may wait: it is given its frame, and its `run` is called now
@@ -197,7 +195,7 @@ local fn wait(
         b.origin = origin
         b.out.start_block(&[], b.origin)?.drop()
         end_turn(b, frame, wait, state)?
-        return Ok(())
+        return
     }
     let target = call_frame(b, frame, wait, of, callee, args)?
     go_to_call(b, block, target)?
@@ -252,14 +250,13 @@ local fn wait(
     let ret = callee_types(b.program, callee).ret
     if b.program.is_never(ret) {
         b.end(.Stop)
-        return Ok(())
+        return
     }
     let of_callee = target.frame else b.past(FRAME, wait.callee)?
     let from = b.past(of_callee, result_offset(b.program, ret))?
     let to = b.place(dest)?
     b.copy(to, whole(from, ret), ret)?
     b.goto(next)
-    Ok(())
 }
 
 /// Where the frame holds the table of what a wait calls: after the frame of the callee's, or after
@@ -278,7 +275,6 @@ fn go_to_call(b: &mut Building, block: mir.BlockId, target: Target) -> Result<()
     }
     let args = b.listed(start)?
     b.end(.Jump(to: after(b, block, 2), args:))
-    Ok(())
 }
 
 /// Makes the frame of what a wait calls: its state, and what it is given.
@@ -319,7 +315,7 @@ fn call_frame(
             b.write_whole(whole(at, params[nth]), args[nth])?
         }
     }
-    Ok(target)
+    return target
 }
 
 /// Where an argument that is lent lies until the callee ends: the one at the position `nth`.
@@ -335,16 +331,16 @@ fn lent(
         if copy.arg == nth {
             let to = b.past(FRAME, copy.offset)?
             b.copy(whole(to, at.ty), at, at.ty)?
-            return Ok(to)
+            return to
         }
     }
-    b.pointer(at)
+    return b.pointer(at)?
 }
 
 /// Where the room of the run of a closure at `closure` is, as its table says.
 fn room_of(b: &mut Building, closure: ValueId, table: ValueId) -> Result<ValueId, OutOfMemory> {
     let offset = b.load_at(table, TABLE_ROOM, .Word)?
-    b.int(.AddWrapping, closure, offset)
+    return b.int(.AddWrapping, closure, offset)?
 }
 
 /// Whether the run in a frame ends, called with it and a task.
@@ -364,7 +360,7 @@ fn call_run(
         .Pointer(..) => panic("no `extern fn` waits"),
         .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
     }
-    run(b, callee, frame, task)
+    return run(b, callee, frame, task)?
 }
 
 fn run(
@@ -375,7 +371,7 @@ fn run(
 ) -> Result<ValueId, OutOfMemory> {
     let args = b.out.push_list(&[frame, task])?
     let call = b.push(.Call(callee:, args:), .Nothing)?
-    b.push(.Given(call:, nth: 0), .Word)
+    return b.push(.Given(call:, nth: 0), .Word)?
 }
 
 /// Has the run go on at the wait numbered `state`, and ends the turn.
@@ -387,7 +383,7 @@ fn end_turn(b: &mut Building, frame: &Frame, wait: Wait, state: usize) -> Result
     }
     let state = b.word(u64.from(state))?
     b.store_at(FRAME, STATE, STATE_ACCESS, state)?
-    give(b, 0)
+    give(b, 0)?
 }
 
 fn load_saved(b: &mut Building, frame: &Frame, wait: Wait) -> Result<(), OutOfMemory> {
@@ -397,7 +393,6 @@ fn load_saved(b: &mut Building, frame: &Frame, wait: Wait) -> Result<(), OutOfMe
         b.copy(whole(home, ty), whole(room, ty), ty)?
         variables.mark_whole(b, home, .Home)?
     }
-    Ok(())
 }
 
 /// The memory of a local, and its room in the frame.
@@ -407,7 +402,7 @@ fn both(
     local: LocalId,
 ) -> Result<(home: ValueId, room: ValueId), OutOfMemory> {
     let spot = frame.locals[local.index()] else { panic("a local that is saved has a room") }
-    Ok((home: b.by.homes[local.index()].base, room: b.past(FRAME, spot.offset)?))
+    return (home: b.by.homes[local.index()].base, room: b.past(FRAME, spot.offset)?)
 }
 
 /// `start_run`: the run of a closure is ready to begin in the room after its captures.
@@ -416,7 +411,7 @@ local fn begin(b: &mut Building, job: Operand) -> Result<(), OutOfMemory> {
     let room = room_of(b, first, table)?
     let start = b.word(0)?
     b.store_at(room, STATE, STATE_ACCESS, start)?
-    b.store_at(room, CLOSURE_OFFSET, .Word, first)
+    b.store_at(room, CLOSURE_OFFSET, .Word, first)?
 }
 
 /// `resume`: whether the run in that room ends in this turn.
@@ -425,5 +420,5 @@ local fn resume(b: &mut Building, job: Operand, task: Operand) -> Result<ValueId
     let room = room_of(b, first, table)?
     let task = b.scalar(task)?.value
     let slot = u32.from(first_slot(b.program))
-    run(b, .Slot(table:, slot:), room, task)
+    return run(b, .Slot(table:, slot:), room, task)?
 }

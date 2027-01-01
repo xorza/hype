@@ -293,7 +293,6 @@ fn main{Out, Threads}() -> u8 {
     for _ in 0..4_u32 {
         Threads.each(&mut items, |n| {
             bad.add(u64.from(unsafe { foo_work(*n) })).drop()
-            Ok(())
         }).drop()
     }
     Out.print(bad.load())

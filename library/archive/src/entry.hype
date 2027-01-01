@@ -35,7 +35,7 @@ pub fn text_of<A: Alloc>(alloc: A, bytes: &[u8], at: u64) -> Result<String<A>, A
         fail .Malformed(at)
     }
     let text = Str.from_bytes(bytes) else { fail .Unsupported(.NameCoding) }
-    Ok(String.from(alloc, text)?)
+    return String.from(alloc, text)?
 }
 
 /// A folder's name without the `/` at its end, but for that of the root.

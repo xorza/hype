@@ -30,7 +30,7 @@ pub fn listings(program: &Program) -> Result<Vec<Listing>, OutOfMemory> {
             None => listings.push(Listing(file:, built: Vec.from(program.heap, [id])?))?,
         }
     }
-    Ok(listings.move())
+    return listings.move()
 }
 
 impl Listing {
@@ -58,7 +58,7 @@ impl Listing {
                 }
             }
         }
-        Ok(taken.move())
+        return taken.move()
     }
 }
 

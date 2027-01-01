@@ -105,7 +105,7 @@ local fn fixups(
     file.pad_to(end)?
     imports.put_le(&mut file.bytes[8..])
     symbols.put_le(&mut file.bytes[12..])
-    Ok(file.move())
+    return file.move()
 }
 
 /// The places the loader fills, from the start of `__DATA_CONST`, in order: each import's, then
@@ -120,7 +120,7 @@ local fn filled_places(
     for place in places {
         filled.push(addresses + *place)?
     }
-    Ok(filled.move())
+    return filled.move()
 }
 
 /// Appends the bytes of `__DATA_CONST` before the loader fills them. An import is named by its position,
@@ -149,7 +149,6 @@ local fn put_data_const(
         let held = if held & FIXUP_BIND == 0 { held - BASE } else { held }
         (held | distance << FIXUP_NEXT_BIT).put_le(&mut part[place..])
     }
-    Ok(())
 }
 
 /// Three segments with no address before the one of two pages, and one after it.
@@ -161,7 +160,7 @@ fn of_two_pages(heap: Heap, object: &Object, filled: &[usize]) -> Result<File, O
         segments.push(Loaded(segment: Segment.of(*name, part, 0, 0), sections: Vec.new(heap)))?
     }
     let libraries = Libraries.new(heap, object) catch _ { panic("one library is loaded") }
-    fixups(heap, object, &libraries, &segments, part, filled)
+    return fixups(heap, object, &libraries, &segments, part, filled)?
 }
 
 test "the 2049th import starts a chain of its own" fn(heap: Heap) {

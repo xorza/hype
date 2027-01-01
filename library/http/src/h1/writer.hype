@@ -71,7 +71,7 @@ impl<A: Alloc> Writer<A> {
             .Unknown => .Chunks,
         }
         self.put(first)?
-        self.flush(transport).await()
+        self.flush(transport).await()?
     }
 
     /// Says that a request came, so its answer goes out next.
@@ -92,7 +92,7 @@ impl<A: Alloc> Writer<A> {
     ) -> Result<(), HttpError> {
         self.out.clear()
         put_text(&mut self.out, "HTTP/1.1 100 Continue\r\n\r\n")?
-        self.flush(transport).await()
+        self.flush(transport).await()?
     }
 
     /// Writes the start of an answer with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once. `is_last` tells whether
@@ -131,7 +131,7 @@ impl<A: Alloc> Writer<A> {
         }
         put_text(&mut self.out, "\r\n")?
         self.put(first)?
-        self.flush(transport).await()
+        self.flush(transport).await()?
     }
 
     /// Writes more of the body.
@@ -148,13 +148,13 @@ impl<A: Alloc> Writer<A> {
                 self.flush(transport).await()?
                 done += count
             }
-            return Ok(())
+            return
         }
         self.count(bytes.len())?
         if self.is_silent {
-            return Ok(())
+            return
         }
-        transport.write_all(bytes, &mut 0, &self.pace).await()
+        transport.write_all(bytes, &mut 0, &self.pace).await()?
     }
 
     /// Writes the end of the message.
@@ -184,7 +184,6 @@ impl<A: Alloc> Writer<A> {
         }
         self.rest = .Nothing
         self.is_silent = false
-        Ok(())
     }
 
     fn put_length(self: &mut Self, length: Length) -> Result<(), OutOfMemory> {
@@ -192,32 +191,30 @@ impl<A: Alloc> Writer<A> {
             .Known(count) => put_shown(&mut self.out, "content-length: ${count}\r\n")?,
             .Unknown => put_header(&mut self.out, "transfer-encoding", "chunked")?,
         }
-        Ok(())
     }
 
     /// Puts some of the body to what goes out next.
     fn put(self: &mut Self, bytes: &[u8]) -> Result<(), HttpError> {
         if bytes.is_empty() {
-            return Ok(())
+            return
         }
         if self.rest is .Chunks && !self.is_silent {
             put_shown(&mut self.out, "${bytes.len():x}\r\n")?
             self.out.push_all(bytes)?
             put_text(&mut self.out, "\r\n")?
-            return Ok(())
+            return
         }
         self.count(bytes.len())?
         if !self.is_silent {
             self.out.push_all(bytes)?
         }
-        Ok(())
     }
 
     /// Takes so many bytes from those that the message is to have.
     fn count(self: &mut Self, count: usize) -> Result<(), HttpError> {
         let left = match self.rest {
             .Length(left) => left,
-            .Chunks | .ToEnd => return Ok(()),
+            .Chunks | .ToEnd => return,
             .Nothing => 0,
             .Answer(..) => panic("an answer starts before its body"),
             .Failed(error) => fail error,
@@ -226,7 +223,6 @@ impl<A: Alloc> Writer<A> {
             fail .BodyLength
         }
         self.rest = .Length(left - u64.from(count))
-        Ok(())
     }
 
     /// Writes what was put.
@@ -236,7 +232,7 @@ impl<A: Alloc> Writer<A> {
     ) -> Result<(), HttpError> {
         let result = transport.write_all(&self.out, &mut 0, &self.pace).await()
         self.out.clear()
-        result
+        result?
     }
 
     /// Lets nothing go out behind a message that is not whole.
@@ -246,5 +242,5 @@ impl<A: Alloc> Writer<A> {
 }
 
 fn put_text<A: Alloc>(out: &mut Vec<u8, A>, text: &Str) -> Result<(), OutOfMemory> {
-    out.push_all(text.as_bytes())
+    out.push_all(text.as_bytes())?
 }

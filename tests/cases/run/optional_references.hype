@@ -135,5 +135,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(
         "${none is None} ${NOWHERE is None} ${far.address() == 1 << 63} ${dangling<u32>().address()}",
     )
-    Ok(())
 }

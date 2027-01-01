@@ -152,14 +152,14 @@ impl Format {
     pub fn formatted(self: &Self, heap: Heap) -> Result<Formatted, Stop> {
         let mode = if self.check { FormatMode.Check } else { FormatMode.Write }
         if !self.stdin {
-            return Ok(.Package(folder: folder(&self.package), mode:))
+            return .Package(folder: folder(&self.package), mode:)
         }
         let beside = if self.check {
             "--check"
         } else if text(&self.package) is Some(package) {
             package
         } else {
-            return Ok(.Input)
+            return .Input
         }
         fail .Wrong(
             error: .Other(String.from(heap, "`--stdin` goes without `${beside}`")?),
@@ -195,13 +195,11 @@ impl Add {
             Some(name) => Some(name.at),
             None => None,
         }
-        Ok(
-            Wanted(
-                repository: self.repository.repository.copy(heap)?,
-                folder:,
-                label: text(&self.as),
-                at:,
-            ),
+        return Wanted(
+            repository: self.repository.repository.copy(heap)?,
+            folder:,
+            label: text(&self.as),
+            at:,
         )
     }
 }
@@ -246,7 +244,7 @@ pub struct TargetName { pub target: Target }
 
 impl Value for TargetName {
     fn read(_heap: Heap, text: &Str) -> Result<Option<TargetName>, OutOfMemory> {
-        Ok(Some(TargetName(target: (Target.from_name(text) else { return Ok(None) }))))
+        return Some(TargetName(target: (Target.from_name(text) else { return None })))
     }
 
     fn takes(out: &mut Writer) {
@@ -264,8 +262,8 @@ pub struct Count { pub number: u32 }
 
 impl Value for Count {
     fn read(_heap: Heap, text: &Str) -> Result<Option<Count>, OutOfMemory> {
-        let number = u32.parse(text) catch _ { return Ok(None) }
-        Ok((number > 0).then(|| Count(number:)))
+        let number = u32.parse(text) catch _ { return None }
+        return (number > 0).then(|| Count(number:))
     }
 
     fn takes(out: &mut Writer) {
@@ -282,7 +280,7 @@ pub struct Address { pub repository: Repository }
 
 impl Value for Address {
     fn read(heap: Heap, text: &Str) -> Result<Option<Address>, OutOfMemory> {
-        Ok(Some(Address(repository: (Repository.new(heap, text)? else { return Ok(None) }))))
+        return Some(Address(repository: (Repository.new(heap, text)? else { return None })))
     }
 
     fn takes(out: &mut Writer) {
@@ -299,7 +297,11 @@ pub struct InnerFolder { pub path: String }
 
 impl Value for InnerFolder {
     fn read(heap: Heap, text: &Str) -> Result<Option<InnerFolder>, OutOfMemory> {
-        Ok(if is_inward(text) { Some(InnerFolder(path: String.from(heap, text)?)) } else { None })
+        return if is_inward(text) {
+            Some(InnerFolder(path: String.from(heap, text)?))
+        } else {
+            None
+        }
     }
 
     fn takes(out: &mut Writer) {
@@ -317,7 +319,7 @@ pub struct AtName { pub at: At }
 
 impl Value for AtName {
     fn read(_heap: Heap, text: &Str) -> Result<Option<AtName>, OutOfMemory> {
-        Ok(Some(AtName(at: (At.of_text(text) else { return Ok(None) }))))
+        return Some(AtName(at: (At.of_text(text) else { return None })))
     }
 
     fn takes(out: &mut Writer) {
@@ -331,7 +333,7 @@ impl Value for AtName {
 
 /// What is compiled for, where it is named.
 pub fn target(given: Option<TargetName>) -> Option<Target> {
-    match given {
+    return match given {
         Some(name) => Some(name.target),
         None => None,
     }
@@ -343,7 +345,7 @@ pub fn folder(package: &Option<String>) -> &Str {
 }
 
 pub fn text(given: &Option<String>) -> Option<&Str> {
-    match given {
+    return match given {
         Some(text) => Some(text),
         None => None,
     }

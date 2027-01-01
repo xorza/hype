@@ -29,17 +29,17 @@ impl Renaming {
             start = end
         }
         changed.append(&text[done..])?
-        Ok(changed.move())
+        return changed.move()
     }
 }
 
 /// Whether `b` is the message `a`, or that with the names that `renaming` changes.
 fn is_one(heap: Heap, a: &Str, b: &Str, renaming: Option<&Renaming>) -> Result<bool, OutOfMemory> {
     if a == b {
-        return Ok(true)
+        return true
     }
-    let renaming = renaming else { return Ok(false) }
-    Ok(renaming.of(heap, a)? == renaming.of(heap, b)?)
+    let renaming = renaming else { return false }
+    return renaming.of(heap, a)? == renaming.of(heap, b)?
 }
 
 /// What is wrong with a program that had `errors`, where it has more. A message is the same one where it differs by what
@@ -51,17 +51,17 @@ pub fn new_error(
 ) -> Result<Option<String>, OutOfMemory> {
     let found = errors_of(after)?
     if found.len() <= errors.len() {
-        return Ok(None)
+        return None
     }
     mut nth = 0_usize
     while nth < errors.len() && is_one(after.heap, &errors[nth], &found[nth], renaming)? {
         nth += 1
     }
-    Ok(Some(would_be_wrong(after.heap, &found[nth])?))
+    return Some(would_be_wrong(after.heap, &found[nth])?)
 }
 
 pub fn would_be_wrong(heap: Heap, message: &Str) -> Result<String, OutOfMemory> {
-    String.from(heap, "the program would be wrong: ${message}")
+    return String.from(heap, "the program would be wrong: ${message}")?
 }
 
 /// The errors of a program and no warning: a call that is the last of what a `use` names may go.
@@ -72,11 +72,11 @@ pub fn errors_of(program: &Program) -> Result<Vec<String>, OutOfMemory> {
             errors.push(String.from(program.heap, diagnostic.message.as_str())?)?
         }
     }
-    Ok(errors.move())
+    return errors.move()
 }
 
 pub fn place_text(program: &Program, file: FileId, offset: usize) -> Result<String, OutOfMemory> {
     let source = &program.sources.files()[file]
     let at = source.line_col(offset)
-    String.from(program.heap, "${source.name()}:${at.line + 1}:${at.col + 1}")
+    return String.from(program.heap, "${source.name()}:${at.line + 1}:${at.col + 1}")?
 }

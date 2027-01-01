@@ -32,7 +32,7 @@ impl ConsoleEvent {
             return (key == ALT && unit != 0).then(|| (unit:, count: 1_usize))
         }
         // Ctrl-Space is a zero of no key, and a key that is only held has a zero too.
-        (unit != 0 || key == 0).then(|| (unit:, count: usize.from(self.words[2] & 0xffff)))
+        return (unit != 0 || key == 0).then(|| (unit:, count: usize.from(self.words[2] & 0xffff)))
     }
 }
 

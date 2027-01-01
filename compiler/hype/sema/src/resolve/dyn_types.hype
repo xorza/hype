@@ -17,9 +17,9 @@ pub fn refuse_dyns(resolver: &mut Resolver, start: usize) -> Result<(), OutOfMem
     loop {
         let written = &mut resolver.program.traits.dyns_written
         if written.len() <= start {
-            return Ok(())
+            return
         }
-        let DynWritten(ty:, of:, at:, stated_at:) = (written.pop() else { return Ok(()) })
+        let DynWritten(ty:, of:, at:, stated_at:) = (written.pop() else { return })
         if dyn_refusal(resolver.program, ty)? is Some(why) {
             resolver.error(.Trait(.NoDyn(dyn_def: ty.def, why:, at:)))?.drop()
             continue
@@ -42,7 +42,7 @@ fn hold_stated(
     places: &[Location],
 ) -> Result<(), OutOfMemory> {
     if places.is_empty() {
-        return Ok(())
+        return
     }
     let ty = resolver.intern(.Dyn(dyn_ty))?
     let trait_ref = dyn_trait_ref(resolver.program, ty, dyn_ty)?
@@ -70,5 +70,4 @@ fn hold_stated(
             }
         }
     }
-    Ok(())
 }

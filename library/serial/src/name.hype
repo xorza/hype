@@ -213,7 +213,7 @@ fn is_small(byte: u8) -> bool {
 }
 
 fn spelling_of<T>() -> Option<Spelling> {
-    comptime if T.attr<JsonNames>() is Some(marker) { Some(marker.spelling) } else { None }
+    return comptime if T.attr<JsonNames>() is Some(marker) { Some(marker.spelling) } else { None }
 }
 
 /// The member that tells a variant of `T` in JSON, and empty where none does.

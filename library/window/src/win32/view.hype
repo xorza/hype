@@ -54,7 +54,7 @@ pub unsafe fn new_window(
         if window != 0 {
             set_state(window, state)
         }
-        Ok(window)
+        return window
     }
 }
 
@@ -238,7 +238,7 @@ unsafe fn take_frame(state: *mut State, window: &mut Frame, of: Message) -> Opti
                 of.lparam != SPACE {
             return Some(0)
         }
-        None
+        return None
     }
 }
 
@@ -308,7 +308,7 @@ unsafe fn take_pointer(state: *mut State, window: &mut Frame, of: Message) -> Op
             fingers.cancel(i32.from(of.wparam & 0xffff), events)
         }
     }
-    None
+    return None
 }
 
 unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isize> {
@@ -387,7 +387,7 @@ unsafe fn take_keys(state: *mut State, id: WindowId, of: Message) -> Option<isiz
             (*state).composition.end(id, &mut (*state).inbox.events)
             return Some(0)
         }
-        None
+        return None
     }
 }
 
@@ -407,7 +407,7 @@ fn button_of(of: Message) -> Option<(button: Button, is_down: bool)> {
             return Some((button: *button, is_down: of.says(*down)))
         }
     }
-    None
+    return None
 }
 
 /// What a finger does by a message, and where on the screen. A pen is a mouse to a program that does not take it.
@@ -437,7 +437,7 @@ unsafe fn touch_of(of: Message) -> Option<(number: i32, phase: TouchPhase, at: P
     } else {
         TouchPhase.Moved
     }
-    Some((number: i32.from(number), phase:, at: info.ptPixelLocation))
+    return Some((number: i32.from(number), phase:, at: info.ptPixelLocation))
 }
 
 pub unsafe fn move_to(window: isize, rect: RECT, flags: u32) {

@@ -163,7 +163,7 @@ pub fn verify_certificate<A: Alloc>(
 
     mut error: Option<*mut u8> = None
     if unsafe { SecTrustEvaluateWithError(trust.at, &mut error) } {
-        return Ok(())
+        return
     }
     let error = Object.made(error)?
     let code = i32.wrapping_from(unsafe { CFErrorGetCode(error.at) })
@@ -186,7 +186,6 @@ fn done(status: i32) -> Result<(), CertificateError> {
     if status != 0 {
         fail .System(status)
     }
-    Ok(())
 }
 
 /// An object of the system that is ours to release.
@@ -195,17 +194,17 @@ struct Object { at: *mut u8 }
 impl Object {
     /// One that a call made, which gives none only where no memory is left.
     fn made(at: Option<*mut u8>) -> Result<Object, OutOfMemory> {
-        Ok(Object(at: at else { fail OutOfMemory() }))
+        return Object(at: at else { fail OutOfMemory() })
     }
 
     fn data(bytes: &[u8]) -> Result<Object, OutOfMemory> {
-        Object.made(unsafe { CFDataCreate(None, bytes.as_ptr(), isize.from(bytes.len())) })
+        return Object.made(unsafe { CFDataCreate(None, bytes.as_ptr(), isize.from(bytes.len())) })?
     }
 
     fn certificate(der: &[u8]) -> Result<Object, CertificateError> {
         let data = Object.data(der)?
         let at = unsafe { SecCertificateCreateWithData(None, data.at) } else { fail .BadEncoding }
-        Ok(Object(at:))
+        return Object(at:)
     }
 
     /// The array keeps what is in it.
@@ -215,9 +214,9 @@ impl Object {
             values.push(object.at.address())?
         }
         let count = isize.from(values.len())
-        Object.made(unsafe {
+        return Object.made(unsafe {
             CFArrayCreate(None, values.as_slice().as_ptr(), count, &kCFTypeArrayCallBacks)
-        })
+        })?
     }
 }
 

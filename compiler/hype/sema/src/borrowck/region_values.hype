@@ -69,7 +69,7 @@ impl RegionValues {
         for nth in 0..count {
             solver.solve(RegionId.new(nth))?
         }
-        Ok(solver.values.move())
+        return solver.values.move()
     }
 
     /// The runs of a region, in the order of the elements.
@@ -115,7 +115,6 @@ impl Solver {
                 self.close(region)?
             }
         }
-        Ok(())
     }
 
     fn lower(self: &mut Self, slot: usize, number: usize) {
@@ -129,7 +128,7 @@ impl Solver {
         self.numbers[region.index()] = self.met_count
         self.lows[region.index()] = self.met_count
         self.open.push(region)?
-        self.path.push((region:, next: 0))
+        self.path.push((region:, next: 0))?
     }
 
     /// Finds what `first` holds and those met after it that are open, which outlive each other.
@@ -168,7 +167,6 @@ impl Solver {
             self.is_solved[slot] = true
         }
         self.open.truncate(start)
-        Ok(())
     }
 
     /// Adds the runs gathered to the buffer, those that overlap or touch as one.
@@ -185,7 +183,7 @@ impl Solver {
                 runs.push(*run)?
             }
         }
-        Ok(Run.new(start, runs.len()))
+        return Run.new(start, runs.len())
     }
 }
 
@@ -206,14 +204,13 @@ fn solved(
     own: &[Own],
     constraints: &[Outlives],
 ) -> Result<RegionValues, OutOfMemory> {
-    RegionValues.solve(heap, count, constraints, |region, runs| {
+    return RegionValues.solve(heap, count, constraints, |region, runs| {
         for one in own {
             if one.region == region.index() {
                 runs.push(one.run)?
             }
         }
-        Ok(())
-    })
+    })?
 }
 
 fn holds(values: &RegionValues, region: usize, runs: &[Run]) -> bool {

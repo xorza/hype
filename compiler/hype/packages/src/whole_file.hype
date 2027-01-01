@@ -32,7 +32,7 @@ export fn write{Clock, Fs}(
     let written = put(&new, path, bytes, mode)
     // What stays is no more than room taken, under a name that no package has.
     Fs.remove_all(heap, &scratch).drop()
-    written.move()
+    return written.move()?
 }
 
 /// A file to be written whole, in a folder that is made where it is missing.
@@ -63,7 +63,7 @@ export fn write_together{Clock, Fs}(
     let scratch = of(heap, &files[0].path, make_scratch(heap, folder))?
     let written = put_together(heap, &scratch, files)
     Fs.remove_all(heap, &scratch).drop()
-    written.move()
+    return written.move()?
 }
 
 fn put_together{Fs}(
@@ -84,16 +84,16 @@ fn put_together{Fs}(
         of(heap, folder, Fs.make_folders(folder))?
         of(heap, path, Fs.rename(&aside(heap, scratch, nth)?, path))?
     }
-    Ok(infos.move())
+    return infos.move()
 }
 
 fn aside(heap: Heap, scratch: &Str, nth: usize) -> Result<String, OutOfMemory> {
-    join(heap, scratch, &String.from(heap, "${nth}")?)
+    return join(heap, scratch, &String.from(heap, "${nth}")?)?
 }
 
 fn of<T>(heap: Heap, path: &Str, done: Result<T, IoError>) -> Result<T, Unwritten> {
-    match done.move() {
-        Ok(value) => Ok(value.move()),
+    return match done.move() {
+        Ok(value) => value.move(),
         Err(.OutOfMemory) => fail .OutOfMemory,
         Err(cause) => fail .Io(path: String.from(heap, path)?, cause:),
     }
@@ -103,7 +103,7 @@ fn put{Fs}(new: &Str, path: &Str, bytes: &[u8], mode: OpenMode) -> Result<FileIn
     create(new, bytes, mode)?
     let info = Fs.info(new)?
     Fs.rename(new, path)?
-    Ok(info)
+    return info
 }
 
 /// Writes `text` over a file whose text was `before`: `false`, and nothing written, where it has another since. By another name, as a
@@ -116,13 +116,13 @@ pub fn replace{Fs, Random}(
 ) -> Result<bool, IoError> {
     let now = Fs.read_text(heap, path)?
     if now.as_str() == text {
-        return Ok(true)
+        return true
     }
     if now.as_str() != before {
-        return Ok(false)
+        return false
     }
     Fs.replace{Random}(heap, path, |file| file.write{Fs}(text.as_bytes()))?
-    Ok(true)
+    return true
 }
 
 /// Writes a file where nobody looks for one yet.
@@ -130,7 +130,7 @@ export fn create{Fs}(at: &Str, bytes: &[u8], mode: OpenMode) -> Result<(), IoErr
     let file = File.open{Fs}(at, mode)?
     let written = file.write{Fs}(bytes)
     file.move().close{Fs}()
-    written.move()
+    written.move()?
 }
 
 /// Makes a folder in `folder` that no other run has, named by the moment. A name counted from 0 would be
@@ -139,7 +139,7 @@ pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoErr
     for _ in 0..NAMES_MAX {
         let scratch = join(heap, folder, &String.from(heap, "${SCRATCH}${Clock.now().ns}")?)?
         match Fs.make_folder(&scratch) {
-            Ok(_) => return Ok(scratch.move()),
+            Ok(_) => return scratch.move(),
             Err(.AlreadyExists) => { },
             Err(cause) => fail cause,
         }
@@ -150,7 +150,7 @@ pub fn make_scratch{Clock, Fs}(heap: Heap, folder: &Str) -> Result<String, IoErr
 /// Takes away the folders that runs which were killed left in `folder` as they wrote: those older than `age_s`. One that cannot be
 /// taken away stays, and is no more than room taken.
 pub fn sweep_scratch{Clock, Fs}(heap: Heap, folder: &Str, age_s: i64) -> Result<(), OutOfMemory> {
-    let entries = or_absent(Fs.list(heap, folder))? else { return Ok(()) }
+    let entries = or_absent(Fs.list(heap, folder))? else { return }
     for entry in entries.move() {
         let entry = entry.move() catch _ { continue }
         if entry.kind != .Folder || !entry.name.as_str().starts_with(SCRATCH) {
@@ -162,7 +162,6 @@ pub fn sweep_scratch{Clock, Fs}(heap: Heap, folder: &Str, age_s: i64) -> Result<
             Fs.remove_all(heap, &path).drop()
         }
     }
-    Ok(())
 }
 
 /// Whether `time` is within `age_s` of now, before it or after: a clock may be set back.
@@ -212,7 +211,7 @@ fn files_in(heap: Heap, folder: &Str, paths: &[&Str]) -> Result<Vec<NewFile>, Ou
             ),
         )?
     }
-    Ok(files.move())
+    return files.move()
 }
 
 test "files that belong together are written all or none" fn{Clock, Fs}(heap: Heap) {
@@ -256,7 +255,7 @@ test "what a run that was killed left is passed over" fn{Fs}(heap: Heap) {
 @when(test)
 fn write_name{Clock, Fs}(heap: Heap, folder: &Str, nth: usize) -> Result<FileInfo, IoError> {
     let name = String.from(heap, "${nth}")?
-    write(heap, &join(heap, folder, &name)?, name.as_str().as_bytes(), .Write)
+    return write(heap, &join(heap, folder, &name)?, name.as_str().as_bytes(), .Write)?
 }
 
 test "a folder that many write to at once has each file whole and nothing else"

@@ -19,7 +19,9 @@ impl Random for Same {
 /// The text of one made at `s` and `ns`, where each random byte is 0xff.
 fn made_at(heap: Heap, s: i64, ns: u32) -> Result<String, OutOfMemory> {
     with Clock = SetClock.at(Time.from_unix(s, ns)) {
-        with Random = Same(bits: 0xffff_ffff_ffff_ffff) { String.from(heap, Uuid.by_time()) }
+        with Random = Same(bits: 0xffff_ffff_ffff_ffff) {
+            return String.from(heap, Uuid.by_time())?
+        }
     }
 }
 

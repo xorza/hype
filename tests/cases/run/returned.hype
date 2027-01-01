@@ -17,56 +17,56 @@ impl Shape for Sq {
     }
 }
 fn view(b: &Array<u8, 4>) -> Option<&[u8]> {
-    Some(b)
+    return Some(b)
 }
 fn view2(b: &mut Array<u8, 4>, w: bool) -> Option<&mut [u8]> {
     if w {
         return Some(b)
     }
-    None
+    return None
 }
 fn shown(x: &i32) -> Result<&dyn Show, i32> {
-    Ok(x)
+    return x
 }
 fn unmark(x: &(dyn Shape + Sync)) -> Option<&dyn Shape> {
-    Some(x)
+    return Some(x)
 }
 fn shape(heap: Heap, n: i32) -> Result<Box<dyn Shape>, i32> {
     if n < 0 {
         fail n
     }
-    Ok(Box.new(heap, Sq(side: n)) catch _ { fail 0 })
+    return Box.new(heap, Sq(side: n)) catch _ { fail 0 }
 }
 fn adder(heap: Heap, by: i32) -> Result<Option<Box<fn(i32) -> i32>>, OutOfMemory> {
-    Ok(Some(Box.new(heap, move |n| n + by)?))
+    return Some(Box.new(heap, move |n| n + by)?)
 }
 fn twice(x: &Array<i32, 2>) -> Option<Option<&[i32]>> {
-    Some(Some(&x[0..]))
+    return Some(Some(&x[0..]))
 }
 fn shared(x: &mut i32) -> Option<&i32> {
-    Some(x)
+    return Some(x)
 }
 fn sum() -> Option<i64> {
-    (Some(1 + 2))
+    (return Some(1 + 2))
 }
 fn arr(n: bool) -> Option<&[i32]> {
-    if n { Some(&[1, 2]) } else { Some(&[]) }
+    return if n { Some(&[1, 2]) } else { Some(&[]) }
 }
 fn arms(b: &Array<u8, 4>, n: i32) -> Option<&[u8]> {
-    match n {
+    return match n {
         0 => Some(b),
         1 => Some(&b[1..]),
         _ => None,
     }
 }
 fn inner(b: Option<&Array<u8, 4>>) -> Option<&[u8]> {
-    Some(b?)
+    return Some(b?)
 }
 fn item<I: Iterator<Item = i32>>(it: &mut I) -> Option<i32> {
-    it.next()
+    return it.next()
 }
 fn first<I: Iterator>(it: I, n: I.Item) -> Option<I.Item> {
-    Some(n.move())
+    return Some(n.move())
 }
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let bytes = [1_u8, 2, 3, 4]
@@ -106,5 +106,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     if twice(&[1, 2]) is Some(Some(x)) {
         Out.print("${x.len()}")
     }
-    Ok(())
 }

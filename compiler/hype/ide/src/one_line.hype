@@ -6,5 +6,4 @@ pub fn in_one_line(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
         out.append(word)?
         before = " "
     }
-    Ok(())
 }

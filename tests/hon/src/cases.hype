@@ -49,7 +49,7 @@ fn text_of{Fs}(heap: Heap, folder: &Str, name: &Str) -> Result<String, OutOfMemo
         panic("${name}: ${error}")
     }
     defer file.move().close{Fs}()
-    Ok(file.read_text{Fs}(heap) catch error { panic("${name}: ${error}") })
+    return file.read_text{Fs}(heap) catch error { panic("${name}: ${error}") }
 }
 
 /// The names of the files in `folder` that end with `.hon`.
@@ -63,7 +63,7 @@ fn names{Fs}(heap: Heap, folder: &Str) -> Result<Vec<String>, OutOfMemory> {
         }
     }
     assert(!names.is_empty())
-    Ok(names.move())
+    return names.move()
 }
 
 /// `text` is the value that `expected` is in JSON, and that comes back from what is written of it.
@@ -83,7 +83,6 @@ fn is_value<T: Decode + Encode + Eq + Show>(
         let back: T = hon.read(heap, &written) catch error { panic("${written}: ${error}") }
         assert(back == value)
     }
-    Ok(())
 }
 
 test "each valid file is the value beside it" fn{Fs}(heap: Heap) {

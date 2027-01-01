@@ -74,12 +74,12 @@ pub fn sources_meant(
 ) -> Result<Vec<ResultSource>, OutOfMemory> {
     mut sources = Vec<ResultSource>.new(program.heap)
     if region_count(program, ret)? == 0 {
-        return Ok(sources.move())
+        return sources.move()
     }
     let first = match of {
         .Method => {
             sources.push(.Param(0))?
-            return Ok(sources.move())
+            return sources.move()
         },
         .Function => 0_usize,
         .Operation => 1,
@@ -89,7 +89,7 @@ pub fn sources_meant(
             sources.push(.Param(nth))?
         }
     }
-    Ok(sources.move())
+    return sources.move()
 }
 
 /// Whether a declaration with no `from` says that its result depends on `sources`.
@@ -100,7 +100,7 @@ pub fn is_by_rule(
     ret: TyId,
     of: ResultOf,
 ) -> Result<bool, OutOfMemory> {
-    Ok(sources.len() <= 1 && sources_meant(program, params, ret, of)?.as_slice() == sources)
+    return sources.len() <= 1 && sources_meant(program, params, ret, of)?.as_slice() == sources
 }
 
 /// Whether a `fn` type is written with no `from` for these: by the rule, or as the result refers to nothing but what
@@ -112,10 +112,8 @@ pub fn is_unsaid(
     ret: TyId,
     given: PositionsId,
 ) -> Result<bool, OutOfMemory> {
-    Ok(
-        region_count(program, ret)? == program.types.positions[given].len() ||
-            is_by_rule(program, sources, params, ret, .Function)?,
-    )
+    return region_count(program, ret)? == program.types.positions[given].len() ||
+        is_by_rule(program, sources, params, ret, .Function)?
 }
 
 /// The parameters a closure's function depends on by `sources`, those of its `fn` type: one
@@ -128,5 +126,5 @@ pub fn past_captures(
         .iter()
         .map(|source| source.at(source.param() + 1))
         .collect(program.heap)?
-    Ok(past.move())
+    return past.move()
 }

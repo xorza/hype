@@ -51,7 +51,6 @@ pub fn trait_signatures(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         // One with an error is reported.
         let _ = or_reported(signature(resolver, *function))?
     }
-    Ok(())
 }
 
 /// Holds every impl of a trait to its trait, once every struct's fields are read: each
@@ -101,7 +100,7 @@ pub fn trait_impls(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     }
     find_destroys(resolver.program)?
     // A type with a destructor is not copied, by any impl of either.
-    let copy = resolver.program.lang.get(.Copy) else { return Ok(()) }
+    let copy = resolver.program.lang.get(.Copy) else { return }
     for block in resolver.program.defs.impls.ids() {
         let header = resolver.program.defs.impls[block].header() else { continue }
         let self_ty = self_arg(resolver.program, header)
@@ -115,7 +114,6 @@ pub fn trait_impls(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             }
         }
     }
-    Ok(())
 }
 
 /// Holds the types that an impl of a trait states, and those of the fields that one of `Copy`
@@ -130,7 +128,6 @@ pub fn impl_types(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             copy_impl(resolver, block, header)?
         }
     }
-    Ok(())
 }
 
 /// Holds an impl of `Destroy` to a struct or an enum that is not must-close, which then
@@ -144,14 +141,14 @@ fn destroy_impl(
     let at = resolver.program.header_location(block)
     let .Adt(def:, args:) = resolver.program.types[self_ty] else {
         resolver.error(.Trait(.DestroyOfBuiltin(ty: self_ty, at:)))?.drop()
-        return Ok(())
+        return
     }
     if is_must_close(resolver.program, self_ty) {
         resolver.error(.Trait(.DestroyOfMustClose(ty: self_ty, at:)))?.drop()
-        return Ok(())
+        return
     }
     resolver.program.adts.destroys_mut().insert(def, .Own)?
-    destroys_every(resolver, block, def, args)
+    destroys_every(resolver, block, def, args)?
 }
 
 /// Holds the impl `block` of `Destroy` for `def[args]` to every value of `def`: each argument is a
@@ -169,21 +166,19 @@ fn destroys_every(
         let arg = resolver.program.types.args[args][nth]
         let index = param_index(resolver.program, arg)
         if index is Some(index) && own[index] is None {
-            let param = or_reported(param_arg(resolver.program, declared, nth))? catch _ {
-                return Ok(())
-            }
+            let param = or_reported(param_arg(resolver.program, declared, nth))? catch _ { return }
             own[index] = Some(param)
             let params = &resolver.program.defs.generic_params
             let taken = params[given.start() + index]
             if !taken.kind.takes_all_of(params[declared.start() + nth].kind) {
                 let at = resolver.at(taken.node)
                 resolver.error(.Trait(.DestroyOfFewer(def:, at:)))?.drop()
-                return Ok(())
+                return
             }
         } else {
             let at = resolver.at(destroyed_arg(resolver.program, block, nth))
             resolver.error(.Trait(.DestroyOfSome(def:, at:)))?.drop()
-            return Ok(())
+            return
         }
     }
     mut to = Vec<Arg>.new(resolver.program.heap)
@@ -205,10 +200,9 @@ fn destroys_every(
         if !is_unread && or_unmet(solve_asked(resolver.program, asked, env))? is Err(_) {
             let at = resolver.at(node)
             resolver.error(.Trait(.DestroyAsksMore(def:, trait_ref:, at:)))?.drop()
-            return Ok(())
+            return
         }
     }
-    Ok(())
 }
 
 /// Where the argument at `nth` of the type that the impl `block` is for is written: the type where
@@ -240,11 +234,11 @@ pub fn unmet(
     // What is wrong with a type is reported, and says nothing of its traits.
     let is_wrong = resolver.program.types.args_facts(unmet.goal.args).holds_error
     if is_wrong || has_unread_bound(resolver, self_arg(resolver.program, unmet.goal))? {
-        return Ok(resolver.assert_reported())
+        return resolver.assert_reported()
     }
     let chain = resolver.program.told.keep_chain(&unmet.chain)?
     let error = TraitError.Unmet(goal: unmet.goal, at:, bound_at:, chain:, why: unmet.why)
-    resolver.error(.Trait(error))
+    return resolver.error(.Trait(error))?
 }
 
 /// Holds the items of the impl `block` to its trait's.
@@ -299,7 +293,6 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) -> Resul
             resolver.program.traits.misfits.insert(def)?.drop()
         }
     }
-    Ok(())
 }
 
 /// Holds the function `def` of an impl of a trait to the trait's `declared`: their
@@ -315,12 +308,12 @@ fn is_fn_of_trait(
     let (signature:, expected:) =
         match or_reported(signature(resolver, def))?, or_reported(signature(resolver, declared))? {
             Ok(signature), Ok(expected) => (signature:, expected:),
-            _, _ => return Ok(false),
+            _, _ => return false,
         }
     // An operation that uses an effect is reported as one, on either side.
     let is_effect_used = signature.effects != NO_EFFECTS || expected.effects != NO_EFFECTS
     if is_effect_used && is_effect(resolver.program, header.def) {
-        return Ok(false)
+        return false
     }
     let block_row = resolver.program.defs.impl_generics[block].len()
     let trait_row = resolver.program.defs.generics[trait_of(resolver, declared)].len()
@@ -329,23 +322,23 @@ fn is_fn_of_trait(
     let declared_at = resolver.program.def_location(declared)
     if signature.safety != expected.safety {
         resolver.error(.Trait(.ImplSafety(declared: expected.safety, at:, declared_at:)))?.drop()
-        return Ok(false)
+        return false
     }
     if signature.asyncness != expected.asyncness {
         let declared = expected.asyncness
         resolver.error(.Trait(.ImplAsyncness(declared:, at:, declared_at:)))?.drop()
-        return Ok(false)
+        return false
     }
     let types = &resolver.program.types
     if resolver.program.defs.generics[declared].len() - trait_row != own ||
             types.lists[expected.params].len() != types.lists[signature.params].len() ||
             expected.has_receiver != signature.has_receiver {
         resolver.error(.Trait(.ImplSignature(at:, declared:)))?.drop()
-        return Ok(false)
+        return false
     }
     // A type that is wrong is reported, and may be all that tells them apart.
     if signature.holds_error(types) || expected.holds_error(types) {
-        return Ok(false)
+        return false
     }
     for nth in 0..own {
         let params = &resolver.program.defs.generic_params
@@ -353,7 +346,7 @@ fn is_fn_of_trait(
         let asked = params[resolver.program.defs.generics[declared].start() + trait_row + nth].kind
         if !given.takes_all_of(asked) {
             resolver.error(.Trait(.ImplSignature(at:, declared:)))?.drop()
-            return Ok(false)
+            return false
         }
     }
     mut args = Vec.from_slice(resolver.program.heap, &resolver.program.types.args[header.args])?
@@ -362,7 +355,7 @@ fn is_fn_of_trait(
             param_arg(resolver.program, resolver.program.defs.generics[def], block_row + nth),
         )? {
             Ok(arg) => args.push(arg)?,
-            Err(_) => return Ok(false),
+            Err(_) => return false,
         }
     }
     let args = resolver.program.types.args.intern(&args)?
@@ -450,7 +443,7 @@ fn is_fn_of_trait(
     if !is_same {
         resolver.error(.Trait(.ImplSignature(at:, declared:)))?.drop()
     }
-    Ok(is_same && is_known)
+    return is_same && is_known
 }
 
 /// Whether `bounds`, with what each builds on, say all that `asked` do, in whatever order: each trait by
@@ -467,7 +460,7 @@ fn say_all(
     let traits = with_supertraits(program, traits.move())?
     for StatedBound(trait_ref:, stated: Stated(items:, tys:)) in asked {
         if !traits.contains(trait_ref) {
-            return Ok(false)
+            return false
         }
         for held in with_supertraits(program, Vec.from(program.heap, [*trait_ref])?)? {
             for nth in 0..program.types.items[*items].len() {
@@ -478,12 +471,12 @@ fn say_all(
                 let assoc = AssocTy(item:, args: held.args)
                 let of = Vec.from_slice(program.heap, bounds)?
                 if stated_of(program, of.move(), assoc)? != Some(program.types.lists[*tys][nth]) {
-                    return Ok(false)
+                    return false
                 }
             }
         }
     }
-    Ok(true)
+    return true
 }
 
 /// The trait an item is declared in.
@@ -499,10 +492,10 @@ fn bounds_past(
     inherited: usize,
 ) -> Result<Vec<Bound>, OutOfMemory> {
     let run = resolver.program.defs.bounds[def]
-    Vec.from_slice(
+    return Vec.from_slice(
         resolver.program.heap,
         &resolver.program.defs.predicates[run.start() + inherited..run.end()],
-    )
+    )?
 }
 
 /// What a trait's markers say of its `Self`.
@@ -527,7 +520,6 @@ fn unsized_impl(
         let trait_at = resolver.program.def_location(header.def)
         resolver.error(.Trait(.ImplUnsized(ty:, at:, trait_at:)))?.drop()
     }
-    Ok(())
 }
 
 /// Refuses an impl of a trait for a `dyn` that has it from what is behind it, and one for any type,
@@ -539,10 +531,8 @@ fn dyn_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) -> Result<
         .Dyn(dyn_ty) => {
             let count = resolver.program.defs.impl_generics[block].len()
             let has_own = dyn_traits(resolver.program, dyn_ty)?.iter().try_any(|held| {
-                Ok(
-                    held.def == header.def &&
-                        overlaps(resolver.program, header.args, count, held.args, count)?,
-                )
+                return held.def == header.def &&
+                    overlaps(resolver.program, header.args, count, held.args, count)?
             })?
             if has_own {
                 resolver.error(.Trait(.ImplOfDyn(ty:, at:)))?.drop()
@@ -553,14 +543,13 @@ fn dyn_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) -> Result<
             let item = *(program.members
                 .items_of(header.def)
                 .iter()
-                .find(|item| program.defs[**item].kind == .AssocType) else { return Ok(()) })
+                .find(|item| program.defs[**item].kind == .AssocType) else { return })
             if has_dyn(resolver.program, header)? {
                 resolver.error(.Trait(.ImplOfAnyDyn(ty:, item:, at:)))?.drop()
             }
         },
         _ => { },
     }
-    Ok(())
 }
 
 /// Holds an impl of an `unsafe trait` to be an `unsafe impl` in a package that allows unsafe
@@ -577,7 +566,7 @@ fn impl_safety(
     let at = resolver.program.header_location(block)
     let ty = self_arg(resolver.program, header)
     let error = match trait_safety(resolver.program, header.def), safety {
-        .Safe, .Safe => return Ok(()),
+        .Safe, .Safe => return,
         .Safe, .Unsafe => SemaError.Trait(.ImplUnsafe(at)),
         .Unsafe, .Safe => .Trait(.ImplSafe(trait_def: header.def, at:)),
         .Unsafe, .Unsafe => if is_thread && !(resolver.program.types[ty] is .Adt(..)) {
@@ -585,11 +574,10 @@ fn impl_safety(
         } else if resolver.program.is_unsafe_refused(module) {
             SemaError.Resolve(.UnsafeRefused(at))
         } else {
-            return Ok(())
+            return
         },
     }
     resolver.error(error)?.drop()
-    Ok(())
 }
 
 /// Holds an impl of an effect to be of a type that is `Sync`.
@@ -600,10 +588,10 @@ fn effect_impl(
 ) -> Result<(), OutOfMemory> {
     let effect_def = header.def
     if !is_effect(resolver.program, effect_def) {
-        return Ok(())
+        return
     }
     let ty = self_arg(resolver.program, header)
-    let goal = thread_goal(resolver.program, .Sync, ty)? else { return Ok(()) }
+    let goal = thread_goal(resolver.program, .Sync, ty)? else { return }
     if or_unmet(solve(resolver.program, goal, resolver.scope.env))? is Err(why) {
         let Unmet(goal:, chain: after, why:) = why.move()
         mut chain = Vec.from(resolver.program.heap, [Step.Shared(effect_def)])?
@@ -613,7 +601,6 @@ fn effect_impl(
         let bound_at: Option<Location> = None
         unmet(resolver, whole.move(), at, bound_at)?.drop()
     }
-    Ok(())
 }
 
 /// Holds an impl to what a must-close type is: one for a must-close type is of a trait
@@ -634,7 +621,6 @@ fn must_close_impl(
     for (def:, ty:) in assoc_types(resolver, block)? {
         dropped_assoc(resolver, ty, resolver.program.def_location(def))?
     }
-    Ok(())
 }
 
 /// Holds an impl of `Copy` to a struct or an enum whose every field is copied where the
@@ -644,13 +630,13 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) -> Result
     let at = resolver.program.header_location(block)
     let .Adt(def:, args:) = resolver.program.types[self_ty] else {
         resolver.error(.Trait(.CopyOfBuiltin(ty: self_ty, at:)))?.drop()
-        return Ok(())
+        return
     }
     if is_must_close(resolver.program, self_ty) {
         resolver.error(.Trait(.CopyOfMustClose(ty: self_ty, at:)))?.drop()
-        return Ok(())
+        return
     }
-    let fields = adt_fields(resolver.program, def) else { return Ok(()) }
+    let fields = adt_fields(resolver.program, def) else { return }
     for nth in fields {
         let field = resolver.program.adts.fields[nth]
         let field_ty = subst(resolver.program, field.ty, args, .InForce(resolver.scope.env))?
@@ -659,7 +645,6 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) -> Result
             resolver.error(.Trait(.CopyField(ty: field_ty, at:, field_at:)))?.drop()
         }
     }
-    Ok(())
 }
 
 /// Whether a trait is an `unsafe trait`, whose impls each promise what no check finds. An effect

@@ -26,7 +26,7 @@ impl Env for SystemEnv {
                     fail .NotUtf8(at)
                 }
             }
-            Ok(slice.from_parts(kept_list(count)?, count))
+            return slice.from_parts(kept_list(count)?, count)
         }
     }
 
@@ -38,20 +38,20 @@ impl Env for SystemEnv {
                 let text = contract.bytes_at(text)
                 if value_of(text, name.as_bytes()) is Some(value) {
                     return match Str.from_bytes(value) {
-                        Some(value) => Ok(Some(value)),
+                        Some(value) => Some(value),
                         None => fail .NotUtf8,
                     }
                 }
                 next = next.add(1)
             }
         }
-        Ok(None)
+        return None
     }
 
     fn executable(self: &Self, heap: Heap) -> Result<String, IoError> {
         mut path = Vec<u8>.new(heap)
         unsafe { files.executable(&mut path) }?
-        real_path_of(heap, &path_of(path.move())?)
+        return real_path_of(heap, &path_of(path.move())?)?
     }
 }
 
@@ -64,25 +64,25 @@ unsafe fn kept_list(count: usize) -> Result<*mut &Str, OutOfMemory> {
         lock(word)
         defer unlock(word)
         if kept.read() is Some(list) {
-            return Ok(list)
+            return list
         }
         let list = list_of(count)?
         kept.write(Some(list))
-        Ok(list)
+        return list
     }
 }
 
 /// The `count` arguments, as a list of its own.
 unsafe fn list_of(count: usize) -> Result<*mut &Str, OutOfMemory> {
     if count == 0 {
-        return Ok(ptr.dangling())
+        return ptr.dangling()
     }
     let room = unsafe { heap_alloc(count * size_of<&Str>(), align_of<&Str>()) }
     let list: *mut &Str = (room else { fail OutOfMemory() }).cast()
     for at in 0..count {
         unsafe { list.add(at).write(Str.from_bytes_unchecked(program.arg(at))) }
     }
-    Ok(list)
+    return list
 }
 
 test "every thread is given one list of the arguments" fn{Env, Threads}() {

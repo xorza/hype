@@ -53,10 +53,10 @@ local fn call_fn(
         let callee = taken(checker, place)?
         let mark = checker.walk.stack.len()
         if !fn_arguments(checker, params, args, node)? {
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         }
         let args = checker.take_list(mark)?
-        return checker.push(.CallFn(callee:, args:), ret, node)
+        return checker.push(.CallFn(callee:, args:), ret, node)?
     }
     let fn_ty = match checker.kind(ty) {
         .Ref(pointee:, ..) => match checker.kind(pointee) {
@@ -71,7 +71,7 @@ local fn call_fn(
             checker.expected(.Function, callee)?
         }
         arguments_alone(checker, args)?
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let is_async = fn_ty.head.asyncness == .Async
     // A `&fn` is copied and a `&mut fn` lent on; a `fn` is called once, and given away.
@@ -87,13 +87,13 @@ local fn call_fn(
             let at = checker.names.at(callee)
             checker.names.error(.Place(.RunBehindShared(at)))?.drop()
             arguments_alone(checker, args)?
-            return checker.error_expr(node)
+            return checker.error_expr(node)?
         },
         _ => given(checker, place, .Ty(ty), .TwoPhase)?,
     }
     let mark = checker.walk.stack.len()
     if !fn_arguments(checker, fn_ty.params, args, node)? {
-        return checker.error_expr(node)
+        return checker.error_expr(node)?
     }
     let count = args.len()
     for nth in count..checker.names.program.types.lists[fn_ty.params].len() {
@@ -105,7 +105,7 @@ local fn call_fn(
         )?
     }
     let args = checker.take_list(mark)?
-    checker.push(.CallFn(callee:, args:), fn_ty.ret, node)
+    return checker.push(.CallFn(callee:, args:), fn_ty.ret, node)?
 }
 
 /// Pushes the arguments of a call at `node` through a value whose type takes `params`: whether they
@@ -121,7 +121,7 @@ fn fn_arguments(
         let at = checker.names.at(node)
         checker.names.error(.Check(.ArgumentCount(expected: count, found: args.len(), at:)))?.drop()
         arguments_alone(checker, args)?
-        return Ok(false)
+        return false
     }
     for nth in 0..args.len() {
         let (arg:, is_named:) = unnamed_arg(checker, args, nth)?
@@ -129,5 +129,5 @@ fn fn_arguments(
         let arg = checker.argument(arg, .Ty(if is_named { checker.error } else { param }))?
         checker.walk.stack.push(arg)?
     }
-    Ok(true)
+    return true
 }

@@ -40,12 +40,12 @@ impl Encode for Flagged {
 
 impl Decode for Flagged {
     fn decode<S: Source>(from: &mut S) -> Result<Self, ReadError> {
-        Ok(Flagged(row: if from.boolean()? { Some(Row.decode(from)?) } else { None }))
+        return Flagged(row: if from.boolean()? { Some(Row.decode(from)?) } else { None })
     }
 }
 
 fn row(heap: Heap, id: u8, name: &Str) -> Result<Row, OutOfMemory> {
-    Ok(Row(id:, name: String.from(heap, name)?))
+    return Row(id:, name: String.from(heap, name)?)
 }
 
 /// `value` is `bytes` where its lists go by `lists`, and comes back from them. No part of them is a value, and what else they may be is no panic.
@@ -71,7 +71,6 @@ fn is_packed<T: Encode + Decode + Eq>(
         }
         written[at] = bytes[at]
     }
-    Ok(())
 }
 
 /// As `is_packed`, of what is the same by rows and by columns.
@@ -81,7 +80,7 @@ fn is_either<T: Encode + Decode + Eq>(
     bytes: &[u8],
 ) -> Result<(), OutOfMemory> {
     is_packed(heap, value, .ByRows, bytes)?
-    is_packed(heap, value, .ByColumns, bytes)
+    is_packed(heap, value, .ByColumns, bytes)?
 }
 
 test "a value is its parts and nothing else" fn(heap: Heap) {

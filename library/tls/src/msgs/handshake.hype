@@ -30,15 +30,14 @@ impl<T: Codec<A>, A: Alloc> Slot<A> for Option<T> {
         if self is Some(value) {
             value.encode(bytes)?
         }
-        Ok(())
     }
 
     fn read_once(self: &mut Self, r: &mut Reader<A>) -> Result<bool, InvalidMessage> {
         if self is Some(_) {
-            return Ok(false)
+            return false
         }
         *self = Some(T.read(r)?)
-        Ok(true)
+        return true
     }
 }
 
@@ -57,7 +56,7 @@ pub trait ExtensionStruct {
                 }
             }
         }
-        Ok(r.move())
+        return r.move()
     }
 
     /// Whether every extension that is there is in `allowed`.
@@ -106,11 +105,11 @@ trait ExtensionCodec<A: Alloc>: ExtensionStruct {
                         fail .DuplicateExtension(typ.number())
                     }
                     ext_body.expect_empty()?
-                    return Ok((typ:, known: true))
+                    return (typ:, known: true)
                 }
             }
         }
-        Ok((typ:, known: false))
+        return (typ:, known: false)
     }
 
     /// Encodes one extension, if it is there.
@@ -128,7 +127,6 @@ trait ExtensionCodec<A: Alloc>: ExtensionStruct {
                 }
             }
         }
-        Ok(())
     }
 
     /// Encodes every extension that is there, in the order of the fields, with the length of all before them.
@@ -139,7 +137,6 @@ trait ExtensionCodec<A: Alloc>: ExtensionStruct {
                 self.encode_one(typ, extensions.buf)?
             }
         }
-        Ok(())
     }
 }
 
@@ -158,14 +155,14 @@ comptime ZERO_RANDOM: HelloRandom = HelloRandom(bytes: Array<u8, 32>.filled(0))
 
 impl<A: Alloc> Codec<A> for HelloRandom {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        bytes.push_all(&self.bytes)
+        bytes.push_all(&self.bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let bytes = r.take(32) else { fail .MissingData }
         mut opaque = Array<u8, 32>.filled(0)
         opaque.as_mut_slice().copy_from(bytes)
-        Ok(HelloRandom(bytes: opaque))
+        return HelloRandom(bytes: opaque)
     }
 }
 
@@ -198,7 +195,7 @@ impl Eq for SessionId {
 impl<A: Alloc> Codec<A> for SessionId {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         bytes.push(u8.from(self.len))?
-        bytes.push_all(self.as_slice())
+        bytes.push_all(self.as_slice())?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -211,7 +208,7 @@ impl<A: Alloc> Codec<A> for SessionId {
 
         mut out = Array<u8, 32>.filled(0)
         (&mut out[..len]).copy_from(bytes)
-        Ok(SessionId(data: out, len:))
+        return SessionId(data: out, len:)
     }
 }
 
@@ -245,7 +242,6 @@ impl<A: Alloc> Codec<A> for SupportedEcPointFormats {
         if self.uncompressed {
             EcPointFormat.Uncompressed.encode(inner.buf)?
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -257,7 +253,7 @@ impl<A: Alloc> Codec<A> for SupportedEcPointFormats {
             }
         }
 
-        Ok(SupportedEcPointFormats(uncompressed:))
+        return SupportedEcPointFormats(uncompressed:)
     }
 }
 
@@ -293,7 +289,6 @@ impl<A: Alloc> Codec<A> for ServerNamePayload<A> {
             u16.from(name_slice.len()).encode(server_name_list.buf)?
             server_name_list.buf.push_all(name_slice)?
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -320,23 +315,23 @@ impl<A: Alloc> Codec<A> for ServerNamePayload<A> {
             }
         }
 
-        Ok(found.move() else .Invalid)
+        return found.move() else .Invalid
     }
 }
 
 /// rustls' `HostNamePayload`.
 fn host_name<A: Alloc>(alloc: A, raw: &[u8]) -> Result<ServerNamePayload<A>, OutOfMemory> {
-    let text = Str.from_bytes(raw) else { return Ok(.Invalid) }
-    match ServerName.parse(text) {
-        Ok(.DnsName(name)) => Ok(.SingleDnsName(String.from(alloc, name.as_str())?)),
-        Ok(.IpAddress(_)) => Ok(.IpAddress),
-        Err(_) => Ok(.Invalid),
+    let text = Str.from_bytes(raw) else { return .Invalid }
+    return match ServerName.parse(text) {
+        Ok(.DnsName(name)) => .SingleDnsName(String.from(alloc, name.as_str())?),
+        Ok(.IpAddress(_)) => .IpAddress,
+        Err(_) => .Invalid,
     }
 }
 
 impl<A: Alloc> ServerNamePayload<A> {
     pub fn of(alloc: A, name: DnsName) -> Result<ServerNamePayload<A>, OutOfMemory> {
-        Ok(ServerNamePayload.SingleDnsName(String.from(alloc, name.as_str())?))
+        return ServerNamePayload.SingleDnsName(String.from(alloc, name.as_str())?)
     }
 }
 
@@ -347,7 +342,7 @@ pub fn protocol_name<A: Alloc>(
 ) -> Result<PayloadU8<NonEmpty, A>, OutOfMemory> {
     assert(protocol.len() > 0)
     assert(protocol.len() <= 255)
-    Ok(PayloadU8<NonEmpty>.new(Vec.from_slice(alloc, protocol.as_bytes())?))
+    return PayloadU8<NonEmpty>.new(Vec.from_slice(alloc, protocol.as_bytes())?)
 }
 
 /// RFC7301 encodes a single protocol name as `Vec<ProtocolName>`
@@ -357,7 +352,7 @@ pub struct SingleProtocolName<A: Alloc = Heap> { pub name: PayloadU8<NonEmpty, A
 impl<A: Alloc> Codec<A> for SingleProtocolName<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let body = LengthPrefixedBuffer.new(PayloadU8<NonEmpty, A>.size_len(), bytes)?
-        self.name.encode(body.buf)
+        self.name.encode(body.buf)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -367,7 +362,7 @@ impl<A: Alloc> Codec<A> for SingleProtocolName<A> {
         let name = PayloadU8<NonEmpty, A>.read(&mut sub)?
 
         sub.expect_empty()?
-        Ok(SingleProtocolName(name: name.move()))
+        return SingleProtocolName(name: name.move())
     }
 }
 
@@ -383,19 +378,19 @@ impl<A: Alloc> KeyShareEntry<A> {
         group: NamedGroup,
         payload: &[u8],
     ) -> Result<KeyShareEntry<A>, OutOfMemory> {
-        Ok(KeyShareEntry(group:, payload: PayloadU16.new(Vec.from_slice(alloc, payload)?)))
+        return KeyShareEntry(group:, payload: PayloadU16.new(Vec.from_slice(alloc, payload)?))
     }
 }
 
 impl<A: Alloc> Codec<A> for KeyShareEntry<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.group.encode(bytes)?
-        self.payload.encode(bytes)
+        self.payload.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let group = NamedGroup.read(r)?
-        Ok(KeyShareEntry(group:, payload: PayloadU16<NonEmpty>.read(r)?))
+        return KeyShareEntry(group:, payload: PayloadU16<NonEmpty>.read(r)?)
     }
 }
 
@@ -409,12 +404,12 @@ pub struct PresharedKeyIdentity<A: Alloc = Heap> {
 impl<A: Alloc> Codec<A> for PresharedKeyIdentity<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.identity.encode(bytes)?
-        self.obfuscated_ticket_age.encode(bytes)
+        self.obfuscated_ticket_age.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let identity = PayloadU16<NonEmpty, A>.read(r)?
-        Ok(PresharedKeyIdentity(identity: identity.move(), obfuscated_ticket_age: u32.read(r)?))
+        return PresharedKeyIdentity(identity: identity.move(), obfuscated_ticket_age: u32.read(r)?)
     }
 }
 
@@ -437,11 +432,9 @@ impl<A: Alloc> PresharedKeyOffer<A> {
         id: PresharedKeyIdentity<A>,
         binder: PayloadU8<NonEmpty, A>,
     ) -> Result<PresharedKeyOffer<A>, OutOfMemory> {
-        Ok(
-            PresharedKeyOffer(
-                identities: Vec.from(alloc, [id.move()])?,
-                binders: Vec.from(alloc, [binder.move()])?,
-            ),
+        return PresharedKeyOffer(
+            identities: Vec.from(alloc, [id.move()])?,
+            binders: Vec.from(alloc, [binder.move()])?,
         )
     }
 }
@@ -449,16 +442,14 @@ impl<A: Alloc> PresharedKeyOffer<A> {
 impl<A: Alloc> Codec<A> for PresharedKeyOffer<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.identities.encode(bytes)?
-        self.binders.encode(bytes)
+        self.binders.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let identities = Vec<PresharedKeyIdentity<A>, A>.read(r)?
-        Ok(
-            PresharedKeyOffer(
-                identities: identities.move(),
-                binders: Vec<PayloadU8<NonEmpty, A>>.read(r)?,
-            ),
+        return PresharedKeyOffer(
+            identities: identities.move(),
+            binders: Vec<PayloadU8<NonEmpty, A>>.read(r)?,
         )
     }
 }
@@ -472,16 +463,14 @@ impl<A: Alloc> Codec<A> for OcspCertificateStatusRequest<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         CertificateStatusType.Ocsp.encode(bytes)?
         self.responder_ids.encode(bytes)?
-        self.extensions.encode(bytes)
+        self.extensions.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let responder_ids = Vec<PayloadU16<MaybeEmpty, A>, A>.read(r)?
-        Ok(
-            OcspCertificateStatusRequest(
-                responder_ids: responder_ids.move(),
-                extensions: PayloadU16<MaybeEmpty>.read(r)?,
-            ),
+        return OcspCertificateStatusRequest(
+            responder_ids: responder_ids.move(),
+            extensions: PayloadU16<MaybeEmpty>.read(r)?,
         )
     }
 }
@@ -500,16 +489,15 @@ impl<A: Alloc> Codec<A> for CertificateStatusRequest<A> {
                 payload.encode(bytes)?
             },
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let typ = CertificateStatusType.read(r)?
 
         if typ is .Ocsp {
-            return Ok(.Ocsp(OcspCertificateStatusRequest.read(r)?))
+            return .Ocsp(OcspCertificateStatusRequest.read(r)?)
         }
-        Ok(.Unknown(typ:, payload: Payload.read(r)?))
+        return .Unknown(typ:, payload: Payload.read(r)?)
     }
 }
 
@@ -537,7 +525,6 @@ impl<A: Alloc> Codec<A> for PskKeyExchangeModes {
         if self.psk {
             PskKeyExchangeMode.PskKe.encode(inner.buf)?
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -552,7 +539,7 @@ impl<A: Alloc> Codec<A> for PskKeyExchangeModes {
             }
         }
 
-        Ok(PskKeyExchangeModes(psk_dhe:, psk:))
+        return PskKeyExchangeModes(psk_dhe:, psk:)
     }
 }
 
@@ -580,7 +567,6 @@ impl<A: Alloc> Codec<A> for SupportedProtocolVersions {
         if self.tls12 {
             ProtocolVersion.Tls12.encode(inner.buf)?
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -595,7 +581,7 @@ impl<A: Alloc> Codec<A> for SupportedProtocolVersions {
             }
         }
 
-        Ok(SupportedProtocolVersions(tls13:, tls12:))
+        return SupportedProtocolVersions(tls13:, tls12:)
     }
 }
 
@@ -657,7 +643,7 @@ impl<A: Alloc> ExtensionCodec<A> for ClientExtensions<A> { }
 
 impl<A: Alloc> ExtensionStruct for ClientExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
-        match field {
+        return match field {
             "server_name" => Some(.ServerName),
             "certificate_status_request" => Some(.StatusRequest),
             "named_groups" => Some(.EllipticCurves),
@@ -733,7 +719,7 @@ impl<A: Alloc> ClientExtensions<A> {
         for one in &order[..count] {
             self.encode_one(one.ext, bytes)?
         }
-        self.encode_one(.PreSharedKey, bytes)
+        self.encode_one(.PreSharedKey, bytes)?
     }
 }
 
@@ -748,7 +734,6 @@ impl<A: Alloc> Codec<A> for ClientExtensions<A> {
         if bytes.len() == start + 2 {
             bytes.truncate(start)
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -756,7 +741,7 @@ impl<A: Alloc> Codec<A> for ClientExtensions<A> {
 
         // extensions length can be absent if no extensions
         if !r.any_left() {
-            return Ok(out.move())
+            return out.move()
         }
 
         mut checker = DuplicateExtensionChecker.new(r.alloc)
@@ -776,7 +761,7 @@ impl<A: Alloc> Codec<A> for ClientExtensions<A> {
             }
         }
 
-        Ok(out.move())
+        return out.move()
     }
 }
 
@@ -788,14 +773,13 @@ impl<A: Alloc> Codec<A> for ClientSessionTicket<A> {
             .Request => { },
             .Offer(p) => p.encode(bytes)?,
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         if r.left() == 0 {
-            return Ok(.Request)
+            return .Request
         }
-        Ok(.Offer(Payload.read(r)?))
+        return .Offer(Payload.read(r)?)
     }
 }
 
@@ -840,7 +824,7 @@ impl<A: Alloc> ExtensionCodec<A> for ServerExtensions<A> { }
 
 impl<A: Alloc> ExtensionStruct for ServerExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
-        match field {
+        return match field {
             "ec_point_formats" => Some(.EcPointFormats),
             "server_name_ack" => Some(.ServerName),
             "session_ticket_ack" => Some(.SessionTicket),
@@ -878,7 +862,7 @@ impl<A: Alloc> ServerExtensions<A> {
 
 impl<A: Alloc> Codec<A> for ServerExtensions<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.encode_all(bytes)
+        self.encode_all(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -896,7 +880,7 @@ impl<A: Alloc> Codec<A> for ServerExtensions<A> {
         }
 
         out.unknown_extensions = checker.seen.move()
-        Ok(out.move())
+        return out.move()
     }
 }
 
@@ -918,11 +902,11 @@ impl<A: Alloc> ClientHelloPayload<A> {
             mut seen = Set<u16>.new(alloc)
             for kse in entries {
                 if !seen.insert(kse.group.number())? {
-                    return Ok(true)
+                    return true
                 }
             }
         }
-        Ok(false)
+        return false
     }
 }
 
@@ -933,7 +917,7 @@ impl<A: Alloc> Codec<A> for ClientHelloPayload<A> {
         self.session_id.encode(bytes)?
         self.cipher_suites.encode(bytes)?
         self.compression_methods.encode(bytes)?
-        self.extensions.encode(bytes)
+        self.extensions.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -945,15 +929,13 @@ impl<A: Alloc> Codec<A> for ClientHelloPayload<A> {
         let extensions = ClientExtensions<A>.read(r)?
         r.expect_empty()?
 
-        Ok(
-            ClientHelloPayload(
-                client_version:,
-                random:,
-                session_id:,
-                cipher_suites: cipher_suites.move(),
-                compression_methods: compression_methods.move(),
-                extensions: extensions.move(),
-            ),
+        return ClientHelloPayload(
+            client_version:,
+            random:,
+            session_id:,
+            cipher_suites: cipher_suites.move(),
+            compression_methods: compression_methods.move(),
+            extensions: extensions.move(),
         )
     }
 }
@@ -974,7 +956,7 @@ impl<A: Alloc> ExtensionCodec<A> for HelloRetryRequestExtensions<A> { }
 
 impl<A: Alloc> ExtensionStruct for HelloRetryRequestExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
-        match field {
+        return match field {
             "key_share" => Some(.KeyShare),
             "cookie" => Some(.Cookie),
             "supported_versions" => Some(.SupportedVersions),
@@ -985,7 +967,7 @@ impl<A: Alloc> ExtensionStruct for HelloRetryRequestExtensions<A> {
 
 impl<A: Alloc> Codec<A> for HelloRetryRequestExtensions<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.encode_all(bytes)
+        self.encode_all(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -1004,7 +986,7 @@ impl<A: Alloc> Codec<A> for HelloRetryRequestExtensions<A> {
             }
         }
 
-        Ok(out.move())
+        return out.move()
     }
 }
 
@@ -1022,7 +1004,7 @@ impl<A: Alloc> Codec<A> for HelloRetryRequest<A> {
         self.session_id.encode(bytes)?
         self.cipher_suite.encode(bytes)?
         Compression.Null.encode(bytes)?
-        self.extensions.encode(bytes)
+        self.extensions.encode(bytes)?
     }
 
     /// The version is read by the caller, before it is known to be one.
@@ -1035,13 +1017,11 @@ impl<A: Alloc> Codec<A> for HelloRetryRequest<A> {
             fail .UnsupportedCompression
         }
 
-        Ok(
-            HelloRetryRequest(
-                legacy_version: .Unknown(0),
-                session_id:,
-                cipher_suite:,
-                extensions: HelloRetryRequestExtensions.read(r)?,
-            ),
+        return HelloRetryRequest(
+            legacy_version: .Unknown(0),
+            session_id:,
+            cipher_suite:,
+            extensions: HelloRetryRequestExtensions.read(r)?,
         )
     }
 }
@@ -1062,7 +1042,7 @@ impl<A: Alloc> Codec<A> for ServerHelloPayload<A> {
         self.session_id.encode(bytes)?
         self.cipher_suite.encode(bytes)?
         self.compression_method.encode(bytes)?
-        self.extensions.encode(bytes)
+        self.extensions.encode(bytes)?
     }
 
     /// minus version and random, which have already been read.
@@ -1082,15 +1062,13 @@ impl<A: Alloc> Codec<A> for ServerHelloPayload<A> {
         }
         r.expect_empty()?
 
-        Ok(
-            ServerHelloPayload(
-                legacy_version: .Unknown(0),
-                random: ZERO_RANDOM,
-                session_id:,
-                cipher_suite: suite,
-                compression_method: compression,
-                extensions: extensions.move(),
-            ),
+        return ServerHelloPayload(
+            legacy_version: .Unknown(0),
+            random: ZERO_RANDOM,
+            session_id:,
+            cipher_suite: suite,
+            compression_method: compression,
+            extensions: extensions.move(),
         )
     }
 }
@@ -1111,7 +1089,7 @@ pub fn clone_chain<A: Alloc, B: Alloc>(
     for certificate in chain {
         copy.push(certificate.clone(alloc)?)?
     }
-    Ok(copy.move())
+    return copy.move()
 }
 
 /// TLS has a 16MB size limit on any handshake message,
@@ -1128,7 +1106,7 @@ impl<A: Alloc> ExtensionCodec<A> for CertificateExtensions<A> { }
 
 impl<A: Alloc> ExtensionStruct for CertificateExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
-        match field {
+        return match field {
             "status" => Some(.StatusRequest),
             _ => return None,
         }
@@ -1137,7 +1115,7 @@ impl<A: Alloc> ExtensionStruct for CertificateExtensions<A> {
 
 impl<A: Alloc> Codec<A> for CertificateExtensions<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.encode_all(bytes)
+        self.encode_all(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -1152,7 +1130,7 @@ impl<A: Alloc> Codec<A> for CertificateExtensions<A> {
             }
         }
 
-        Ok(out.move())
+        return out.move()
     }
 }
 
@@ -1164,12 +1142,12 @@ pub struct CertificateEntry<A: Alloc = Heap> {
 impl<A: Alloc> Codec<A> for CertificateEntry<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.cert.encode(bytes)?
-        self.extensions.encode(bytes)
+        self.extensions.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let cert = PayloadU24<A>.read(r)?
-        Ok(CertificateEntry(cert: cert.move(), extensions: CertificateExtensions.read(r)?))
+        return CertificateEntry(cert: cert.move(), extensions: CertificateExtensions.read(r)?)
     }
 }
 
@@ -1187,16 +1165,14 @@ pub struct CertificatePayloadTls13<A: Alloc = Heap> {
 impl<A: Alloc> Codec<A> for CertificatePayloadTls13<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.context.encode(bytes)?
-        self.entries.encode(bytes)
+        self.entries.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let context = PayloadU8<MaybeEmpty, A>.read(r)?
-        Ok(
-            CertificatePayloadTls13(
-                context: context.move(),
-                entries: Vec<CertificateEntry<A>>.read(r)?,
-            ),
+        return CertificatePayloadTls13(
+            context: context.move(),
+            entries: Vec<CertificateEntry<A>>.read(r)?,
         )
     }
 }
@@ -1216,7 +1192,10 @@ impl<A: Alloc> CertificatePayloadTls13<A> {
                 ),
             )?
         }
-        Ok(CertificatePayloadTls13(context: PayloadU8.new(Vec.new(alloc)), entries: entries.move()))
+        return CertificatePayloadTls13(
+            context: PayloadU8.new(Vec.new(alloc)),
+            entries: entries.move(),
+        )
     }
 
     /// The certificates, and the answer of OCSP that came with the first, empty where none did.
@@ -1235,7 +1214,7 @@ impl<A: Alloc> CertificatePayloadTls13<A> {
             }
             chain.push(cert.move())?
         }
-        Ok((chain: chain.move(), ocsp: ocsp.move()))
+        return (chain: chain.move(), ocsp: ocsp.move())
     }
 }
 
@@ -1249,7 +1228,7 @@ impl<A: Alloc> Codec<A> for ServerEcdhParams<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         EcCurveType.NamedCurve.encode(bytes)?
         self.named_group.encode(bytes)?
-        self.public.encode(bytes)
+        self.public.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -1258,7 +1237,7 @@ impl<A: Alloc> Codec<A> for ServerEcdhParams<A> {
         }
 
         let named_group = NamedGroup.read(r)?
-        Ok(ServerEcdhParams(named_group:, public: PayloadU8<NonEmpty>.read(r)?))
+        return ServerEcdhParams(named_group:, public: PayloadU8<NonEmpty>.read(r)?)
     }
 }
 
@@ -1270,12 +1249,12 @@ pub struct ServerKeyExchange<A: Alloc = Heap> {
 impl<A: Alloc> Codec<A> for ServerKeyExchange<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.params.encode(bytes)?
-        self.dss.encode(bytes)
+        self.dss.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let params = ServerEcdhParams<A>.read(r)?
-        Ok(ServerKeyExchange(params: params.move(), dss: DigitallySignedStruct.read(r)?))
+        return ServerKeyExchange(params: params.move(), dss: DigitallySignedStruct.read(r)?)
     }
 }
 
@@ -1289,18 +1268,16 @@ impl<A: Alloc> Codec<A> for CertificateRequestPayload<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.certtypes.encode(bytes)?
         self.sigschemes.encode(bytes)?
-        self.canames.encode(bytes)
+        self.canames.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let certtypes = Vec<ClientCertificateType, A>.read(r)?
         let sigschemes = Vec<SignatureScheme, A>.read(r)?
-        Ok(
-            CertificateRequestPayload(
-                certtypes: certtypes.move(),
-                sigschemes: sigschemes.move(),
-                canames: Vec<PayloadU16<NonEmpty, A>>.read(r)?,
-            ),
+        return CertificateRequestPayload(
+            certtypes: certtypes.move(),
+            sigschemes: sigschemes.move(),
+            canames: Vec<PayloadU16<NonEmpty, A>>.read(r)?,
         )
     }
 }
@@ -1318,7 +1295,7 @@ impl<A: Alloc> ExtensionCodec<A> for CertificateRequestExtensions<A> { }
 
 impl<A: Alloc> ExtensionStruct for CertificateRequestExtensions<A> {
     fn type_of(field: &Str) -> Option<ExtensionType> {
-        match field {
+        return match field {
             "signature_algorithms" => Some(.SignatureAlgorithms),
             "authority_names" => Some(.CertificateAuthorities),
             _ => return None,
@@ -1328,7 +1305,7 @@ impl<A: Alloc> ExtensionStruct for CertificateRequestExtensions<A> {
 
 impl<A: Alloc> Codec<A> for CertificateRequestExtensions<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.encode_all(bytes)
+        self.encode_all(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -1348,7 +1325,7 @@ impl<A: Alloc> Codec<A> for CertificateRequestExtensions<A> {
             }
         }
 
-        Ok(out.move())
+        return out.move()
     }
 }
 
@@ -1360,16 +1337,14 @@ pub struct CertificateRequestPayloadTls13<A: Alloc = Heap> {
 impl<A: Alloc> Codec<A> for CertificateRequestPayloadTls13<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.context.encode(bytes)?
-        self.extensions.encode(bytes)
+        self.extensions.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let context = PayloadU8<MaybeEmpty, A>.read(r)?
-        Ok(
-            CertificateRequestPayloadTls13(
-                context: context.move(),
-                extensions: CertificateRequestExtensions.read(r)?,
-            ),
+        return CertificateRequestPayloadTls13(
+            context: context.move(),
+            extensions: CertificateRequestExtensions.read(r)?,
         )
     }
 }
@@ -1383,12 +1358,12 @@ pub struct NewSessionTicketPayload<A: Alloc = Heap> {
 impl<A: Alloc> Codec<A> for NewSessionTicketPayload<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.lifetime_hint.encode(bytes)?
-        self.ticket.encode(bytes)
+        self.ticket.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let lifetime_hint = u32.read(r)?
-        Ok(NewSessionTicketPayload(lifetime_hint:, ticket: PayloadU16<MaybeEmpty>.read(r)?))
+        return NewSessionTicketPayload(lifetime_hint:, ticket: PayloadU16<MaybeEmpty>.read(r)?)
     }
 }
 
@@ -1399,7 +1374,7 @@ impl<A: Alloc> ExtensionCodec<A> for NewSessionTicketExtensions { }
 
 impl ExtensionStruct for NewSessionTicketExtensions {
     fn type_of(field: &Str) -> Option<ExtensionType> {
-        match field {
+        return match field {
             "max_early_data_size" => Some(.EarlyData),
             _ => return None,
         }
@@ -1408,7 +1383,7 @@ impl ExtensionStruct for NewSessionTicketExtensions {
 
 impl<A: Alloc> Codec<A> for NewSessionTicketExtensions {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        self.encode_all(bytes)
+        self.encode_all(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -1425,7 +1400,7 @@ impl<A: Alloc> Codec<A> for NewSessionTicketExtensions {
             }
         }
 
-        Ok(out.move())
+        return out.move()
     }
 }
 
@@ -1443,7 +1418,7 @@ impl<A: Alloc> Codec<A> for NewSessionTicketPayloadTls13<A> {
         self.age_add.encode(bytes)?
         self.nonce.encode(bytes)?
         self.ticket.encode(bytes)?
-        self.extensions.encode(bytes)
+        self.extensions.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -1458,14 +1433,12 @@ impl<A: Alloc> Codec<A> for NewSessionTicketPayloadTls13<A> {
             }
         }
 
-        Ok(
-            NewSessionTicketPayloadTls13(
-                lifetime:,
-                age_add:,
-                nonce: nonce.move(),
-                ticket: ticket.move(),
-                extensions: NewSessionTicketExtensions.read(r)?,
-            ),
+        return NewSessionTicketPayloadTls13(
+            lifetime:,
+            age_add:,
+            nonce: nonce.move(),
+            ticket: ticket.move(),
+            extensions: NewSessionTicketExtensions.read(r)?,
         )
     }
 }
@@ -1481,7 +1454,7 @@ pub struct CertificateStatus<A: Alloc = Heap> {
 impl<A: Alloc> Codec<A> for CertificateStatus<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         CertificateStatusType.Ocsp.encode(bytes)?
-        self.ocsp_response.encode(bytes)
+        self.ocsp_response.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -1490,7 +1463,7 @@ impl<A: Alloc> Codec<A> for CertificateStatus<A> {
             if ocsp_response.bytes.is_empty() {
                 fail .IllegalEmptyList
             }
-            return Ok(CertificateStatus(ocsp_response: ocsp_response.move()))
+            return CertificateStatus(ocsp_response: ocsp_response.move())
         }
         fail .InvalidCertificateStatusType
     }
@@ -1499,7 +1472,7 @@ impl<A: Alloc> Codec<A> for CertificateStatus<A> {
 impl<A: Alloc> CertificateStatus<A> {
     pub fn new(alloc: A, ocsp: &[u8]) -> Result<CertificateStatus<A>, OutOfMemory> {
         assert(!ocsp.is_empty())
-        Ok(CertificateStatus(ocsp_response: PayloadU24.new(Vec.from_slice(alloc, ocsp)?)))
+        return CertificateStatus(ocsp_response: PayloadU24.new(Vec.from_slice(alloc, ocsp)?))
     }
 }
 
@@ -1523,12 +1496,12 @@ impl<A: Alloc> DigitallySignedStruct<A> {
 impl<A: Alloc> Codec<A> for DigitallySignedStruct<A> {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         self.scheme.encode(bytes)?
-        self.sig.encode(bytes)
+        self.sig.encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let scheme = SignatureScheme.read(r)?
-        Ok(DigitallySignedStruct(scheme:, sig: PayloadU16<MaybeEmpty>.read(r)?))
+        return DigitallySignedStruct(scheme:, sig: PayloadU16<MaybeEmpty>.read(r)?)
     }
 }
 
@@ -1645,27 +1618,27 @@ impl<A: Alloc> HandshakePayload<A> {
         }
 
         sub.expect_empty()?
-        Ok(payload.move())
+        return payload.move()
     }
 
     pub fn encoding_for_binder_signing(self: &Self, alloc: A) -> Result<Vec<u8, A>, OutOfMemory> {
         mut ret = self.get_encoding(alloc)?
         ret.truncate(ret.len() - self.total_binder_length(alloc)?)
-        Ok(ret.move())
+        return ret.move()
     }
 
     /// How many bytes the binders take, which stand last.
     pub fn total_binder_length(self: &Self, alloc: A) -> Result<usize, OutOfMemory> {
         if self is .ClientHello(ch) {
             if &ch.extensions.preshared_key_offer is Some(offer) {
-                return Ok(offer.binders.get_encoding(alloc)?.len())
+                return offer.binders.get_encoding(alloc)?.len()
             }
         }
-        Ok(0)
+        return 0
     }
 
     pub fn build_handshake_hash(alloc: A, hash: &[u8]) -> Result<HandshakePayload<A>, OutOfMemory> {
-        Ok(HandshakePayload.MessageHash(Payload(bytes: Vec.from_slice(alloc, hash)?)))
+        return HandshakePayload.MessageHash(Payload(bytes: Vec.from_slice(alloc, hash)?))
     }
 }
 
@@ -1698,11 +1671,10 @@ impl<A: Alloc> Codec<A> for HandshakePayload<A> {
             .MessageHash(x) => x.encode(nested.buf)?,
             .Unknown(message:, ..) => message.encode(nested.buf)?,
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        HandshakePayload.read_version(r, .Tls12)
+        return HandshakePayload.read_version(r, .Tls12)?
     }
 }
 
@@ -1718,7 +1690,6 @@ impl<A: Alloc> DuplicateExtensionChecker<A> {
         if !self.seen.insert(u)? {
             fail .DuplicateExtension(u)
         }
-        Ok(())
     }
 }
 

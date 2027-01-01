@@ -111,7 +111,7 @@ unsafe fn brought(heap: Heap, context: isize, what: u32) -> Result<Brought, OutO
             brought.composing = Some((text: narrow(heap, &units)?, caret:))
         }
     }
-    Ok(brought.move())
+    return brought.move()
 }
 
 /// What a method of input has so far in the window of the keys.
@@ -148,7 +148,6 @@ impl Composition {
             // With neither of the two it is given up.
             None => if what & imm32.GCS_RESULTSTR == 0 { self.end(window, events) },
         }
-        Ok(())
     }
 
     /// Nothing is composed any more.
@@ -161,17 +160,17 @@ impl Composition {
 }
 
 unsafe fn bytes_of(heap: Heap, context: isize, index: u32) -> Result<Vec<u8>, OutOfMemory> {
-    Ok(unsafe {
+    return unsafe {
         let size = ImmGetCompositionStringW(context, index, None, 0)
         if size <= 0 {
-            return Ok(Vec.new(heap))
+            return Vec.new(heap)
         }
         mut bytes = Vec.filled(heap, usize.from(size), 0_u8)?
         let to = bytes.as_mut_slice().as_mut_ptr()
         let written = ImmGetCompositionStringW(context, index, Some(to), u32.from(size))
         bytes.truncate(if written > 0 { usize.from(written) } else { 0 })
         bytes.move()
-    })
+    }
 }
 
 unsafe fn units_of(heap: Heap, context: isize, index: u32) -> Result<Vec<u16>, OutOfMemory> {
@@ -180,7 +179,7 @@ unsafe fn units_of(heap: Heap, context: isize, index: u32) -> Result<Vec<u16>, O
     for at in 0..units.len() {
         units[at] = u16.from_le(&bytes[at * 2..])
     }
-    Ok(units.move())
+    return units.move()
 }
 
 /// The part that the person is choosing for, by the look of each unit, or the place of the cursor.
@@ -202,7 +201,7 @@ fn caret_in(heap: Heap, units: &[u16], looks: &[u8], cursor: i32) -> Result<Care
         end = start
     }
     let before = narrow(heap, &units[..start])?.len()
-    Ok(Caret(start: before, end: before + narrow(heap, &units[start..end])?.len()))
+    return Caret(start: before, end: before + narrow(heap, &units[start..end])?.len())
 }
 
 test "a caret is the part that is chosen for, or the cursor" fn(heap: Heap) {

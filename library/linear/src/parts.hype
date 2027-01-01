@@ -101,7 +101,7 @@ pub trait Parts: Copy {
             return None
         }
         let scaled = self.over(Self.filled(largest))
-        Some(scaled.over(Self.filled(root(scaled.sum_of_products(scaled)))))
+        return Some(scaled.over(Self.filled(root(scaled.sum_of_products(scaled)))))
     }
 
     /// Of floats: the size of its largest part, a NaN where one is.

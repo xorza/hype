@@ -17,7 +17,7 @@ pub fn assert_same(
     text: &Str,
     formatted: &Str,
 ) -> Result<(), OutOfMemory> {
-    let Difference(kind:, at:) = (difference(heap, ast, text, formatted)? else { return Ok(()) })
+    let Difference(kind:, at:) = (difference(heap, ast, text, formatted)? else { return })
     let line = text[..at.start()].as_bytes().iter().filter(|byte| **byte == LINE_END).count() + 1
     panic("${Untrusted(text: name)}:${line}: the formatted text has ${kind}")
 }
@@ -62,13 +62,13 @@ fn difference(
     if !again.errors().is_empty() {
         // An error is in the text after, and changes the tree at its place but for a few.
         let at = ast.span(text, other else ast.root())
-        return Ok(Some(Difference(kind: .Errors, at:)))
+        return Some(Difference(kind: .Errors, at:))
     }
     if other is Some(node) {
-        return Ok(Some(Difference(kind: .Tree, at: ast.span(text, node))))
+        return Some(Difference(kind: .Tree, at: ast.span(text, node)))
     }
-    let at = other_comment(heap, before, after)? else { return Ok(None) }
-    Ok(Some(Difference(kind: .Comments, at:)))
+    let at = other_comment(heap, before, after)? else { return None }
+    return Some(Difference(kind: .Comments, at:))
 }
 
 /// The first node under `a`, or `a` itself, that says something else than the one in its place under `b`.
@@ -82,7 +82,7 @@ fn other_node(
     let one = before.ast.node(a)
     let other = after.ast.node(b)
     if one.kind() != other.kind() {
-        return Ok(Some(a))
+        return Some(a)
     }
     mut has_field = false
     mut found: Option<NodeId> = None
@@ -107,12 +107,11 @@ fn other_node(
                 _, _ => Some(a),
             }
         }
-        Ok(())
     })?
     if !has_field && !is_same_leaf(before, after, a, b) {
-        return Ok(Some(a))
+        return Some(a)
     }
-    Ok(found)
+    return found
 }
 
 /// Whether two nodes with no field are the same tokens. A line end is one however it is written, and the blanks at the end of a line of
@@ -145,7 +144,7 @@ impl List {
     /// What the next one is of such neighbours.
     fn sorted(self: &Self, is_file: bool) -> Option<Sorted> {
         let id = *self.items.get(self.next)?
-        match self.of.ast.node(id) {
+        return match self.of.ast.node(id) {
             .Use(..) if is_file => Some(.Uses),
             .Attribute(_) if derived(self.of.ast, self.of.text, id) is Some(_) => Some(.Derives),
             _ => None,
@@ -173,7 +172,7 @@ impl List {
             self.next += 1
         }
         names.as_mut_slice().sort()
-        Ok(names.move())
+        return names.move()
     }
 }
 
@@ -188,22 +187,22 @@ fn other_item(
     while mine.items.get(mine.next) is Some(id) {
         let kind = mine.sorted(is_file)
         if kind != others.sorted(is_file) {
-            return Ok(Some(*id))
+            return Some(*id)
         }
         if kind is Some(kind) {
             if mine.take(heap, kind, is_file)? != others.take(heap, kind, is_file)? {
-                return Ok(Some(*id))
+                return Some(*id)
             }
             continue
         }
-        let other = others.items.get(others.next) else { return Ok(Some(*id)) }
+        let other = others.items.get(others.next) else { return Some(*id) }
         if other_node(heap, mine.of, others.of, *id, *other)? is Some(found) {
-            return Ok(Some(found))
+            return Some(found)
         }
         mine.next += 1
         others.next += 1
     }
-    Ok((others.next < others.items.len()).then(|| parent))
+    return (others.next < others.items.len()).then(|| parent)
 }
 
 /// Where the first comment is that the text after has not in its place, or the end of the text where that has one more.
@@ -212,13 +211,13 @@ fn other_comment(heap: Heap, before: Side, after: Side) -> Result<Option<Span>, 
     let others = comments(heap, after)?
     for nth in 0..mine.len() {
         let at = mine[nth]
-        let other = others.as_slice().get(nth) else { return Ok(Some(at)) }
+        let other = others.as_slice().get(nth) else { return Some(at) }
         if before.text[at.start()..at.end()] != after.text[other.start()..other.end()] {
-            return Ok(Some(at))
+            return Some(at)
         }
     }
     let end = before.text.len()
-    Ok((others.len() > mine.len()).then(|| Span.new(end, end)))
+    return (others.len() > mine.len()).then(|| Span.new(end, end))
 }
 
 /// Every comment as they stand, but those among neighbouring `use` lines, which move with them, in
@@ -260,12 +259,12 @@ fn comments(heap: Heap, side: Side) -> Result<Vec<Span>, OutOfMemory> {
     if run_start is Some(start) {
         comments[start..].sort_by(&by_text)
     }
-    Ok(comments.move())
+    return comments.move()
 }
 
 @when(test)
 fn kind_of(heap: Heap, before: &Str, after: &Str) -> Result<Option<DifferenceKind>, OutOfMemory> {
-    Ok(difference(heap, &Ast.parse(heap, before)?, before, after)?.map(|it| it.kind))
+    return difference(heap, &Ast.parse(heap, before)?, before, after)?.map(|it| it.kind)
 }
 
 test "only the layout and the order of uses may differ" fn(heap: Heap) {

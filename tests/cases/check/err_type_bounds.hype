@@ -15,7 +15,7 @@ struct Count { }
 impl Iterator for Count {
     type Item = i32
 
-    fn next(self: &mut Self) -> Option<i32> { None }
+    fn next(self: &mut Self) -> Option<i32> { return None }
 }
 
 struct Digits { }
@@ -23,7 +23,7 @@ struct Digits { }
 impl Iterator for Digits {
     type Item = &Str
 
-    fn next(self: &mut Self) -> Option<&Str> { None }
+    fn next(self: &mut Self) -> Option<&Str> { return None }
 }
 
 // Each place that names the type.
@@ -101,7 +101,6 @@ fn kept(heap: Heap) -> Result<(), OutOfMemory> {
         let text = String.from(heap, "text")?
         Peek(iter: Digits(), held: Some(text.as_str()))
     }
-    Ok(())
 }
 
 struct Refs<T> { value: T }
@@ -109,7 +108,7 @@ struct Refs<T> { value: T }
 impl<T> Iterator for Refs<&T> {
     type Item = &T
 
-    fn next(self: &mut Self) -> Option<&T> { Some(self.value) }
+    fn next(self: &mut Self) -> Option<&T> { return Some(self.value) }
 }
 
 fn lent(first: &i32) {
@@ -133,7 +132,7 @@ struct Louds { value: &i32 }
 impl Iterator for Louds {
     type Item = Loud
 
-    fn next(self: &mut Self) -> Option<Loud> { Some(Loud(value: self.value)) }
+    fn next(self: &mut Self) -> Option<Loud> { return Some(Loud(value: self.value)) }
 }
 
 fn destroyed() {
@@ -149,7 +148,7 @@ struct Of<A, B> { a: A, b: B }
 impl Iterator for Of<&i32, &u8> {
     type Item = &i32
 
-    fn next(self: &mut Self) -> Option<&i32> { Some(self.a) }
+    fn next(self: &mut Self) -> Option<&i32> { return Some(self.a) }
 }
 
 fn of_two(first: &i32) -> &i32 {
@@ -196,7 +195,7 @@ struct Chain { }
 impl Iterator for Chain {
     type Item = Peek<Chain>
 
-    fn next(self: &mut Self) -> Option<Peek<Chain>> { None }
+    fn next(self: &mut Self) -> Option<Peek<Chain>> { return None }
 }
 
 fn chained() {
@@ -208,7 +207,7 @@ struct Grows<T> { value: T }
 impl<T> Iterator for Grows<T> {
     type Item = Peek<Grows<Grows<T>>>
 
-    fn next(self: &mut Self) -> Option<Peek<Grows<Grows<T>>>> { None }
+    fn next(self: &mut Self) -> Option<Peek<Grows<Grows<T>>>> { return None }
 }
 
 fn grown() {
@@ -255,7 +254,7 @@ struct Shown<T> { value: T }
 impl<T: Bright> Iterator for Shown<T> {
     type Item = T
 
-    fn next(self: &mut Self) -> Option<T> { None }
+    fn next(self: &mut Self) -> Option<T> { return None }
 }
 fn each<I: IntoIterator>(items: I) { }
 fn each_shown() { each(Shown(value: Dull())) }

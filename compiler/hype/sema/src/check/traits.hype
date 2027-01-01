@@ -53,12 +53,12 @@ local fn trait_method(
     let MethodName(at: name, written:) = method
     let symbol = checker.names.symbol(name)?
     let found = trait_candidates(checker, ty, symbol)?
-    let first = *(found.first() else { return Ok(None) })
+    let first = *(found.first() else { return None })
     if found.as_slice().get(1) is Some(second) {
         let at = checker.names.at_token(name)
         let first = checker.names.program.def_location(first.def)
         let second = checker.names.program.def_location(second.def)
-        return Ok(Some(Err(checker.names.error(.Trait(.MethodAmbiguous(at:, first:, second:)))?)))
+        return Some(Err(checker.names.error(.Trait(.MethodAmbiguous(at:, first:, second:)))?))
     }
     let def = checker.names.program.members.item(first.def, symbol) else {
         panic("a candidate has the method")
@@ -76,15 +76,13 @@ local fn trait_method(
         checker.walk.arg_stack.push(.Ty(ty))?
         let rest = Run.new(trait_params.start() + 1, trait_params.end())
         or_reported(push_args(checker, first.def, rest, None, node))? catch reported {
-            return Ok(Some(Err(reported)))
+            return Some(Err(reported))
         }
     }
-    Ok(
-        Some(match or_reported(own_args(checker, def, mark, inference, written, node))? {
-            Ok(args) => Ok((def:, args:)),
-            Err(reported) => Err(reported),
-        }),
-    )
+    return Some(match or_reported(own_args(checker, def, mark, inference, written, node))? {
+        Ok(args) => Ok((def:, args:)),
+        Err(reported) => Err(reported),
+    })
 }
 
 /// Reports that a value of `ty`, or the type, has no function named at `name`, `of` as an error names it.
@@ -104,7 +102,7 @@ local fn no_method(
             traits.add(.Def(*def))
         }
     }
-    checker.names.error(
+    return checker.names.error(
         .Check(
             if traits.is_empty() {
                 CheckError.NoMethod(of:, at:)
@@ -112,7 +110,7 @@ local fn no_method(
                 CheckError.MethodOfUnnamed(of:, at:, traits:)
             },
         ),
-    )
+    )?
 }
 
 /// The traits that give the type `ty` a method `symbol`, as [`trait_method`] looks it up.
@@ -121,7 +119,7 @@ local fn trait_candidates(
     ty: TyId,
     symbol: Symbol,
 ) -> Result<Vec<Candidate>, OutOfMemory> {
-    traits_of(checker, ty, .Method(symbol))
+    return traits_of(checker, ty, .Method(symbol))?
 }
 
 /// Which traits of a type are asked for.
@@ -193,7 +191,7 @@ local fn traits_of(
             }
         }
     }
-    Ok(found.move())
+    return found.move()
 }
 
 fn all_traits(program: &Program) -> Result<Vec<DefId>, OutOfMemory> {
@@ -203,7 +201,7 @@ fn all_traits(program: &Program) -> Result<Vec<DefId>, OutOfMemory> {
             found.push(def)?
         }
     }
-    Ok(found.move())
+    return found.move()
 }
 
 /// Whether a trait in the module's scope may give the type `ty` a method `symbol`, once each of
@@ -213,7 +211,7 @@ local fn may_have_method(
     ty: TyId,
     symbol: Symbol,
 ) -> Result<bool, OutOfMemory> {
-    Ok(!fitting_impls(checker, ty, symbol)?.is_empty())
+    return !fitting_impls(checker, ty, symbol)?.is_empty()
 }
 
 /// As [`trait_method`], of a type named at `base` before the dot, which may leave arguments out: the impls
@@ -226,26 +224,26 @@ local fn trait_method_of_type(
     node: NodeId,
 ) -> Result<Option<Result<(def: DefId, args: ArgsId), Reported>>, OutOfMemory> {
     if trait_method(checker, ty, method, node)? is Some(found) {
-        return Ok(Some(found))
+        return Some(found)
     }
     let symbol = checker.names.symbol(method.at)?
     let fitting = fitting_impls(checker, ty, symbol)?
-    let own = *(fitting.first() else { return Ok(None) })
+    let own = *(fitting.first() else { return None })
     if fitting.len() > 1 {
         // No other type is named with an argument left out.
         let ty = resolved(checker, ty)?
-        let .Adt(def:, args:) = checker.names.program.types[ty] else { return Ok(None) }
+        let .Adt(def:, args:) = checker.names.program.types[ty] else { return None }
         let program = &*checker.names.program
         if differing_arg(program, def, args, &fitting) is Some(name) {
             let at = checker.names.at(base)
-            return Ok(Some(Err(checker.names.error(.Check(.CannotInfer(name:, at:)))?)))
+            return Some(Err(checker.names.error(.Check(.CannotInfer(name:, at:)))?))
         }
     }
     if !is_same(checker, ty, own, checker.names.at(base))? {
-        return Ok(None)
+        return None
     }
     let ty = resolved(checker, ty)?
-    trait_method(checker, ty, method, node)
+    return trait_method(checker, ty, method, node)?
 }
 
 /// The parameter of `def`, a struct or an enum with the arguments `args`, of the first of them not known
@@ -274,7 +272,7 @@ fn differing_arg(program: &Program, def: DefId, args: ArgsId, fitting: &[TyId]) 
             return Some(program.defs.generic_params[program.defs.generics[def].start() + nth].name)
         }
     }
-    None
+    return None
 }
 
 /// The types of the impls that may give `ty` a method `symbol`, as [`may_have_method`] asks it, each with
@@ -286,7 +284,7 @@ fn fitting_impls(
 ) -> Result<Vec<TyId>, OutOfMemory> {
     mut fitting = Vec<TyId>.new(checker.heap)
     if !checker.names.program.types.facts(ty).holds_infer {
-        return Ok(fitting.move())
+        return fitting.move()
     }
     let module_id = checker.names.scope.module
     for def in checker.names.program.members.traits_with(checker.heap, symbol)? {
@@ -298,7 +296,7 @@ fn fitting_impls(
             fitting.push(own)?
         }
     }
-    Ok(fitting.move())
+    return fitting.move()
 }
 
 /// The impls of the trait `def` that may be the one of `ty`, as far as its arguments are known, each with
@@ -323,7 +321,7 @@ local fn impls_that_may_be(
             }
         }
     }
-    Ok(found.move())
+    return found.move()
 }
 
 /// Arguments of the parameters of the impl `block` that nothing states: `None` where a parameter's
@@ -336,11 +334,11 @@ fn fresh_args(checker: &mut Checker, block: ImplId) -> Result<Option<ArgsId>, Ou
         let arg = match checker.names.program.defs.generic_params[nth].kind {
             .Ty(..) => Arg.Ty(checker.body.infer.fresh(.Any, types)?),
             .Value(Ok(ty)) => .Value(checker.body.infer.fresh_value(ty, &mut types.values)?),
-            .Value(Err(_)) => return Ok(None),
+            .Value(Err(_)) => return None,
         }
         args.push(arg)?
     }
-    Ok(Some(checker.names.program.types.args.intern(&args)?))
+    return Some(checker.names.program.types.args.intern(&args)?)
 }
 
 /// Whether a bound of `ty`, or a trait one builds on, is the trait `item`.
@@ -352,12 +350,10 @@ local fn is_bounded_by(
     let bounds = bounds_on(checker, ty)?
     let program = &mut *checker.names.program
     let def = program.lang.get(item)
-    Ok(
-        with_supertraits(program, bounds.move())?
-            .as_slice()
-            .iter()
-            .any(|held| Some(held.def) == def),
-    )
+    return with_supertraits(program, bounds.move())?
+        .as_slice()
+        .iter()
+        .any(|held| Some(held.def) == def)
 }
 
 /// Whether the body of one instance is being checked, and a bound its function states of `ty`
@@ -368,15 +364,13 @@ local fn has_bound_method(
     name: Symbol,
 ) -> Result<bool, OutOfMemory> {
     if !checker.names.is_in_instance() {
-        return Ok(false)
+        return false
     }
     let bounds = bounds_on(checker, ty)?
     let program = &mut *checker.names.program
-    Ok(
-        with_supertraits(program, bounds.move())?
-            .iter()
-            .any(|held| has_function(program, held.def, name)),
-    )
+    return with_supertraits(program, bounds.move())?
+        .iter()
+        .any(|held| has_function(program, held.def, name))
 }
 
 /// The bounds the function being checked states of `ty`, as a generic function sees them, and those
@@ -407,7 +401,7 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Result<Vec<TraitRef>, OutOfMemo
     if iterator_bound(checker.names.program, ty, &bounds)? is Some(into) {
         bounds.push(into)?
     }
-    Ok(bounds.move())
+    return bounds.move()
 }
 
 /// How many traits with an associated type are gone through for the bounds of one type: one in an associated
@@ -461,7 +455,6 @@ fn assoc_bounds_on(
             }
         }
     }
-    Ok(())
 }
 
 /// `Eq.eq(a, b)`: the function `method` of the trait `def`, with the trait's arguments
@@ -494,7 +487,7 @@ local fn trait_call(
         fail .Reported(reported)
     }
     let args = own_args(checker, def, mark, first.or(rest), own, node)?
-    Ok((def:, args:))
+    return (def:, args:)
 }
 
 /// The arguments of the trait's function `def`, those of its trait pushed to
@@ -515,7 +508,7 @@ fn own_args(
         checker.walk.arg_stack.truncate(mark)
         fail .Reported(reported)
     }
-    Ok(take_args(checker, def, mark, inference.or(own), node)?)
+    return take_args(checker, def, mark, inference.or(own), node)?
 }
 
 /// Notes each bound of `def`, called at `node` with the arguments `args`, to hold once
@@ -544,11 +537,10 @@ local fn oblige(
         if unmet.move() is Some(unmet) {
             bound_unmet(checker, obligation, unmet.move())?
             forget_args(checker, args)
-            return Ok(())
+            return
         }
         checker.body.pending.obligations.push(obligation)?
     }
-    Ok(())
 }
 
 /// What is wrong with the bound `obligation` where nothing meets it, whatever the call's arguments
@@ -557,15 +549,15 @@ fn unmet_by_any(
     checker: &mut Checker,
     obligation: Obligation,
 ) -> Result<Option<Unmet>, OutOfMemory> {
-    let goal = (goal_of(checker, obligation)? else { return Ok(None) }).trait_ref
+    let goal = (goal_of(checker, obligation)? else { return None }).trait_ref
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
     if may_hold(program, goal, &env)? {
-        return Ok(None)
+        return None
     }
-    match or_unmet(solve(program, goal, env))? {
-        Err(unmet) => Ok(Some(unmet.move())),
-        Ok(_) => Ok(None),
+    return match or_unmet(solve(program, goal, env))? {
+        Err(unmet) => Some(unmet.move()),
+        Ok(_) => None,
     }
 }
 
@@ -578,15 +570,15 @@ local fn goal_of(
 ) -> Result<Option<StatedBound>, OutOfMemory> {
     let args = match or_reported(resolved_args(checker, obligation.args))? {
         Ok(args) => args,
-        Err(_) => (args_beside_stated(checker, obligation)? else { return Ok(None) }),
+        Err(_) => (args_beside_stated(checker, obligation)? else { return None }),
     }
     let program = &mut *checker.names.program
     let bound = program.defs.predicates[obligation.bound]
     if is_effect(program, bound.trait_ref.def) && obligation.callee != bound.trait_ref.def {
-        return Ok(None)
+        return None
     }
     let asked = asked_by(program, bound, args, .InForce(checker.names.scope.env))?
-    Ok((!program.types.args_facts(asked.trait_ref.args).holds_error).then(|| asked))
+    return (!program.types.args_facts(asked.trait_ref.args).holds_error).then(|| asked)
 }
 
 /// The arguments of the call of `obligation`, where each that is an error is one that a bound of the
@@ -604,9 +596,7 @@ fn args_beside_stated(
             .Ty(ty) => .Ty(resolved(checker, ty)?),
             .Value(value) => {
                 let values = &checker.names.program.types.values
-                Arg.Value(checker.body.infer.resolve_value(values, value) catch _ {
-                    return Ok(None)
-                })
+                Arg.Value(checker.body.infer.resolve_value(values, value) catch _ { return None })
             },
         })?
     }
@@ -623,10 +613,10 @@ fn args_beside_stated(
     }
     for nth in 0..args.len() {
         if args[nth] == .Ty(checker.error) && !is_stated[nth] {
-            return Ok(None)
+            return None
         }
     }
-    Ok(Some(checker.names.program.types.args.intern(&args)?))
+    return Some(checker.names.program.types.args.intern(&args)?)
 }
 
 /// Takes what the bounds of `def` state, called with the arguments `args`, for what is not known yet of
@@ -640,7 +630,7 @@ local fn infer_stated(
     node: NodeId,
 ) -> Result<bool, OutOfMemory> {
     if !checker.names.program.traits.has_stated {
-        return Ok(false)
+        return false
     }
     mut is_told = false
     let env = checker.names.scope.env
@@ -670,7 +660,7 @@ local fn infer_stated(
             at += 1
         }
     }
-    Ok(is_told)
+    return is_told
 }
 
 /// What is wrong with the bound `obligation` where the type has the trait, and an associated type of it
@@ -680,17 +670,17 @@ fn states_other(
     obligation: Obligation,
 ) -> Result<Option<Unmet>, OutOfMemory> {
     if checker.names.program.defs.predicates[obligation.bound].stated == NO_STATED {
-        return Ok(None)
+        return None
     }
-    let asked = goal_of(checker, obligation)? else { return Ok(None) }
+    let asked = goal_of(checker, obligation)? else { return None }
     let env = checker.names.scope.env
     let is_open = checker.names.program.types.args_facts(asked.trait_ref.args).holds_infer
     if !is_open && or_unmet(solve(checker.names.program, asked.trait_ref, env))? is Err(_) {
-        return Ok(None)
+        return None
     }
-    let other = differs(checker, asked)? else { return Ok(None) }
+    let other = differs(checker, asked)? else { return None }
     let why = UnmetWhy.States(other)
-    Ok(Some(Unmet(goal: asked.trait_ref, chain: Vec.new(checker.heap), why:)))
+    return Some(Unmet(goal: asked.trait_ref, chain: Vec.new(checker.heap), why:))
 }
 
 /// Whether a bound of a call is the one a trait's function has by its trait, which the goal names.
@@ -714,7 +704,6 @@ local fn bound_unmet(
     )
     let at = checker.names.at(obligation.node)
     conformance.unmet(&mut checker.names, unmet.move(), at, bound_at)?.drop()
-    Ok(())
 }
 
 /// The first associated type that `dyn_ty` states and `ty`, which is hidden behind it, has as another type.
@@ -724,12 +713,12 @@ local fn hides_other(
     dyn_ty: DynTy,
 ) -> Result<Option<StatedPair>, OutOfMemory> {
     if dyn_ty.stated == NO_ITEMS {
-        return Ok(None)
+        return None
     }
     let program = &mut *checker.names.program
     let stated = stated_by_dyn(program, dyn_ty)?
     let trait_ref = dyn_trait_ref(program, ty, dyn_ty)?
-    differs(checker, StatedBound(trait_ref:, stated:))
+    return differs(checker, StatedBound(trait_ref:, stated:))?
 }
 
 /// The first type that `asked` states as another than it is. What is not known yet of either becomes what
@@ -740,10 +729,10 @@ fn differs(checker: &mut Checker, asked: StatedBound) -> Result<Option<StatedPai
         if unify(checker, found, stated, .Bind)? == .Other {
             let found = resolved(checker, found)?
             let stated = resolved(checker, stated)?
-            return Ok(Some(StatedPair(item:, found:, stated:)))
+            return Some(StatedPair(item:, found:, stated:))
         }
     }
-    Ok(None)
+    return None
 }
 
 /// Whether the trait `def` has a function `name`.

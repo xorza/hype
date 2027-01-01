@@ -38,16 +38,14 @@ local unsafe fn find(options: ScreenOptions, last: Option<Device>) -> Result<Dev
                 (woken: isize.from(pipe.from), wakes: isize.from(pipe.to))
             },
         }
-        Ok(
-            Device(
-                input: isize.from(input),
-                output:,
-                woken:,
-                wakes:,
-                before:,
-                at_size: action_of(SIGWINCH),
-                is_full: options.is_full,
-            ),
+        return Device(
+            input: isize.from(input),
+            output:,
+            woken:,
+            wakes:,
+            before:,
+            at_size: action_of(SIGWINCH),
+            is_full: options.is_full,
         )
     }
 }
@@ -59,7 +57,7 @@ unsafe fn first(streams: &[i32]) -> Option<i32> {
             return Some(*stream)
         }
     }
-    None
+    return None
 }
 
 local unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result<(), IoError> {
@@ -67,7 +65,6 @@ local unsafe fn change(device: &Device, resized: extern fn(i32)) -> Result<(), I
         terminal.set_mode(i32.wrapping_from(device.input), &terminal.raw_mode(&device.before))?
         set_handler(SIGWINCH, resized)
     }
-    Ok(())
 }
 
 /// A program that a shell holds in the background may change its terminal too: the system would stop it for that.

@@ -52,7 +52,7 @@ impl<A: Alloc> Tls12State<A> {
         m: Message<A>,
     ) -> Result<(), Error> {
         if self is .ExpectTraffic(traffic) {
-            return traffic.handle(common, m.move())
+            return traffic.handle(common, m.move())?
         }
         *self = match replace(self, .Failed) {
             .ExpectCertificate(state) => state.move().handle(config, common, m.move())?,
@@ -65,11 +65,11 @@ impl<A: Alloc> Tls12State<A> {
             .ExpectFinished(state) => state.move().handle_finished(config, common, &m)?,
             .ExpectTraffic(_) | .Failed => unreachable(),
         }
-        return Ok(())
+        return
     }
 
     pub fn traffic(self: &mut Self) -> Option<&mut Traffic> {
-        match self {
+        return match self {
             .ExpectTraffic(traffic) => Some(traffic),
             _ => None,
         }
@@ -139,7 +139,7 @@ pub fn handle_client_hello<A: Alloc>{Clock, Random}(
             randoms,
             suite,
             session.move(),
-        )
+        )?
     }
 
     // Now we have chosen a ciphersuite, we can make kx decisions.
@@ -194,9 +194,9 @@ pub fn handle_client_hello<A: Alloc>{Clock, Random}(
         send_ticket:,
     )
     if config.client_auth is Some(_) {
-        Ok(.ExpectCertificate(ExpectCertificate(hs: hs.move())))
+        return .ExpectCertificate(ExpectCertificate(hs: hs.move()))
     } else {
-        Ok(.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
+        return .ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None))
     }
 }
 
@@ -252,15 +252,13 @@ fn start_resumption<A: Alloc>(
     common.peer_certificates = client_cert_chain.move()
     common.handshake_kind = Some(.Resumed)
     emit_ccs_and_finished(common, &mut transcript, &secrets)?
-    Ok(
-        .ExpectCcs(
-            Ending(
-                transcript: transcript.move(),
-                secrets: secrets.move(),
-                sni: None,
-                resuming: true,
-                send_ticket: false,
-            ),
+    return .ExpectCcs(
+        Ending(
+            transcript: transcript.move(),
+            secrets: secrets.move(),
+            sni: None,
+            resuming: true,
+            send_ticket: false,
         ),
     )
 }
@@ -290,16 +288,14 @@ fn server_hello<A: Alloc>(
     if client_hello.extensions.extended_master_secret_request is Some(_) {
         extensions.extended_master_secret_ack = Some(())
     }
-    Ok(
-        .ServerHello(
-            ServerHelloPayload(
-                legacy_version: .Tls12,
-                random:,
-                session_id:,
-                cipher_suite: suite.suite(),
-                compression_method: .Null,
-                extensions: extensions.move(),
-            ),
+    return .ServerHello(
+        ServerHelloPayload(
+            legacy_version: .Tls12,
+            random:,
+            session_id:,
+            cipher_suite: suite.suite(),
+            compression_method: .Null,
+            extensions: extensions.move(),
         ),
     )
 }
@@ -328,7 +324,7 @@ fn emit_server_kx<A: Alloc>{Random}(
     )
     let skx = Payload(bytes: skx.get_encoding(common.alloc)?)
     flight.add(transcript, &.ServerKeyExchange(skx.move()))?
-    Ok(kx.move())
+    return kx.move()
 }
 
 fn emit_certificate_req<A: Alloc>(
@@ -342,7 +338,7 @@ fn emit_certificate_req<A: Alloc>(
         sigschemes: Vec.from_slice(common.alloc, &SUPPORTED_VERIFY_SCHEMES)?,
         canames: client_auth.authorities.root_hint_subjects(common.alloc)?,
     )
-    flight.add(transcript, &.CertificateRequest(request.move()))
+    flight.add(transcript, &.CertificateRequest(request.move()))?
 }
 
 // --- Process client's Certificate for client auth ---
@@ -372,12 +368,12 @@ impl<A: Alloc> ExpectCertificate<A> {
                 fail common.send_fatal_alert(.CertificateRequired, .NoCertificatesPresented)
             }
             hs.transcript.take_messages().drop()
-            return Ok(.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None)))
+            return .ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: None))
         }
         client_auth.authorities.verify_client(common.alloc, &cert_chain, Clock.time()) catch error {
             fail common.send_cert_verify_error_alert(Error.from(error))
         }
-        Ok(.ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: Some(cert_chain.move()))))
+        return .ExpectClientKx(ExpectClientKx(hs: hs.move(), client_cert: Some(cert_chain.move())))
     }
 }
 
@@ -424,13 +420,11 @@ impl<A: Alloc> ExpectClientKx<A> {
             resuming: false,
             send_ticket:,
         )
-        match client_cert.move() {
-            Some(client_cert) => Ok(
-                .ExpectCertificateVerify(
-                    ExpectCertificateVerify(ending: ending.move(), client_cert: client_cert.move()),
-                ),
+        return match client_cert.move() {
+            Some(client_cert) => .ExpectCertificateVerify(
+                ExpectCertificateVerify(ending: ending.move(), client_cert: client_cert.move()),
             ),
-            None => Ok(.ExpectCcs(ending.move())),
+            None => .ExpectCcs(ending.move()),
         }
     }
 }
@@ -460,7 +454,7 @@ impl<A: Alloc> ExpectCertificateVerify<A> {
         }
         common.peer_certificates = Some(client_cert.move())
         ending.transcript.add(encoded)?
-        Ok(.ExpectCcs(ending.move()))
+        return .ExpectCcs(ending.move())
     }
 }
 
@@ -490,7 +484,7 @@ impl<A: Alloc> Ending<A> {
             emit_ccs_and_finished(common, &mut ending.transcript, &ending.secrets)?
         }
         common.start_traffic()
-        Ok(.ExpectTraffic(.Tls12(ending.secrets.move())))
+        return .ExpectTraffic(.Tls12(ending.secrets.move()))
     }
 
     fn emit_ticket{Clock, Random}(
@@ -515,6 +509,6 @@ impl<A: Alloc> Ending<A> {
             lifetime_hint: TICKET_LIFETIME_S,
             ticket: PayloadU16.new(ticket.move()),
         )
-        emit(common, &mut self.transcript, &.NewSessionTicket(payload.move()))
+        emit(common, &mut self.transcript, &.NewSessionTicket(payload.move()))?
     }
 }

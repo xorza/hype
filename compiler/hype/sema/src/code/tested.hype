@@ -59,30 +59,27 @@ export struct Tested {
 /// The `match` at `node`. `None` where it is another, has a guard, or tests what ends at another time where an `if` does.
 export fn two_arms(code: &Code, node: NodeId) -> Result<Option<TwoArms>, OutOfMemory> {
     let hir = &code.body.hir
-    let (scrutinees:, arms:) =
-        match hir.tables.exprs[(one_at(code, node) else { return Ok(None) })] {
-            .Match(scrutinees:, arms:) => (
-                scrutinees: hir.tables.lists.get(scrutinees),
-                arms: items_of(&hir.tables.arms, arms),
-            ),
-            _ => return Ok(None),
-        }
-    if scrutinees.len() != 1 || arms.len() != 2 || !ends_alike(code, scrutinees[0])? {
-        return Ok(None)
+    let (scrutinees:, arms:) = match hir.tables.exprs[(one_at(code, node) else { return None })] {
+        .Match(scrutinees:, arms:) =>
+            (scrutinees: hir.tables.lists.get(scrutinees), arms: items_of(&hir.tables.arms, arms)),
+        _ => return None,
     }
-    let first = tested_arm(code, arms[0]) else { return Ok(None) }
-    let second = tested_arm(code, arms[1]) else { return Ok(None) }
-    Ok(Some(TwoArms(fallible: fallible(code, scrutinees[0]), first:, second:)))
+    if scrutinees.len() != 1 || arms.len() != 2 || !ends_alike(code, scrutinees[0])? {
+        return None
+    }
+    let first = tested_arm(code, arms[0]) else { return None }
+    let second = tested_arm(code, arms[1]) else { return None }
+    return Some(TwoArms(fallible: fallible(code, scrutinees[0]), first:, second:))
 }
 
 /// The `is` at `node`. `None` where what it tests ends at another time where a `match` does.
 export fn tested(code: &Code, node: NodeId) -> Result<Option<Tested>, OutOfMemory> {
-    match code.body.hir.tables.exprs[(one_at(code, node) else { return Ok(None) })] {
+    return match code.body.hir.tables.exprs[(one_at(code, node) else { return None })] {
         .Is(scrutinee:, pat:, ..) if ends_alike(code, scrutinee)? => {
             let other = other_variant(code, scrutinee, test(code, pat).matched)
-            Ok(Some(Tested(fallible: fallible(code, scrutinee), other:)))
+            Some(Tested(fallible: fallible(code, scrutinee), other:))
         },
-        _ => Ok(None),
+        _ => None,
     }
 }
 
@@ -92,7 +89,7 @@ export fn gives_away(code: &Code, node: NodeId) -> Option<bool> {
     let arm = hir.tables.arms
         .iter()
         .find(|arm| arm.node == node && hir.tables.nodes[arm.value] == node)?
-    Some(hir.tables.exprs[arm.value] is .Move(_))
+    return Some(hir.tables.exprs[arm.value] is .Move(_))
 }
 
 /// What becomes of the names that a condition binds where that is written in another form.
@@ -112,11 +109,11 @@ export fn guards_alike(code: &Code, node: NodeId, bound: Binding) -> Result<bool
         if hir.tables.exprs[expr] is .Is(scrutinee:, pat:, ..) {
             let is_lost = bound == .Lost && test(code, pat).binds
             if ends_there(code, scrutinee)? || is_lost {
-                return Ok(false)
+                return false
             }
         }
     }
-    Ok(is_checked)
+    return is_checked
 }
 
 /// The one expression that is made of what is written at `node`, and of no part of it.
@@ -131,21 +128,19 @@ fn one_at(code: &Code, node: NodeId) -> Option<ExprId> {
             found = Some(expr)
         }
     }
-    found
+    return found
 }
 
 /// Whether something acts as it ends once what `scrutinee` is has been tested, which an `is` and a `match` have at two times.
 fn ends_there(code: &Code, scrutinee: ExprId) -> Result<bool, OutOfMemory> {
     let hir = &code.body.hir
-    Ok(
-        !is_place(hir, scrutinee) && acts_at_end(code.program, hir.tables.tys[scrutinee])? ||
-            code.lends_ended(scrutinee)?,
-    )
+    return !is_place(hir, scrutinee) && acts_at_end(code.program, hir.tables.tys[scrutinee])? ||
+        code.lends_ended(scrutinee)?
 }
 
 /// Whether it makes no difference which of the two forms tests it.
 fn ends_alike(code: &Code, scrutinee: ExprId) -> Result<bool, OutOfMemory> {
-    Ok(!ends_there(code, scrutinee)? && !code.refers_to_made(scrutinee)?)
+    return !ends_there(code, scrutinee)? && !code.refers_to_made(scrutinee)?
 }
 
 /// The variant that a value of an enum with two is of where `matched` does not match it.
@@ -159,12 +154,12 @@ fn other_variant(code: &Code, scrutinee: ExprId, matched: Matched) -> Option<Var
     let .Adt(def:, ..) = program.types[ty] else { return None }
     let is_open = program.adts.non_exhaustive.contains(&def) && !code.is_of_package(def)
     let variants = variants_of(program, ty)
-    (variants.len() == 2 && !is_open).then(|| variants[1 - nth])
+    return (variants.len() == 2 && !is_open).then(|| variants[1 - nth])
 }
 
 fn fallible(code: &Code, scrutinee: ExprId) -> Option<Fallible> {
     let program = code.program
-    match program.types[code.body.hir.tables.tys[scrutinee]] {
+    return match program.types[code.body.hir.tables.tys[scrutinee]] {
         .Adt(def:, ..) => match program.lang.item_of(def) {
             Some(.OptionTy) => Some(.OptionTy),
             Some(.ResultTy) => Some(.ResultTy),
@@ -190,7 +185,7 @@ fn tested_arm(code: &Code, arm: Arm) -> Option<TestedArm> {
         _, _ => false,
     }
     let gives_nothing = code.program.types[hir.tables.tys[value]] == .NeverTy
-    Some(TestedArm(test: test(code, pat), gives_bound:, gives_nothing:))
+    return Some(TestedArm(test: test(code, pat), gives_bound:, gives_nothing:))
 }
 
 fn test(code: &Code, pat: PatId) -> Test {

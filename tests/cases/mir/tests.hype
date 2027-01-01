@@ -7,7 +7,7 @@ test "first" fn() { }
 
 test "second" fn() { }
 
-fn whole() -> Result<(), i64> { Ok(()) }
+fn whole() -> Result<(), i64> { }
 
 // Its status is 1 where the error leaves it, and else 0.
 test "states no result" fn() {

@@ -25,7 +25,7 @@ impl HighBits {
             return None
         }
         let from = u64.from(end.trailing_zeros())
-        Some(HighBits(from:, is_none: test.cond is .Below | .BelowEq))
+        return Some(HighBits(from:, is_none: test.cond is .Below | .BelowEq))
     }
 }
 

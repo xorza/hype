@@ -49,12 +49,12 @@ impl Show for PanicLine {
 impl RunPlace {
     /// What a line of a panic here starts with, `path:line:col: panic: `.
     pub fn panicked(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
-        String.from(heap, "${self}: panic: ")
+        return String.from(heap, "${self}: panic: ")?
     }
 
     /// What a line of an error that leaves a test here starts with, `path:line:col: error: `.
     pub fn failed(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
-        String.from(heap, "${self}: error: ")
+        return String.from(heap, "${self}: error: ")?
     }
 }
 

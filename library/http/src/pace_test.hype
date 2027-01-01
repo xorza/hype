@@ -45,9 +45,9 @@ fn met{Random, Tasks}(
             let url = Url.parse(heap, address) catch why { panic("${why}") }
             let done = job{Web}(&client, &url).await()
             client.move().close()
-            done
-        }).await()
-    })
+            done?
+        }).await()?
+    })?
 }
 
 /// Sends a body of `count` pieces of 100 bytes, `per_s` of them each second, unless the server ends it before.
@@ -140,10 +140,10 @@ fn{Random, Tasks}(heap: Heap) {
                                 return None
                             }
                             left -= 1
-                            Some(())
+                            return Some(())
                         },
                         async |_| { send_slowly(heap, client, url, *per_s, 30).await() },
-                    ).await()
+                    ).await()?
                 },
             )?
             let expected = if *is_two { *by_two } else { *by_one }
@@ -195,7 +195,6 @@ test "an answer has to be taken at the least rate" fn{Random, Tasks}(heap: Heap)
                         break
                     }
                 }
-                Ok(())
             },
         )?
         let (count:, time:) = (ended.lock(|ended| *ended) else { panic("it was written") })
@@ -224,7 +223,6 @@ test "what one body brought is no time for the next" fn{Random, Tasks}(heap: Hea
             async |client, url| {
                 send_slowly(heap, client, url, 1000, 1000).await()
                 send_slowly(heap, client, url, 1, 30).await()
-                Ok(())
             },
         )?
         read.lock(|read| assert(read.as_slice() == &[Ok(100_000_usize), Err(LATE)]))
@@ -241,7 +239,6 @@ fn{Random, Tasks}(heap: Heap) {
                 let result = pace.wait(0, async || {
                     count += 1
                     Tasks.sleep(Duration.from_s(8)).await()?
-                    Ok(())
                 }).await()
                 assert(result == Ok(()))
             },
@@ -261,7 +258,6 @@ fn{Random, Tasks}(heap: Heap) {
         }).await()
         assert(result == Err(LATE))
         assert(count == 1)
-        Ok(())
     })?
 }
 
@@ -297,7 +293,6 @@ test "a body that another handler holds up is waited for" fn{Random, Tasks}(heap
                 },
             ).await()
                 .drop()
-            Ok(())
         },
     )?
     assert(read.lock(|read| *read) == LONG + 3000)

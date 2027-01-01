@@ -26,12 +26,12 @@ impl UnOp {
     /// The operator on an integer of the type `ty`, as its 64 bits. `-` panics on the one
     /// number whose negative the type does not hold, the smallest.
     export fn eval_int(self: Self, ty: IntType, operand: u64) -> Result<u64, PanicKind> {
-        match self {
-            .Neg => Ok(int.bits(ty, int.value(ty, operand).negated()) else { fail .Overflow }),
-            .Not => Ok(int.extend(ty, !operand)),
-            .CountOnes => Ok(u64.from(operand.count_ones())),
-            .LeadingZeros => Ok(u64.from(operand.leading_zeros()) - (64 - ty.bits())),
-            .TrailingZeros => Ok(min(u64.from(operand.trailing_zeros()), ty.bits())),
+        return match self {
+            .Neg => int.bits(ty, int.value(ty, operand).negated()) else { fail .Overflow },
+            .Not => int.extend(ty, !operand),
+            .CountOnes => u64.from(operand.count_ones()),
+            .LeadingZeros => u64.from(operand.leading_zeros()) - (64 - ty.bits()),
+            .TrailingZeros => min(u64.from(operand.trailing_zeros()), ty.bits()),
             .Sqrt | .Floor | .Ceil | .Trunc => panic("${self} takes no integer"),
         }
     }

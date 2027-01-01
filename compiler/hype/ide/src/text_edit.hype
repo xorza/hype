@@ -18,13 +18,13 @@ export fn format(
     text: &Str,
 ) -> Result<Option<TextEdit>, OutOfMemory> {
     let formatted = format_tree.format(heap, name, ast, text)?
-    difference(heap, text, &formatted)
+    return difference(heap, text, &formatted)?
 }
 
 /// The lines of `old` that `new` has others for. `None` where they are the same.
 pub fn difference(heap: Heap, old: &Str, new: &Str) -> Result<Option<TextEdit>, OutOfMemory> {
     if old == new {
-        return Ok(None)
+        return None
     }
     let a = old.as_bytes()
     let b = new.as_bytes()
@@ -49,13 +49,8 @@ pub fn difference(heap: Heap, old: &Str, new: &Str) -> Result<Option<TextEdit>, 
         }
     }
     let end = old.len() - kept
-    Ok(
-        Some(
-            TextEdit(
-                at: Span.new(start, end),
-                text: String.from(heap, &new[start..new.len() - kept])?,
-            ),
-        ),
+    return Some(
+        TextEdit(at: Span.new(start, end), text: String.from(heap, &new[start..new.len() - kept])?),
     )
 }
 

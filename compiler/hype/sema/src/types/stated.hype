@@ -23,7 +23,7 @@ pub fn asked_by(
     let Bound(trait_ref: TraitRef(def:, args: own), stated: Stated(items:, tys:), ..) = bound
     let trait_ref = TraitRef(def:, args: subst_args(program, own, args, bounds)?)
     let tys = if items == NO_ITEMS { tys } else { subst_tys(program, tys, args, bounds)? }
-    Ok(StatedBound(trait_ref:, stated: Stated(items:, tys:)))
+    return StatedBound(trait_ref:, stated: Stated(items:, tys:))
 }
 
 /// The bound `bound` of an associated type, its `Self`, with the arguments `args` of its trait put in,
@@ -35,7 +35,7 @@ pub fn asked_of(
     ty: TyId,
 ) -> Result<StatedBound, OutOfMemory> {
     let StatedBound(trait_ref:, stated:) = asked_by(program, bound, args, .Open)?
-    Ok(StatedBound(trait_ref: with_self(program, trait_ref, ty)?, stated:))
+    return StatedBound(trait_ref: with_self(program, trait_ref, ty)?, stated:)
 }
 
 /// The associated types `items`, in their order, and the type stated for each.
@@ -44,7 +44,7 @@ pub fn stated_types(
     items: ItemsId,
     tys: &[TyId],
 ) -> Result<Stated, OutOfMemory> {
-    Ok(Stated(items:, tys: program.types.lists.intern(tys)?))
+    return Stated(items:, tys: program.types.lists.intern(tys)?)
 }
 
 /// What `dyn_ty` states.
@@ -57,7 +57,7 @@ pub fn stated_by_dyn(program: &mut Program, dyn_ty: DynTy) -> Result<Stated, Out
             .Value(_) => panic("an associated type is a type"),
         })?
     }
-    stated_types(program, dyn_ty.stated, &tys)
+    return stated_types(program, dyn_ty.stated, &tys)?
 }
 
 /// Each type that `asked` states, with what the type that it asks its trait of has, where the bounds
@@ -70,7 +70,7 @@ pub fn stated_pairs(
     mut pairs = Vec<StatedPair>.new(program.heap)
     let StatedBound(trait_ref:, stated: Stated(items:, tys:)) = asked
     if items == NO_ITEMS {
-        return Ok(pairs.move())
+        return pairs.move()
     }
     for held in with_supertraits(program, Vec.from(program.heap, [trait_ref])?)? {
         for nth in 0..program.types.items[items].len() {
@@ -81,7 +81,7 @@ pub fn stated_pairs(
             }
         }
     }
-    Ok(pairs.move())
+    return pairs.move()
 }
 
 /// The first associated type that `asked` states as another type than it is. One that is an error is
@@ -95,10 +95,10 @@ pub fn stated_other(
         let holds_error = program.types.facts(pair.found).holds_error ||
             program.types.facts(pair.stated).holds_error
         if pair.found != pair.stated && !holds_error {
-            return Ok(Some(pair))
+            return Some(pair)
         }
     }
-    Ok(None)
+    return None
 }
 
 /// What the bounds `env` state `assoc` as, or its own trait's, where it is one of an associated type.
@@ -108,7 +108,7 @@ pub fn stated_in(
     env: &Run,
 ) -> Result<Option<TyId>, OutOfMemory> {
     if !program.traits.has_stated {
-        return Ok(None)
+        return None
     }
     mut held = Vec<StatedBound>.new(program.heap)
     for bound in &program.defs.predicates[env.start()..env.end()] {
@@ -123,7 +123,7 @@ pub fn stated_in(
             held.push(asked_by(program, program.defs.predicates[nth], of.args, .Open)?)?
         }
     }
-    stated_of(program, held.move(), assoc)
+    return stated_of(program, held.move(), assoc)?
 }
 
 /// What `held`, or the bounds of a trait of theirs, state `assoc` as.
@@ -133,7 +133,7 @@ pub fn stated_of(
     assoc: AssocTy,
 ) -> Result<Option<TyId>, OutOfMemory> {
     if !program.traits.has_stated {
-        return Ok(None)
+        return None
     }
     let .Trait(trait_def) = program.defs[assoc.item].parent else {
         panic("an associated type is a trait's")
@@ -145,13 +145,13 @@ pub fn stated_of(
         if program.types.items[items].position(&assoc.item) is Some(at) {
             let of = Vec.from(program.heap, [trait_ref])?
             if with_supertraits(program, of.move())?.contains(&goal) {
-                return Ok(Some(program.types.lists[tys][at]))
+                return Some(program.types.lists[tys][at])
             }
         }
         push_built_on(program, &mut held, nth)?
         nth += 1
     }
-    Ok(None)
+    return None
 }
 
 /// Pushes to `held` what the trait of its entry at `nth` is built on, with what it states, but for
@@ -171,5 +171,4 @@ pub fn push_built_on(
             }
         }
     }
-    Ok(())
 }

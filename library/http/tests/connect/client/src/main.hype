@@ -81,7 +81,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(
     heap: Heap,
 ) -> Result<u8, OutOfMemory> {
     let line = Line.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
-        return stop.tell{Out, Terminal}(heap)
+        return stop.tell{Out, Terminal}(heap)?
     }
     mut trust = Trust.of(Authorities.new(heap))
     if &line.trusted is Some(trusted) {
@@ -132,7 +132,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(
                 return None
             }
             left -= 1
-            Some(())
+            return Some(())
         },
         async |_| {
             ask(heap, &client, asked).await() catch error {
@@ -141,7 +141,7 @@ async fn main{Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal}(
             }
         },
     ).await()?
-    Ok(if has_failed.load() { 1 } else { 0 })
+    return if has_failed.load() { 1 } else { 0 }
 }
 
 async fn ask{Clock, Net, Out, Random, Tasks}(
@@ -160,7 +160,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
         ).await()?
         let told = tell(heap, answer.status, &answer.body, asked.turn).await()
         answer.move().close{Net}()
-        return told
+        return told?
     }
     let exchange = client.start{Clock, Net, Random, Tasks}(
         asked.method,
@@ -174,7 +174,7 @@ async fn ask{Clock, Net, Out, Random, Tasks}(
         async || tell_answer(heap, client, &exchange, asked).await(),
     ).await()
     both.left?
-    both.right
+    both.right?
 }
 
 async fn write_all{Clock, Net, Random, Tasks}(
@@ -187,7 +187,7 @@ async fn write_all{Clock, Net, Random, Tasks}(
         exchange.write{Clock, Net, Random, Tasks}(&left[..count]).await()?
         left = &left[count..]
     }
-    exchange.finish{Clock, Net, Tasks}().await()
+    exchange.finish{Clock, Net, Tasks}().await()?
 }
 
 async fn tell_answer{Clock, Net, Out, Random, Tasks}(
@@ -198,7 +198,7 @@ async fn tell_answer{Clock, Net, Out, Random, Tasks}(
 ) -> Result<(), HttpError> {
     let head = exchange.answer{Clock, Net, Random, Tasks}().await()?
     let beside = asked.beside else {
-        return tell(heap, head.status, exchange.body(), asked.turn).await()
+        return tell(heap, head.status, exchange.body(), asked.turn).await()?
     }
     let answer = client.get{Clock, Net, Random, Tasks}(beside).await()?
     let told = tell(heap, answer.status, &answer.body, asked.turn).await()
@@ -215,7 +215,6 @@ async fn tell_answer{Clock, Net, Out, Random, Tasks}(
     }
     let trailers = exchange.body().trailers(heap).await()?
     print_answer(head.status, came.move(), &trailers, asked.turn)
-    Ok(())
 }
 
 /// Prints an answer once all of it has come.
@@ -228,7 +227,6 @@ async fn tell{Clock, Net, Out, Random, Tasks}(
     let came = body.read_all{Clock, Net, Random, Tasks}(heap, BODY_MAX).await()?
     let trailers = body.trailers(heap).await()?
     print_answer(status, came.move(), &trailers, turn)
-    Ok(())
 }
 
 fn print_answer{Out}(status: Status, came: Vec<u8>, trailers: &Headers, turn: &Mutex<()>) {

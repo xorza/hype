@@ -110,47 +110,49 @@ main.named(shape: &Shape) -> bool
           Variant Empty: Shape
       Binding shape: &Shape
 main.shown_apart(heap: Heap, a: &Shape, b: &Shape) -> Result<Option<String<Heap>>, OutOfMemory>
-  Block: Result<Option<String<Heap>>, OutOfMemory>
-    value: Variant Ok: Result<Option<String<Heap>>, OutOfMemory>
-      value: If: Option<String<Heap>>
+  Block: Never
+    value: Return: Never
+      If: Result<Option<String<Heap>>, OutOfMemory>
         cond: Call Eq.eq<&Shape>: bool
           Ref: &&Shape
             Binding a: &Shape
           Ref: &&Shape
             Binding b: &Shape
-        then: Block: Option<String<Heap>>
-          value: Variant None: Option<String<Heap>>
-        else: Block: Option<String<Heap>>
-          value: Variant Some: Option<String<Heap>>
-            value: Match: String<Heap>
-              Arm: String<Heap>
-                Variant Ok: Result<String<Heap>, OutOfMemory>
-                  value: Binding ?: String<Heap>
-                Move: String<Heap>
-                  Binding ?: String<Heap>
-              Arm: Never
-                Variant Err: Result<String<Heap>, OutOfMemory>
-                  error: Binding ?#1: OutOfMemory
-                Return: Never
-                  Variant Err: Result<Option<String<Heap>>, OutOfMemory>
+        then: Block: Result<Option<String<Heap>>, OutOfMemory>
+          value: Variant Ok: Result<Option<String<Heap>>, OutOfMemory>
+            value: Variant None: Option<String<Heap>>
+        else: Block: Result<Option<String<Heap>>, OutOfMemory>
+          value: Variant Ok: Result<Option<String<Heap>>, OutOfMemory>
+            value: Variant Some: Option<String<Heap>>
+              value: Match: String<Heap>
+                Arm: String<Heap>
+                  Variant Ok: Result<String<Heap>, OutOfMemory>
+                    value: Binding ?: String<Heap>
+                  Move: String<Heap>
+                    Binding ?: String<Heap>
+                Arm: Never
+                  Variant Err: Result<String<Heap>, OutOfMemory>
                     error: Binding ?#1: OutOfMemory
-              Call String.from<Heap, Fmt>: Result<String<Heap>, OutOfMemory>
-                Binding heap: Heap
-                Struct: Fmt
-                  pieces: Unsize: &[Piece]
-                    Ref: &Array<Piece, 3>
-                      Array: Array<Piece, 3>
-                        Variant Value: Piece
-                          value: Unsize: &dyn Show
-                            Ref: &&Shape
-                              Binding a: &Shape
-                        Variant Text: Piece
-                          value: Literal " and ": &Str
-                          width: Literal 0: usize
-                        Variant Value: Piece
-                          value: Unsize: &dyn Show
-                            Ref: &&Shape
-                              Binding b: &Shape
+                  Return: Never
+                    Variant Err: Result<Option<String<Heap>>, OutOfMemory>
+                      error: Binding ?#1: OutOfMemory
+                Call String.from<Heap, Fmt>: Result<String<Heap>, OutOfMemory>
+                  Binding heap: Heap
+                  Struct: Fmt
+                    pieces: Unsize: &[Piece]
+                      Ref: &Array<Piece, 3>
+                        Array: Array<Piece, 3>
+                          Variant Value: Piece
+                            value: Unsize: &dyn Show
+                              Ref: &&Shape
+                                Binding a: &Shape
+                          Variant Text: Piece
+                            value: Literal " and ": &Str
+                            width: Literal 0: usize
+                          Variant Value: Piece
+                            value: Unsize: &dyn Show
+                              Ref: &&Shape
+                                Binding b: &Shape
 main.sides(size: Size) -> i32
   Block: i32
     Let: Size

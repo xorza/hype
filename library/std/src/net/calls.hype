@@ -45,10 +45,8 @@ comptime KEEP: KeepOptions = match target.os {
 /// Has a listener take a port the last one of the program has connections at that are not forgotten yet.
 /// Windows lets it without being asked, where this would let two programs have one port at once.
 local unsafe fn reuse_port(socket: usize) -> Result<(), Failure> {
-    comptime if target.os == .Windows {
-        Ok(())
-    } else {
-        unsafe { set_option(socket, SOL_SOCKET, SO_REUSEADDR, 1) }
+    comptime if target.os == .Windows { } else {
+        unsafe { set_option(socket, SOL_SOCKET, SO_REUSEADDR, 1)? }
     }
 }
 
@@ -57,46 +55,44 @@ local unsafe fn reuse_port(socket: usize) -> Result<(), Failure> {
 /// error for each server that is started again.
 local unsafe fn have_alone(socket: usize) -> Result<(), Failure> {
     comptime if target.os == .Windows {
-        unsafe { set_option(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1) }
-    } else {
-        Ok(())
-    }
+        unsafe { set_option(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1)? }
+    } else { }
 }
 
 /// Has a listener at IPv6 addresses take what comes to the IPv4 ones too.
 local unsafe fn take_both_kinds(socket: usize) -> Result<(), Failure> {
-    unsafe { set_option(socket, IPPROTO_IPV6, IPV6_V6ONLY, 0) }
+    unsafe { set_option(socket, IPPROTO_IPV6, IPV6_V6ONLY, 0)? }
 }
 
 /// Has a small write go at once, and not wait for more to go with it.
 local unsafe fn write_at_once(socket: usize) -> Result<(), Failure> {
-    unsafe { set_option(socket, IPPROTO_TCP, TCP_NODELAY, 1) }
+    unsafe { set_option(socket, IPPROTO_TCP, TCP_NODELAY, 1)? }
 }
 
 /// Has a connection ask whether the other end is there after `keep`, or never.
 local unsafe fn keep_alive(socket: usize, keep: Option<KeepAlive>) -> Result<(), Failure> {
     unsafe {
-        let keep = keep else { return set_option(socket, SOL_SOCKET, SO_KEEPALIVE, 0) }
+        let keep = keep else { return set_option(socket, SOL_SOCKET, SO_KEEPALIVE, 0)? }
         let Times(idle_s:, interval_s:, count:) = Times.of(keep)
         set_option(socket, IPPROTO_TCP, KEEP.idle, idle_s)?
         set_option(socket, IPPROTO_TCP, KEEP.interval, interval_s)?
         set_option(socket, IPPROTO_TCP, KEEP.count, count)?
-        set_option(socket, SOL_SOCKET, SO_KEEPALIVE, 1)
+        set_option(socket, SOL_SOCKET, SO_KEEPALIVE, 1)?
     }
 }
 
 /// Lets a message go to every machine of a network, by its address for that.
 local unsafe fn reach_all(socket: usize) -> Result<(), Failure> {
-    unsafe { set_option(socket, SOL_SOCKET, SO_BROADCAST, 1) }
+    unsafe { set_option(socket, SOL_SOCKET, SO_BROADCAST, 1)? }
 }
 
 /// A program this one starts does not get the socket.
 local unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux.new_socket(family, kind),
-            .Macos => macos.new_socket(family, kind),
-            .Windows => windows.new_socket(family, kind),
+            .Linux => linux.new_socket(family, kind)?,
+            .Macos => macos.new_socket(family, kind)?,
+            .Windows => windows.new_socket(family, kind)?,
         }
     }
 }
@@ -107,26 +103,24 @@ local unsafe fn stream_options(socket: usize) -> Result<Array<i32, 5>, Failure> 
     unsafe {
         let is_at_once = option_of(socket, IPPROTO_TCP, TCP_NODELAY)?
         let is_kept = option_of(socket, SOL_SOCKET, SO_KEEPALIVE)?
-        Ok(
-            [
-                // A system may tell of one that is on by another number than 1.
-                if is_at_once != 0 { 1 } else { 0 },
-                if is_kept != 0 { 1 } else { 0 },
-                option_of(socket, IPPROTO_TCP, KEEP.idle)?,
-                option_of(socket, IPPROTO_TCP, KEEP.interval)?,
-                option_of(socket, IPPROTO_TCP, KEEP.count)?,
-            ],
-        )
+        return [
+            // A system may tell of one that is on by another number than 1.
+            if is_at_once != 0 { 1 } else { 0 },
+            if is_kept != 0 { 1 } else { 0 },
+            option_of(socket, IPPROTO_TCP, KEEP.idle)?,
+            option_of(socket, IPPROTO_TCP, KEEP.interval)?,
+            option_of(socket, IPPROTO_TCP, KEEP.count)?,
+        ]
     }
 }
 
 @when(test)
 unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failure> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux.option_of(socket, level, option),
-            .Macos => macos.option_of(socket, level, option),
-            .Windows => windows.option_of(socket, level, option),
+            .Linux => linux.option_of(socket, level, option)?,
+            .Macos => macos.option_of(socket, level, option)?,
+            .Windows => windows.option_of(socket, level, option)?,
         }
     }
 }
@@ -134,9 +128,9 @@ unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failu
 unsafe fn set_option(socket: usize, level: i32, option: i32, value: i32) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.set_option(socket, level, option, value),
-            .Macos => macos.set_option(socket, level, option, value),
-            .Windows => windows.set_option(socket, level, option, value),
+            .Linux => linux.set_option(socket, level, option, value)?,
+            .Macos => macos.set_option(socket, level, option, value)?,
+            .Windows => windows.set_option(socket, level, option, value)?,
         }
     }
 }
@@ -144,9 +138,9 @@ unsafe fn set_option(socket: usize, level: i32, option: i32, value: i32) -> Resu
 local unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.bind_socket(socket, to),
-            .Macos => macos.bind_socket(socket, to),
-            .Windows => windows.bind_socket(socket, to),
+            .Linux => linux.bind_socket(socket, to)?,
+            .Macos => macos.bind_socket(socket, to)?,
+            .Windows => windows.bind_socket(socket, to)?,
         }
     }
 }
@@ -154,9 +148,9 @@ local unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Fa
 local unsafe fn listen_at(socket: usize, family: Family, waiting_max: i32) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.listen_at(socket, waiting_max),
-            .Macos => macos.listen_at(socket, waiting_max),
-            .Windows => windows.listen_at(socket, family, waiting_max),
+            .Linux => linux.listen_at(socket, waiting_max)?,
+            .Macos => macos.listen_at(socket, waiting_max)?,
+            .Windows => windows.listen_at(socket, family, waiting_max)?,
         }
     }
 }
@@ -164,9 +158,9 @@ local unsafe fn listen_at(socket: usize, family: Family, waiting_max: i32) -> Re
 local unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.local_address(socket, into),
-            .Macos => macos.local_address(socket, into),
-            .Windows => windows.local_address(socket, into),
+            .Linux => linux.local_address(socket, into)?,
+            .Macos => macos.local_address(socket, into)?,
+            .Windows => windows.local_address(socket, into)?,
         }
     }
 }
@@ -174,9 +168,9 @@ local unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<()
 local unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.peer_address(socket, into),
-            .Macos => macos.peer_address(socket, into),
-            .Windows => windows.peer_address(socket, into),
+            .Linux => linux.peer_address(socket, into)?,
+            .Macos => macos.peer_address(socket, into)?,
+            .Windows => windows.peer_address(socket, into)?,
         }
     }
 }
@@ -185,9 +179,9 @@ local unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(),
 local unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.end_writes(socket),
-            .Macos => macos.end_writes(socket),
-            .Windows => windows.end_writes(socket),
+            .Linux => linux.end_writes(socket)?,
+            .Macos => macos.end_writes(socket)?,
+            .Windows => windows.end_writes(socket)?,
         }
     }
 }
@@ -204,16 +198,16 @@ local unsafe fn close_socket(socket: usize) {
 
 /// The next connection, and who made it. What `set_stream` sets it has from its listener.
 local unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux.accept_from(socket, from),
+            .Linux => linux.accept_from(socket, from)?,
             .Macos => {
                 let accepted = macos.accept_from(socket, from)?
                 // But for this. One over a path has no such time.
                 set_option(accepted, IPPROTO_TCP, KEEP.idle, Times.of(USUAL).idle_s).drop()
-                Ok(accepted)
+                accepted
             },
-            .Windows => windows.accept_from(socket, from),
+            .Windows => windows.accept_from(socket, from)?,
         }
     }
 }
@@ -222,9 +216,9 @@ local unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usiz
 local unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.connect_to(socket, to),
-            .Macos => macos.connect_to(socket, to),
-            .Windows => windows.connect_to(socket, to),
+            .Linux => linux.connect_to(socket, to)?,
+            .Macos => macos.connect_to(socket, to)?,
+            .Windows => windows.connect_to(socket, to)?,
         }
     }
 }
@@ -233,20 +227,20 @@ local unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Fai
 local unsafe fn error_of(socket: usize) -> Result<(), Failure> {
     unsafe {
         comptime match target.os {
-            .Linux => linux.error_of(socket),
-            .Macos => macos.error_of(socket),
-            .Windows => windows.error_of(socket),
+            .Linux => linux.error_of(socket)?,
+            .Macos => macos.error_of(socket)?,
+            .Windows => windows.error_of(socket)?,
         }
     }
 }
 
 local unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
     let into = piece(into)
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux.read_from(socket, into),
-            .Macos => macos.read_from(socket, into),
-            .Windows => windows.read_from(socket, into),
+            .Linux => linux.read_from(socket, into)?,
+            .Macos => macos.read_from(socket, into)?,
+            .Windows => windows.read_from(socket, into)?,
         }
     }
 }
@@ -254,11 +248,11 @@ local unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failu
 /// Writes some of the bytes, and gives how many. It waits for nothing.
 local unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
     let bytes = &bytes[..min(bytes.len(), PIECE_MAX)]
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux.write_to(socket, bytes),
-            .Macos => macos.write_to(socket, bytes),
-            .Windows => windows.write_to(socket, bytes),
+            .Linux => linux.write_to(socket, bytes)?,
+            .Macos => macos.write_to(socket, bytes)?,
+            .Windows => windows.write_to(socket, bytes)?,
         }
     }
 }
@@ -270,11 +264,11 @@ local unsafe fn receive_from(
     from: &mut RawAddress,
 ) -> Result<Message, Failure> {
     let into = piece(into)
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux.receive_from(socket, into, from),
-            .Macos => macos.receive_from(socket, into, from),
-            .Windows => windows.receive_from(socket, into, from),
+            .Linux => linux.receive_from(socket, into, from)?,
+            .Macos => macos.receive_from(socket, into, from)?,
+            .Windows => windows.receive_from(socket, into, from)?,
         }
     }
 }
@@ -284,11 +278,11 @@ local unsafe fn send_to(
     bytes: &[u8],
     to: &mut RawAddress,
 ) -> Result<usize, Failure> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux.send_to(socket, bytes, to),
-            .Macos => macos.send_to(socket, bytes, to),
-            .Windows => windows.send_to(socket, bytes, to),
+            .Linux => linux.send_to(socket, bytes, to)?,
+            .Macos => macos.send_to(socket, bytes, to)?,
+            .Windows => windows.send_to(socket, bytes, to)?,
         }
     }
 }

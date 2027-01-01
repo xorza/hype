@@ -131,7 +131,7 @@ impl MovePaths {
         for left in &open {
             paths.paths[left.path].end = end
         }
-        Ok(paths.move())
+        return paths.move()
     }
 
     local fn len(self: &Self) -> usize {
@@ -151,11 +151,11 @@ impl MovePaths {
             effects_at(mir, at, &mut effects)?
             for effect_def in &effects {
                 if *effect_def is .Move(..) | .Drop(..) | .Deinit(..) {
-                    return Ok(true)
+                    return true
                 }
             }
         }
-        Ok(false)
+        return false
     }
 
     /// The path of a local.
@@ -171,11 +171,11 @@ impl MovePaths {
     /// The path of a part of a path, where some statement moves or takes apart the part or a
     /// part of it.
     local fn field(self: &Self, path: MovePathId, step: Projection) -> Option<MovePathId> {
-        self.fields.get(&Part(of: path, step:)).map(|found| *found)
+        return self.fields.get(&Part(of: path, step:)).map(|found| *found)
     }
 
     local fn parent(self: &Self, path: MovePathId) -> Option<MovePathId> {
-        self.paths[path].parent
+        return self.paths[path].parent
     }
 
     /// A path and every path inside it.
@@ -225,15 +225,15 @@ local fn effects_at(mir: &Mir, at: Point, effects: &mut Vec<Effect>) -> Result<(
             .Drop(place:, ..) => add(mir, .Drop(place), effects)?,
             .Goto(..) | .Return => { },
         }
-        return Ok(())
+        return
     }
     let (place:, value:) = match mir.statements(at.block)[at.statement] {
         .Assign(place:, value:) => (place:, value:),
         .Deinit(place) => {
             add(mir, .Deinit(place), effects)?
-            return Ok(())
+            return
         },
-        .StorageLive(..) | .StorageDead(..) => return Ok(()),
+        .StorageLive(..) | .StorageDead(..) => return,
     }
     for operand in mir.value_operands(value) {
         add_read(mir, operand, effects)?
@@ -243,7 +243,7 @@ local fn effects_at(mir: &Mir, at: Point, effects: &mut Vec<Effect>) -> Result<(
         let is_owned = value is .Own(..) && !mir.is_behind(asked)
         add(mir, if is_owned { Effect.Move(asked) } else { Effect.Read(asked) }, effects)?
     }
-    add(mir, .Write(place), effects)
+    add(mir, .Write(place), effects)?
 }
 
 /// The order of two places: a local's are together, and a place stands before what is inside it.
@@ -286,7 +286,7 @@ fn add(mir: &Mir, effect_def: Effect, effects: &mut Vec<Effect>) -> Result<(), O
     for local in mir.index_locals(place) {
         effects.push(.Read(Place.whole(local)))?
     }
-    effects.push(effect_def)
+    effects.push(effect_def)?
 }
 
 /// Adds what reading an operand does.
@@ -296,5 +296,4 @@ fn add_read(mir: &Mir, operand: Operand, effects: &mut Vec<Effect>) -> Result<()
         .Move(place) => add(mir, .Move(place), effects)?,
         .Const(..) => { },
     }
-    Ok(())
 }

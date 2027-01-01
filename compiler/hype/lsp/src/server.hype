@@ -117,19 +117,19 @@ impl Server {
 
     /// The texts of the open files that lie on the disk, by the URIs of their paths.
     export fn texts(self: &Self) -> Result<Map<String, String>, OutOfMemory> {
-        self.documents.texts()
+        return self.documents.texts()?
     }
 
     /// What is to be done next, where no message waits. What is said on the way is appended to `out`.
     export fn work(self: &mut Self, out: &mut String) -> Result<Option<Work>, OutOfMemory> {
         let heap = self.heap
         if self.documents.next_closed() is Some(path) {
-            return Ok(Some(.Text(String.from(heap, path)?)))
+            return Some(.Text(String.from(heap, path)?))
         }
         for (key: name, value: document) in self.documents.iter() {
             if &document.place is .Asked(path) {
                 let name = String.from(heap, name.as_str())?
-                return Ok(Some(.Place(name: name.move(), path: String.from(heap, path.as_str())?)))
+                return Some(.Place(name: name.move(), path: String.from(heap, path.as_str())?))
             }
         }
         // Each knows the texts of all.
@@ -137,27 +137,25 @@ impl Server {
             if &document.place is .Known(path:, home: .Unasked, ..) {
                 let name = String.from(heap, name.as_str())?
                 let path = String.from(heap, path.as_str())?
-                return Ok(Some(.House(name: name.move(), path: path.move())))
+                return Some(.House(name: name.move(), path: path.move()))
             }
         }
         // An editor waits for it, and the program after it takes its trees.
         let trial = self.trial(out)?
         if trial is Some(_) {
-            return Ok(trial.move())
+            return trial.move()
         }
         if self.workspaces.to_read()? is Some((folder:, before:)) {
-            return Ok(
-                Some(
-                    .Read(
-                        folder: folder.move(),
-                        before: before.move(),
-                        texts: self.texts()?,
-                        reason: .Check,
-                    ),
+            return Some(
+                .Read(
+                    folder: folder.move(),
+                    before: before.move(),
+                    texts: self.texts()?,
+                    reason: .Check,
                 ),
             )
         }
-        Ok(self.workspaces.is_to_check().then(|| Work.Check))
+        return self.workspaces.is_to_check().then(|| Work.Check)
     }
 
     /// The program that the first question takes which has one of its own. What needs none is answered.
@@ -178,7 +176,7 @@ impl Server {
                 },
             }
         }
-        Ok(trial.move())
+        return trial.move()
     }
 
     fn completion_trial(
@@ -199,32 +197,26 @@ impl Server {
             } else {
                 answer_null(heap, &id, out)?
             }
-            return Ok(None)
+            return None
         }
         let asked = AskedText.new(heap, document.source.text(), at)?
-        match document.uri(), document.folder(), asked.move() {
+        return match document.uri(), document.folder(), asked.move() {
             Some(uri), Some(folder), Some(asked) if document.kind == .Module => {
                 mut texts = self.documents.texts()?
                 let text = String.from(heap, asked.text.as_str())?
                 texts.insert(String.from(heap, uri)?, text.move())?
-                Ok(
-                    Some(
-                        .Read(
-                            folder: String.from(heap, folder)?,
-                            before: self.workspaces.lend(folder),
-                            texts: texts.move(),
-                            reason: .Completion(
-                                id: id.move(),
-                                name: name.move(),
-                                asked: asked.move(),
-                            ),
-                        ),
+                Some(
+                    .Read(
+                        folder: String.from(heap, folder)?,
+                        before: self.workspaces.lend(folder),
+                        texts: texts.move(),
+                        reason: .Completion(id: id.move(), name: name.move(), asked: asked.move()),
                     ),
                 )
             },
             _, _, _ => {
                 answer_null(heap, &id, out)?
-                Ok(None)
+                None
             },
         }
     }
@@ -243,11 +235,11 @@ impl Server {
         let checked = match self.workspaces.checked(document, reach)? {
             .Waits => {
                 self.queue.put_back(Question(id: id.move(), asked: .Changes(changes.move())))?
-                return Ok(None)
+                return None
             },
             .Alone => {
                 self.refuse(&id, "the file is in no package that can be read", out)?
-                return Ok(None)
+                return None
             },
             .Checked(checked) => checked,
         }
@@ -257,7 +249,7 @@ impl Server {
                 Ok(picked) => picked.move(),
                 Err(why) => {
                     self.not_done(&id, why.move(), out)?
-                    return Ok(None)
+                    return None
                 },
             }
         let Checked(program:, folder:, ..) = checked
@@ -270,20 +262,18 @@ impl Server {
             }
         }
         let folder = String.from(heap, folder)?
-        Ok(
-            Some(
-                .Read(
-                    before: self.workspaces.lend(&folder),
-                    folder: folder.move(),
-                    texts: texts.move(),
-                    reason: .Trial(
-                        Trying(
-                            id: id.move(),
-                            changes: changes.move(),
-                            trial: trial.move(),
-                            answer: answer.move(),
-                            file_count:,
-                        ),
+        return Some(
+            .Read(
+                before: self.workspaces.lend(&folder),
+                folder: folder.move(),
+                texts: texts.move(),
+                reason: .Trial(
+                    Trying(
+                        id: id.move(),
+                        changes: changes.move(),
+                        trial: trial.move(),
+                        answer: answer.move(),
+                        file_count:,
                     ),
                 ),
             ),
@@ -298,14 +288,13 @@ impl Server {
         out: &mut String,
     ) -> Result<(), OutOfMemory> {
         let heap = self.heap
-        let document = self.documents.get_mut(name) else { return Ok(()) }
+        let document = self.documents.get_mut(name) else { return }
         if path.move() is Some(path) {
             document.place_at(uri.of_path(heap, &path)?, path.move())
         } else {
             document.miss()
             self.take_home(name, out)?
         }
-        Ok(())
     }
 
     /// Takes what a document is checked with, or that there is nothing.
@@ -315,16 +304,16 @@ impl Server {
         homed: Option<Homed>,
         out: &mut String,
     ) -> Result<(), OutOfMemory> {
-        let document = self.documents.get_mut(name) else { return Ok(()) }
+        let document = self.documents.get_mut(name) else { return }
         document.house(homed.move())
-        self.take_home(name, out)
+        self.take_home(name, out)?
     }
 
     /// Goes on with a document of which it is known now what it is checked in.
     fn take_home(self: &mut Self, name: &Str, out: &mut String) -> Result<(), OutOfMemory> {
         self.hold_programs()?
         self.tell_alone(name, out)?
-        self.settle(out)
+        self.settle(out)?
     }
 
     /// Takes the text on the disk of the file at `path`, which is closed, or that there is none.
@@ -340,7 +329,7 @@ impl Server {
                 self.ask_again()
             }
         }
-        self.settle(out)
+        self.settle(out)?
     }
 
     /// Has the programs read again that have another text for a document that is new. One that says what is read
@@ -355,7 +344,6 @@ impl Server {
                 self.ask_again()
             }
         }
-        Ok(())
     }
 
     /// Takes the program of a folder, read for `reason`, or why there is none.
@@ -369,15 +357,15 @@ impl Server {
         match reason.move() {
             .Check => { },
             .Completion(id:, name:, asked:) =>
-                return self.complete(folder, &id, &name, &asked, given.move(), out),
+                return self.complete(folder, &id, &name, &asked, given.move(), out)?,
             .Trial(trying) => {
                 let program = given.move() catch _ {
-                    return self.refuse(&trying.id, FILES_CHANGED, out)
+                    return self.refuse(&trying.id, FILES_CHANGED, out)?
                 }
                 if program.sources.files().len() != trying.file_count {
-                    return self.outdated(folder, program.move(), trying.move(), out)
+                    return self.outdated(folder, program.move(), trying.move(), out)?
                 }
-                return self.finish_trial(folder, &trying, program.move(), out)
+                return self.finish_trial(folder, &trying, program.move(), out)?
             },
         }
         mut listener = Listener(
@@ -387,7 +375,7 @@ impl Server {
             out:,
         )
         self.workspaces.read(folder, given.move(), &mut listener)?
-        self.answer_questions(out)
+        self.answer_questions(out)?
     }
 
     /// Answers what may be written, from the program whose text is `asked`'s.
@@ -400,7 +388,7 @@ impl Server {
         given: Result<Program, Report>,
         out: &mut String,
     ) -> Result<(), OutOfMemory> {
-        mut program = given.move() catch _ { return answer_null(self.heap, id, out) }
+        mut program = given.move() catch _ { return answer_null(self.heap, id, out)? }
         let document = self.documents.of_question(name)
         if completion_in(&mut program, document, asked)? is Some(completion) {
             let list = completion_list(self.heap, &document.source, &completion, self.client)?
@@ -409,7 +397,6 @@ impl Server {
             answer_null(self.heap, id, out)?
         }
         self.workspaces.take_back(folder, program.move())
-        Ok(())
     }
 
     /// Takes back the program of a folder, whose files are others on the disk now: what is tried waits for them to be read
@@ -424,10 +411,10 @@ impl Server {
         Trying(let id:, mut changes:, ..) = trying.move()
         self.workspaces.take_back(folder, program.move())
         if changes.outdated_count == OUTDATED_COUNT_MAX {
-            return self.refuse(&id, FILES_CHANGED, out)
+            return self.refuse(&id, FILES_CHANGED, out)?
         }
         changes.outdated_count += 1
-        self.queue.put_back(Question(id: id.move(), asked: .Changes(changes.move())))
+        self.queue.put_back(Question(id: id.move(), asked: .Changes(changes.move())))?
     }
 
     /// Says the answer, where the program that has the changes is what it is to be.
@@ -444,7 +431,6 @@ impl Server {
             out.append(trying.answer.as_str())?
         }
         self.workspaces.take_back(folder, program.move())
-        Ok(())
     }
 
     /// Goes on with the check until there is something to tell, which is to be sent before the next step,
@@ -462,10 +448,10 @@ impl Server {
         )
         let whole = self.workspaces.check(&mut listener, pause)?
         self.answer_questions(out)?
-        let whole = whole else { return Ok(None) }
+        let whole = whole else { return None }
         self.ask_to_draw(out)?
         // A question may have it go on.
-        Ok(self.workspaces.whole(whole))
+        return self.workspaces.whole(whole)
     }
 
     /// Has the editor ask for the colors and the hints again: what it has may be from before a change of another
@@ -481,13 +467,12 @@ impl Server {
                 ask(self.heap, self.ask_count, *method, nothing, out)?
             }
         }
-        Ok(())
     }
 
     /// Has the programs be those of the open files, and answers what waited for that.
     fn settle(self: &mut Self, out: &mut String) -> Result<(), OutOfMemory> {
         self.follow(out)?
-        self.answer_questions(out)
+        self.answer_questions(out)?
     }
 
     /// Has the programs be those of the open files, once the folder of each is known.
@@ -501,12 +486,11 @@ impl Server {
             )
             self.workspaces.follow(&mut listener)?
         }
-        Ok(())
     }
 
     /// Tells the errors of a document that is in no program.
     fn tell_alone(self: &mut Self, name: &Str, out: &mut String) -> Result<(), OutOfMemory> {
-        let document = self.documents.get(name) else { return Ok(()) }
+        let document = self.documents.get(name) else { return }
         if document.is_alone() {
             mut listener = Listener(
                 documents: &self.documents,
@@ -516,7 +500,6 @@ impl Server {
             )
             listener.tell_syntax(self.heap, name, document, None)?
         }
-        Ok(())
     }
 
     /// Has everything read again, as files changed that say what is read.
@@ -535,11 +518,11 @@ impl Server {
         let heap = self.heap
         let message = Str.from_bytes(message) else {
             fail_request(heap, &.Null, .NoJson, out)?
-            return Ok(.Message)
+            return .Message
         }
         let head = Head.read(heap, message) catch failure {
             fail_request(heap, &.Null, failure, out)?
-            return Ok(.Message)
+            return .Message
         }
         let is_answer = head.is_answer()
         let Head(id:, method:, ..) = head.move()
@@ -549,15 +532,15 @@ impl Server {
                 if !is_answer {
                     fail_request(heap, &id, .BadRequest, out)?
                 }
-                return Ok(.Message)
+                return .Message
             },
         }
         if !(id is .Null) {
             self.request(id.move(), method, message, out)?
-            return Ok(.Message)
+            return .Message
         }
         if method == "exit" {
-            return Ok(.Exit(if self.stage == .Ended { 0 } else { 1 }))
+            return .Exit(if self.stage == .Ended { 0 } else { 1 })
         }
         if self.stage == .Started {
             if method == "initialized" && self.client.tells_files {
@@ -566,7 +549,7 @@ impl Server {
             // One that is not well formed has nobody to tell.
             self.notice(method, message, out)?.drop()
         }
-        Ok(Next.Message)
+        return Next.Message
     }
 
     fn request(
@@ -584,18 +567,17 @@ impl Server {
             .Ended => Some(.BadRequest),
         }
         if wrong is Some(failure) {
-            return fail_request(heap, &id, failure, out)
+            return fail_request(heap, &id, failure, out)?
         }
         let asked = Asked.of_method(heap, method, message) catch failure {
-            return fail_request(heap, &id, failure, out)
+            return fail_request(heap, &id, failure, out)?
         }
         if asked.move() is Some(asked) {
-            return self.ask(Question(id: id.move(), asked: asked.move()), out)
+            return self.ask(Question(id: id.move(), asked: asked.move()), out)?
         }
         if self.serve(&id, method, message, out) is Err(failure) {
             fail_request(heap, &id, failure, out)?
         }
-        Ok(())
     }
 
     /// Does what a request that asks nothing of a program is for.
@@ -624,25 +606,24 @@ impl Server {
             "textDocument/foldingRange" => answer_folds(heap, id, self.document(message)?, out)?,
             _ => fail .UnknownMethod,
         }
-        Ok(())
     }
 
     /// Answers a question, or keeps it until it can be.
     fn ask(self: &mut Self, question: Question, out: &mut String) -> Result<(), OutOfMemory> {
         let wrong = self.wrong(&question.asked)
         if wrong is Some(failure) {
-            return fail_request(self.heap, &question.id, failure, out)
+            return fail_request(self.heap, &question.id, failure, out)?
         }
         if self.queue.push(question.move()) is Err(NotKept(question:, why:)) {
-            return fail_request(self.heap, &question.id, why, out)
+            return fail_request(self.heap, &question.id, why, out)?
         }
-        self.answer_questions(out)
+        self.answer_questions(out)?
     }
 
     /// Why a question is not taken.
     fn wrong(self: &Self, asked: &Asked) -> Option<Failure> {
         let document = self.documents.get(asked.name()?) else { return Some(.BadParams) }
-        match asked {
+        return match asked {
             .Changes(AskedChanges(picked: .Action(version:, ..), ..)) =>
                 (*version != document.version).then(|| Failure.Changed),
             _ => None,
@@ -661,7 +642,6 @@ impl Server {
                 self.queue.put_back(question.move())?
             }
         }
-        Ok(())
     }
 
     /// Whether what the program of the document `name` answers has its answer now.
@@ -674,12 +654,12 @@ impl Server {
     ) -> Result<bool, OutOfMemory> {
         // The answer may lead to any file.
         if !self.documents.is_settled() {
-            return Ok(false)
+            return false
         }
         let document = self.documents.of_question(name)
         let reach = what.reach(&document.source, self.client.encoding)
         match self.workspaces.checked(document, reach)? {
-            .Waits => return Ok(false),
+            .Waits => return false,
             .Alone => answer_null(self.heap, id, out)?,
             .Checked(checked) => {
                 let encoding = self.client.encoding
@@ -689,7 +669,7 @@ impl Server {
                 }
             },
         }
-        Ok(true)
+        return true
     }
 
     /// Whether what the workspaces declare is known, and said.
@@ -700,12 +680,12 @@ impl Server {
         out: &mut String,
     ) -> Result<bool, OutOfMemory> {
         if !self.documents.is_settled() {
-            return Ok(false)
+            return false
         }
-        let programs = self.workspaces.programs()? else { return Ok(false) }
+        let programs = self.workspaces.programs()? else { return false }
         let encoding = self.client.encoding
         answer_symbols(self.heap, id, query, &programs, &self.documents, encoding, out)?
-        Ok(true)
+        return true
     }
 
     /// Ends the questions of a document whose text is another now: their places were in the one before.
@@ -713,7 +693,6 @@ impl Server {
         for question in self.queue.end_of(name)? {
             fail_request(self.heap, &question.id, .Changed, out)?
         }
-        Ok(())
     }
 
     /// Ends the request `id` where it waits still. One that has its answer says nothing.
@@ -721,25 +700,24 @@ impl Server {
         if self.queue.cancel(id) is Some(_) {
             fail_request(self.heap, id, .Cancelled, out)?
         }
-        Ok(())
     }
 
     /// Answers a request that a program gave no answer to.
     fn not_done(self: &Self, id: &Json, why: NoEdit, out: &mut String) -> Result<(), OutOfMemory> {
         match why.move() {
-            .Refused(why) => self.refuse(id, &why, out),
-            .OutOfMemory => fail_request(self.heap, id, .OutOfMemory, out),
+            .Refused(why) => self.refuse(id, &why, out)?,
+            .OutOfMemory => fail_request(self.heap, id, .OutOfMemory, out)?,
         }
     }
 
     /// Says to a person why what they ask for is not done.
     fn refuse(self: &Self, id: &Json, why: &Str, out: &mut String) -> Result<(), OutOfMemory> {
-        refuse(self.heap, id, REQUEST_FAILED, why, out)
+        refuse(self.heap, id, REQUEST_FAILED, why, out)?
     }
 
     /// Asks the editor to tell of the files that change on the disk, which it does only where it is asked.
     fn ask_for_files(self: &Self, out: &mut String) -> Result<(), OutOfMemory> {
-        ask(self.heap, "files", "client/registerCapability", Some(FILE_WATCH), out)
+        ask(self.heap, "files", "client/registerCapability", Some(FILE_WATCH), out)?
     }
 
     /// Takes a message that asks for no answer; one that is not known says nothing to the server.
@@ -752,32 +730,32 @@ impl Server {
         let heap = self.heap
         match method {
             "workspace/didChangeWatchedFiles" => {
-                let FilesChanged(changes:) = (noticed(heap, message)? else { return Ok(None) })
+                let FilesChanged(changes:) = (noticed(heap, message)? else { return None })
                 if changes.iter().any(|change| self.is_news(change)) {
                     self.ask_again()
                 }
             },
             "$/cancelRequest" => {
-                let Cancelled(id:) = (noticed(heap, message)? else { return Ok(None) })
+                let Cancelled(id:) = (noticed(heap, message)? else { return None })
                 self.cancel(&id, out)?
             },
             "textDocument/didOpen" => {
-                let Opened(text_document:) = (noticed(heap, message)? else { return Ok(None) })
+                let Opened(text_document:) = (noticed(heap, message)? else { return None })
                 let OpenedText(uri:, version:, text:) = text_document.move()
                 let name = uri.as_str()
-                let document = Document.new(heap, name, version, &text)? else { return Ok(None) }
+                let document = Document.new(heap, name, version, &text)? else { return None }
                 self.documents.insert(name, document.move())?
                 self.end_questions(name, out)?
                 self.tell_alone(name, out)?
             },
             "textDocument/didChange" => {
                 let Changed(text_document:, content_changes:) = (noticed(heap, message)? else {
-                    return Ok(None)
+                    return None
                 })
                 let name = text_document.uri.as_str()
                 // Each is the whole text, so the last is what counts.
-                let text = (content_changes.last() else { return Ok(None) }).text.as_str()
-                (self.documents.change(name, text_document.version, text)? else { return Ok(None) })
+                let text = (content_changes.last() else { return None }).text.as_str()
+                (self.documents.change(name, text_document.version, text)? else { return None })
                 self.end_questions(name, out)?
                 self.hold_programs()?
                 self.tell_alone(name, out)?
@@ -785,8 +763,8 @@ impl Server {
             // The text is known, but what is new on the disk may say what is read, and an editor tells only of the
             // folders it has open.
             "textDocument/didSave" => {
-                let OfDocument(text_document:) = (noticed(heap, message)? else { return Ok(None) })
-                let document = self.documents.get(&text_document.uri) else { return Ok(None) }
+                let OfDocument(text_document:) = (noticed(heap, message)? else { return None })
+                let document = self.documents.get(&text_document.uri) else { return None }
                 let is_known = self.client.tells_files &&
                     !(document.kind is .Manifest(_)) &&
                     self.workspaces.may_hold(document)?
@@ -795,9 +773,9 @@ impl Server {
                 }
             },
             "textDocument/didClose" => {
-                let OfDocument(text_document:) = (noticed(heap, message)? else { return Ok(None) })
+                let OfDocument(text_document:) = (noticed(heap, message)? else { return None })
                 let name = text_document.uri.as_str()
-                (self.documents.close(name)? else { return Ok(None) })
+                (self.documents.close(name)? else { return None })
                 self.told.take_back(name, out)?
                 self.end_questions(name, out)?
                 self.hold_programs()?
@@ -805,7 +783,7 @@ impl Server {
             },
             _ => { },
         }
-        Ok(Some(()))
+        return Some(())
     }
 
     /// Whether a change of a file on the disk is of more than the text of an open one, whose text is the
@@ -817,8 +795,8 @@ impl Server {
     /// The open file that a request names.
     fn document(self: &Self, message: &Str) -> Result<&Document, Failure> {
         let OfDocument(text_document:) = params(self.heap, message)?
-        match self.documents.get(&text_document.uri) {
-            Some(document) => Ok(document),
+        return match self.documents.get(&text_document.uri) {
+            Some(document) => document,
             None => fail .BadParams,
         }
     }
@@ -826,10 +804,10 @@ impl Server {
 
 /// The parameters of a message that asks for no answer.
 fn noticed<T: Decode>(heap: Heap, message: &Str) -> Result<Option<T>, OutOfMemory> {
-    match params<T>(heap, message) {
-        Ok(params) => Ok(Some(params.move())),
+    return match params<T>(heap, message) {
+        Ok(params) => Some(params.move()),
         Err(.OutOfMemory) => fail OutOfMemory(),
-        Err(_) => Ok(None),
+        Err(_) => None,
     }
 }
 
@@ -839,9 +817,9 @@ fn completion_in(
     document: &Document,
     asked: &AskedText,
 ) -> Result<Option<Completion>, OutOfMemory> {
-    let file = file_at(program, (document.uri() else { return Ok(None) }))? else { return Ok(None) }
+    let file = file_at(program, (document.uri() else { return None }))? else { return None }
     program.complete_at(CURSOR_NAME)?
     read_program(program, RUN)?
     check_cursor(program, file, asked.word.start())?
-    completion(program, file, asked, document.source.text())
+    return completion(program, file, asked, document.source.text())?
 }

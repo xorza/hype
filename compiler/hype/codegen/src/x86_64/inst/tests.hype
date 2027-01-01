@@ -30,7 +30,6 @@ fn encodes(heap: Heap, inst: Inst, text: &Str, bytes: &Str) -> Result<(), OutOfM
     let written = Str.from_bytes(&written) else { panic("a digit is a character") }
     let written = String.from(heap, "${text}: ${written}")?
     assert(written.as_str() == String.from(heap, "${text}: ${bytes}")?.as_str())
-    Ok(())
 }
 
 fn mov_imm(rd: Reg, imm: u64) -> Inst {

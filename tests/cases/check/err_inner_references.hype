@@ -34,7 +34,7 @@ fn around() -> i64 {
 struct Refs<T> { of: T }
 impl<T> Iterator for Refs<T> {
     type Item = i32
-    fn next(self: &mut Self) -> Option<i32> { None }
+    fn next(self: &mut Self) -> Option<i32> { return None }
 }
 struct Last<I: Iterator> { kept: &i64, last: Option<&I.Item>, of: I }
 fn keep(s: &mut Last<Refs<&i64>>) { s.kept = s.of.of }

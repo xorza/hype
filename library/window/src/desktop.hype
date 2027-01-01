@@ -22,7 +22,7 @@ impl Desktop {
     ) -> Result<R, E> {
         mut windows = Desktop.connect(heap)?
         mut session = Session(windows: &mut *windows)
-        program(&mut session)
+        return program(&mut session)?
     }
 }
 
@@ -34,6 +34,6 @@ impl Desktop for SystemDesktop {
         if !unsafe { is_in_main() } {
             panic("only the task of `main` has windows, on the thread that the program starts on")
         }
-        system.connect(heap)
+        return system.connect(heap)?
     }
 }

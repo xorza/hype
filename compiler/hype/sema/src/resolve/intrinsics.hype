@@ -43,7 +43,7 @@ local fn intrinsic(
         if BodiedIntrinsic.find(name) is Some(bodied) {
             resolver.program.intrinsics.insert_bodied(def, bodied)?
         }
-        return Ok(())
+        return
     }
     let intrinsic = found else {
         let reported = resolver.error(.Lang(.UnknownIntrinsic(at)))?
@@ -62,7 +62,6 @@ local fn intrinsic(
         fail .Reported(reported)
     }
     resolver.program.intrinsics.insert(def, Ok(intrinsic))?
-    Ok(())
 }
 
 /// Whether the library has beside `intrinsic`, declared as its shape says, what no shape states.
@@ -72,16 +71,16 @@ fn has_library(
     self_ty: Option<TyId>,
     signature: Signature,
 ) -> Result<bool, OutOfMemory> {
-    match intrinsic {
-        .TargetOs => is_read_enum(resolver, .Os, signature.ret),
-        .TargetArch => is_read_enum(resolver, .Arch, signature.ret),
+    return match intrinsic {
+        .TargetOs => is_read_enum(resolver, .Os, signature.ret)?,
+        .TargetArch => is_read_enum(resolver, .Arch, signature.ret)?,
         .Filled => {
-            let array = self_ty else { return Ok(false) }
-            is_copy(resolver.program, elem(resolver.program, array), resolver.scope.env)
+            let array = self_ty else { return false }
+            is_copy(resolver.program, elem(resolver.program, array), resolver.scope.env)?
         },
         // What writes the message, and what prints the sides of a comparison.
-        .Panic => Ok(resolver.program.lang.get(.PanicAt) is Some(_)),
-        .Assert => Ok(resolver.program.lang.get(.AssertFailedAt) is Some(_)),
-        _ => Ok(true),
+        .Panic => resolver.program.lang.get(.PanicAt) is Some(_),
+        .Assert => resolver.program.lang.get(.AssertFailedAt) is Some(_),
+        _ => true,
     }
 }

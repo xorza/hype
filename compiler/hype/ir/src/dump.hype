@@ -31,7 +31,6 @@ pub fn dump(
     for block in function.blocks.ids() {
         dump.block(block)?
     }
-    Ok(())
 }
 
 struct Dump { program: &Program, function: &Function, out: &mut String }
@@ -86,12 +85,12 @@ impl Dump {
             },
             .Stop => self.out.append("stop")?,
         }
-        self.out.append('\n')
+        self.out.append('\n')?
     }
 
     /// A variable that has a home: where that is.
     fn variable(self: &mut Self, variable: &Variable) -> Result<(), OutOfMemory> {
-        let home = variable.home else { return Ok(()) }
+        let home = variable.home else { return }
         self.out.append("    ; ")?
         self.variable_name(variable)?
         self.out.append(" in ")?
@@ -106,7 +105,7 @@ impl Dump {
         if !home.is_from_start {
             self.out.append(", where marked")?
         }
-        self.out.append('\n')
+        self.out.append('\n')?
     }
 
     /// The name of a variable, with a `*` where what is told of it is its address.
@@ -126,7 +125,6 @@ impl Dump {
             let name = self.program.name(self.program.instances[variable.instance].def)
             self.out.append(" of ${name}")?
         }
-        Ok(())
     }
 
     fn mark(self: &mut Self, mark: Mark) -> Result<(), OutOfMemory> {
@@ -146,20 +144,19 @@ impl Dump {
             .Address(slot:, offset:) => self.out.append("s${slot.index()} + ${offset}")?,
             .Nowhere => self.out.append("gone")?,
         }
-        self.out.append('\n')
+        self.out.append('\n')?
     }
 
     fn comma(self: &mut Self, nth: usize) -> Result<(), OutOfMemory> {
         if nth > 0 {
             self.out.append(", ")?
         }
-        Ok(())
     }
 
     /// A value where it is given.
     fn typed(self: &mut Self, value: ValueId) -> Result<(), OutOfMemory> {
         let class = self.function.insts[value].class
-        self.out.append("v${value.index()}: ${class.name()}")
+        self.out.append("v${value.index()}: ${class.name()}")?
     }
 
     fn inst(self: &mut Self, id: ValueId) -> Result<(), OutOfMemory> {
@@ -167,7 +164,7 @@ impl Dump {
         let inst = function.insts[id]
         // What a call gives stands before it.
         if inst.op.is_remade() || inst.op is .Given(..) {
-            return Ok(())
+            return
         }
         self.out.append("    ")?
         if inst.op.gives_after() {
@@ -371,17 +368,17 @@ impl Dump {
                 self.out.append(')')?
             },
         }
-        self.out.append('\n')
+        self.out.append('\n')?
     }
 
     fn path(self: &mut Self, instance: InstanceId) -> Result<(), OutOfMemory> {
-        self.out.append("${instance_path(self.program, self.program.instances[instance])}")
+        self.out.append("${instance_path(self.program, self.program.instances[instance])}")?
     }
 
     fn unary(self: &mut Self, name: &Str, value: ValueId) -> Result<(), OutOfMemory> {
         self.out.append("${name}(")?
         self.value(value)?
-        self.out.append(')')
+        self.out.append(')')?
     }
 
     /// The last two operands of an instruction, and the end of them.
@@ -389,7 +386,7 @@ impl Dump {
         self.value(first)?
         self.out.append(", ")?
         self.value(second)?
-        self.out.append(')')
+        self.out.append(')')?
     }
 
     fn three(
@@ -400,7 +397,7 @@ impl Dump {
     ) -> Result<(), OutOfMemory> {
         self.value(first)?
         self.out.append(", ")?
-        self.pair(second, third)
+        self.pair(second, third)?
     }
 
     fn values(self: &mut Self, run: Run) -> Result<(), OutOfMemory> {
@@ -409,13 +406,12 @@ impl Dump {
             self.comma(nth)?
             self.value(values[nth])?
         }
-        Ok(())
     }
 
     fn test(self: &mut Self, test: Test) -> Result<(), OutOfMemory> {
         self.value(test.lhs)?
         self.out.append(" ${test.cond.text()} ")?
-        self.value(test.rhs)
+        self.value(test.rhs)?
     }
 
     fn address(self: &mut Self, address: Address) -> Result<(), OutOfMemory> {
@@ -431,7 +427,6 @@ impl Dump {
         } else if offset > 0 {
             self.out.append(" + ${offset}")?
         }
-        Ok(())
     }
 
     /// A value where it is read.
@@ -451,11 +446,10 @@ impl Dump {
             .Name(name) => self.name(name)?,
             _ => self.out.append("v${id.index()}")?,
         }
-        Ok(())
     }
 
     fn constant(self: &mut Self, value: Value) -> Result<(), OutOfMemory> {
-        self.out.append("${ValueText(value:, texts: &self.program.symbols, is_typed: false)}")
+        self.out.append("${ValueText(value:, texts: &self.program.symbols, is_typed: false)}")?
     }
 
     fn name(self: &mut Self, name: Name) -> Result<(), OutOfMemory> {
@@ -477,6 +471,5 @@ impl Dump {
             .HeapState(..) => self.out.append("heap state")?,
             .StartData => self.out.append("start data")?,
         }
-        Ok(())
     }
 }

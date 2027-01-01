@@ -195,7 +195,7 @@ export fn parse_digits(text: &Str, base: u32) -> Result<u64, ParseError> {
     if text.is_empty() {
         fail .Empty
     }
-    digits_from(text, 0, base)
+    return digits_from(text, 0, base)?
 }
 
 /// The number whose digits start at `start` of `text` and end with it.
@@ -224,7 +224,7 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result<u64, ParseError> {
     if !fits {
         fail .OutOfRange
     }
-    Ok(value)
+    return value
 }
 
 /// The bits of the `f16` nearest to the number that is the whole of `text`, as `parse` reads it.
@@ -234,7 +234,7 @@ export fn parse_f16_bits(text: &Str) -> Result<u16, ParseError> {
     }
     let (is_negative:, start:) = sign_of(text)
     let sign = if is_negative { 1_u16 << 15 } else { 0 }
-    Ok(u16.from(decimal.read(text, start, &decimal.F16)?) | sign)
+    return u16.from(decimal.read(text, start, &decimal.F16)?) | sign
 }
 
 /// Whether a number begins with a `-`, and where it does past its sign.
@@ -251,13 +251,13 @@ fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
     }
     let (is_negative:, start:) = sign_of(text)
     comptime if T.name == "f16" {
-        Ok(f16_of(parse_f16_bits(text)?))
+        return f16_of(parse_f16_bits(text)?)
     } else if T.name == "f32" {
         let sign = if is_negative { 1_u32 << 31 } else { 0 }
-        Ok(float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign))
+        return float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign)
     } else if T.name == "f64" {
         let sign = if is_negative { 1_u64 << 63 } else { 0 }
-        Ok(float.f64_of(decimal.read(text, start, &decimal.F64)? | sign))
+        return float.f64_of(decimal.read(text, start, &decimal.F64)? | sign)
     } else {
         let is_signed = T.checked_from(-1_i64) is Some(_)
         if is_negative && !is_signed {
@@ -265,14 +265,14 @@ fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
         }
         let magnitude = digits_from(text, start, 10)?
         if !is_negative {
-            return Ok(T.checked_from(magnitude) else { fail .OutOfRange })
+            return T.checked_from(magnitude) else { fail .OutOfRange }
         }
         // The smallest `i64` has no positive one of its size.
         if magnitude > 1_u64 << 63 {
             fail .OutOfRange
         }
         let value = i64.wrapping_from(0_u64.wrapping_sub(magnitude))
-        Ok(T.checked_from(value) else { fail .OutOfRange })
+        return T.checked_from(value) else { fail .OutOfRange }
     }
 }
 

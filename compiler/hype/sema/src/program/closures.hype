@@ -32,7 +32,7 @@ pub enum TooLarge {
 /// What gives `kept` where the captures are known not to be too large.
 pub fn or_too_large(kept: Result<(), TooLarge>) -> Result<(), OutOfMemory> {
     match kept {
-        Ok(_) => Ok(()),
+        Ok(_) => { },
         Err(.OutOfMemory) => fail OutOfMemory(),
         Err(.TooLarge) => panic("they were checked, or are few"),
     }
@@ -67,7 +67,7 @@ impl Closures {
         let tuple = if kept is Ok(_) { tuple } else { types.intern(.Error)? }
         self.captures.insert(def, tuple)?
         self.effects.insert(def, effects.move())?
-        kept
+        kept?
     }
 
     /// Keeps the captures of the closure type `ty`, once those of each closure in them are. Where they are
@@ -85,7 +85,6 @@ impl Closures {
         if is_too_large {
             fail .TooLarge
         }
-        Ok(())
     }
 
     /// How many types `arg` is written with, those that the closures in it captured among them:
@@ -94,7 +93,7 @@ impl Closures {
         let facts = types.arg_facts(arg)
         let ty = match arg {
             .Ty(ty) if facts.holds_closure => ty,
-            _ => return Ok(facts.node_count),
+            _ => return facts.node_count,
         }
         // Nothing is known yet of one whose body is being checked.
         mut count = 1 +
@@ -105,10 +104,10 @@ impl Closures {
         types
             .any_part(ty, |part| {
                 count += self.node_count(types, part)?
-                Ok(count > NODES_MAX)
+                return count > NODES_MAX
             })?
             .drop()
-        Ok(count)
+        return count
     }
 
     /// Whether the captures of the closure type `ty` were found too large.
@@ -131,6 +130,6 @@ impl Closures {
 
     /// The captures of the closure type `ty`, where they are found yet.
     pub fn tuple(self: &Self, ty: TyId) -> Option<TyId> {
-        self.tuples.get(&ty).map(|captured| captured.tuple)
+        return self.tuples.get(&ty).map(|captured| captured.tuple)
     }
 }

@@ -121,7 +121,7 @@ fn conditional(
     }
     let size = asm.code.here()
     if !asm.finish()? {
-        return Ok(None)
+        return None
     }
     let at = if is_ahead { 0 } else { size - 8 }
     let word = |at: usize| {
@@ -131,7 +131,7 @@ fn conditional(
         }
         word
     }
-    Ok(Some([word(at), word(at + 4)]))
+    return Some([word(at), word(at + 4)])
 }
 
 test "a conditional branch reaches 1 MiB each way, and a far one more" fn(heap: Heap) {
@@ -169,7 +169,7 @@ fn is_written(
         expected.push(*inst)?
     }
     assert(expected.finish()?)
-    Ok(asm.code.bytes == expected.code.bytes)
+    return asm.code.bytes == expected.code.bytes
 }
 
 /// Whether an operation of no other value is written so.
@@ -184,7 +184,7 @@ fn is_step(
     let class = if result is Some(_) { Class.Word } else { Class.Nothing }
     let result = result.map(|reg| AnyReg.general(reg))
     let step = Step(function: &function, op:, class:, result:, places:, memory: None)
-    is_written(heap, insts, |asm, site| asm.write(step, site.move()))
+    return is_written(heap, insts, |asm, site| asm.write(step, site.move()))?
 }
 
 /// An operator of two integers, the right one maybe known.
@@ -215,7 +215,7 @@ fn is_operated(heap: Heap, of: Operator, insts: &[Inst]) -> Result<bool, OutOfMe
         places: [general(X1), right, .Const(0)],
         memory: None,
     )
-    is_written(heap, insts, |asm, site| asm.write(step, site.move()))
+    return is_written(heap, insts, |asm, site| asm.write(step, site.move()))?
 }
 
 fn general(reg: Reg) -> Place {
@@ -397,7 +397,6 @@ fn push_chunk(insts: &mut Vec<Inst>, width: FpWidth, offset: u64) -> Result<(), 
         insts.push(.LoadFpUnscaled(width:, rt:, base: X1, offset:))?
         insts.push(.StoreFpUnscaled(width:, rt:, base: X0, offset:))?
     }
-    Ok(())
 }
 
 /// The chunks of a copy: how many of 16 bytes, and the last ones by their offsets.

@@ -47,9 +47,10 @@ export fn compile{Threads}(
         .X86_64, .Windows => .Windows,
         _, _ => fail .Unsupported(target),
     }
-    match target.arch {
-        .Aarch64 => object_of<A64Assembler>(heap, system, program, functions.move(), entry, verify),
-        .X86_64 => object_of<X64Assembler>(heap, system, program, functions.move(), entry, verify),
+    return match target.arch {
+        .Aarch64 =>
+            object_of<A64Assembler>(heap, system, program, functions.move(), entry, verify)?,
+        .X86_64 => object_of<X64Assembler>(heap, system, program, functions.move(), entry, verify)?,
     }
 }
 
@@ -111,7 +112,7 @@ fn object_of<M: Machine + Send>{Threads}(
         }
         symbols.add(program, writers[writer].function(index)?)?
     }
-    Ok(symbols.move().finish(program)?)
+    return symbols.move().finish(program)?
 }
 
 /// The instances that the writers wrote, or the error of any that could not be.
@@ -128,7 +129,7 @@ fn all_written<M: Machine>(
             all.push(WrittenInstance(instance:, def:, function: writer.function(index)?))?
         }
     }
-    Ok(all.move())
+    return all.move()
 }
 
 /// Has several threads write the functions of a program, each those that no other took.
@@ -158,7 +159,6 @@ fn write_all<M: Machine + Send>{Threads}(
             }
             writer.write(job, waiting[nth].instance, waiting[nth].function)?
         }
-        Ok(())
     })?
-    Ok(writers.move())
+    return writers.move()
 }

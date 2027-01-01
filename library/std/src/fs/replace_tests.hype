@@ -14,7 +14,7 @@ use random.handed.HandedRandom
 use threads.Threads
 
 fn put{Fs, Random}(heap: Heap, path: &Str, text: &Str) -> Result<(), IoError> {
-    Fs.replace(heap, path, |file| file.write(text.as_bytes()))
+    Fs.replace(heap, path, |file| file.write(text.as_bytes()))?
 }
 
 /// What went wrong in several threads.
@@ -90,7 +90,7 @@ test "a name that another file has is passed over" fn{Fs}(heap: Heap) {
             let names = names_in(heap, folder)?
             assert(names.len() == 2)
             assert(names[1].as_str() == ".new-abaaaaaaaaaaaaaa")
-            file.write("new".as_bytes())
+            file.write("new".as_bytes())?
         })
         replaced?
     }
@@ -225,7 +225,7 @@ test "what takes the place of a file that comes and goes is made" fn{Fs, Threads
 /// Has the file of a number hold that number.
 fn put_numbered{Fs, Random}(heap: Heap, folder: &Str, number: usize) -> Result<(), IoError> {
     let name = String.from(heap, "${number}")?
-    put(heap, &join(heap, folder, &name)?, &name)
+    put(heap, &join(heap, folder, &name)?, &name)?
 }
 
 test "a folder that many replace files in has each whole and nothing else"

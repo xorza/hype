@@ -51,7 +51,7 @@ impl UsedLines {
         let at = match used {
             Some(used) => used,
             None => {
-                let first = *(items.first() else { return Ok(None) })
+                let first = *(items.first() else { return None })
                 let start = match ast.list(docs_of(ast.node(first))).first() {
                     Some(doc) => ast.span(text, *doc).start(),
                     None => ast.span(text, first).start(),
@@ -61,14 +61,14 @@ impl UsedLines {
         }
         let lines = &text[at.start()..at.end()]
         if at.end() > end {
-            return Ok(None)
+            return None
         }
         let ast = Ast.parse(heap, lines)?
         if !ast.errors().is_empty() {
-            return Ok(None)
+            return None
         }
         let run = UseRun.new(heap, name, &ast, lines)?
-        Ok(Some(UsedLines(name:, at:, text: String.from(heap, lines)?, run: run.move())))
+        return Some(UsedLines(name:, at:, text: String.from(heap, lines)?, run: run.move()))
     }
 
     /// What adds `paths`, one or more, to them, in the one style.
@@ -79,13 +79,13 @@ impl UsedLines {
             _ => self.written_with(heap, paths)?,
         }
         if self.text.is_empty() {
-            return Ok(TextEdit(at: self.at, text: String.from(heap, "${lines}\n")?))
+            return TextEdit(at: self.at, text: String.from(heap, "${lines}\n")?)
         }
         let edit = difference(heap, &self.text, &lines)? else {
             panic("a name that is brought in is not offered")
         }
         let at = Span.new(self.at.start() + edit.at.start(), self.at.start() + edit.at.end())
-        Ok(TextEdit(at:, text: edit.text.move()))
+        return TextEdit(at:, text: edit.text.move())
     }
 
     fn written_with(self: &Self, heap: Heap, paths: &[String]) -> Result<String, OutOfMemory> {
@@ -96,7 +96,7 @@ impl UsedLines {
         for path in paths {
             more.append("use ${path}\n")?
         }
-        format_tree.format(heap, self.name, &Ast.parse(heap, &more)?, &more)
+        return format_tree.format(heap, self.name, &Ast.parse(heap, &more)?, &more)?
     }
 }
 

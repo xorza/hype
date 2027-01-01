@@ -12,10 +12,10 @@ export trait Value {
     fn read(_heap: Heap, text: &Str) -> Result<Option<Self>, OutOfMemory> {
         comptime for v in Self.variants {
             if Typed(name: v.name).is_text(text) {
-                return Ok(Some(v()))
+                return Some(v())
             }
         }
-        Ok(None)
+        return None
     }
 
     /// Writes what is asked for, as an error says it after "takes": "a number from 0 to 255".
@@ -50,7 +50,7 @@ export trait Value {
 
     /// What a field is that is not given and has no default.
     fn unset(_heap: Heap) -> Option<Self> {
-        None
+        return None
     }
 
     /// Whether it is what a field is that is not given and has no default.
@@ -60,7 +60,7 @@ export trait Value {
 
     /// What `texts` say, of which there are as many as `times` allows.
     fn read_all(heap: Heap, texts: &[&Str]) -> Result<Self, Unread> {
-        Ok(Self.read(heap, texts[0])? else { fail .Wrong(0) })
+        return Self.read(heap, texts[0])? else { fail .Wrong(0) }
     }
 }
 
@@ -93,7 +93,7 @@ export enum Times {
 
 impl Value for bool {
     fn read(_heap: Heap, _text: &Str) -> Result<Option<bool>, OutOfMemory> {
-        Ok(None)
+        return None
     }
 
     fn takes(_out: &mut Writer) { }
@@ -107,7 +107,7 @@ impl Value for bool {
     }
 
     fn unset(_heap: Heap) -> Option<bool> {
-        Some(false)
+        return Some(false)
     }
 
     fn is_unset(self: &Self) -> bool {
@@ -115,14 +115,14 @@ impl Value for bool {
     }
 
     fn read_all(_heap: Heap, _texts: &[&Str]) -> Result<bool, Unread> {
-        Ok(true)
+        return true
     }
 }
 
 impl<T: Value> Value for Option<T> {
     fn read(heap: Heap, text: &Str) -> Result<Option<Option<T>>, OutOfMemory> {
         comptime _ = held_once<T>()
-        Ok(Some(Some((T.read(heap, text)? else { return Ok(None) }))))
+        return Some(Some((T.read(heap, text)? else { return None })))
     }
 
     fn takes(out: &mut Writer) {
@@ -140,7 +140,7 @@ impl<T: Value> Value for Option<T> {
     }
 
     fn unset(_heap: Heap) -> Option<Option<T>> {
-        Some(None)
+        return Some(None)
     }
 
     fn is_unset(self: &Self) -> bool {
@@ -150,10 +150,10 @@ impl<T: Value> Value for Option<T> {
 
 impl<T: Value> Value for Vec<T> {
     fn read(heap: Heap, text: &Str) -> Result<Option<Vec<T>>, OutOfMemory> {
-        match Self.read_all(heap, &[text]) {
-            Ok(values) => Ok(Some(values.move())),
+        return match Self.read_all(heap, &[text]) {
+            Ok(values) => Some(values.move()),
             Err(.OutOfMemory) => fail OutOfMemory(),
-            Err(.Wrong(_)) => Ok(None),
+            Err(.Wrong(_)) => None,
         }
     }
 
@@ -175,7 +175,7 @@ impl<T: Value> Value for Vec<T> {
     }
 
     fn unset(heap: Heap) -> Option<Vec<T>> {
-        Some(Vec.new(heap))
+        return Some(Vec.new(heap))
     }
 
     fn is_unset(self: &Self) -> bool {
@@ -188,7 +188,7 @@ impl<T: Value> Value for Vec<T> {
         for (at:, item: text) in texts.iter().enumerate() {
             values.push(T.read(heap, *text)? else { fail .Wrong(at) })?
         }
-        Ok(values.move())
+        return values.move()
     }
 }
 
@@ -202,7 +202,7 @@ fn held_once<T: Value>() {
 
 impl Value for String {
     fn read(heap: Heap, text: &Str) -> Result<Option<String>, OutOfMemory> {
-        Ok(Some(String.from(heap, text)?))
+        return Some(String.from(heap, text)?)
     }
 
     fn takes(out: &mut Writer) {
@@ -217,8 +217,8 @@ impl Value for String {
 impl Value for char {
     fn read(_heap: Heap, text: &Str) -> Result<Option<char>, OutOfMemory> {
         mut chars = text.chars()
-        let first = chars.next() else { return Ok(None) }
-        Ok(if chars.next() is None { Some(first) } else { None })
+        let first = chars.next() else { return None }
+        return if chars.next() is None { Some(first) } else { None }
     }
 
     fn takes(out: &mut Writer) {
@@ -231,12 +231,12 @@ impl Value for char {
 }
 
 fn number<T: Parse>(text: &Str) -> Option<T> {
-    Some(T.parse(text) catch _ { return None })
+    return Some(T.parse(text) catch _ { return None })
 }
 
 impl Value for i8 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<i8>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -250,7 +250,7 @@ impl Value for i8 {
 
 impl Value for i16 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<i16>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -264,7 +264,7 @@ impl Value for i16 {
 
 impl Value for i32 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<i32>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -278,7 +278,7 @@ impl Value for i32 {
 
 impl Value for i64 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<i64>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -292,7 +292,7 @@ impl Value for i64 {
 
 impl Value for isize {
     fn read(_heap: Heap, text: &Str) -> Result<Option<isize>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -306,7 +306,7 @@ impl Value for isize {
 
 impl Value for u8 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<u8>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -320,7 +320,7 @@ impl Value for u8 {
 
 impl Value for u16 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<u16>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -334,7 +334,7 @@ impl Value for u16 {
 
 impl Value for u32 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<u32>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -348,7 +348,7 @@ impl Value for u32 {
 
 impl Value for u64 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<u64>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -362,7 +362,7 @@ impl Value for u64 {
 
 impl Value for usize {
     fn read(_heap: Heap, text: &Str) -> Result<Option<usize>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -376,7 +376,7 @@ impl Value for usize {
 
 impl Value for f32 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<f32>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {
@@ -390,7 +390,7 @@ impl Value for f32 {
 
 impl Value for f64 {
     fn read(_heap: Heap, text: &Str) -> Result<Option<f64>, OutOfMemory> {
-        Ok(number(text))
+        return number(text)
     }
 
     fn takes(out: &mut Writer) {

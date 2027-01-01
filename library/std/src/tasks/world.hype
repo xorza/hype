@@ -95,17 +95,17 @@ impl<A: Alloc> World<A> {
     /// Has a name be of these addresses, one at least, in the order they are to be tried. Any other name is
     /// `NameNotFound`.
     export fn name(self: &Self, name: &Str, ips: &[Ip]) -> Result<(), OutOfMemory> {
-        self.network(|network| network.name(name, ips))
+        self.network(|network| network.name(name, ips))?
     }
 
     /// Has who asks this address for a connection from here on wait without end, as where what is sent there is lost.
     export fn silence(self: &Self, ip: Ip) -> Result<(), OutOfMemory> {
-        self.network(|network| network.delay_answers(ip, NEVER))
+        self.network(|network| network.delay_answers(ip, NEVER))?
     }
 
     /// Has the next that take a connection be given these errors in its place, one each. The connection waits on.
     export fn fail_accepts(self: &Self, errors: &[NetError]) -> Result<(), OutOfMemory> {
-        self.network(|network| network.fail_accepts(errors))
+        self.network(|network| network.fail_accepts(errors))?
     }
 
     pub fn network<R>(self: &Self, f: fn(&mut Network<A>) -> R) -> R {
@@ -197,19 +197,19 @@ fn order_of_five{Random, Tasks}(heap: Heap) -> Result<u32, OutOfMemory> {
             5,
             async || {
                 given += 1
-                if given <= 5 { Some(given) } else { None }
+                return if given <= 5 { Some(given) } else { None }
             },
             async |nth: u32| {
                 Tasks.sleep(HOUR).await().drop()
                 order.store(order.load() * 10 + nth)
             },
-        ).await()
+        ).await()?
     })
     done?
     with Clock = world.clock() {
         assert(Clock.now() == Instant(ns: 0) + HOUR)
     }
-    Ok(order.load())
+    return order.load()
 }
 
 @when(test)
@@ -272,7 +272,7 @@ fn sum_of_two{Random, Tasks}(heap: Heap) -> Result<u32, OutOfMemory> {
         ).await()
             .drop()
     })
-    Ok(sum.load())
+    return sum.load()
 }
 
 test "a turn may end where nothing waits" fn{Tasks}(heap: Heap) {
@@ -291,10 +291,7 @@ test "a time that is up takes none" fn{Random, Tasks}(heap: Heap) {
     let world = World.new(heap, Weather.USUAL)
     let long = Duration.from_s(7_200)
     let result: Result<(), WaitError> = world.run(async || {
-        Tasks.timeout(HOUR, async || {
-            Tasks.sleep(long).await()?
-            Ok(())
-        }).await()
+        Tasks.timeout(HOUR, async || { Tasks.sleep(long).await()? }).await()?
     })
     assert(result is Err(.TimedOut))
     with Clock = world.clock() { assert(Clock.now() == Instant(ns: HOUR.ns)) }
@@ -316,7 +313,7 @@ test "what has no time goes on until it waits" fn{Random, Tasks}(heap: Heap) {
                             channel.try_send(1).drop()
                             taken += channel.receive().await() catch _ { fail .TimedOut }
                         }
-                        Ok(channel.receive().await() catch _ { fail .TimedOut })
+                        return channel.receive().await() catch _ { fail .TimedOut }
                     }).await()
                     if cut is Err(_) {
                         late += 1
@@ -342,7 +339,6 @@ impl Signals for Asked {
 
     async fn wait(self: &Self, _number: usize) -> Result<(), WaitError> {
         self.requests.receive().await() catch _ { fail .Stopped }
-        Ok(())
     }
 
     fn end(self: &Self, _number: usize) { }
@@ -409,7 +405,6 @@ fn never_waits{Random, Tasks}(heap: Heap) -> Result<(), OutOfMemory> {
     })
     // No time passed, and none ran back.
     assert(world.now_ns() == 0)
-    Ok(())
 }
 
 @cases(1000)
@@ -427,11 +422,11 @@ fn{Random, Tasks}(heap: Heap) {
                     let whole: Result<u32, WaitError> = Tasks.timeout(ms(outer), async || {
                         let part: Result<u32, WaitError> = Tasks.timeout(ms(inner), async || {
                             Tasks.sleep(ms(job)).await()?
-                            Ok(job)
+                            return job
                         }).await()
-                        match part {
-                            Err(.TimedOut) => Ok(inner),
-                            _ => part,
+                        return match part {
+                            Err(.TimedOut) => inner,
+                            _ => part?,
                         }
                     }).await()
                     match whole {

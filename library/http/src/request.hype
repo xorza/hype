@@ -64,7 +64,7 @@ impl<A: Alloc> Request<A> {
     /// What stands behind the `?` of `target`, if there is one.
     export fn query(self: &Self) -> Option<&Str> {
         let parts = self.target.as_str().split_once("?")?
-        Some(parts.after)
+        return Some(parts.after)
     }
 
     /// Who is at the other end, which is a proxy where one passes requests on.
@@ -78,7 +78,7 @@ impl<A: Alloc> Request<A> {
         self: &Self,
         alloc: B,
     ) -> Result<Vec<Vec<u8, B>, B>, OutOfMemory> {
-        self.body.way().peer_certificates(alloc)
+        return self.body.way().peer_certificates(alloc)?
     }
 
     /// Answers with the whole of a body, which may be empty, and is that of a `Get` where the request is a `Head`: it is
@@ -90,7 +90,7 @@ impl<A: Alloc> Request<A> {
     ) -> Result<(), HttpError> {
         let result = self.write_whole(status, body).await()
         self.move().close()
-        result
+        result?
     }
 
     /// Answers one that could not be read for `error` by the status of that, with no body, or closes it where nobody is there to be told.
@@ -100,9 +100,9 @@ impl<A: Alloc> Request<A> {
     ) -> Result<(), HttpError> {
         let status = error.status() else {
             self.move().close()
-            return Ok(())
+            return
         }
-        self.move().answer(status, &[]).await()
+        self.move().answer(status, &[]).await()?
     }
 
     async fn write_whole{Web}(self: &Self, status: Status, body: &[u8]) -> Result<(), HttpError> {
@@ -111,7 +111,7 @@ impl<A: Alloc> Request<A> {
         let first = &body[..if body.len() <= PIECE_MAX { body.len() } else { 0 }]
         self.reply(status, length, first).await()?
         way.write(&body[first.len()..]).await()?
-        way.finish(None).await()
+        way.finish(None).await()?
     }
 
     /// Sends the start of an answer whose body is written after, `length` bytes of it.
@@ -126,7 +126,7 @@ impl<A: Alloc> Request<A> {
             body.move().close()
             fail error
         }
-        Ok(Reply(body: body.move()))
+        return Reply(body: body.move())
     }
 
     async fn reply{Web}(
@@ -135,7 +135,7 @@ impl<A: Alloc> Request<A> {
         length: Length,
         first: &[u8],
     ) -> Result<(), HttpError> {
-        self.body.way().reply(status, self.answer_headers.view(), length, first).await()
+        self.body.way().reply(status, self.answer_headers.view(), length, first).await()?
     }
 
     /// Ends it with no answer.
@@ -156,12 +156,12 @@ impl<A: Alloc> Reply<A> {
         self: &Self,
         bytes: &[u8],
     ) -> Result<(), HttpError> {
-        self.body.way().write(bytes).await()
+        self.body.way().write(bytes).await()?
     }
 
     /// Says that the body is over. `BodyLength` where that is not where it was said to be.
     export async fn finish{Clock, Net, Tasks}(self: &Self) -> Result<(), HttpError> {
-        self.body.way().finish(None).await()
+        self.body.way().finish(None).await()?
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
@@ -169,7 +169,7 @@ impl<A: Alloc> Reply<A> {
         self: &Self,
         trailers: &Headers<B>,
     ) -> Result<(), HttpError> {
-        self.body.way().finish(Some(trailers.view())).await()
+        self.body.way().finish(Some(trailers.view())).await()?
     }
 
     /// Ends it. It neither waits nor fails.

@@ -83,19 +83,19 @@ local enum Fused { One, Lanes }
 
 fn general(heap: Heap, regs: &[Reg]) -> Result<Vec<AnyReg>, OutOfMemory> {
     let list = regs.iter().map(|reg| AnyReg.general(*reg)).collect(heap)?
-    Ok(list.move())
+    return list.move()
 }
 
 fn floats(heap: Heap, count: u8) -> Result<Vec<AnyReg>, OutOfMemory> {
     let list = (0..count).map(|number| AnyReg.float(FpReg(number:))).collect(heap)?
-    Ok(list.move())
+    return list.move()
 }
 
 /// The number, where an instruction holds it: it is extended with its sign from 32 bits.
 fn held(function: &Function, value: ValueId) -> Option<i64> {
     let bits = constant(function, value) else { return None }
     let signed = i64.wrapping_from(bits)
-    is_imm32(signed).then(|| signed)
+    return is_imm32(signed).then(|| signed)
 }
 
 fn sum_width(ty: IntType) -> Width {
@@ -110,16 +110,14 @@ fn is_wide(ty: IntType) -> bool {
 
 /// [System V's](https://gitlab.com/x86-psABIs/x86-64-ABI) convention for scalars.
 fn system_v(heap: Heap) -> Result<Convention, OutOfMemory> {
-    Ok(
-        Convention(
-            integers: general(heap, &INTEGERS)?,
-            floats: floats(heap, 8)?,
-            order: .ByKind,
-            stack: .Words,
-            past_params: .AsParam,
-            no_room: .Leaves,
-            shadow_size: 0,
-        ),
+    return Convention(
+        integers: general(heap, &INTEGERS)?,
+        floats: floats(heap, 8)?,
+        order: .ByKind,
+        stack: .Words,
+        past_params: .AsParam,
+        no_room: .Leaves,
+        shadow_size: 0,
     )
 }
 
@@ -137,50 +135,48 @@ impl Machine for X64Assembler {
         let float_bank = floats(heap, 15)?
         mut lost = RegSet.of(&general(heap, &lost)?)
         lost = lost.with_all(RegSet.of(&float_bank))
-        Ok(
-            Registers(
-                general: bank.move(),
-                floats: float_bank.move(),
-                kept: RegSet.of(&general(heap, &kept)?),
-                kept_by_c: match system {
-                    .Linux => NO_REGS,
-                    .Macos => panic("no code is written for macOS on x86-64"),
-                    .Windows => {
-                        mut kept = RegSet.of(&general(heap, &[RDI, RSI])?)
-                        for number in 6_u8..16 {
-                            kept.add(AnyReg.float(FpReg(number:)))
-                        }
-                        kept
-                    },
+        return Registers(
+            general: bank.move(),
+            floats: float_bank.move(),
+            kept: RegSet.of(&general(heap, &kept)?),
+            kept_by_c: match system {
+                .Linux => NO_REGS,
+                .Macos => panic("no code is written for macOS on x86-64"),
+                .Windows => {
+                    mut kept = RegSet.of(&general(heap, &[RDI, RSI])?)
+                    for number in 6_u8..16 {
+                        kept.add(AnyReg.float(FpReg(number:)))
+                    }
+                    kept
                 },
-                lost:,
-                scratch: AnyReg.general(TEMP),
-                float_scratch: AnyReg.float(FP_TEMP),
-                table: AnyReg.general(RAX),
-                result_address: None,
-                hype: system_v(heap)?,
-                external: match system {
-                    .Linux => system_v(heap)?,
-                    .Macos => panic("no code is written for macOS on x86-64"),
-                    // [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention).
-                    .Windows => Convention(
-                        integers: general(heap, &[RCX, RDX, R8, R9])?,
-                        floats: floats(heap, 4)?,
-                        order: .ByPosition,
-                        stack: .Words,
-                        past_params: .InBothKinds,
-                        no_room: .Leaves,
-                        shadow_size: 32,
-                    ),
-                },
-                results: general(heap, &[RAX, RDX, RCX, RSI])?,
-                float_results: floats(heap, 4)?,
-                // As the kernel takes them on x86-64
-                // ([syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)), which loses `rcx`
-                // and `r11`.
-                syscall: general(heap, &[RAX, RDI, RSI, RDX, R10, R8, R9])?,
-                syscall_lost: RegSet.of(&[AnyReg.general(RCX)]),
-            ),
+            },
+            lost:,
+            scratch: AnyReg.general(TEMP),
+            float_scratch: AnyReg.float(FP_TEMP),
+            table: AnyReg.general(RAX),
+            result_address: None,
+            hype: system_v(heap)?,
+            external: match system {
+                .Linux => system_v(heap)?,
+                .Macos => panic("no code is written for macOS on x86-64"),
+                // [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention).
+                .Windows => Convention(
+                    integers: general(heap, &[RCX, RDX, R8, R9])?,
+                    floats: floats(heap, 4)?,
+                    order: .ByPosition,
+                    stack: .Words,
+                    past_params: .InBothKinds,
+                    no_room: .Leaves,
+                    shadow_size: 32,
+                ),
+            },
+            results: general(heap, &[RAX, RDX, RCX, RSI])?,
+            float_results: floats(heap, 4)?,
+            // As the kernel takes them on x86-64
+            // ([syscall(2)](https://man7.org/linux/man-pages/man2/syscall.2.html)), which loses `rcx`
+            // and `r11`.
+            syscall: general(heap, &[RAX, RDI, RSI, RDX, R10, R8, R9])?,
+            syscall_lost: RegSet.of(&[AnyReg.general(RCX)]),
         )
     }
 
@@ -338,7 +334,7 @@ impl Machine for X64Assembler {
     }
 
     fn align_loop(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.stretches.align_loop(&mut self.code)
+        self.stretches.align_loop(&mut self.code)?
     }
 
     /// A function ends in an instruction that is not run, so that where a call at its end returns to is
@@ -350,7 +346,7 @@ impl Machine for X64Assembler {
         while self.code.here() % FUNCTION_ALIGN != 0 {
             self.push(.Int3)?
         }
-        Ok(fits)
+        return fits
     }
 
     fn enter(self: &mut Self, saved: &[AnyReg], size: u64) -> Result<(), OutOfMemory> {
@@ -361,7 +357,7 @@ impl Machine for X64Assembler {
             self.push(.Push(saved[nth].reg()))?
             self.code.save(saved[nth], 8 * u64.from(nth + 1))?
         }
-        self.grow(size, 8 * u64.from(saved.len()))
+        self.grow(size, 8 * u64.from(saved.len()))?
     }
 
     /// The stack pointer by a sum, one of the two ways a function ends that
@@ -377,7 +373,7 @@ impl Machine for X64Assembler {
         }
         self.push(.Pop(RBP))?
         self.code.returns_here()?
-        self.push(.Ret)
+        self.push(.Ret)?
     }
 
     fn write(self: &mut Self, step: Step, mut site: Site) -> Result<(), OutOfMemory> {
@@ -589,7 +585,6 @@ impl Machine for X64Assembler {
             .Given(..) |
             .Syscall(..) => panic("it is written by another step"),
         }
-        Ok(())
     }
 
     fn branch_by(
@@ -620,11 +615,10 @@ impl Machine for X64Assembler {
                 self.branch_if(second.negated(), no)?
             },
         }
-        Ok(())
     }
 
     fn branch(self: &mut Self, to: Label) -> Result<(), OutOfMemory> {
-        self.stretches.branch(&mut self.code, None, to)
+        self.stretches.branch(&mut self.code, None, to)?
     }
 
     fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg, class: Class) -> Result<(), OutOfMemory> {
@@ -638,7 +632,6 @@ impl Machine for X64Assembler {
             true, false => self.push(.MovToFp(size:, rd: to.fp(), rn: from.reg()))?,
             false, true => self.push(.MovFromFp(size:, rd: to.reg(), rn: from.fp()))?,
         }
-        Ok(())
     }
 
     fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64) -> Result<(), OutOfMemory> {
@@ -648,7 +641,6 @@ impl Machine for X64Assembler {
         } else {
             self.push(.Load(width: .X, extension: .Zero, rd: to.reg(), from:))?
         }
-        Ok(())
     }
 
     fn store_low(
@@ -663,7 +655,6 @@ impl Machine for X64Assembler {
         } else {
             self.push(.Store(width: Width.of(bytes), rn: from.reg(), to:))?
         }
-        Ok(())
     }
 
     fn constant(self: &mut Self, to: AnyReg, bits: u64) -> Result<(), OutOfMemory> {
@@ -675,24 +666,23 @@ impl Machine for X64Assembler {
             self.mov_imm(TEMP, bits)?
             self.push(.MovToFp(size: .D, rd: to.fp(), rn: TEMP))?
         }
-        Ok(())
     }
 
     fn frame_address(self: &mut Self, to: Reg, offset: u64) -> Result<(), OutOfMemory> {
         let of = self.nearest(address.Address.past(RSP, i64.from(offset)))
-        self.push(.Lea(width: .X, rd: to, of:))
+        self.push(.Lea(width: .X, rd: to, of:))?
     }
 
     fn address_of(self: &mut Self, to: Reg, target: Id<Named>) -> Result<(), OutOfMemory> {
-        self.push_linked(.LeaRip(to), target)
+        self.push_linked(.LeaRip(to), target)?
     }
 
     fn address_of_import(self: &mut Self, to: Reg, import: Id<Named>) -> Result<(), OutOfMemory> {
-        self.push_linked(.LoadRip(to), import)
+        self.push_linked(.LoadRip(to), import)?
     }
 
     fn call(self: &mut Self, target: Id<Named>) -> Result<(), OutOfMemory> {
-        self.push_linked(.Call, target)
+        self.push_linked(.Call, target)?
     }
 
     fn call_import(
@@ -705,28 +695,28 @@ impl Machine for X64Assembler {
         if variadic_floats is Some(count) {
             self.mov_imm(RAX, u64.from(count))?
         }
-        self.call_system(import)
+        self.call_system(import)?
     }
 
     fn call_slot(self: &mut Self, table: Reg, offset: u64) -> Result<(), OutOfMemory> {
         self.load(.W, .Sign, TEMP, Mem(base: table, offset: i64.from(offset)))?
         self.arith(.Add, TEMP, table)?
-        self.push(.CallReg(TEMP))
+        self.push(.CallReg(TEMP))?
     }
 
     fn call_pointer(self: &mut Self, function: Reg) -> Result<(), OutOfMemory> {
         self.hand_to_c()?
-        self.push(.CallReg(function))
+        self.push(.CallReg(function))?
     }
 
     /// C may have float instructions of the older form, which wait where the upper half of a register is
     /// not zero. No code here has one.
     fn hand_to_c(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.push(.ZeroUpper)
+        self.push(.ZeroUpper)?
     }
 
     fn syscall(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.push(.Syscall)
+        self.push(.Syscall)?
     }
 
     /// The new thread shares every register with the one that started it but the stack pointer, which
@@ -741,7 +731,6 @@ impl Machine for X64Assembler {
         self.call(run)?
         linux.exit_thread(self)?
         self.code.bind(started)
-        Ok(())
     }
 
     fn write_start(
@@ -751,7 +740,7 @@ impl Machine for X64Assembler {
         start: Start,
     ) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
-        runtime.start(start)
+        runtime.start(start)?
     }
 
     fn write_panic(
@@ -761,12 +750,12 @@ impl Machine for X64Assembler {
         lock: Option<Id<Named>>,
     ) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
-        runtime.panic(lock)
+        runtime.panic(lock)?
     }
 
     fn write_panic_text(self: &mut Self, names: &mut Names, system: Os) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
-        runtime.panic_text()
+        runtime.panic_text()?
     }
 
     fn write_thread_entry(
@@ -776,7 +765,7 @@ impl Machine for X64Assembler {
         run: Id<Named>,
     ) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
-        runtime.thread_entry(run)
+        runtime.thread_entry(run)?
     }
 
     fn write_fault_entry(
@@ -786,11 +775,11 @@ impl Machine for X64Assembler {
         run: Id<Named>,
     ) -> Result<(), OutOfMemory> {
         mut runtime = Runtime(asm: self, names:, system:)
-        runtime.fault_entry(run)
+        runtime.fault_entry(run)?
     }
 
     fn write_signal_return(self: &mut Self) -> Result<(), OutOfMemory> {
-        linux.return_from_signal(self)
+        linux.return_from_signal(self)?
     }
 }
 
@@ -813,28 +802,28 @@ fn base_of(place: Place) -> address.Address {
 
 impl X64Assembler {
     local fn push(self: &mut Self, inst: Inst) -> Result<(), OutOfMemory> {
-        inst.encode(&mut self.code.bytes)
+        inst.encode(&mut self.code.bytes)?
     }
 
     /// As `call_import`, by the runtime, which also runs where the processor has no such registers.
     local fn call_system(self: &mut Self, import: Id<Named>) -> Result<(), OutOfMemory> {
-        self.push_linked(.CallRip, import)
+        self.push_linked(.CallRip, import)?
     }
 
     /// Writes an instruction that ends with the distance to something of the program.
     fn push_linked(self: &mut Self, inst: Inst, target: Id<Named>) -> Result<(), OutOfMemory> {
         self.push(inst)?
-        self.code.link(self.code.here() - DISTANCE_LEN, .Rel32, target)
+        self.code.link(self.code.here() - DISTANCE_LEN, .Rel32, target)?
     }
 
     /// `jcc` to a label.
     local fn branch_if(self: &mut Self, cond: Cond, to: Label) -> Result<(), OutOfMemory> {
-        self.stretches.branch(&mut self.code, Some(cond), to)
+        self.stretches.branch(&mut self.code, Some(cond), to)?
     }
 
     /// `rd = rd op rn`.
     local fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg) -> Result<(), OutOfMemory> {
-        self.push(.Binary(op:, width: .X, rd:, rn:))
+        self.push(.Binary(op:, width: .X, rd:, rn:))?
     }
 
     /// `rd = rd op imm`.
@@ -844,18 +833,17 @@ impl X64Assembler {
         rd: Reg,
         imm: i64,
     ) -> Result<(), OutOfMemory> {
-        self.push(.Imm(op:, width: .X, rd:, imm:))
+        self.push(.Imm(op:, width: .X, rd:, imm:))?
     }
 
     local fn mov(self: &mut Self, rd: Reg, rn: Reg) -> Result<(), OutOfMemory> {
         if rd != rn {
             self.push(.Mov(rd:, rn:))?
         }
-        Ok(())
     }
 
     local fn mov_imm(self: &mut Self, rd: Reg, value: u64) -> Result<(), OutOfMemory> {
-        self.push(.MovImm(rd:, imm: value))
+        self.push(.MovImm(rd:, imm: value))?
     }
 
     /// The low 16 bytes or 32 of a register of floats to another.
@@ -868,11 +856,10 @@ impl X64Assembler {
         if rd != rn {
             self.push(.MovFp(block:, rd:, rn:))?
         }
-        Ok(())
     }
 
     fn mov_fp(self: &mut Self, rd: FpReg, rn: FpReg) -> Result<(), OutOfMemory> {
-        self.mov_vector(.B16, rd, rn)
+        self.mov_vector(.B16, rd, rn)?
     }
 
     /// The low 2, 4, 8, 16 or 32 bytes of a register of floats, from a place and to one.
@@ -888,7 +875,7 @@ impl X64Assembler {
             8 => .LoadFp(size: .D, rd:, from:),
             16 => .LoadBlock(block: .B16, rd:, from:),
             _ => .LoadBlock(block: .B32, rd:, from:),
-        })
+        })?
     }
 
     fn store_fp(
@@ -903,7 +890,7 @@ impl X64Assembler {
             8 => .StoreFp(size: .D, rn:, to:),
             16 => .StoreBlock(block: .B16, rn:, to:),
             _ => .StoreBlock(block: .B32, rn:, to:),
-        })
+        })?
     }
 
     local fn load(
@@ -914,28 +901,28 @@ impl X64Assembler {
         mem: Mem,
     ) -> Result<(), OutOfMemory> {
         let from = address.Address.past(mem.base, mem.offset)
-        self.push(.Load(width:, extension:, rd:, from:))
+        self.push(.Load(width:, extension:, rd:, from:))?
     }
 
     local fn store(self: &mut Self, width: Width, value: Reg, mem: Mem) -> Result<(), OutOfMemory> {
         let to = address.Address.past(mem.base, mem.offset)
-        self.push(.Store(width:, rn: value, to:))
+        self.push(.Store(width:, rn: value, to:))?
     }
 
     local fn address(self: &mut Self, rd: Reg, mem: Mem) -> Result<(), OutOfMemory> {
-        self.push(.Lea(width: .X, rd:, of: address.Address.past(mem.base, mem.offset)))
+        self.push(.Lea(width: .X, rd:, of: address.Address.past(mem.base, mem.offset)))?
     }
 
     /// Moves the stack pointer down by `size`, below `saved` bytes of registers, with a write to every
     /// page on the way where that is more than one.
     fn grow(self: &mut Self, size: u64, saved: u64) -> Result<(), OutOfMemory> {
         if size == 0 {
-            return Ok(())
+            return
         }
         if size + saved + RECORD_SIZE <= PROBE_STEP {
             // The frame pointer saved is a write at the top of this page's worth.
             self.arith_imm(.Sub, RSP, i64.from(size))?
-            return Ok(())
+            return
         }
         // What is written says nothing.
         let touch = Inst.Store(width: .X, rn: TEMP, to: address.Address.past(RSP, 0))
@@ -954,7 +941,6 @@ impl X64Assembler {
             self.arith_imm(.Sub, RSP, i64.from(rest))?
             self.push(touch)?
         }
-        Ok(())
     }
 
     /// The same place of the frame in as few bytes as name it: from the frame pointer, which takes one less than the stack pointer, but
@@ -987,7 +973,7 @@ impl X64Assembler {
             at.base = TEMP
             at.offset = 0
         }
-        Ok(self.nearest(at))
+        return self.nearest(at)
     }
 
     /// `rd` is the low bits of `rn` as an integer of the type `ty` holds them.
@@ -997,7 +983,7 @@ impl X64Assembler {
             8 => Width.B,
             16 => .H,
             32 => .W,
-            64 => return self.mov(rd, rn),
+            64 => return self.mov(rd, rn)?,
             _ => {
                 // To the top of the register, and back.
                 self.mov(rd, rn)?
@@ -1008,10 +994,10 @@ impl X64Assembler {
                 let by = 64 - ty.bits()
                 self.push(.ShiftImm(op: .Shl, rd:, by:))?
                 self.push(.ShiftImm(op: back, rd:, by:))?
-                return Ok(())
+                return
             },
         }
-        self.push(.Extend(width:, extension:, rd:, rn:))
+        self.push(.Extend(width:, extension:, rd:, rn:))?
     }
 
     /// Branches to the code that panics where a condition holds.
@@ -1022,7 +1008,7 @@ impl X64Assembler {
         site: &mut Site,
     ) -> Result<(), OutOfMemory> {
         let label = site.label(&mut self.code, kind)?
-        self.branch_if(cond, label)
+        self.branch_if(cond, label)?
     }
 
     /// Panics unless `rd` is a value of an integer type narrower than a register.
@@ -1035,15 +1021,15 @@ impl X64Assembler {
         if ty.is_signed() {
             self.extend(TEMP, rd, ty)?
             self.arith(.Cmp, TEMP, rd)?
-            return self.check(.Ne, .Overflow, site)
+            return self.check(.Ne, .Overflow, site)?
         }
         if ty.bits() < 32 {
             self.arith_imm(.Cmp, rd, (1 << i64.from(ty.bits())) - 1)?
-            return self.check(.A, .Overflow, site)
+            return self.check(.A, .Overflow, site)?
         }
         self.mov(TEMP, rd)?
         self.push(.ShiftImm(op: .Shr, rd: TEMP, by: ty.bits()))?
-        self.check(.Ne, .Overflow, site)
+        self.check(.Ne, .Overflow, site)?
     }
 
     /// A native sum sets the carry or overflow flag. A narrower type needs a separate range check.
@@ -1054,14 +1040,13 @@ impl X64Assembler {
         site: &mut Site,
     ) -> Result<(), OutOfMemory> {
         if ty.bits() != 32 && ty.bits() != 64 {
-            return self.check_fits(rd, ty, site)
+            return self.check_fits(rd, ty, site)?
         }
         let cond = if ty.is_signed() { Cond.O } else { Cond.B }
         self.check(cond, .Overflow, site)?
         if ty.bits() == 32 && ty.is_signed() {
             self.extend(rd, rd, ty)?
         }
-        Ok(())
     }
 
     fn binary(
@@ -1079,18 +1064,18 @@ impl X64Assembler {
             if rd != lhs && (at.base == rd || at.index is Some(index) && index.reg == rd) {
                 if op != .Sub {
                     self.push(.Load(width:, extension: .Zero, rd:, from: at))?
-                    return self.push(.Binary(op:, width:, rd:, rn: lhs))
+                    return self.push(.Binary(op:, width:, rd:, rn: lhs))?
                 }
                 self.push(.Lea(width: .X, rd: TEMP, of: at))?
                 at = address.Address.past(TEMP, 0)
             }
             self.mov(rd, lhs)?
-            return self.push(.BinaryAt(op:, width:, rd:, at:))
+            return self.push(.BinaryAt(op:, width:, rd:, at:))?
         }
         let rhs = match places[1] {
             .Const(bits) => {
                 self.mov(rd, lhs)?
-                return self.push(.Imm(op:, width:, rd:, imm: i64.wrapping_from(bits)))
+                return self.push(.Imm(op:, width:, rd:, imm: i64.wrapping_from(bits)))?
             },
             rhs => word(rhs),
         }
@@ -1104,7 +1089,7 @@ impl X64Assembler {
             self.mov(rd, lhs)?
             TEMP
         }
-        self.push(.Binary(op:, width:, rd:, rn:))
+        self.push(.Binary(op:, width:, rd:, rn:))?
     }
 
     /// `rd = lhs * rhs`, its low 64 bits, and the overflow flag of a signed one.
@@ -1121,7 +1106,6 @@ impl X64Assembler {
                 }
             },
         }
-        Ok(())
     }
 
     fn int(
@@ -1143,12 +1127,12 @@ impl X64Assembler {
                     match rhs {
                         .Const(bits) => {
                             let of = address.Address.past(word(lhs), i64.wrapping_from(bits))
-                            return self.push(.Lea(width:, rd:, of:))
+                            return self.push(.Lea(width:, rd:, of:))?
                         },
                         .Reg(reg) if rd != reg.reg() => {
                             mut of = address.Address.past(word(lhs), 0)
                             of.index = Some(Index(reg: reg.reg(), by: 1))
-                            return self.push(.Lea(width:, rd:, of:))
+                            return self.push(.Lea(width:, rd:, of:))?
                         },
                         _ => { },
                     }
@@ -1200,7 +1184,6 @@ impl X64Assembler {
             .BitOr => self.binary(.Or, .X, rd, step)?,
             .Eq | .Ne | .Lt | .Le | .Gt | .Ge => panic("a comparison is a test"),
         }
-        Ok(())
     }
 
     fn multiply(
@@ -1220,7 +1203,7 @@ impl X64Assembler {
             if ty.bits() < 64 {
                 self.check_fits(rd, ty, site)?
             }
-            return Ok(())
+            return
         }
         assert(rd == RAX)
         self.push(.Unary(op: .Mul, width: .X, rd: word(rhs)))?
@@ -1229,7 +1212,6 @@ impl X64Assembler {
         if ty.bits() < 64 {
             self.check_fits(rd, ty, site)?
         }
-        Ok(())
     }
 
     /// `rax` divided by `rhs`: the quotient in it, and what remains in `rdx`. The instruction traps
@@ -1248,7 +1230,7 @@ impl X64Assembler {
         if !ty.is_signed() {
             self.mov_imm(RDX, 0)?
             self.push(.Unary(op: .Div, width:, rd: rhs))?
-            return Ok(())
+            return
         }
         let done = self.code.label()?
         let is_by_minus_one = match known {
@@ -1275,7 +1257,6 @@ impl X64Assembler {
             self.push(.Extend(width:, extension: .Sign, rd:, rn: rd))?
         }
         self.code.bind(done)
-        Ok(())
     }
 
     /// `rd = lhs op rhs`, a count in a register or a constant inside the type's width.
@@ -1288,9 +1269,9 @@ impl X64Assembler {
     ) -> Result<(), OutOfMemory> {
         if rhs is .Const(by) {
             self.mov(rd, lhs)?
-            return self.push(.ShiftImm(op:, rd:, by:))
+            return self.push(.ShiftImm(op:, rd:, by:))?
         }
-        self.push(.Shift(op:, rd:, rn: lhs, by: word(rhs)))
+        self.push(.Shift(op:, rd:, rn: lhs, by: word(rhs)))?
     }
 
     /// Compares what a test does: when it holds, by the flags.
@@ -1309,7 +1290,7 @@ impl X64Assembler {
                 rn if is_first => .CmpAt(width:, rn: word(rn), at:),
                 rd => .BinaryAt(op: .Cmp, width:, rd: word(rd), at:),
             })?
-            return Ok(.When(Cond.of(test.cond)))
+            return .When(Cond.of(test.cond))
         }
         let class = function.insts[test.lhs].class
         if kind_of(class) == .General {
@@ -1328,13 +1309,13 @@ impl X64Assembler {
                         })
                         self.mov(TEMP, lhs)?
                         self.push(.ShiftImm(op: .Shr, rd: TEMP, by: from))?
-                        return Ok(.When(if is_none { Cond.E } else { Cond.Ne }))
+                        return .When(if is_none { Cond.E } else { Cond.Ne })
                     }
                     self.arith_imm(.Cmp, lhs, i64.wrapping_from(bits))?
                 },
                 rhs => self.arith(.Cmp, lhs, word(rhs))?,
             }
-            return Ok(.When(Cond.of(test.cond)))
+            return .When(Cond.of(test.cond))
         }
         let size = FloatSize.of_class(class)
         let (lhs:, rhs:) = (lhs: fp(places[0]), rhs: fp(places[1]))
@@ -1350,7 +1331,7 @@ impl X64Assembler {
             .Below | .BelowEq | .Above | .AboveEq => panic("a float has a sign"),
         }
         self.push(.Ucomi(size:, rn:, rm:))?
-        Ok(holds)
+        return holds
     }
 
     /// `rd` is 1 where a test holds and 0 where not.
@@ -1365,13 +1346,13 @@ impl X64Assembler {
             self.push(.Set(cond: second, rd: TEMP))?
             self.arith(join, rd, TEMP)?
         }
-        self.push(.Extend(width: .B, extension: .Zero, rd:, rn: rd))
+        self.push(.Extend(width: .B, extension: .Zero, rd:, rn: rd))?
     }
 
     /// The word at `at` is `new`, and `rd`, another register than `at`, what it was.
     fn swap(self: &mut Self, rd: Reg, at: Reg, new: Reg) -> Result<(), OutOfMemory> {
         self.mov(rd, new)?
-        self.push(.Xchg(rn: rd, at: address.Address.past(at, 0)))
+        self.push(.Xchg(rn: rd, at: address.Address.past(at, 0)))?
     }
 
     /// `rd` is the product of the first two of `places` and the third, rounded once, by the form that changes the
@@ -1396,7 +1377,7 @@ impl X64Assembler {
             .Lanes => 0,
             .One => 1,
         }
-        self.push(.Packed(of: second(form | last), size:, rd:, rn:, rm:))
+        self.push(.Packed(of: second(form | last), size:, rd:, rn:, rm:))?
     }
 
     /// The instruction takes a signed number. An unsigned one past those is halved, its last bit kept
@@ -1411,7 +1392,7 @@ impl X64Assembler {
         // The instruction keeps the upper half of its result, and so waits for what was there.
         self.push(.XorFp(rd:, rn: rd, rm: rd))?
         if from.bits() < 64 || from.is_signed() {
-            return self.push(.IntToFloat(size:, rd:, rn:))
+            return self.push(.IntToFloat(size:, rd:, rn:))?
         }
         let large = self.code.label()?
         let done = self.code.label()?
@@ -1430,7 +1411,6 @@ impl X64Assembler {
         self.push(.IntToFloat(size:, rd:, rn: TEMP))?
         self.push(.Float(op: .Add, size:, rd:, rn: rd, rm: rd))?
         self.code.bind(done)
-        Ok(())
     }
 
     /// The instruction gives a signed number. One past those is converted less `2^63`, which is its
@@ -1444,7 +1424,7 @@ impl X64Assembler {
     ) -> Result<(), OutOfMemory> {
         if to.bits() < 64 || to.is_signed() {
             // The integer is held extended to 64 bits, as this gives it.
-            return self.push(.FloatToInt(size:, rd:, rn:))
+            return self.push(.FloatToInt(size:, rd:, rn:))?
         }
         let large = self.code.label()?
         let done = self.code.label()?
@@ -1471,7 +1451,6 @@ impl X64Assembler {
         self.mov_imm(TEMP, SIGN)?
         self.arith(.Xor, rd, TEMP)?
         self.code.bind(done)
-        Ok(())
     }
 
     /// Copies between addresses that are equal or whose bytes are apart.
@@ -1502,7 +1481,7 @@ impl X64Assembler {
                 let block = if size - whole > 16 { Block.B32 } else { Block.B16 }
                 self.mov_imm(TEMP, size - block.bytes())?
                 self.copy_block(block, target, source)?
-                return Ok(())
+                return
             }
         } else {
             mut offset = 0_u64
@@ -1512,7 +1491,7 @@ impl X64Assembler {
             }
         }
         if size == whole {
-            return Ok(())
+            return
         }
         mut copied = whole
         if copied == 0 {
@@ -1526,7 +1505,6 @@ impl X64Assembler {
             let at = size - bytes
             self.copy_chunk(bytes, further(to, at), further(from, at))?
         }
-        Ok(())
     }
 
     fn copy_chunk(
@@ -1542,10 +1520,10 @@ impl X64Assembler {
                 let width = Width.of(bytes)
                 self.push(.Load(width:, extension: .Zero, rd: TEMP, from: self.nearest(from)))?
                 self.push(.Store(width:, rn: TEMP, to: self.nearest(to)))?
-                return Ok(())
+                return
             },
         }
-        self.copy_block(block, to, from)
+        self.copy_block(block, to, from)?
     }
 
     fn copy_block(
@@ -1555,7 +1533,7 @@ impl X64Assembler {
         from: address.Address,
     ) -> Result<(), OutOfMemory> {
         self.push(.LoadBlock(block:, rd: FP_TEMP, from: self.nearest(from)))?
-        self.push(.StoreBlock(block:, rn: FP_TEMP, to: self.nearest(to)))
+        self.push(.StoreBlock(block:, rn: FP_TEMP, to: self.nearest(to)))?
     }
 }
 

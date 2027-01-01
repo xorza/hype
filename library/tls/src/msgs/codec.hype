@@ -26,7 +26,7 @@ impl<A: Alloc> Reader<A> {
     ) -> Result<Reader<A>, InvalidMessage> from inner(self) {
         let alloc = self.alloc
         let bytes = self.take(length) else { fail .MessageTooShort }
-        Ok(Reader.init(alloc, bytes))
+        return Reader.init(alloc, bytes)
     }
 
     /// Borrows a slice of all the remaining bytes that appear after the cursor position. Moves the cursor to the end.
@@ -43,7 +43,7 @@ impl<A: Alloc> Reader<A> {
         }
         let current = self.cursor
         self.cursor += length
-        Some(&self.buffer[current..current + length])
+        return Some(&self.buffer[current..current + length])
     }
 
     pub fn any_left(self: &Self) -> bool {
@@ -54,7 +54,6 @@ impl<A: Alloc> Reader<A> {
         if self.any_left() {
             fail .TrailingData
         }
-        Ok(())
     }
 
     /// Returns the number of bytes that are still able to be read.
@@ -75,7 +74,7 @@ pub trait Codec<A: Alloc> {
     fn get_encoding(self: &Self, alloc: A) -> Result<Vec<u8, A>, OutOfMemory> {
         mut bytes = Vec<u8>.new(alloc)
         self.encode(&mut bytes)?
-        Ok(bytes.move())
+        return bytes.move()
     }
 
     /// Reads itself from bytes, and fails if any are left over.
@@ -83,18 +82,18 @@ pub trait Codec<A: Alloc> {
         mut reader = Reader.init(alloc, bytes)
         let read = Self.read(&mut reader)?
         reader.expect_empty()?
-        Ok(read.move())
+        return read.move()
     }
 }
 
 impl<A: Alloc> Codec<A> for u8 {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        bytes.push(*self)
+        bytes.push(*self)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let taken = r.take(1) else { fail .MissingData }
-        Ok(taken[0])
+        return taken[0]
     }
 }
 
@@ -107,12 +106,12 @@ impl<A: Alloc> Codec<A> for u16 {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         mut b16 = [0_u8, 0]
         put_u16(*self, &mut b16)
-        bytes.push_all(&b16)
+        bytes.push_all(&b16)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let taken = r.take(2) else { fail .MissingData }
-        Ok((u16.from(taken[0]) << 8) | u16.from(taken[1]))
+        return (u16.from(taken[0]) << 8) | u16.from(taken[1])
     }
 }
 
@@ -123,19 +122,21 @@ pub struct U24 { pub value: u32 }
 impl<A: Alloc> Codec<A> for U24 {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         let v = self.value
-        bytes.push_all(&[u8.wrapping_from(v >> 16), u8.wrapping_from(v >> 8), u8.wrapping_from(v)])
+        bytes.push_all(&[u8.wrapping_from(v >> 16), u8.wrapping_from(v >> 8), u8.wrapping_from(v)])?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
         let taken = r.take(3) else { fail .MissingData }
-        Ok(U24(value: (u32.from(taken[0]) << 16) | (u32.from(taken[1]) << 8) | u32.from(taken[2])))
+        return U24(
+            value: (u32.from(taken[0]) << 16) | (u32.from(taken[1]) << 8) | u32.from(taken[2]),
+        )
     }
 }
 
 impl<A: Alloc> Codec<A> for u32 {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         u16.wrapping_from(*self >> 16).encode(bytes)?
-        u16.wrapping_from(*self).encode(bytes)
+        u16.wrapping_from(*self).encode(bytes)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -143,7 +144,7 @@ impl<A: Alloc> Codec<A> for u32 {
             fail .MissingData
         }
         let high = u32.from(u16.read(r)?)
-        Ok((high << 16) | u32.from(u16.read(r)?))
+        return (high << 16) | u32.from(u16.read(r)?)
     }
 }
 
@@ -157,7 +158,7 @@ impl<A: Alloc> Codec<A> for u64 {
     fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
         mut b64 = Array<u8, 8>.filled(0)
         put_u64(*self, &mut b64)
-        bytes.push_all(&b64)
+        bytes.push_all(&b64)?
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -165,7 +166,7 @@ impl<A: Alloc> Codec<A> for u64 {
             fail .MissingData
         }
         let high = u64.from(u32.read(r)?)
-        Ok((high << 32) | u64.from(u32.read(r)?))
+        return (high << 32) | u64.from(u32.read(r)?)
     }
 }
 
@@ -178,7 +179,6 @@ impl<T: Codec<A> + TlsListElement, A: Alloc> Codec<A> for Vec<T, A> {
         for i in self {
             i.encode(nest.buf)?
         }
-        Ok(())
     }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
@@ -186,7 +186,7 @@ impl<T: Codec<A> + TlsListElement, A: Alloc> Codec<A> for Vec<T, A> {
         for item in TlsListIter<T>.new(r)? {
             ret.push(item.move()?)?
         }
-        Ok(ret.move())
+        return ret.move()
     }
 }
 
@@ -198,7 +198,7 @@ pub struct TlsListIter<T, A: Alloc = Heap> { sub: Reader<A> }
 impl<T: Codec<A> + TlsListElement, A: Alloc> TlsListIter<T, A> {
     pub fn new(r: &mut Reader<A>) -> Result<TlsListIter<T, A>, InvalidMessage> from inner(r) {
         let len = T.size_len().read(r)?
-        Ok(TlsListIter(sub: r.sub(len)?))
+        return TlsListIter(sub: r.sub(len)?)
     }
 }
 
@@ -209,18 +209,16 @@ impl<T: Codec<A>, A: Alloc> Iterator for TlsListIter<T, A> {
         if !self.sub.any_left() {
             return None
         }
-        Some(T.read(&mut self.sub))
+        return Some(T.read(&mut self.sub))
     }
 }
 
 /// An extension with nothing in it.
 impl<A: Alloc> Codec<A> for () {
-    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> {
-        Ok(())
-    }
+    fn encode(self: &Self, bytes: &mut Vec<u8, A>) -> Result<(), OutOfMemory> { }
 
     fn read(r: &mut Reader<A>) -> Result<Self, InvalidMessage> {
-        r.expect_empty()
+        r.expect_empty()?
     }
 }
 
@@ -274,28 +272,28 @@ pub enum ListLength {
 
 impl ListLength {
     pub fn read<A: Alloc>(self: Self, r: &mut Reader<A>) -> Result<usize, InvalidMessage> {
-        match self {
+        return match self {
             .NonZeroU8(empty_error) => {
                 let len = usize.from(u8.read(r)?)
                 if len == 0 {
                     fail empty_error
                 }
-                Ok(len)
+                len
             },
-            .U16 => Ok(usize.from(u16.read(r)?)),
+            .U16 => usize.from(u16.read(r)?),
             .NonZeroU16(empty_error) => {
                 let len = usize.from(u16.read(r)?)
                 if len == 0 {
                     fail empty_error
                 }
-                Ok(len)
+                len
             },
             .U24(max:, error:) => {
                 let len = usize.from(U24.read(r)?.value)
                 if len > max {
                     fail error
                 }
-                Ok(len)
+                len
             },
         }
     }
@@ -327,7 +325,7 @@ impl<A: Alloc> LengthPrefixedBuffer<A> {
     ) -> Result<LengthPrefixedBuffer<A>, OutOfMemory> {
         let len_offset = buf.len()
         buf.push_all(&[0xff_u8, 0xff, 0xff][..size_len.size()])?
-        Ok(LengthPrefixedBuffer(buf:, len_offset:, size_len:))
+        return LengthPrefixedBuffer(buf:, len_offset:, size_len:)
     }
 }
 

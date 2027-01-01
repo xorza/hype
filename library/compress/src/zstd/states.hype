@@ -108,7 +108,7 @@ pub fn read_shares(
     // No number is larger than what is left, so it ends at 1.
     shares.count = count
     let past = (bit + 7) / 8
-    if past > end { None } else { Some(past) }
+    return if past > end { None } else { Some(past) }
 }
 
 /// Fills the first `1 << shares.log` states. What a symbol means is `meanings`.

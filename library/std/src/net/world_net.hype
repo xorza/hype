@@ -56,7 +56,7 @@ impl<A: Alloc> WorldNet<A> {
             defer Source.leave(source, side)
             loop {
                 match ask(self.world.now_ns())? {
-                    .Done(value) => return Ok(value.move()),
+                    .Done(value) => return value.move(),
                     .NotBefore(ns) => ready(task, source, side, ns).await()?,
                 }
             }
@@ -74,7 +74,7 @@ impl<A: Alloc> WorldNet<A> {
             self.world.network(|network| network.close(socket))
             fail why
         }
-        Ok(socket)
+        return socket
     }
 }
 
@@ -94,52 +94,51 @@ async unsafe fn ready(
         defer scheduler.unset(at)
         Source.ready(source, side).await()?
     }
-    Ok(())
 }
 
 impl<A: Alloc> Net for WorldNet<A> {
     fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
-        self.world.network(|network| network.listen(at))
+        return self.world.network(|network| network.listen(at))?
     }
 
     fn bind_udp(self: &Self, at: Address) -> Result<Bound, NetError> {
-        self.world.network(|network| network.bind(at))
+        return self.world.network(|network| network.bind(at))?
     }
 
     fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
-        self.world.network(|network| network.listen_at(path))
+        return self.world.network(|network| network.listen_at(path))?
     }
 
     async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
-        self.wait_for(
+        return self.wait_for(
             listener,
             .Read,
             |_| self.world.network(|network| network.accept(listener)),
-        ).await()
+        ).await()?
     }
 
     async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
         unsafe { task.begin(self.task().await()).await()? }
         let now = self.world.now_ns()
-        self.connected(self.world.network(|network| network.connect(to, now))?).await()
+        return self.connected(self.world.network(|network| network.connect(to, now))?).await()?
     }
 
     async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
         unsafe { task.begin(self.task().await()).await()? }
-        self.connected(self.world.network(|network| network.connect_at(path))?).await()
+        return self.connected(self.world.network(|network| network.connect_at(path))?).await()?
     }
 
     async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError> {
         unsafe { task.begin(self.task().await()).await()? }
-        self.world.network(|network| network.resolve(heap, name))
+        return self.world.network(|network| network.resolve(heap, name))?
     }
 
     async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError> {
-        self.wait_for(
+        return self.wait_for(
             stream,
             .Read,
             |now| self.world.network(|network| network.read(stream, into, now)),
-        ).await()
+        ).await()?
     }
 
     async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError> {
@@ -159,49 +158,47 @@ impl<A: Alloc> Net for WorldNet<A> {
                     .NotBefore(ns) => ready(task, source, .Write, ns).await()?,
                 }
             }
-            Ok(())
         }
     }
 
     async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
-        self.wait_for(
+        return self.wait_for(
             stream,
             .Write,
             |now| self.world.network(|network| network.write(stream, bytes, now)),
-        ).await()
+        ).await()?
     }
 
     fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
         let source = self.world.network(|network| network.source(stream))
         unsafe {
             if !Source.try_enter(source, .Write) {
-                return Ok(0)
+                return 0
             }
             defer Source.leave(source, .Write)
             let now = self.world.now_ns()
-            match self.world.network(|network| network.write(stream, bytes, now))? {
-                .Done(count) => Ok(count),
-                .NotBefore(_) => Ok(0),
+            return match self.world.network(|network| network.write(stream, bytes, now))? {
+                .Done(count) => count,
+                .NotBefore(_) => 0,
             }
         }
     }
 
     async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError> {
-        self.wait_for(
+        return self.wait_for(
             socket,
             .Read,
             |now| self.world.network(|network| network.receive(socket, into, now)),
-        ).await()
+        ).await()?
     }
 
     async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError> {
         unsafe { task.begin(self.task().await()).await()? }
-        self.world.network(|network| network.send(socket, bytes, to))
+        self.world.network(|network| network.send(socket, bytes, to))?
     }
 
     fn finish(self: &Self, stream: usize) -> Result<(), NetError> {
         self.world.network(|network| network.finish(stream))
-        Ok(())
     }
 
     fn keep_alive(self: &Self, _stream: usize, keep: Option<KeepAlive>) -> Result<(), NetError> {
@@ -209,7 +206,6 @@ impl<A: Alloc> Net for WorldNet<A> {
         if keep is Some(keep) {
             Times.of(keep).drop()
         }
-        Ok(())
     }
 
     fn close(self: &Self, number: usize) {
@@ -225,7 +221,7 @@ async fn read_all{Net}(heap: Heap, stream: &Stream) -> Result<Vec<u8>, NetError>
     loop {
         let count = stream.read(&mut room).await()?
         if count == 0 {
-            return Ok(read.move())
+            return read.move()
         }
         read.push_all(&room[..count])?
     }
@@ -238,7 +234,7 @@ async fn answer{Net}(heap: Heap, listener: &Listener) -> Result<(), NetError> {
     defer stream.move().close()
     let read = read_all(heap, &stream).await()?
     stream.write(&read).await()?
-    stream.finish()
+    stream.finish()?
 }
 
 @when(test)
@@ -250,22 +246,24 @@ async fn ask{Net}(heap: Heap, to: Address, bytes: &[u8]) -> Result<Vec<u8>, NetE
     }
     stream.write(bytes).await()?
     stream.finish()?
-    read_all(heap, &stream).await()
+    return read_all(heap, &stream).await()?
 }
 
 /// What comes back of `bytes`, sent twice over one connection.
 @when(test)
 fn asked{Random, Tasks}(heap: Heap, world: &World, bytes: &[u8]) -> Result<Vec<u8>, NetError> {
     with Net = world.net() {
-        world.run(async || {
+        return world.run(async || {
             let listener = Net.listen(Address.any(80))?
             defer listener.move().close()
             let at = Address(ip: .V4([192, 0, 2, 7]), port: 80)
-            Tasks.join(
+            return Tasks.join(
                 async || answer(heap, &listener).await(),
                 async || ask(heap, at, bytes).await(),
-            ).await().right
-        })
+            ).await()
+                .right
+                .move()?
+        })?
     }
 }
 
@@ -288,7 +286,7 @@ fn world_of(heap: Heap, lasts: &[u8]) -> Result<World, OutOfMemory> {
     }
     world.name("name", &ips)?
     world.silence(named(3))?
-    Ok(world.move())
+    return world.move()
 }
 
 /// The connection to `name`, or why there is none, while 1 and 4 listen.
@@ -301,7 +299,7 @@ async fn connected_to{Net, Tasks}(heap: Heap) -> Result<Address, NetError> {
     let stream = Net.connect(heap, "name", 80).await()?
     defer stream.move().close()
     let .Tcp(address) = stream.peer() else { panic("it is over TCP") }
-    Ok(address)
+    return address
 }
 
 test "the addresses of a name are tried until one answers" fn{Random, Tasks}(heap: Heap) {
@@ -540,7 +538,6 @@ test "what is written at once waits for no room and no other task" fn{Tasks}(hea
                     .drop()
                 assert(world.now_ns() - since_ns == 1)
                 assert(far.read(&mut room).await() is Ok(_))
-                Ok(())
             })
             done?
         }
@@ -661,10 +658,10 @@ async fn hand_out{Clock, Net, Random, Tasks}(
                 return None
             }
             left -= 1
-            Some(listener.accept().await() catch why { panic("${why}") })
+            return Some(listener.accept().await() catch why { panic("${why}") })
         },
         job,
-    ).await()
+    ).await()?
 }
 
 test "what a library opened is its caller's to use, in a run for each"
@@ -697,7 +694,7 @@ fn{Random, Tasks}(heap: Heap) {
                             3,
                             async || {
                                 nth += 1
-                                (nth <= 3).then(|| nth)
+                                return (nth <= 3).then(|| nth)
                             },
                             async |nth| {
                                 let to = Address(ip: .V4([192, 0, 2, 7]), port: 80)
@@ -708,7 +705,7 @@ fn{Random, Tasks}(heap: Heap) {
                         ).await()
                     },
                 ).await()
-                right
+                right?
             })
             done?
         }
@@ -732,7 +729,7 @@ async fn blocks_asked{Clock, Net, Random, Tasks}(
         4,
         async || {
             nth += 1
-            (nth <= count).then(|| nth)
+            return (nth <= count).then(|| nth)
         },
         async |item| {
             // So four are there at once.
@@ -740,7 +737,7 @@ async fn blocks_asked{Clock, Net, Random, Tasks}(
             sum.add(item).drop()
         },
     ).await()?
-    Ok(allocation_count() - before)
+    return allocation_count() - before
 }
 
 test "a server asks for memory for each place and not for each item" fn{Random, Tasks}(heap: Heap) {
@@ -753,7 +750,6 @@ test "a server asks for memory for each place and not for each item" fn{Random, 
                 assert(four > 0)
                 assert(blocks_asked(heap, 100, &sum).await()? == four)
                 assert(blocks_asked(heap, 1, &sum).await()? < four)
-                Ok(())
             })
             done?
         }
@@ -769,7 +765,7 @@ async fn ask_byte{Net}(to: Address, byte: u8) -> Result<u8, NetError> {
     stream.write(&[byte]).await()?
     mut room = [0_u8]
     stream.read(&mut room).await()?.drop()
-    Ok(room[0])
+    return room[0]
 }
 
 /// How often a message comes that is sent once.

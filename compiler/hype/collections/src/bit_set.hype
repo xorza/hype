@@ -10,7 +10,7 @@ export struct BitSet<T> { words: Vec<u64>, row_count: usize }
 impl<T> BitSet<T> {
     /// The empty set of `row_count` rows.
     export fn new(heap: Heap, row_count: usize) -> Result<BitSet<T>, OutOfMemory> {
-        Ok(BitSet(words: Vec.filled(heap, (row_count + 63) / 64, 0)?, row_count:))
+        return BitSet(words: Vec.filled(heap, (row_count + 63) / 64, 0)?, row_count:)
     }
 
     /// `count` empty sets, each of `row_count` rows.
@@ -24,7 +24,7 @@ impl<T> BitSet<T> {
         for _ in 0..count {
             sets.push(BitSet.new(heap, row_count)?)?
         }
-        Ok(sets.move())
+        return sets.move()
     }
 
     export fn contains(self: &Self, id: Id<T>) -> bool {
@@ -119,7 +119,7 @@ impl<T> Iterator for Members<T> {
             return None
         }
         self.next = at + 1
-        Some(Id.new(at))
+        return Some(Id.new(at))
     }
 }
 

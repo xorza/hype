@@ -43,16 +43,15 @@ fn main(heap: Heap) -> Result<(), OutOfMemory> {
     let boxed: Box<fn(i32) -> i32> = Box.new(heap, named.move())?
     let g = boxed(1)
     let missed: Box<fn(i32) -> i32> = some_box(heap, |x: i32| x + n) else {
-        return Ok(())
+        return
     }
     let other = add
-    let caught: Box<fn(i32) -> i32> = Box.new(heap, other.move()) catch _ { return Ok(()) }
+    let caught: Box<fn(i32) -> i32> = Box.new(heap, other.move()) catch _ { return }
     let h = missed(1) + caught(1)
-    Ok(())
 }
 
 fn some_box<T>(heap: Heap, value: T) -> Option<Box<T>> {
-    Some(Box.new(heap, value.move()) catch _ { return None })
+    return Some(Box.new(heap, value.move()) catch _ { return None })
 }
 
 struct Seen { of: &i32, count: i32 }
@@ -61,7 +60,6 @@ fn each<T>(items: &mut [T], f: &fn(&mut T) -> Result<(), OutOfMemory>) -> Result
     for item in items {
         f(item)?
     }
-    Ok(())
 }
 
 // What the call takes holds a reference of its own, and what the closure gives is known by its place alone.
@@ -69,7 +67,7 @@ fn counted(seen: &mut [Seen]) -> Result<(), OutOfMemory> {
     each(seen, &|one: &mut Seen| {
         one.count += 1
         Ok(())
-    })
+    })?
 }
 
 fn forwarded() {
@@ -118,9 +116,9 @@ fn sources(values: &[i32], a: &i32) -> i32 {
     *at(0) + *larger(a, at(1))
 }
 
-fn lent(f: &fn() -> Option<i32>) -> Option<i32> { f() }
+fn lent(f: &fn() -> Option<i32>) -> Option<i32> { return f() }
 
-fn owned(f: fn() -> Option<i32>) -> Option<i32> { f() }
+fn owned(f: fn() -> Option<i32>) -> Option<i32> { return f() }
 
 // What it gives of a capture that is copied is copied, whatever follows.
 fn used_before(heap: Heap) -> Result<(), OutOfMemory> {
@@ -129,7 +127,7 @@ fn used_before(heap: Heap) -> Result<(), OutOfMemory> {
     let g = move || x
     g().drop()
     g().drop()
-    v.push(1_i32)
+    v.push(1_i32)?
 }
 
 fn stated_before(heap: Heap) -> Result<(), OutOfMemory> {
@@ -139,7 +137,6 @@ fn stated_before(heap: Heap) -> Result<(), OutOfMemory> {
     let g = move || x
     g().drop()
     g().drop()
-    Ok(())
 }
 
 // Each that uses one is as it turns out to be: lent, changed, held by another and given as a `fn`.
@@ -165,5 +162,5 @@ fn used_later(heap: Heap) -> Result<(), OutOfMemory> {
     mut d = || c()
     d().drop()
     d().drop()
-    v.push(1_i32)
+    v.push(1_i32)?
 }

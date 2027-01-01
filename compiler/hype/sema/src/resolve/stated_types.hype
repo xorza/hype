@@ -50,12 +50,11 @@ pub fn hold_stated_bounds(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             }
         }
     }
-    Ok(())
 }
 
 /// Notes what the trait `trait_def` and those that it builds on state for associated types.
 fn state_by_trait(program: &mut Program, trait_def: DefId) -> Result<(), OutOfMemory> {
-    let args = own_args(program, trait_def)? else { return Ok(()) }
+    let args = own_args(program, trait_def)? else { return }
     let of = Vec.from(program.heap, [TraitRef(def: trait_def, args:)])?
     for held in with_supertraits(program, of.move())? {
         for nth in program.defs.bounds[held.def] {
@@ -78,7 +77,6 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) -> Result<(), OutOfMe
             }
         }
     }
-    Ok(())
 }
 
 fn hold_stated(
@@ -114,13 +112,12 @@ fn hold_stated(
             }
         }
     }
-    Ok(())
 }
 
 /// Reports the associated type stated at `node`, in the brackets of what has none.
 pub fn stated_elsewhere(resolver: &mut Resolver, node: NodeId) -> Result<Reported, OutOfMemory> {
     let at = resolver.at(node)
-    resolver.error(.Trait(.StatedElsewhere(at)))
+    return resolver.error(.Trait(.StatedElsewhere(at)))?
 }
 
 /// The associated types that a trait written with some states, in the order of the items: each one's type,
@@ -169,7 +166,7 @@ local fn stated_types(
     let tys = stated.iter().map(|each| each.ty).collect(resolver.program.heap)?
     let at = stated.iter().map(|each| each.at).collect(resolver.program.heap)?
     let items = resolver.program.types.items.intern(&items)?
-    Ok(StatedTypes(items:, tys: tys.move(), at: at.move()))
+    return StatedTypes(items:, tys: tys.move(), at: at.move())
 }
 
 /// The associated type `name` of the trait `def` or of one that it builds on.
@@ -197,7 +194,7 @@ fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result<DefI
         }
     }
     if found is Some((item:, ..)) {
-        return Ok(item)
+        return item
     }
     let at = resolver.at_token(name)
     fail .Reported(resolver.error(.Trait(.StatedUnknown(trait_def: def, at:)))?)
@@ -211,12 +208,12 @@ fn built_on(resolver: &mut Resolver, def: DefId) -> Result<Vec<DefId>, OutOfMemo
         for nth in own_supertraits(resolver.program, def)? {
             found.push(resolver.program.defs.predicates[nth].trait_ref.def)?
         }
-        return Ok(found.move())
+        return found.move()
     }
     let scope = Scope.of_def(resolver.program, def)?
     let done: Result<(), OutOfMemory> = resolver.away(scope.move(), |resolver| {
         let .Trait(bounds: Some(bounds), ..) = resolver.node(resolver.program.defs[def].node) else {
-            return Ok(())
+            return
         }
         mut written = Vec<NodeId>.new(resolver.program.heap)
         bound_list(resolver, bounds, &mut written)?
@@ -231,8 +228,7 @@ fn built_on(resolver: &mut Resolver, def: DefId) -> Result<Vec<DefId>, OutOfMemo
                 found.push(def)?
             }
         }
-        Ok(())
     })
     done?
-    Ok(found.move())
+    return found.move()
 }

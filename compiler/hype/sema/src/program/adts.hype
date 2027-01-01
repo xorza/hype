@@ -95,7 +95,6 @@ impl Adts {
                 in_doubt: BitSet.new(heap, def_count)?,
             ),
         )
-        Ok(())
     }
 
     pub fn destroys(self: &Self) -> &Map<DefId, Destroys> {

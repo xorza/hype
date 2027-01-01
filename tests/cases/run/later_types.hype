@@ -38,7 +38,7 @@ fn pair_of<T: Conv>(from: &T) -> (a: T.Out, b: Option<T.Out>) {
 fn list_of<T: Conv>(from: &T, heap: Heap) -> Result<Vec<T.Out>, OutOfMemory> {
     mut found = Vec<T.Out>.new(heap)
     found.push(from.conv())?
-    Ok(found.move())
+    return found.move()
 }
 
 fn apply<T: Conv>(from: &T, f: fn(T.Out) -> T.Out) -> T.Out {
@@ -56,7 +56,7 @@ fn stated(heap: Heap) -> Result<u8, OutOfMemory> {
     let pair: (a: u8, b: Option<u8>) = pair_of(&v)
     let part = pair_of(&v).b
     v.push(1_u8)?
-    Ok(x + pair.a + held(part))
+    return x + pair.a + held(part)
 }
 
 /// The bool of the other impl.
@@ -64,7 +64,7 @@ fn other(heap: Heap) -> Result<bool, OutOfMemory> {
     mut v = Vec<u16>.new(heap)
     let x: bool = conv_of(&v)
     v.push(1_u16)?
-    Ok(x)
+    return x
 }
 
 trait Count {
@@ -91,7 +91,7 @@ fn operators(heap: Heap) -> Result<u8, OutOfMemory> {
     let y: u8 = x + 1_u8
     let z = 10_u8 + conv_of(&v)
     v.push(1_u8)?
-    Ok(if is_same && y == 10 { z } else { 0 })
+    return if is_same && y == 10 { z } else { 0 }
 }
 
 /// 7, 7 and 14.
@@ -101,7 +101,7 @@ fn closures(heap: Heap) -> Result<u8, OutOfMemory> {
     let b = apply(&v, |x: u8| x)
     let c = apply(&v, twice)
     v.push(1_u8)?
-    Ok(a + b + c)
+    return a + b + c
 }
 
 /// The type of `a` is known by that of `b`, stated after it.
@@ -111,20 +111,20 @@ fn chained(heap: Heap) -> Result<u8, OutOfMemory> {
     let x: u8 = conv_of(&a)
     b.push(1_u8)?
     a.push(2)?
-    Ok(x + a[0] + a[1])
+    return x + a[0] + a[1]
 }
 
 /// The place in a returned `Some` states what a call infers.
 fn returned(heap: Heap, nth: i32) -> Result<Option<u8>, OutOfMemory> {
     mut v = Vec<u8>.new(heap)
     if nth == 0 {
-        return Ok(Some(conv_of(&v)))
+        return Some(conv_of(&v))
     }
     if nth == 1 {
-        return Ok(pair_of(&v).b)
+        return pair_of(&v).b
     }
     v.push(1_u8)?
-    Ok(None)
+    return None
 }
 
 fn held(of: Option<u8>) -> u8 {
@@ -144,7 +144,7 @@ fn matched(heap: Heap) -> Result<i32, OutOfMemory> {
     mut w = Vec<u16>.new(heap)
     let c: i32 = if conv_of(&w) is true { 300 } else { 0 }
     w.push(1_u16)?
-    Ok(a + b + c)
+    return a + b + c
 }
 
 struct Small { code: i32 }
@@ -191,7 +191,7 @@ fn converted(heap: Heap) -> Result<i32, Big> {
     mut v = Vec<u8>.new(heap)
     let x = tried(&v)?
     v.push(1_u8)?
-    Ok(x)
+    return x
 }
 
 /// The error is of the type returned: 2.
@@ -199,7 +199,7 @@ fn passed_on(heap: Heap) -> Result<i32, Big> {
     mut v = Vec<u16>.new(heap)
     let x = tried(&v)?
     v.push(1_u16)?
-    Ok(x)
+    return x
 }
 
 fn code(of: Result<i32, Big>) -> i32 {
@@ -232,7 +232,7 @@ fn inferred(heap: Heap) -> Result<i32, OutOfMemory> {
     let empty: Slot<u8> = end(&[])
     let first = Slot<u8>(index: 0)
     slots[first.field(1)] = Some(42_i32)
-    Ok(if empty == first { slots[1] else 0 } else { -1 })
+    return if empty == first { slots[1] else 0 } else { -1 }
 }
 
 struct Counted { ends: &mut u32 }
@@ -262,5 +262,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${inferred(heap)?} ${matched(heap)?}")
     let (ends:, copied:) = beside()
     Out.print("${ends} ${copied}")
-    Ok(())
 }

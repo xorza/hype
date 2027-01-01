@@ -26,7 +26,7 @@ impl Uses {
                 exprs.push(expr)?
             }
         }
-        Ok(Uses(code:, binding:, exprs: exprs.move()))
+        return Uses(code:, binding:, exprs: exprs.move())
     }
 
     local fn reads(self: &Self) -> Result<Vec<Read>, OutOfMemory> {
@@ -41,7 +41,7 @@ impl Uses {
                 reads.push(read)?
             }
         }
-        Ok(reads.move())
+        return reads.move()
     }
 
     /// Whether a value may stand for the binding as often as it is read, wherever that is.
@@ -50,14 +50,14 @@ impl Uses {
         let ty = code.body.hir.tables.bindings[self.binding].ty
         let is_part = self.exprs.iter().any(|one| code.use_of(*one) == .GivesPart)
         if is_part || code.program.types[ty] == .Unit {
-            return Ok(false)
+            return false
         }
         if self.exprs.len() == 1 {
             // Its end is where it was, as it is whoever takes it that ends it.
-            return Ok(!acts_at_end(code.program, ty)? || code.use_of(self.exprs[0]) == .Gives)
+            return !acts_at_end(code.program, ty)? || code.use_of(self.exprs[0]) == .Gives
         }
         let is_again = code.body.copied.contains(&ty) || code.is_mut_reference(ty)
-        Ok(moved.is_free() && is_again && !acts_at_end(code.program, ty)?)
+        return moved.is_free() && is_again && !acts_at_end(code.program, ty)?
     }
 }
 

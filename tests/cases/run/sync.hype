@@ -79,7 +79,7 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         v.push(String.from(heap, "one")?)?
         total.lock(|t| *t *= 2)
         v.push(String.from(heap, "two")?)?
-        Ok(v.len())
+        return v.len()
     })
     let count = count?
     let names = names.move().into_value()
@@ -112,5 +112,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     // A sum that does not fit leaves the number as it was, and panics.
     n.store(2147483647)
     n.add(1).drop()
-    Ok(())
 }

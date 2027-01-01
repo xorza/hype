@@ -27,6 +27,7 @@
 #include "statement.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
+#include <assert.h>
 #include <string.h>
 
 Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value) {
@@ -278,6 +279,21 @@ static Expr *bound_field(Checker *c, const Node *n, const Expr *field) {
 static Expr *field_value(Checker *c, const Node *n, const Expr *field) {
     return given(c, bound_field(c, n, field), field->type, RETURNED);
 }
+// Whether the `source` of a `?` is all of what the function returns: its error is that one, or
+// states that of a closure that nothing else does, and its value is that one too, so nothing is
+// taken apart. A place that is not copied stays as it is, which says itself that it is moved.
+static bool handed_over(Checker *c, const Expr *source) {
+    const Type type = resolve_type(c->arena, source->type), result = result_type(c);
+    if (!wraps(type, LI_RESULT) || !wraps(result, LI_RESULT) ||
+        (is_place(source) && (type.open || !copyable(type)))) {
+        return false;
+    }
+    const Member *given = record_of(type)->members, *taken = record_of(result)->members;
+    const Type error = resolve_type(c->arena, given[1].type);
+    const Type returned = resolve_type(c->arena, taken[1].type);
+    return !error.open && (returned.kind == INFER_TYPE || same_type(error, returned)) &&
+           equate(c->arena, taken[0].type, given[0].type) && equate(c->arena, returned, error);
+}
 static Expr *wrong_type(Checker *c, const Node *n, Expr *source) {
     const Type type = source->type;
     if (type.kind != UNKNOWN) {
@@ -361,7 +377,15 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
     const Node *operand = required(n, R_VALUE);
     Expect whole = expects(unknown_type(), PLACE);
     whole.holds = &expect.want;
-    Expr *source = pattern_subject(c, check_as(c, operand, whole));
+    const Type returned = result_type(c);
+    if (n->kind == N_TRY && gives_result(expect.use)) {
+        whole.handed = &returned;
+    }
+    Expr *read = check_as(c, operand, whole);
+    if (n->kind == N_TRY && gives_result(expect.use) && handed_over(c, read)) {
+        return hold_to(c, operand, read, expects(result_type(c), RETURNED));
+    }
+    Expr *source = pattern_subject(c, read);
     const Type type = source->type;
     if (!known_for(c, type, LI_NONE, operand)) {
         return wrong_expr(c, n, source);
@@ -426,4 +450,193 @@ Expr *split_fallible(Checker *c, const Node *n, Expect expect) {
     Expr *e = make_expr(c, n, MATCH, success, first);
     e->value.arity = 1;
     return e;
+}
+
+Lang form_of(Type type) {
+    return wraps(type, LI_RESULT) ? LI_RESULT : wraps(type, LI_OPTION) ? LI_OPTION : LI_NONE;
+}
+// Whether the end of the body gives the function's `Ok(())`.
+static bool ends_by_itself(const Checker *c) {
+    return c->function->gives == LI_RESULT &&
+           resolve_type(c->arena, success_type(result_type(c))).kind == UNIT;
+}
+Expect end_expect(const Checker *c) {
+    return expects(ends_by_itself(c) ? unknown_type() : result_type(c), ENDING);
+}
+Expr *ok_unit(Checker *c, const Node *n) {
+    const Type result = result_type(c);
+    if (!wraps(result, LI_RESULT) || !equate(c->arena, success_type(result), unit_type())) {
+        return NULL;
+    }
+    return make_variant(c, n, resolve_type(c->arena, result), 0,
+                        make_expr(c, n, LITERAL, unit_type(), NULL));
+}
+// Whether the last of an `if`, or of those after each `else` of it, is an `else`.
+static bool ends_in_else(const Node *n) {
+    while (n && n->kind == N_IF) {
+        n = child(n, R_OTHERWISE);
+    }
+    return n != NULL;
+}
+// Whether what `n` gives is what a branch in it does, or a block.
+static bool hands_place_on(const Node *n) {
+    switch (n->kind) {
+    case N_BLOCK:
+    case N_UNSAFE:
+    case N_WITH:
+    case N_MATCH:
+        return true;
+    case N_IF:
+        return child(n, R_OTHERWISE) != NULL;
+    case N_COMPTIME: {
+        const Node *inner = required(n, R_INNER);
+        return inner->kind == N_MATCH || (inner->kind == N_IF && ends_in_else(inner));
+    }
+    default:
+        return false;
+    }
+}
+// How an `Option` or a `Result` is written: as `Some(v)` or `Ok(v)`, or as `None` or `Err(e)`.
+typedef enum { UNWRITTEN, PRESENT, ABSENT } Written;
+static Written written_as(const Checker *c, const Node *n, Lang of, const Node **value) {
+    const Node *name = n->kind == N_CALL ? required(n, R_CALLEE) : n;
+    if (name->kind != N_NAME && name->kind != N_VARIANT_NAME && name->kind != N_FIELD) {
+        return UNWRITTEN;
+    }
+    const char *text = node_text(c->arena, c->syntax, name);
+    const char *owner = of == LI_RESULT ? "Result." : "Option.";
+    if (name->kind == N_VARIANT_NAME) {
+        text += 1;
+    } else if (!strncmp(text, owner, strlen(owner))) {
+        text += strlen(owner);
+    }
+    const Node *args = n->kind == N_CALL ? child(n, R_ARGS) : NULL;
+    if (args && !args->next && !strcmp(text, of == LI_RESULT ? "Ok" : "Some")) {
+        *value = args;
+        return PRESENT;
+    }
+    const bool absent = of == LI_RESULT ? n->kind == N_CALL && !strcmp(text, "Err")
+                                        : n->kind != N_CALL && !strcmp(text, "None");
+    return absent ? ABSENT : UNWRITTEN;
+}
+// Tells how the function gives what is at `value` in `e`, as `text` does before it and `after` past
+// it.
+static Expr *given_otherwise(Checker *c, Expr *e, const char *text, const Node *value,
+                             const char *after) {
+    const char *shown = value ? node_text(c->arena, c->syntax, value) : "";
+    const Node *n = e->node;
+    check_error(c, n, COMBINE(c->arena, text, strchr(shown, '\n') ? "…" : shown, after));
+    abandon_inference(e->type);
+    abandon_inference(result_type(c));
+    return wrong_expr(c, n, e);
+}
+// Tells that `e` is given by a `return` of it as it is.
+static Expr *lacks_return(Checker *c, const Node *n, Expr *e) {
+    const char *of = c->function->gives == LI_RESULT ? "a `Result`" : "an `Option`";
+    return given_otherwise(c, e, COMBINE(c->arena, of, " is given by a `return`: write `return "),
+                           n, "`");
+}
+// The end of a body, `e`, which gives nothing: `Ok(())` after it where the function returns that.
+static Expr *reach_end(Checker *c, const Node *n, Expr *e) {
+    Expr *stmt = hold_to(c, n, e, expects(unknown_type(), DISCARD));
+    if (stmt->type.kind == UNKNOWN) {
+        return stmt;
+    }
+    Expr *value = ok_unit(c, n);
+    if (!value) {
+        return hold_to(c, n, stmt, expects(result_type(c), RETURNED));
+    }
+    if (n->kind != N_BLOCK || stmt->kind != BLOCK) {
+        stmt->next = value;
+        return make_expr(c, n, BLOCK, value->type, stmt);
+    }
+    Expr **tail = &stmt->first;
+    while (*tail) {
+        tail = &(*tail)->next;
+    }
+    *tail = value;
+    stmt->type = value->type;
+    return stmt;
+}
+Expr *give_result(Checker *c, const Node *n, Expr *e, Expect expect) {
+    const Type result = result_type(c), type = e->type;
+    if (type.kind == NEVER || type.kind == UNKNOWN) {
+        return e;
+    }
+    const Lang of = c->function->gives;
+    const Type held = resolve_type(c->arena, success_type(result));
+    const bool value = expect.use == VALUE, ends = !value && ends_by_itself(c);
+    if (of == LI_RESULT && is_lang(type, LI_RESULT) && !is_lang(held, LI_RESULT)) {
+        return given_otherwise(c, e,
+                               ends ? "the error of a `Result` is returned by a `?`: write `"
+                                    : "a `return` takes the value of a `Result`: write `return ",
+                               n, "?`");
+    }
+    if (value) {
+        Expr *given_value = hold_to(c, n, e, expects(held, RETURNED));
+        return given_value->type.kind == UNKNOWN
+                   ? given_value
+                   : make_variant(c, n, resolve_type(c->arena, result), 0, given_value);
+    }
+    if (type.kind == UNIT || ends) {
+        return reach_end(c, n, e);
+    }
+    if (could_be(result, type)) {
+        return lacks_return(c, n, e);
+    }
+    const char *wrapped = wrapped_text(c, n, e, result);
+    if (wrapped && of == LI_OPTION) {
+        return given_otherwise(c, e, "an `Option` is given by a `return`: write `return ", NULL,
+                               wrapped + 1);
+    }
+    if (wrapped) {
+        return lacks_return(c, n, e);
+    }
+    return hold_to(c, n, e, expects(result, RETURNED));
+}
+Expr *result_value(Checker *c, const Node *n, Expect expect) {
+    while (n->kind == N_PAREN) {
+        n = required(n, R_INNER);
+    }
+    if (hands_place_on(n)) {
+        return infer_expression(c, n, expect);
+    }
+    const Type result = result_type(c);
+    if (!form_of(result)) {
+        // An earlier exit told what is wrong with it.
+        return check_as(c, n, wrong_place(RETURNED));
+    }
+    const Lang of = c->function->gives;
+    const Type held = resolve_type(c->arena, success_type(result));
+    const bool value = expect.use == VALUE, ends = !value && ends_by_itself(c);
+    const Node *inner = NULL;
+    // `Ok(v)` is the value of a `Result` of a `Result`.
+    const Written written =
+        of == LI_RESULT && is_lang(held, LI_RESULT) ? UNWRITTEN : written_as(c, n, of, &inner);
+    if (written != UNWRITTEN) {
+        Expr *e = check_as(c, n, expects(result, RETURNED));
+        // An `Err` is told of as one, but where no `fail` is taken yet.
+        if (e->type.kind == UNKNOWN || (written == ABSENT && of == LI_RESULT)) {
+            return e;
+        }
+        if (of == LI_OPTION) {
+            return lacks_return(c, n, e);
+        }
+        assert(inner);
+        if (inner->kind != N_UNIT) {
+            return given_otherwise(c, e, "a `return` makes the `Ok` itself: write `return ", inner,
+                                   "`");
+        }
+        return given_otherwise(c, e,
+                               ends ? "the end of the body gives `Ok(())` by itself: leave it out"
+                                    : "a `return` makes the `Ok` itself: write `return`",
+                               NULL, "");
+    }
+    if (n->kind != N_TRY || (!value && !ends)) {
+        // By the function, as what an earlier branch gave is all of its result.
+        const Type want = ends ? unknown_type() : value ? held : result;
+        return give_result(c, n, infer_expression(c, n, expects(want, RETURNED)), expect);
+    }
+    Expr *e = infer_expression(c, n, expects(value ? held : unknown_type(), expect.use));
+    return same_type(e->type, result_type(c)) ? e : give_result(c, n, e, expect);
 }

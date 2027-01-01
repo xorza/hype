@@ -41,19 +41,17 @@ impl<A: Alloc> Planes<A> {
         let rows = if is_halved { ROWS } else { ROWS / 2 }
         let stride = (usize.from(image.width()) + rows - 1) / rows * rows + SPARE
         let plane = || Vec.filled(alloc, stride * rows, 0_u8)
-        Ok(
-            Planes(
-                brightness: plane()?,
-                blue: Difference(full: plane()?, halves: plane()?),
-                red: Difference(full: plane()?, halves: plane()?),
-                stride:,
-                rows:,
-                narrow: Vec.filled(
-                    alloc,
-                    usize.from(image.width()) * image.channels().count() + SPARE,
-                    0,
-                )?,
-            ),
+        return Planes(
+            brightness: plane()?,
+            blue: Difference(full: plane()?, halves: plane()?),
+            red: Difference(full: plane()?, halves: plane()?),
+            stride:,
+            rows:,
+            narrow: Vec.filled(
+                alloc,
+                usize.from(image.width()) * image.channels().count() + SPARE,
+                0,
+            )?,
         )
     }
 

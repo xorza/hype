@@ -23,32 +23,31 @@ impl Outcome {
         if self.ended != PANICKED && self.ended != FAILED {
             out.append("    ended by ${self.ended}\n")?
         }
-        Ok(())
     }
 
     /// Whether both fail alike: by one status or signal, and where that is a panic's or an error's, at one place.
     pub fn is_like(self: &Self, heap: Heap, other: &Outcome) -> Result<bool, OutOfMemory> {
         if self.ended != other.ended {
-            return Ok(false)
+            return false
         }
         let told = if self.ended == PANICKED {
             ": panic: "
         } else if self.ended == FAILED {
             ": error: "
         } else {
-            return Ok(true)
+            return true
         }
-        Ok(self.place(heap, told)? == other.place(heap, told)?)
+        return self.place(heap, told)? == other.place(heap, told)?
     }
 
     /// What stands before the first `told` it wrote: the file, the line and the column.
     fn place(self: &Self, heap: Heap, told: &Str) -> Result<Option<String>, OutOfMemory> {
         for line in self.error.text(heap)?.as_str().lines() {
             if line.find(told) is Some(at) {
-                return Ok(Some(String.from(heap, &line[..at])?))
+                return Some(String.from(heap, &line[..at])?)
             }
         }
-        Ok(None)
+        return None
     }
 }
 
@@ -83,7 +82,6 @@ impl Tail {
             self.parts[self.last].push_all(&rest[..count])?
             rest = &rest[count..]
         }
-        Ok(())
     }
 
     /// How many of the older bytes the newer leave no room for.
@@ -98,14 +96,14 @@ impl Tail {
     }
 
     export fn text(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
-        lossy.shown(heap, &self.kept(heap)?)
+        return lossy.shown(heap, &self.kept(heap)?)?
     }
 
     /// The last bytes, `KEPT_MAX` at most.
     fn kept(self: &Self, heap: Heap) -> Result<Vec<u8>, OutOfMemory> {
         mut kept = Vec.from_slice(heap, &self.parts[1 - self.last][self.excess()..])?
         kept.push_all(&self.parts[self.last])?
-        Ok(kept.move())
+        return kept.move()
     }
 
     /// Writes it under the name of its test.
@@ -117,7 +115,6 @@ impl Tail {
         for line in self.text(heap)?.as_str().lines() {
             out.append("    ${line}\n")?
         }
-        Ok(())
     }
 }
 
@@ -125,7 +122,7 @@ impl Tail {
 pub fn outcome(heap: Heap, status: u32, wrote: &Str) -> Result<Outcome, OutOfMemory> {
     mut error = Tail.new(heap)
     error.push(wrote.as_bytes())?
-    Ok(Outcome(ended: .Exited(status), output: Tail.new(heap), error: error.move()))
+    return Outcome(ended: .Exited(status), output: Tail.new(heap), error: error.move())
 }
 
 test "two failures are one by the status and the place it tells" fn(heap: Heap) {
@@ -148,7 +145,7 @@ test "two failures are one by the status and the place it tells" fn(heap: Heap) 
 fn shown(heap: Heap, tail: &Tail) -> Result<String, OutOfMemory> {
     mut text = String.new(heap)
     tail.show(heap, &mut text)?
-    Ok(text.move())
+    return text.move()
 }
 
 test "the end of what a test wrote is kept" fn(heap: Heap) {

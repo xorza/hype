@@ -81,11 +81,11 @@ impl Source {
                 is_taken
             })
             if !is_taken {
-                return Ok(())
+                return
             }
             wait_in_line(|| unsafe {
                 (*source).state.lock(|state| unsafe { state.line(side).waiters.poll(at) })
-            }).await()
+            }).await()?
         }
     }
 
@@ -127,7 +127,7 @@ impl Source {
                     bell.is_rung = false
                     waited
                 })
-            }).await()
+            }).await()?
         }
     }
 

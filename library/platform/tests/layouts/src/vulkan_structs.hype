@@ -145,5 +145,5 @@ pub fn print_structs{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     print_layout<vulkan.VkViewport>(heap)?
     print_layout<vulkan.VkWaylandSurfaceCreateInfoKHR>(heap)?
     print_layout<vulkan.VkWin32SurfaceCreateInfoKHR>(heap)?
-    print_layout<vulkan.VkWriteDescriptorSet>(heap)
+    print_layout<vulkan.VkWriteDescriptorSet>(heap)?
 }

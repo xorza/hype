@@ -22,5 +22,4 @@ fn changed(heap: Heap) -> Result<(), OutOfMemory> {
     for (id:, ..) in &table {
         table.remove(id).drop()
     }
-    Ok(())
 }

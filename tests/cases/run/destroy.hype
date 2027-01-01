@@ -251,7 +251,7 @@ impl Source for Louds {
             return None
         }
         self.left -= 1
-        Some(Loud(n: 190 + self.left, say: self.say))
+        return Some(Loud(n: 190 + self.left, say: self.say))
     }
 }
 
@@ -277,7 +277,7 @@ impl Iterator for Lent {
             return None
         }
         self.at += 1
-        Some(self.at - 1)
+        return Some(self.at - 1)
     }
 }
 

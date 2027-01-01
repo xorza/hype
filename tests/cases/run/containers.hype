@@ -34,7 +34,7 @@ unsafe impl Alloc for &Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> Result<*mut u8, OutOfMemory> {
         self.asked.add(1).drop()
         self.held.add(i64.from(size)).drop()
-        self.heap.alloc(size, align)
+        return self.heap.alloc(size, align)?
     }
 
     unsafe fn free(self: &Self, pointer: *mut u8, size: usize, align: usize) {
@@ -73,7 +73,6 @@ fn values{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     }
     v.clear()
     Out.print(if v.is_empty() && v.pop() is None { 1_i64 } else { 0 })
-    Ok(())
 }
 
 // Each value ends once: popped, cleared, given away one by one, or with its list.
@@ -104,7 +103,6 @@ fn ends{Out}(heap: Heap, say_end: &fn(i64)) -> Result<(), OutOfMemory> {
     x.truncate(2)
     Out.print(i64.from(x.len()))
     Out.print("ended")
-    Ok(())
 }
 
 fn strings{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -122,7 +120,6 @@ fn strings{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     }
     names[0].clear()
     Out.print(if names[0].is_empty() { 1_i64 } else { 0 })
-    Ok(())
 }
 
 fn counted{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -196,7 +193,6 @@ fn counted{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         Out.print(alloc.held.load() - empty)
     }
     Out.print(held.load())
-    Ok(())
 }
 
 fn empties{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -214,7 +210,6 @@ fn empties{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         count += 1
     }
     Out.print(count)
-    Ok(())
 }
 
 // A value taken out of a list, or read from it, outlives the list.
@@ -228,7 +223,6 @@ fn borrowed{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     }
     Out.print(*kept[0] + *kept[1])
     Out.print(total(&mut kept))
-    Ok(())
 }
 
 // Each loop lends the list for itself alone, whatever its values refer to.
@@ -255,5 +249,5 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     strings(heap)?
     counted(heap)?
     empties(heap)?
-    borrowed(heap)
+    borrowed(heap)?
 }

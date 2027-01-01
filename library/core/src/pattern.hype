@@ -54,7 +54,7 @@ impl View {
                 return Some(at)
             }
         }
-        None
+        return None
     }
 }
 
@@ -78,17 +78,17 @@ fn find_byte(bytes: &[u8], byte: u8, from: usize) -> Option<usize> {
         }
         at += 1
     }
-    None
+    return None
 }
 
 /// Where `wanted` is in `bytes` first.
 pub fn find(bytes: &[u8], wanted: &[u8]) -> Option<usize> {
-    search(View(bytes:, is_back: false), View(bytes: wanted, is_back: false))
+    return search(View(bytes:, is_back: false), View(bytes: wanted, is_back: false))
 }
 
 /// Where `wanted` is in `bytes` last.
 pub fn rfind(bytes: &[u8], wanted: &[u8]) -> Option<usize> {
-    search(View(bytes:, is_back: true), View(bytes: wanted, is_back: true)).map(
+    return search(View(bytes:, is_back: true), View(bytes: wanted, is_back: true)).map(
         |at| bytes.len() - wanted.len() - at,
     )
 }
@@ -164,7 +164,7 @@ fn search(bytes: View, wanted: View) -> Option<usize> {
             known = len - step
         }
     }
-    None
+    return None
 }
 
 /// Where the last of the suffixes of `of` in the order of their bytes starts, or in the reverse

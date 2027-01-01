@@ -31,13 +31,13 @@ impl Pointer {
     /// The place `size` bytes further on in a value that lies here: a number points to none of any
     /// byte.
     local fn moved(self: Self, size: u64) -> Result<Self, Undefined> {
-        self.along(1, size)
+        return self.along(1, size)?
     }
 
     /// The place of the value after `count` of `stride` bytes, the first of which lies here.
     local fn along(self: Self, count: u64, stride: u64) -> Result<Self, Undefined> {
         if count == 0 || stride == 0 {
-            return Ok(self)
+            return self
         }
         if self.is_number() {
             fail .NoPointer
@@ -46,7 +46,7 @@ impl Pointer {
         if size > !0 - self.offset {
             fail .OutOfBounds
         }
-        Ok(Pointer(base: self.base, life: self.life, offset: self.offset + size))
+        return Pointer(base: self.base, life: self.life, offset: self.offset + size)
     }
 
     /// How far it is into its slot, or its number.
@@ -68,7 +68,7 @@ impl Pointer {
 
 /// `a * b`, or `None` where it is past 64 bits.
 local fn product(a: u64, b: u64) -> Option<u64> {
-    if b != 0 && a > !0 / b { None } else { Some(a * b) }
+    return if b != 0 && a > !0 / b { None } else { Some(a * b) }
 }
 
 /// What a pointer points into.

@@ -23,11 +23,11 @@ impl TypeIds {
     pub fn of(self: &mut Self, ty: TyId) -> Result<u64, OutOfMemory> {
         self.asked += 1
         if self.ids.get(&ty) is Some(id) {
-            return Ok(*id)
+            return *id
         }
         let id = u64.from(self.ids.len())
         self.ids.insert(ty, id)?
-        Ok(id)
+        return id
     }
 
     /// Goes up with each time a number is asked for, or what is made of one, so what is made between two that are the same
@@ -38,12 +38,10 @@ impl TypeIds {
 
     pub fn note_function(self: &mut Self, def: DefId) -> Result<(), OutOfMemory> {
         self.functions.insert(def)?.drop()
-        Ok(())
     }
 
     pub fn note_value(self: &mut Self, of: ComptimeOf) -> Result<(), OutOfMemory> {
         self.values.insert(of)?.drop()
-        Ok(())
     }
 
     /// Says that a value is computed by a call of `def`.

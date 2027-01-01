@@ -9,13 +9,13 @@ struct Unshown { }
 @must_close
 struct Open { }
 
-fn unshown() -> Result<i32, Unshown> { Ok(1) }
+fn unshown() -> Result<i32, Unshown> { return 1 }
 
-fn open() -> Result<i32, Open> { Ok(1) }
+fn open() -> Result<i32, Open> { return 1 }
 
-fn none() -> Option<i32> { Some(1) }
+fn none() -> Option<i32> { return Some(1) }
 
-fn shown() -> Result<i32, i32> { Ok(1) }
+fn shown() -> Result<i32, i32> { return 1 }
 
 test "an error with no text" fn() { unshown()?.drop() }
 

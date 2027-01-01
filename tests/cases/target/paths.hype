@@ -86,5 +86,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     for (folder:, path: p) in &joined {
         Out.print("'${*folder}' '${*p}': '${path.join(heap, *folder, *p)?}'")
     }
-    Ok(())
 }

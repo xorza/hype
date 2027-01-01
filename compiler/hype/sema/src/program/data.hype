@@ -36,7 +36,7 @@ impl Data {
 
     /// The `comptime` binding that the data is the value of, where it is one's.
     pub fn def_of(self: &Self, global: GlobalId) -> Option<DefId> {
-        self.globals[global].def
+        return self.globals[global].def
     }
 
     /// The type and the bytes of a value, and the references among them, in the order of their
@@ -58,12 +58,12 @@ impl Data {
         let start = self.links.len()
         self.links.push_all(&value.links)?
         let links = Run.new(start, self.links.len())
-        self.globals.push(Global(def:, ty:, bytes:, links:))
+        return self.globals.push(Global(def:, ty:, bytes:, links:))?
     }
 
     /// What holds `value`, once [`push_value`](Self.push_value) added it.
     pub fn of_value(self: &Self, value: ValueId) -> Option<GlobalId> {
-        self.of_values.get(&value).map(|global| *global)
+        return self.of_values.get(&value).map(|global| *global)
     }
 
     /// Adds what holds `value`, of the type `ty`, written out as `data`.
@@ -75,7 +75,7 @@ impl Data {
     ) -> Result<GlobalId, OutOfMemory> {
         let global = self.push(None, ty, data)?
         self.of_values.insert(value, global)?
-        Ok(global)
+        return global
     }
 
     /// What a block of the heap held: an array of numbers of the size it is aligned to.
@@ -89,7 +89,6 @@ impl Data {
         let elem = IntType.Bits(signedness: .Unsigned, width:)
         let elem = types.intern(.Int(elem))?
         self.push_list(types, elem, u64.from(data.bytes.len()) / align, data)?.drop()
-        Ok(())
     }
 
     /// `len` values of the type `elem`, one after another.
@@ -102,7 +101,7 @@ impl Data {
     ) -> Result<GlobalId, OutOfMemory> {
         let len = types.values.intern(.Int(ty: .Usize, bits: len))?
         let array = types.intern(.ArrayTy(elem:, len:))?
-        self.push(None, array, values)
+        return self.push(None, array, values)?
     }
 
     /// A slice of `texts`, of the type `ty`, a `&[&Str]`.
@@ -129,6 +128,6 @@ impl Data {
         let array = self.push_list(types, text, u64.from(texts.len()), &value)?
         mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
         push_wide(&mut value, .Global(array), texts.len())?
-        self.push(None, ty, &value)
+        return self.push(None, ty, &value)?
     }
 }

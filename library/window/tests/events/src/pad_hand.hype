@@ -52,13 +52,13 @@ comptime BUTTONS = [
 
 /// Does with the gamepad named by `pad`, an `APP_LOCAL_DEVICE_ID`, what function key `number` stands for, and gives what GameInput says of it, which is below 0 where it refuses.
 pub fn obey(heap: Heap, number: u32, pad: &mut Array<u8, 32>) -> Result<i32, OutOfMemory> {
-    Ok(unsafe {
-        let input = game_input.create(heap)? else { return Ok(-1) }
+    return unsafe {
+        let input = game_input.create(heap)? else { return -1 }
         mut found: Option<*mut u8> = None
         let kind = IID_IGameInputAutomation
         let result = ((*(*input).lpVtbl).QueryInterface)(input, &kind, &mut found)
         ((*(*input).lpVtbl).Release)(input).drop()
-        let found = found else { return Ok(result) }
+        let found = found else { return result }
         let hand: *mut IGameInputAutomation = found.cast()
         let table = (*hand).lpVtbl
         let result = match number {
@@ -90,5 +90,5 @@ pub fn obey(heap: Heap, number: u32, pad: &mut Array<u8, 32>) -> Result<i32, Out
         }
         ((*table).Release)(hand).drop()
         result
-    })
+    }
 }

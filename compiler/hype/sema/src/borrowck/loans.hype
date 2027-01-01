@@ -49,7 +49,7 @@ impl Meeting {
             nth = value_step(lent, nth + 1)
             at = value_step(used, at + 1)
         }
-        Some(Meeting(past_used: nth, past_lent: at))
+        return Some(Meeting(past_used: nth, past_lent: at))
     }
 }
 
@@ -62,14 +62,14 @@ fn join(a: Option<Phase>, b: Option<Phase>) -> Phase {
 fn flow(borrowck: &Borrowck, heap: Heap) -> Result<EntryStates<Loan, Phase>, OutOfMemory> {
     let loan_count = borrowck.solved.loans.len()
     mut state: LoanState = SparseMap.new(heap, loan_count)?
-    EntryStates.run(
+    return EntryStates.run(
         heap,
         borrowck.of.mir,
         loan_count,
         &mut state,
         join,
-        |block, state| pass(borrowck, block, state, |_, _, _| { Ok(()) }),
-    )
+        |block, state| pass(borrowck, block, state, |_, _, _| { }),
+    )?
 }
 
 /// Runs a block from the loans that may be in use where it starts, in `state`: `each` sees every
@@ -123,7 +123,6 @@ fn pass(
             .Goto(..) => { },
         }
     }
-    Ok(())
 }
 
 fn pass_statement(
@@ -139,15 +138,15 @@ fn pass_statement(
             let place = Place.whole(local)
             used(borrowck, at, shallow(place, .End), state, each)?
             kill(borrowck, place, state)?
-            return Ok(())
+            return
         },
         // What is taken apart is moved out of, its parts each by itself.
         .Deinit(place) => {
             used(borrowck, at, deep(place, .Move), state, each)?
             kill(borrowck, place, state)?
-            return Ok(())
+            return
         },
-        .StorageLive(..) => return Ok(()),
+        .StorageLive(..) => return,
     }
     for operand in borrowck.of.mir.value_operands(value) {
         used(borrowck, at, read(operand), state, each)?
@@ -189,7 +188,6 @@ fn pass_statement(
             },
         _ => { },
     }
-    Ok(())
 }
 
 /// Has the loan that `operand` holds, where it is one in two phases, be a `&mut` from here on: from the first
@@ -202,15 +200,14 @@ fn activate(
     state: &mut LoanState,
     mut each: &mut fn(Point, Use, &LoanState) -> Result<(), OutOfMemory>,
 ) -> Result<(), OutOfMemory> {
-    let holder = read(operand) else { return Ok(()) }
-    let loan = borrowck.solved.two_phase.get(&holder.place.local) else { return Ok(()) }
+    let holder = read(operand) else { return }
+    let loan = borrowck.solved.two_phase.get(&holder.place.local) else { return }
     assert(borrowck.of.mir.projection(holder.place).is_empty())
     let lent = borrowck.solved.loans[*loan].place
     used(borrowck, at, deep(lent, .Activate(*loan)), state, each)?
     if state.contains(*loan) {
         state.insert(*loan, .Activated)?
     }
-    Ok(())
 }
 
 /// Hands `each` a use of a place, where it is one, after the positions of the indexes the
@@ -222,12 +219,12 @@ fn used(
     state: &LoanState,
     mut each: &mut fn(Point, Use, &LoanState) -> Result<(), OutOfMemory>,
 ) -> Result<(), OutOfMemory> {
-    let of = of else { return Ok(()) }
+    let of = of else { return }
     for local in borrowck.of.mir.index_locals(of.place) {
         let index = Use(place: Place.whole(local), depth: .Deep, kind: .Read)
         each(at, index, state)?
     }
-    each(at, of, state)
+    each(at, of, state)?
 }
 
 /// The loans of what an assignment or an end leaves no longer reached through `place`:
@@ -244,7 +241,6 @@ fn kill(borrowck: &Borrowck, place: Place, state: &mut LoanState) -> Result<(), 
     } else {
         state.retain(|loan| Ok(!overwrites(borrowck, place, loan)))?
     }
-    Ok(())
 }
 
 /// The steps that lead to what a loan is of.
@@ -270,7 +266,7 @@ fn meeting_of(borrowck: &Borrowck, loan: LoanId, used: Place) -> Option<Meeting>
     if borrowck.solved.loans[loan].place.local != used.local {
         return None
     }
-    Meeting.of(lent_steps(borrowck, loan), borrowck.of.mir.projection(used))
+    return Meeting.of(lent_steps(borrowck, loan), borrowck.of.mir.projection(used))
 }
 
 /// Whether what `steps` lead to from `local` is behind a `&mut`, and no `&`, of a value with a
@@ -324,7 +320,7 @@ fn forbidding(borrowck: &Borrowck, used: Use, state: &LoanState) -> Option<LoanI
             first = Some(entry.id)
         }
     }
-    first
+    return first
 }
 
 /// Whether a loan that may be in use forbids a use of a place.
@@ -379,17 +375,17 @@ local fn check_loans(
     for block in borrowck.of.mir.blocks.ids() {
         starts.enter(block, &mut state)?
         pass(borrowck, block, &mut state, |at, used, state| {
-            let loan = forbidding(borrowck, used, state) else { return Ok(()) }
+            let loan = forbidding(borrowck, used, state) else { return }
             if used.kind == .End {
                 if !is_end_reported.contains(loan) {
                     is_end_reported.insert(loan)
                     errors.push(ended_while_lent(borrowck, at, used.place, loan))?
                 }
-                return Ok(())
+                return
             }
             let node = node_of_use(borrowck, at, used)
             if reported.iter().any(|one| one.node == node && one.loan == loan) {
-                return Ok(())
+                return
             }
             reported.push((node:, loan:))?
             let is_end = used.kind == .Destroy
@@ -405,10 +401,9 @@ local fn check_loans(
                         lent: lent_of(borrowck, loan),
                     ),
                 ),
-            )
+            )?
         })?
     }
-    Ok(())
 }
 
 /// The step from the `nth` on that leads into a value: a range that another position follows is
@@ -425,17 +420,17 @@ fn value_step(steps: &[Projection], nth: usize) -> usize {
 
 /// A use of a place and of what is reached through it.
 fn deep(place: Place, kind: UseKind) -> Option<Use> {
-    Some(Use(place:, depth: .Deep, kind:))
+    return Some(Use(place:, depth: .Deep, kind:))
 }
 
 /// A use of a place alone.
 fn shallow(place: Place, kind: UseKind) -> Option<Use> {
-    Some(Use(place:, depth: .Shallow, kind:))
+    return Some(Use(place:, depth: .Shallow, kind:))
 }
 
 /// The use an operand is of its place, where it has one.
 fn read(operand: Operand) -> Option<Use> {
-    match operand {
+    return match operand {
         .Copy(place) => deep(place, .Read),
         .Move(place) => deep(place, .Move),
         .Const(..) => None,

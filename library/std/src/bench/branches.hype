@@ -24,7 +24,7 @@ fn input(heap: Heap, order: Order, stride: usize) -> Result<Vec<u8>, OutOfMemory
     if order is .Shuffled {
         with Random = SeededRandom.new(7) { Random.shuffle(&mut values) }
     }
-    Ok(values.move())
+    return values.move()
 }
 
 fn clamped(values: &[u8], limit: u8) -> u64 {

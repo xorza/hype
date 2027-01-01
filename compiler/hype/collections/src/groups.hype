@@ -44,7 +44,6 @@ impl<T: Copy> Groups<T> {
         for key in 0..count {
             assert(next[key] == starts[key + 1])
         }
-        Ok(())
     }
 
     /// How many keys there are.

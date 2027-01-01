@@ -51,7 +51,7 @@ impl<A: Alloc> AwaitedVerdict<A> {
             &self.server_cert.ocsp_response,
             now,
             network_time,
-        )
+        )?
     }
 }
 
@@ -88,10 +88,10 @@ impl<A: Alloc> ClientHelloDetails<A> {
         for ext_type in &extensions {
             if !self.sent_extensions.as_slice().contains(ext_type) &&
                     !allowed_unsolicited.contains(ext_type) {
-                return Ok(true)
+                return true
             }
         }
-        Ok(false)
+        return false
     }
 }
 
@@ -112,6 +112,6 @@ impl ClientAuthDetails {
         let asked_schemes = asked_schemes?
         let certified = config.certified.as_ref() else { return Some(.Empty) }
         let scheme = certified.key.choose_scheme(asked_schemes) else { return Some(.Empty) }
-        Some(.Verify(certified:, scheme:))
+        return Some(.Verify(certified:, scheme:))
     }
 }

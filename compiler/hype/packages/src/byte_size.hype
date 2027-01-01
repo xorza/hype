@@ -51,14 +51,14 @@ impl Value for ByteSize {
     /// `10GB`, or 0.
     fn read(_heap: Heap, text: &Str) -> Result<Option<ByteSize>, OutOfMemory> {
         if text == "0" {
-            return Ok(Some(ByteSize(bytes: 0)))
+            return Some(ByteSize(bytes: 0))
         }
         for (name:, bytes:) in &UNITS {
             let digits = text.strip_suffix(*name) else { continue }
-            let count = u64.parse(digits) catch _ { return Ok(None) }
-            return Ok((count <= BYTES_MAX / *bytes).then(|| ByteSize(bytes: count * *bytes)))
+            let count = u64.parse(digits) catch _ { return None }
+            return (count <= BYTES_MAX / *bytes).then(|| ByteSize(bytes: count * *bytes))
         }
-        Ok(None)
+        return None
     }
 
     fn takes(out: &mut Writer) {

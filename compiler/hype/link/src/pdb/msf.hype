@@ -28,7 +28,6 @@ fn take(last: &mut usize, size: usize, blocks: &mut Vec<usize>) -> Result<(), Ou
         }
         blocks.push(*last)?
     }
-    Ok(())
 }
 
 /// Puts bytes over the file's from the start of a block on.
@@ -126,7 +125,7 @@ local fn write(heap: Heap, streams: &[Vec<u8>]) -> Result<Streams, LinkError> {
         write_in(&mut file, &places[at..at + count], stream)
         at += count
     }
-    Ok(Streams(bytes: file.bytes.move(), starts: starts.move()))
+    return Streams(bytes: file.bytes.move(), starts: starts.move())
 }
 
 /// Holds a file of one stream of `count` blocks to end before the block `expected`.
@@ -140,7 +139,6 @@ fn ends_before(heap: Heap, count: usize, expected: usize) -> Result<(), OutOfMem
     // The header, two maps, the directory's list, and its blocks, each of 1024 numbers.
     let directory = block_count(4 * (2 + count))
     assert(file.starts.as_slice() == &[(4 + directory) * BLOCK_SIZE])
-    Ok(())
 }
 
 test "the maps of the free blocks are stepped over" fn(heap: Heap) {

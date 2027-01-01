@@ -38,7 +38,7 @@ local fn rules(heap: Heap, object: &Object) -> Result<String, OutOfMemory> {
         }
     }
     out.append(END)?
-    Ok(out.move())
+    return out.move()
 }
 
 /// What an enum shows, and what it opens to.
@@ -66,7 +66,7 @@ fn put_enum(
             out.append("${object.text(variant.name)}</ExpandedItem>")?
         }
     }
-    out.append("</Expand>")
+    out.append("</Expand>")?
 }
 
 /// When it is that variant: where the tag has its number, or that of no other.
@@ -77,7 +77,7 @@ fn put_condition(
     out: &mut String,
 ) -> Result<(), OutOfMemory> {
     if !has_tag {
-        return out.append(">")
+        return out.append(">")?
     }
     out.append(" Condition=\"")?
     if variant.number is Some(number) {
@@ -91,7 +91,7 @@ fn put_condition(
             }
         }
     }
-    out.append("\">")
+    out.append("\">")?
 }
 
 /// Adds a text as an attribute of XML has it, whose end is a `"`.
@@ -105,7 +105,6 @@ fn put_attribute(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
             c => out.append("${c}")?,
         }
     }
-    Ok(())
 }
 
 test "an attribute holds any text" fn(heap: Heap) {

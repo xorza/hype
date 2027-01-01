@@ -93,7 +93,7 @@ pub fn unescape(text: &Str, out: &mut String) -> Result<(), OutOfMemory> {
         let start = scan.end_while(text, rest, |c| c != '\\')
         out.append(&text[rest..start])?
         if start == text.len() {
-            return Ok(())
+            return
         }
         let escape = Escape.scan(text, start)
         if escape.value is Ok(value) {

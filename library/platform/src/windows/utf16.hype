@@ -44,7 +44,7 @@ export fn wide<A: Alloc>(alloc: A, text: &Str) -> Result<Vec<u16, A>, OutOfMemor
         assert(len > 0)
         units.truncate(usize.from(len) + 1)
     }
-    Ok(units.move())
+    return units.move()
 }
 
 /// The text of `units`, up to the first zero among them. Half a character is U+FFFD.
@@ -68,7 +68,7 @@ export fn narrow<A: Alloc>(alloc: A, units: &[u16]) -> Result<String<A>, OutOfMe
         assert(count > 0)
         bytes.truncate(usize.from(count))
     }
-    Ok(String.from_bytes(bytes.move()) else String.new(alloc))
+    return String.from_bytes(bytes.move()) else String.new(alloc)
 }
 
 test "a text goes to UTF-16 and back, and half a character does not" fn(heap: Heap) {

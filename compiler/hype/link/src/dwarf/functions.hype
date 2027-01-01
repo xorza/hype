@@ -73,7 +73,7 @@ local fn put_abbreviations(file: &mut File) -> Result<(), OutOfMemory> {
     abbreviation(file, CALL, DW_TAG_INLINED_SUBROUTINE, 0, &call)?
     abbreviation(file, OPEN_CALL, DW_TAG_INLINED_SUBROUTINE, 1, &call)?
     let block = [(name: DW_AT_RANGES, form: DW_FORM_SEC_OFFSET)]
-    abbreviation(file, BLOCK, DW_TAG_LEXICAL_BLOCK, 1, &block)
+    abbreviation(file, BLOCK, DW_TAG_LEXICAL_BLOCK, 1, &block)?
 }
 
 /// Where the entries that those of the functions name start in the unit, by the index of each.
@@ -108,7 +108,6 @@ local fn put{Threads}(
         for id in Ids<Function>.of(part.functions) {
             writer.function(&placed.object.functions[id])?
         }
-        Ok(())
     })?
     for part in &parts {
         let written = &part.written
@@ -129,7 +128,6 @@ local fn put{Threads}(
         unit.ranges.put_bytes(&written.ranges.bytes)?
         unit.places.put_bytes(&written.places.bytes)?
     }
-    Ok(())
 }
 
 struct Writer {
@@ -181,7 +179,6 @@ impl Writer {
         if is_open {
             self.written.entries.put_uleb(0)?
         }
-        Ok(())
     }
 
     fn open(self: &mut Self, function: &Function, scope: Id<Scope>) -> Result<(), OutOfMemory> {
@@ -208,7 +205,7 @@ impl Writer {
             ranges.put_uleb(run.end)?
         }
         ranges.put_u8(DW_RLE_END_OF_LIST)?
-        self.put_variables(function, Some(scope))
+        self.put_variables(function, Some(scope))?
     }
 
     /// Whether anything is inside a scope of a function.
@@ -234,6 +231,5 @@ impl Writer {
                 &mut *self.written,
             )?
         }
-        Ok(())
     }
 }

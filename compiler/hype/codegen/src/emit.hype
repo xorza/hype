@@ -106,7 +106,7 @@ impl<M: Machine> Emitter<M> {
             self.moves(moves)?
             self.asm.branch(self.label(to))?
         }
-        self.panics()
+        self.panics()?
     }
 
     /// Where the next instruction is written.
@@ -145,7 +145,7 @@ impl<M: Machine> Emitter<M> {
                 is_row_open = false
             }
         }
-        self.buffers.spots.blocks.push(BlockSpot(start:, body:, end: self.here()))
+        self.buffers.spots.blocks.push(BlockSpot(start:, body:, end: self.here()))?
     }
 
     /// The code written next is of the instruction that the steps from `nth` on lead to, or of the
@@ -153,16 +153,16 @@ impl<M: Machine> Emitter<M> {
     fn row_ahead(self: &mut Self, nth: usize, run: Run, block: BlockId) -> Result<(), OutOfMemory> {
         for nth in nth..run.end() {
             if self.plan.actions[nth] is .Inst(value) {
-                return self.row(self.function.insts[value].origin)
+                return self.row(self.function.insts[value].origin)?
             }
         }
-        self.row(self.function.blocks[block].origin)
+        self.row(self.function.blocks[block].origin)?
     }
 
     /// The code written next is that of a step of the program.
     fn row(self: &mut Self, origin: Id<Origin>) -> Result<(), OutOfMemory> {
         let place = self.place(origin)?
-        self.asm.code_mut().row(place)
+        self.asm.code_mut().row(place)?
     }
 
     /// Where a step is written. It calls itself for each call that this was put in the place of, one
@@ -171,14 +171,14 @@ impl<M: Machine> Emitter<M> {
         let program = self.program
         let Origin(instance:, node:, inlined_at:, ..) = self.function.origins[origin]
         let source = program.step_location(program.instances[instance].def, node).span.start()
-        let at = inlined_at else { return Ok(CodePlace(call: None, source:)) }
+        let at = inlined_at else { return CodePlace(call: None, source:) }
         if self.buffers.calls[at.index()] is Some(call) {
-            return Ok(CodePlace(call: Some(call), source:))
+            return CodePlace(call: Some(call), source:)
         }
         let call = CodeCall(instance:, place: self.place(at)?)
         let call = self.asm.code_mut().rows.calls.push(call)?
         self.buffers.calls[at.index()] = Some(call)
-        Ok(CodePlace(call: Some(call), source:))
+        return CodePlace(call: Some(call), source:)
     }
 
     /// Writes the action `nth` of the plan.
@@ -187,7 +187,6 @@ impl<M: Machine> Emitter<M> {
         self.write(self.plan.actions[nth])?
         let end = self.here()
         self.buffers.spots.actions[nth] = Spot(start:, end:)
-        Ok(())
     }
 
     fn write(self: &mut Self, action: Action) -> Result<(), OutOfMemory> {
@@ -223,19 +222,17 @@ impl<M: Machine> Emitter<M> {
                 }
             },
         }
-        Ok(())
     }
 
     /// The function or the variable `def` of a library.
     fn import(self: &mut Self, def: DefId) -> Result<Id<Named>, OutOfMemory> {
-        self.names.import(self.program.name(def), self.program.library_of(def))
+        return self.names.import(self.program.name(def), self.program.library_of(def))?
     }
 
     fn moves(self: &mut Self, run: Run) -> Result<(), OutOfMemory> {
         for nth in run {
             self.act(nth)?
         }
-        Ok(())
     }
 
     /// The bytes of a value's place in memory.
@@ -250,7 +247,6 @@ impl<M: Machine> Emitter<M> {
                 self.asm.store_low(reg, self.frame.spill(value), self.bytes_kept(value))?
             }
         }
-        Ok(())
     }
 
     fn inst(self: &mut Self, value: ValueId) -> Result<(), OutOfMemory> {
@@ -317,7 +313,6 @@ impl<M: Machine> Emitter<M> {
         if inst.class != .Nothing {
             self.keep(value)?
         }
-        Ok(())
     }
 
     /// How many registers of floats pass some of the values passed.
@@ -333,7 +328,7 @@ impl<M: Machine> Emitter<M> {
 
     fn memory(self: &Self, needs: Needs) -> Option<MemoryOperand> {
         let Loaded(load:, is_first:) = needs.loaded?
-        match self.selected.insts[load.index()].op {
+        return match self.selected.insts[load.index()].op {
             .Load(access:, from:) => Some(MemoryOperand(is_first:, access:, from:)),
             _ => panic("only a load can be folded"),
         }
@@ -410,7 +405,7 @@ impl<M: Machine> Emitter<M> {
                         self.asm.branch_by(step, fall, direct, .Yes)?
                     }
                     self.block(if is_yes_next { yes } else { no })?
-                    return Ok(next + 1)
+                    return next + 1
                 }
                 let here = self.asm.code_mut().label()?
                 if is_yes_next {
@@ -424,7 +419,7 @@ impl<M: Machine> Emitter<M> {
                 if is_yes_next { self.go(id, 0, yes)? } else { self.go(id, 1, no)? }
             },
         }
-        Ok(next)
+        return next
     }
 
     /// Goes on by one of a block's ways.
@@ -433,7 +428,6 @@ impl<M: Machine> Emitter<M> {
         if to.index() != id.index() + 1 {
             self.asm.branch(self.label(to))?
         }
-        Ok(())
     }
 
     /// Where to branch to for one of a block's ways: the block itself where nothing is moved.
@@ -445,11 +439,11 @@ impl<M: Machine> Emitter<M> {
     ) -> Result<Label, OutOfMemory> {
         let moves = self.plan.way(id, way)
         if moves.is_empty() {
-            return Ok(self.label(to))
+            return self.label(to)
         }
         let label = self.asm.code_mut().label()?
         self.buffers.aside.push(Aside(label:, moves:, to:))?
-        Ok(label)
+        return label
     }
 
     /// Each check's failure: the line it prints, then the routine that never returns.
@@ -467,6 +461,5 @@ impl<M: Machine> Emitter<M> {
             self.asm.call(panic)?
             self.buffers.spots.checks.push(Spot(start:, end: self.here()))?
         }
-        Ok(())
     }
 }

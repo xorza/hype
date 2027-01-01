@@ -101,7 +101,6 @@ impl Writer {
         self.known.clear(insts)?
         self.bounds.clear()
         self.memory.clear()
-        Ok(())
     }
 
     /// How much is known now.
@@ -139,7 +138,7 @@ impl Writer {
                 origin: self.origin,
             ),
         )?
-        Ok(start)
+        return start
     }
 
     /// Ends the block begun last.
@@ -198,7 +197,6 @@ impl Writer {
             )
             self.out.blocks.push(block)?.drop()
         }
-        Ok(())
     }
 
     /// The block that one goes on to which does nothing else.
@@ -207,7 +205,7 @@ impl Writer {
         if nth == ENTRY.index() || !block.params.is_empty() || !block.insts.is_empty() {
             return None
         }
-        match block.end {
+        return match block.end {
             .Jump(to:, args:) if args.is_empty() && to.index() != nth => Some(to),
             _ => None,
         }
@@ -221,7 +219,7 @@ impl Writer {
         shown: Shown,
     ) -> Result<(), OutOfMemory> {
         let before = self.out.insts.len()
-        self.out.marks.push(variable.Mark(before:, variable: of, bytes:, shown:))
+        self.out.marks.push(variable.Mark(before:, variable: of, bytes:, shown:))?
     }
 
     /// Adds an instruction as it is.
@@ -243,25 +241,25 @@ impl Writer {
             .Syscall(..) => self.write(None)?,
             _ => { },
         }
-        self.out.insts.push(Inst(op:, class:, origin: self.origin))
+        return self.out.insts.push(Inst(op:, class:, origin: self.origin))?
     }
 
     fn write(self: &mut Self, written: Option<Written>) -> Result<(), OutOfMemory> {
         // The first block has what the function is given.
-        self.memory.write(&self.out, self.blocks[ENTRY.index()].params.end(), written)
+        self.memory.write(&self.out, self.blocks[ENTRY.index()].params.end(), written)?
     }
 
     pub fn constant(self: &mut Self, bits: u64, class: Class) -> Result<ValueId, OutOfMemory> {
-        self.intern(.Const(bits), class)
+        return self.intern(.Const(bits), class)?
     }
 
     fn intern(self: &mut Self, op: Op, class: Class) -> Result<ValueId, OutOfMemory> {
-        self.known.intern(&mut self.out, Inst(op:, class:, origin: self.origin))
+        return self.known.intern(&mut self.out, Inst(op:, class:, origin: self.origin))?
     }
 
     /// The value of an instruction, which is added where none before gives it.
     pub fn push(self: &mut Self, op: Op, class: Class) -> Result<ValueId, OutOfMemory> {
-        Ok(if op.is_remade() { self.intern(op, class)? } else { self.simplified(op, class)? })
+        return if op.is_remade() { self.intern(op, class)? } else { self.simplified(op, class)? }
     }
 
     fn simplified(self: &mut Self, op: Op, class: Class) -> Result<ValueId, OutOfMemory> {
@@ -269,10 +267,10 @@ impl Writer {
         for _ in 0..STEPS_MAX {
             let simpler = match op {
                 .Compare(test) => match self.decided(test)? {
-                    .Always(holds) => return self.constant(bit(holds), class),
+                    .Always(holds) => return self.constant(bit(holds), class)?,
                     .Test(test) => {
                         if simplify.is_itself(&self.out, test) {
-                            return Ok(test.lhs)
+                            return test.lhs
                         }
                         op = .Compare(test)
                         break
@@ -282,8 +280,8 @@ impl Writer {
             }
             match simpler {
                 .Same => break,
-                .Value(value) => return Ok(value),
-                .Const(bits) => return self.constant(bits, class),
+                .Value(value) => return value,
+                .Const(bits) => return self.constant(bits, class)?,
                 .Op(simpler) => op = simpler,
                 .Int(op: operator, ty:, lhs:, rhs:) => {
                     let rhs = self.constant(rhs, .Word)?
@@ -297,21 +295,21 @@ impl Writer {
                     let JoinedLoad(access:, from:, is_turned:) = joined.move()
                     let load = self.push(.Load(access:, from:), .Word)?
                     if !is_turned {
-                        return Ok(load)
+                        return load
                     }
-                    return self.push(.SwapBytes(width: SwapWidth.of(access), value: load), .Word)
+                    return self.push(.SwapBytes(width: SwapWidth.of(access), value: load), .Word)?
                 },
             // Its check is one by itself, as what is known may say that it holds, and the product is a shift by some numbers.
             .Int(op: .Mul, ty:, lhs:, rhs:) if !ty.is_signed() =>
                 if simplify.constant(&self.out, rhs) is Some(by) && by > 0 {
                     let last = self.constant(simplify.largest_word(ty) / by, .Word)?
                     self.check(Test(cond: .BelowEq, lhs:, rhs: last), .Overflow)?
-                    return self.push(.Int(op: .MulWrapping, ty:, lhs:, rhs:), class)
+                    return self.push(.Int(op: .MulWrapping, ty:, lhs:, rhs:), class)?
                 },
             // By a power of two it is a shift or a mask by now, and by zero it is not reached.
             .Int(op: .Div | .Rem, ty:, lhs:, rhs:) if !ty.is_signed() =>
                 if simplify.constant(&self.out, rhs) is Some(by) && by.count_ones() > 1 {
-                    return self.divided(lhs, by, op)
+                    return self.divided(lhs, by, op)?
                 },
             // One that panics did so before.
             .Int(..) |
@@ -343,11 +341,11 @@ impl Writer {
                 let written = Written(to: self.address(Address.of(to)), size:)
                 let params = self.blocks[ENTRY.index()].params.end()
                 if place == written.to || self.take_apart(params, to, written, place)? {
-                    return Ok(to)
+                    return to
                 }
                 let source = self.memory.origin(&self.out, params, place, written)
                 if source == written.to {
-                    return Ok(to)
+                    return to
                 }
                 let from = if source == place {
                     from
@@ -357,49 +355,49 @@ impl Writer {
                 }
                 let copy = self.append(.Copy(to:, from:, size:), class)?
                 self.memory.learn_copy(written.to, source, size)?
-                return Ok(copy)
+                return copy
             },
             .Load(access:, from:) => {
                 let from = self.address(from)
                 let from = match self.memory.load(access, from) {
-                    .Value(value) => return Ok(value),
+                    .Value(value) => return value,
                     .Start(vector) => {
                         let start = self.push(.Bits(vector), class)?
                         // What is in the vector past the access may be anything.
                         return match access.int() {
-                            Some(ty) => self.push(.Extend(ty:, value: start), class),
-                            None => Ok(start),
+                            Some(ty) => self.push(.Extend(ty:, value: start), class)?,
+                            None => start,
                         }
                     },
                     .At(from) => from,
                 }
                 if self.known_load(access, from, class)? is Some(value) {
-                    return Ok(value)
+                    return value
                 }
                 let value = self.append(.Load(access:, from:), class)?
                 self.memory.learn(access, from, value)?
-                return Ok(value)
+                return value
             },
             .Store(access:, to:, value:) => {
                 let to = self.address(to)
                 let store = self.append(.Store(access:, to:, value:), class)?
                 self.memory.learn(access, to, value)?
-                return Ok(store)
+                return store
             },
             .Fresh(at:, size:) => {
                 let at = self.address(Address.of(at))
                 let fresh = self.append(op, class)?
                 self.memory.learn_fresh(at, size)?
-                return Ok(fresh)
+                return fresh
             },
-            _ => return self.append(op, class),
+            _ => return self.append(op, class)?,
         }
         let before = self.out.insts.len()
         let value = self.intern(op, class)?
         if value.index() == before && op is .Int(..) {
             self.bounds.learn_int(&self.out, value)?
         }
-        Ok(value)
+        return value
     }
 
     /// What a load gives that reads the program's data at a known place: the number there, or the address.
@@ -410,22 +408,22 @@ impl Writer {
         class: Class,
     ) -> Result<Option<ValueId>, OutOfMemory> {
         if class.is_vector() || from.index is Some(_) {
-            return Ok(None)
+            return None
         }
-        let .Name(.Global(global)) = self.out.insts[from.base].op else { return Ok(None) }
-        let start = u64.checked_from(from.offset) else { return Ok(None) }
+        let .Name(.Global(global)) = self.out.insts[from.base].op else { return None }
+        let start = u64.checked_from(from.offset) else { return None }
         let end = start + access.bytes()
         let (bytes:, links:, ..) = self.data.get(global)
         // What reads past it is not reached.
         if end > u64.from(bytes.len()) {
-            return Ok(None)
+            return None
         }
         for link in links {
             if link.at + Access.Word.bytes() <= start || link.at >= end {
                 continue
             }
             if link.at != start || access != .Word {
-                return Ok(None)
+                return None
             }
             let name = match link.target {
                 .Text(text) => Name.Text(text),
@@ -433,14 +431,14 @@ impl Writer {
             }
             let to = self.push(.Name(name), .Word)?
             let offset = self.constant(link.offset, .Word)?
-            return Ok(Some(self.int(.AddWrapping, to, offset)?))
+            return Some(self.int(.AddWrapping, to, offset)?)
         }
         mut bits = 0_u64
         for nth in start..end {
             bits |= u64.from(bytes[usize.from(nth)]) << 8 * (nth - start)
         }
         let bits = if access.int() is Some(ty) { int.extend(ty, bits) } else { bits }
-        Ok(Some(self.constant(bits, class)?))
+        return Some(self.constant(bits, class)?)
     }
 
     /// What is left of a number with no sign by a known one that is no power of two where `op` is `Rem`, else the quotient.
@@ -468,17 +466,17 @@ impl Writer {
         let quotient = self.int(.Shr, first, shift)?
         self.bounds.narrow(&self.out, quotient, Bounds(least: least / by, most: most / by))?
         if op is .Int(op: .Div, ..) {
-            return Ok(quotient)
+            return quotient
         }
         let by_value = self.constant(by, .Word)?
         let product = self.int(.MulWrapping, quotient, by_value)?
         let left = self.int(.SubWrapping, value, product)?
         self.bounds.narrow(&self.out, left, Bounds(least: 0, most: by - 1))?
-        Ok(left)
+        return left
     }
 
     fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> Result<ValueId, OutOfMemory> {
-        self.push(.Int(op:, ty: .Usize, lhs:, rhs:), .Word)
+        return self.push(.Int(op:, ty: .Usize, lhs:, rhs:), .Word)?
     }
 
     /// Writes a copy as the values that are known to be in the bytes at `from`, where they are few. What is
@@ -495,7 +493,7 @@ impl Writer {
         let start = self.parts.len()
         if !self.memory.parts(&self.out, params, from, written, &mut self.parts)? {
             self.parts.truncate(start)
-            return Ok(false)
+            return false
         }
         let end = self.parts.len()
         self.has_taken_apart = true
@@ -519,29 +517,29 @@ impl Writer {
             }
         }
         self.parts.truncate(start)
-        Ok(true)
+        return true
     }
 
     /// The address some bytes past another.
     fn past(self: &mut Self, base: ValueId, offset: i32) -> Result<ValueId, OutOfMemory> {
         if offset == 0 {
-            return Ok(base)
+            return base
         }
         let rhs = self.constant(u64.wrapping_from(i64.from(offset)), .Word)?
         let op = Op.Int(op: .AddWrapping, ty: .Usize, lhs: base, rhs:)
-        self.push(op, .Word)
+        return self.push(op, .Word)?
     }
 
     fn simpler(self: &mut Self, op: Op, class: Class) -> Result<Simpler, OutOfMemory> {
         let simpler = simplify.simpler(&self.out, op, class)
         if simpler != .Same {
-            return Ok(simpler)
+            return simpler
         }
         let (op:, ty:, lhs:, rhs:) = match op {
             .Int(op:, ty:, lhs:, rhs:) if !ty.is_signed() => (op:, ty:, lhs:, rhs:),
             .Extend(ty:, value:) if self.bounds.of(&self.out, value).most <=
-                    simplify.largest_positive(ty) => return Ok(.Value(value)),
-            _ => return Ok(simpler),
+                    simplify.largest_positive(ty) => return .Value(value),
+            _ => return simpler,
         }
         // A check for an overflow goes where what is known says that there is none.
         let unchecked = match op {
@@ -549,12 +547,12 @@ impl Writer {
             .Sub if self.decided(Test(cond: .Below, lhs:, rhs:))? is .Always(false) => .SubWrapping,
             .Mul if self.bounds.product_fits(&self.out, ty, lhs, rhs) => .MulWrapping,
             .Div if self.decided(Test(cond: .Below, lhs:, rhs:))? is .Always(true) =>
-                return Ok(.Const(0)),
+                return .Const(0),
             .Rem if self.decided(Test(cond: .Below, lhs:, rhs:))? is .Always(true) =>
-                return Ok(.Value(lhs)),
-            _ => return Ok(simpler),
+                return .Value(lhs),
+            _ => return simpler,
         }
-        Ok(Simpler.Op(.Int(op: unchecked, ty:, lhs:, rhs:)))
+        return Simpler.Op(.Int(op: unchecked, ty:, lhs:, rhs:))
     }
 
     /// An address with what was added to its base as its own offset.
@@ -579,7 +577,7 @@ impl Writer {
         for _ in 0..STEPS_MAX {
             match simplify.test(&self.out, test) {
                 .Same => break,
-                .Always(holds) => return Ok(.Always(holds)),
+                .Always(holds) => return .Always(holds),
                 .Test(simpler) => test = simpler,
                 .Of(cond:, lhs:, rhs:) => {
                     let rhs = self.constant(rhs, .Word)?
@@ -589,31 +587,31 @@ impl Writer {
         }
         if self.known.compared(&self.out, test) is Some(value) {
             if simplify.constant(&self.out, value) is Some(bits) {
-                return Ok(.Always(bits != 0))
+                return .Always(bits != 0)
             }
         }
         if self.out.insts[test.lhs].class == .Word {
             if self.bounds.holds(&self.out, test) is Some(holds) {
-                return Ok(.Always(holds))
+                return .Always(holds)
             }
         }
-        Ok(Decided.Test(test))
+        return Decided.Test(test)
     }
 
     /// The value itself, or the number it is known to be here.
     pub fn settled(self: &mut Self, value: ValueId) -> Result<ValueId, OutOfMemory> {
         let Inst(op:, class:, ..) = self.out.insts[value]
         if class != .Word || op.is_remade() {
-            return Ok(value)
+            return value
         }
         if op is .Compare(test) {
             return match self.decided(test)? {
-                .Always(holds) => self.constant(bit(holds), .Word),
-                .Test(_) => Ok(value),
+                .Always(holds) => self.constant(bit(holds), .Word)?,
+                .Test(_) => value,
             }
         }
         let Bounds(least:, most:) = self.bounds.of(&self.out, value)
-        Ok(if least == most { self.constant(least, .Word)? } else { value })
+        return if least == most { self.constant(least, .Word)? } else { value }
     }
 
     /// Which way a branch on a test goes. Where that asks whether another held, it is on the other,
@@ -623,7 +621,7 @@ impl Writer {
         mut is_turned = false
         for _ in 0..STEPS_MAX {
             test = match self.decided(test)? {
-                .Always(holds) => return Ok(.Always(holds != is_turned)),
+                .Always(holds) => return .Always(holds != is_turned),
                 .Test(test) => test,
             }
             let inner = match self.out.insts[test.lhs].op {
@@ -637,7 +635,7 @@ impl Writer {
             }
             test = inner
         }
-        Ok(Taken.Test(test:, is_turned:))
+        return Taken.Test(test:, is_turned:)
     }
 
     /// What is known where a test held.
@@ -649,7 +647,6 @@ impl Writer {
             self.known.learn(test.negated(), zero)?
             self.bounds.learn(&self.out, test)?
         }
-        Ok(())
     }
 
     /// That a test holds, unless that is known. Where it is known not to, no run comes.
@@ -658,13 +655,12 @@ impl Writer {
             self.append(.Holds(test), .Nothing)?.drop()
             self.learn(test)?
         }
-        Ok(())
     }
 
     /// A panic where the test does not hold, unless it is known to.
     pub fn check(self: &mut Self, test: Test, kind: PanicKind) -> Result<(), OutOfMemory> {
         let test = match self.decided(test)? {
-            .Always(true) => return Ok(()),
+            .Always(true) => return,
             // It panics whenever it runs.
             .Always(false) => {
                 let zero = self.constant(0, .Word)?
@@ -673,7 +669,7 @@ impl Writer {
             .Test(test) => test,
         }
         self.append(.Check(test:, kind:), .Nothing)?.drop()
-        self.learn(test)
+        self.learn(test)?
     }
 }
 
@@ -684,7 +680,7 @@ fn started(writer: &mut Writer) -> Result<ValueId, OutOfMemory> {
     writer.out.origins
         .push(Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None))?
         .drop()
-    Ok(ValueId.new(writer.start(&[.Word])?))
+    return ValueId.new(writer.start(&[.Word])?)
 }
 
 /// Ends the function that was started: it gives the values.
@@ -692,7 +688,7 @@ fn started(writer: &mut Writer) -> Result<ValueId, OutOfMemory> {
 fn give(writer: &mut Writer, values: &[ValueId]) -> Result<(), OutOfMemory> {
     let values = writer.out.push_list(values)?
     writer.end(.Return(values))
-    writer.finish(|end| end)
+    writer.finish(|end| end)?
 }
 
 @when(test)
@@ -724,7 +720,7 @@ fn each_way(op: BinOp, ty: IntType, number: u64, given: u64) -> Result<Array<u64
     let twice = op.eval_int(ty, right, number)?
     let itself = op.eval_int(ty, given, given)?
     let back = BinOp.SubWrapping.eval_int(ty, right, given)?
-    Ok([left, right, twice, itself, back, op.eval_int(ty, number, number)?])
+    return [left, right, twice, itself, back, op.eval_int(ty, number, number)?]
 }
 
 /// An operator, and before it the check of what is needed for it.
@@ -740,7 +736,7 @@ fn operate(
         let number = writer.constant(number, .Word)?
         writer.check(Test(cond:, lhs: rhs, rhs: number), kind)?
     }
-    writer.push(.Int(op:, ty:, lhs:, rhs:), .Word)
+    return writer.push(.Int(op:, ty:, lhs:, rhs:), .Word)?
 }
 
 test "an operator gives what the interpreter says" fn(heap: Heap) {

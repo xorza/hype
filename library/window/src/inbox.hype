@@ -50,12 +50,12 @@ impl Inbox {
     }
 
     pub fn open(self: &mut Self, news: News) -> Result<(), OutOfMemory> {
-        self.news.push(news.move())
+        self.news.push(news.move())?
     }
 
     /// Whether something was lost that the program was to be told.
     pub fn check(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.events.check()
+        self.events.check()?
     }
 
     /// Nothing is told of the window any more, nor kept for it.
@@ -118,7 +118,7 @@ impl Inbox {
     }
 
     pub fn focused(self: &Self) -> Option<WindowId> {
-        self.focus.as_ref().map(|focus| focus.window)
+        return self.focus.as_ref().map(|focus| focus.window)
     }
 
     pub fn has_keys(self: &Self, window: WindowId) -> bool {
@@ -127,14 +127,14 @@ impl Inbox {
 
     /// The keys that went down in the window that has them.
     pub fn keys(self: &mut Self) -> Option<&mut HeldKeys> {
-        self.focus.as_mut().map(|focus| &mut focus.keys)
+        return self.focus.as_mut().map(|focus| &mut focus.keys)
     }
 
     /// Which window is told what of a key, by the system's number of it, or None where what the system says is no news.
     pub fn take_key(self: &mut Self, key: u32, state: KeyState) -> Option<ToldKey> {
         let focus = self.focus.as_mut()?
         let state = focus.keys.take(key, state)?
-        Some(ToldKey(window: focus.window, state:))
+        return Some(ToldKey(window: focus.window, state:))
     }
 
     /// What is to be told next.
@@ -158,7 +158,7 @@ impl Inbox {
                 return Some(event.move())
             }
         }
-        None
+        return None
     }
 
     pub fn has_event(self: &Self) -> bool {
@@ -178,7 +178,7 @@ fn with_windows(heap: Heap, numbers: &[u64]) -> Result<Inbox, OutOfMemory> {
         inbox.open(news.move())?
     }
     assert(!inbox.has_event())
-    Ok(inbox.move())
+    return inbox.move()
 }
 
 @when(test)

@@ -26,7 +26,10 @@ fn number<N: usize>() -> usize {
 // What is read of a parameter is read of its value.
 fn read_of<T: &Str, N: u8>(heap: Heap) -> Result<String, OutOfMemory> {
     comptime LEN = T.len()
-    String.from(heap, "${T} ${T.len()} ${LEN} ${T.as_bytes()[0]} ${N.count_ones()} ${said<T>()}")
+    return String.from(
+        heap,
+        "${T} ${T.len()} ${LEN} ${T.as_bytes()[0]} ${N.count_ones()} ${said<T>()}",
+    )?
 }
 
 fn is_b<T: &Str>() -> bool {
@@ -82,5 +85,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print(down<"cd">(3))
     comptime COMPUTED = said<"computed">()
     Out.print(COMPUTED)
-    Ok(())
 }

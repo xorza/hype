@@ -12,7 +12,7 @@ impl Repository {
     /// is written so that it is not seen.
     export fn new(heap: Heap, text: &Str) -> Result<Option<Repository>, OutOfMemory> {
         let rest = text.strip_prefix("https://") else (text.strip_prefix("ssh://") else {
-            return Ok(None)
+            return None
         })
         let (before: authority, after: _) = (rest.split_once('/') else (before: rest, after: ""))
         let host = match authority.rfind('@') {
@@ -28,7 +28,7 @@ impl Repository {
             // What an address is written with, so it stands in a string as it is.
             rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f) &&
             !NO_ADDRESS.iter().any(|no| rest.contains(*no))
-        Ok(if is_safe { Some(Repository(text: String.from(heap, text)?)) } else { None })
+        return if is_safe { Some(Repository(text: String.from(heap, text)?)) } else { None }
     }
 
     export fn as_str(self: &Self) -> &Str {
@@ -36,7 +36,7 @@ impl Repository {
     }
 
     export fn copy(self: &Self, heap: Heap) -> Result<Repository, OutOfMemory> {
-        Ok(Repository(text: String.from(heap, self.text.as_str())?))
+        return Repository(text: String.from(heap, self.text.as_str())?)
     }
 }
 

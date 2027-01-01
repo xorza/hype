@@ -48,7 +48,7 @@ impl JoinedLoad {
             pieces[count] = Some(piece)
             count += 1
         }
-        whole(&pieces[..count])
+        return whole(&pieces[..count])
     }
 }
 
@@ -73,7 +73,7 @@ impl Piece {
         }
         // None of its bits are dropped, as the type of the shift would those past its own.
         let is_kept = by % 8 == 0 && by + 8 * access.bytes() <= bits
-        is_kept.then(|| Piece(load:, access:, from:, is_turned:, at: by / 8))
+        return is_kept.then(|| Piece(load:, access:, from:, is_turned:, at: by / 8))
     }
 }
 
@@ -105,5 +105,5 @@ fn whole(pieces: &[Option<Piece>]) -> Option<JoinedLoad> {
         is_turned = is_turned && past + own + at == bytes && (own == 1 || is_own_turned)
     }
     let is_one = is_plain || is_turned
-    is_one.then(|| JoinedLoad(access: Access.raw(bytes), from: first, is_turned:))
+    return is_one.then(|| JoinedLoad(access: Access.raw(bytes), from: first, is_turned:))
 }

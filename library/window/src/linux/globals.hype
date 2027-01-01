@@ -80,7 +80,6 @@ impl Globals {
                 _ => { },
             }
         }
-        Ok(())
     }
 
     /// Whether all is there that a window needs.
@@ -91,7 +90,6 @@ impl Globals {
         if self.wm_base is None {
             fail .Lacks(.XdgWmBase)
         }
-        Ok(())
     }
 
     pub unsafe fn end(self: &Self) {
@@ -154,5 +152,4 @@ unsafe fn take<T: Object>(
     if at is None {
         *at = Some(unsafe { bind(registry, name, version)? })
     }
-    Ok(())
 }

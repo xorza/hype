@@ -2,9 +2,9 @@
 Package(name: "corpus.err_functions_as_values")
 //- src/shapes.hype
 // A generic function given as another `fn` is told of once, with `_` for each argument that nothing states.
-fn g1<T>() -> Option<T> { None }
-fn g2<T>(a: &T) -> Option<T> { None }
-fn g3<A, B>(a: &A) -> Option<B> { None }
+fn g1<T>() -> Option<T> { return None }
+fn g2<T>(a: &T) -> Option<T> { return None }
+fn g3<A, B>(a: &A) -> Option<B> { return None }
 fn g4<A, B>(a: A) -> B { loop { } }
 fn g5<A>(a: A) { }
 fn a() { let k: fn(i32) = g1 }
@@ -63,8 +63,8 @@ fn b1() { let _ = id(two) }
 fn b2() { let _: i32 = id(two) }
 //- src/parameters.hype
 // Of a wrong place only the parameters in the result are left untold.
-fn some<T>(a: T) -> Option<T> { Some(a.move()) }
-fn pair<A, B>(a: A, b: B) -> Option<A> { Some(a.move()) }
+fn some<T>(a: T) -> Option<T> { return Some(a.move()) }
+fn pair<A, B>(a: A, b: B) -> Option<A> { return Some(a.move()) }
 fn two<T>() -> T { loop { } }
 fn a1() { let _: Option<Missing> = some(two) }
 fn a2() { let _: Option<Missing> = pair(two, two) }
@@ -78,8 +78,8 @@ fn a9() { let _: Option<Missing> = some(|x| x) }
 fn b9() { let _: Option<Missing> = pair(1_u8, |x| x) }
 //- src/closures.hype
 // So with what a closure takes, which nothing states where the function called is not generic.
-fn some<T>(a: T) -> Option<T> { Some(a.move()) }
-fn pair<A, B>(a: A, b: B) -> Option<A> { Some(a.move()) }
+fn some<T>(a: T) -> Option<T> { return Some(a.move()) }
+fn pair<A, B>(a: A, b: B) -> Option<A> { return Some(a.move()) }
 fn none<A>(b: A) { }
 fn len<A>(b: A) -> i32 { 1 }
 fn a1() { let _: Option<Missing> = pair(|x| x, 1_u8) }
@@ -98,7 +98,7 @@ fn b3() { let _ = missing[len(|x| x)] }
 // A function that is not generic says what it takes, whatever its place is.
 fn takes(f: &fn(i32) -> i32) -> i32 { f(1) }
 fn any<T>(f: T) -> T { f.move() }
-fn boxed<T>(f: T) -> Option<T> { Some(f.move()) }
+fn boxed<T>(f: T) -> Option<T> { return Some(f.move()) }
 fn main() { 
   let a: Missing = takes(&|x| x)
   let b: Missing = any(|x| x)

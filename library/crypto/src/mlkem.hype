@@ -181,7 +181,7 @@ impl EncapsulationKey {
         }
         mut rho = Array<u8, 32>.filled(0)
         rho.as_mut_slice().copy_from(&ek_pke[K * ENCODING_SIZE12..])
-        Some(EncapsulationKey(rho:, h: sum256(ek_pke), t:, a: sample_a(&rho)))
+        return Some(EncapsulationKey(rho:, h: sum256(ek_pke), t:, a: sample_a(&rho)))
     }
 
     export fn bytes(self: &Self) -> Array<u8, ENCAPSULATION_KEY_SIZE> {

@@ -67,7 +67,7 @@ impl StartError {
         )?
         let error = program.types.intern(.Ref(mutability: .Shared, pointee: error))?
         let shown = program.types.intern(.Ref(mutability: .Shared, pointee: shown))?
-        Ok(StartError(error:, shown:))
+        return StartError(error:, shown:)
     }
 }
 

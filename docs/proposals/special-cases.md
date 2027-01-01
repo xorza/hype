@@ -26,7 +26,7 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 ## To stay, and why
 
-- **`Option` and `Result`**, by `?`, `else`, `catch`, `fail`, and `Some` or `Ok` with no dot and no `use`. An error is handled in one way everywhere. With [the new form of a `return`](returns.md), `return v` gives an `Ok(v)` in a function that returns a `Result`, and in no other. Rust's trait for `?` on other types is [still unstable](https://doc.rust-lang.org/std/ops/trait.Try.html). What turns one error into another, `From`, is open to all.
+- **`Option` and `Result`**, by `?`, `else`, `catch`, `fail`, and `Some` or `Ok` with no dot and no `use`. An error is handled in one way everywhere. `return v` gives an `Ok(v)` in a function that returns a `Result`, and in no other. Rust's trait for `?` on other types is [still unstable](https://doc.rust-lang.org/std/ops/trait.Try.html). What turns one error into another, `From`, is open to all.
 - **The traits behind syntax**: `Add` and the other operators, `Eq`, `Ord`, `Index`, `Iterator`, `Destroy`, `Show`, `View`, by which a `&Vec<T>` goes where a `&[T]` is stated, and `Range` for `a..b`. Any type may have them. A list in parentheses, `g[(y, x)]`, is an [`Index` of an array](arrays.md), for any type too. The numbers have the operators' from the language, as the operation is an instruction.
 - **`Copy`, `Send` and `Sync`** are derived from what a type holds, which no body can say, and the last two alone follow a `+`. Any type may state them.
 - **`Fmt`**, a text with `${ }`: it refers to the values of its literal, so no field holds one. Any function may take it.

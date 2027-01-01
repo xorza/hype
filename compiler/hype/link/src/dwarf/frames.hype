@@ -153,7 +153,7 @@ local fn section(
         }
         end(&mut file, start)?
     }
-    Ok(file.bytes.move())
+    return file.bytes.move()
 }
 
 /// Of a function that starts with a frame record.
@@ -191,14 +191,13 @@ fn of_record(
         advance(file, frames, *returns, at)?
         file.put_u8(DW_CFA_RESTORE_STATE)?
     }
-    Ok(())
 }
 
 /// Begins an entry, which goes on from the one at `of`, and says where it starts.
 fn begin(file: &mut File, of: usize) -> Result<usize, OutOfMemory> {
     let start = file.begin_counted()?
     file.put_u32(of)?
-    Ok(start)
+    return start
 }
 
 /// Ends the entry at `start` at a multiple of an address's bytes, and states how long it is.
@@ -206,7 +205,7 @@ fn end(file: &mut File, start: usize) -> Result<(), LinkError> {
     while file.len() % 8 != 0 {
         file.put_u8(DW_CFA_NOP)?
     }
-    file.end_counted(start)
+    file.end_counted(start)?
 }
 
 /// What comes next holds from the byte `to` of the function on.
@@ -214,7 +213,7 @@ fn advance(file: &mut File, frames: Frames, from: usize, to: usize) -> Result<()
     assert((to - from) % frames.code_align == 0)
     let steps = (to - from) / frames.code_align
     if steps == 0 {
-        return Ok(())
+        return
     }
     if steps < SMALL {
         file.put_u8(DW_CFA_ADVANCE_LOC | u8.from(steps))?
@@ -228,7 +227,6 @@ fn advance(file: &mut File, frames: Frames, from: usize, to: usize) -> Result<()
         file.put_u8(DW_CFA_ADVANCE_LOC4)?
         file.put_u32(steps)?
     }
-    Ok(())
 }
 
 /// The caller's register is `below` bytes under what its stack pointer was at the call.
@@ -240,7 +238,7 @@ fn saved_at(file: &mut File, reg: usize, below: usize) -> Result<(), OutOfMemory
         file.put_u8(DW_CFA_OFFSET_EXTENDED)?
         file.put_uleb(reg)?
     }
-    file.put_uleb(below / WORD)
+    file.put_uleb(below / WORD)?
 }
 
 @when(test)

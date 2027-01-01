@@ -1,5 +1,5 @@
 --- stderr
-effects/src/main.hype:14:5: error: the result refers to `Clock`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
-    Ok(Box.new(heap, || Clock.now())?)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+effects/src/main.hype:14:12: error: the result refers to `Clock`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+    return Box.new(heap, || Clock.now())?
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 --- status 1

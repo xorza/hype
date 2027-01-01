@@ -11,7 +11,7 @@ impl<I: Iterator, R> Iterator for Mapped<I, R> {
 
     fn next(self: &mut Self) -> Option<R> {
         let item = self.iter.next()?
-        Some((self.f)(item.move()))
+        return Some((self.f)(item.move()))
     }
 
     fn left_min(self: &Self) -> usize {
@@ -22,7 +22,7 @@ impl<I: Iterator, R> Iterator for Mapped<I, R> {
 impl<I: DoubleEndedIterator, R> DoubleEndedIterator for Mapped<I, R> {
     fn next_back(self: &mut Self) -> Option<R> {
         let item = self.iter.next_back()?
-        Some((self.f)(item.move()))
+        return Some((self.f)(item.move()))
     }
 }
 
@@ -63,7 +63,7 @@ impl<I: Iterator> Iterator for Enumerated<I> {
         let item = self.iter.next()?
         let at = self.next
         self.next += 1
-        Some((at:, item: item.move()))
+        return Some((at:, item: item.move()))
     }
 
     fn left_min(self: &Self) -> usize {
@@ -80,7 +80,7 @@ impl<I: Iterator, J: Iterator> Iterator for Zipped<I, J> {
     fn next(self: &mut Self) -> Option<(first: I.Item, second: J.Item)> {
         let first = self.first.next()?
         let second = self.second.next()?
-        Some((first: first.move(), second: second.move()))
+        return Some((first: first.move(), second: second.move()))
     }
 
     fn left_min(self: &Self) -> usize {
@@ -99,7 +99,7 @@ impl<I: Iterator> Iterator for Taken<I> {
             return None
         }
         self.left -= 1
-        self.iter.next()
+        return self.iter.next()
     }
 
     fn left_min(self: &Self) -> usize {
@@ -118,7 +118,7 @@ impl<I: Iterator> Iterator for Skipped<I> {
             self.count -= 1
             self.iter.next()?.drop()
         }
-        self.iter.next()
+        return self.iter.next()
     }
 
     fn left_min(self: &Self) -> usize {
@@ -134,7 +134,7 @@ impl<I: DoubleEndedIterator> Iterator for Reversed<I> {
     type Item = I.Item
 
     fn next(self: &mut Self) -> Option<I.Item> {
-        self.iter.next_back()
+        return self.iter.next_back()
     }
 
     fn left_min(self: &Self) -> usize {
@@ -144,6 +144,6 @@ impl<I: DoubleEndedIterator> Iterator for Reversed<I> {
 
 impl<I: DoubleEndedIterator> DoubleEndedIterator for Reversed<I> {
     fn next_back(self: &mut Self) -> Option<I.Item> {
-        self.iter.next()
+        return self.iter.next()
     }
 }

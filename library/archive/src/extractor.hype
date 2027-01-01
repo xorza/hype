@@ -41,23 +41,21 @@ impl Extractor {
         folder: &Str,
         limits: ExtractLimits,
     ) -> Result<Extractor, ExtractError> from Fs {
-        Ok(
-            Extractor(
-                stream: Stream(
-                    heap:,
-                    window_max: limits.window_max,
-                    start: Vec.new(heap),
-                    packing: None,
-                    is_done: false,
-                    tar: Tar(
-                        reader: TarReader.new(heap),
-                        tree: Tree.new(heap, folder, limits)?,
-                        is_known: false,
-                        is_at_end: false,
-                    ),
+        return Extractor(
+            stream: Stream(
+                heap:,
+                window_max: limits.window_max,
+                start: Vec.new(heap),
+                packing: None,
+                is_done: false,
+                tar: Tar(
+                    reader: TarReader.new(heap),
+                    tree: Tree.new(heap, folder, limits)?,
+                    is_known: false,
+                    is_at_end: false,
                 ),
-                file: None,
             ),
+            file: None,
         )
     }
 
@@ -66,7 +64,7 @@ impl Extractor {
         let Extractor(stream:, file:) = self
         mut stream = stream.move()
         let file = stream.take(file.move(), bytes)?
-        Ok(Extractor(stream: stream.move(), file: file.move()))
+        return Extractor(stream: stream.move(), file: file.move())
     }
 
     /// All was given. Only this makes the links, and tells whether anything is missing.
@@ -87,7 +85,7 @@ impl Extractor {
         if !is_at_end {
             fail .Archive(.CutShort)
         }
-        tree.move().end()
+        tree.move().end()?
     }
 
     /// Gives up, and leaves what was made. No link was.
@@ -111,7 +109,7 @@ impl Stream {
         bytes: &[u8],
     ) -> Result<Option<NewFile>, ExtractError> from (file, Fs) {
         if self.packing is Some(_) {
-            return self.unpack(file.move(), bytes)
+            return self.unpack(file.move(), bytes)?
         }
         let len = min(bytes.len(), TOLD_BY - self.start.len())
         self.start.push_all(&bytes[..len]) catch _ {
@@ -119,7 +117,7 @@ impl Stream {
             fail .OutOfMemory
         }
         if self.start.len() < TOLD_BY {
-            return Ok(file.move())
+            return file.move()
         }
         let start = mem.replace(&mut self.start, Vec.new(self.heap))
         let packing = Packing.of(self.heap, &start, self.window_max) catch _ {
@@ -128,7 +126,7 @@ impl Stream {
         }
         self.packing = Some(packing.move())
         let file = self.unpack(file.move(), &start)?
-        self.unpack(file.move(), &bytes[len..])
+        return self.unpack(file.move(), &bytes[len..])?
     }
 
     fn unpack{Fs}(
@@ -138,7 +136,7 @@ impl Stream {
     ) -> Result<Option<NewFile>, ExtractError> from (file, Fs) {
         mut file = file.move()
         mut rest = bytes
-        let packing = self.packing.as_mut() else { return Ok(file.move()) }
+        let packing = self.packing.as_mut() else { return file.move() }
         // What it took may give more than one step has room for.
         mut is_all = rest.is_empty()
         while !is_all {
@@ -151,7 +149,7 @@ impl Stream {
             is_all = rest.is_empty() && step.bytes.is_empty()
             file = self.tar.take(file.move(), step.bytes)?
         }
-        Ok(file.move())
+        return file.move()
     }
 }
 
@@ -179,11 +177,11 @@ impl Tar {
             }
             rest = &rest[step.read..]
             match &step.part {
-                .MoreInput => return Ok(file.move()),
+                .MoreInput => return file.move(),
                 .End => {
                     self.is_known = true
                     self.is_at_end = true
-                    return Ok(file.move())
+                    return file.move()
                 },
                 .Entry(entry) => {
                     self.is_known = true

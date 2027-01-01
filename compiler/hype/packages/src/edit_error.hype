@@ -30,7 +30,6 @@ impl EditError {
                 report.remark(heap, &line)?
             }
         }
-        Ok(())
     }
 }
 

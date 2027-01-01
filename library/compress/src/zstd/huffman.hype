@@ -31,7 +31,7 @@ fn weights() -> Array<State, 12> {
 
 impl Codes {
     pub fn new<A: Alloc>(alloc: A) -> Result<Box<Codes, A>, OutOfMemory> {
-        Box.new(
+        return Box.new(
             alloc,
             Codes(
                 table: Array.filled(0),
@@ -40,7 +40,7 @@ impl Codes {
                 states: Array.filled(0),
                 weights: Array.filled(0),
             ),
-        )
+        )?
     }
 
     /// Reads the codes that stand at `at` and end before `end`, and gives where they do. None where they are malformed.
@@ -68,7 +68,7 @@ impl Codes {
             return None
         }
         self.is_there = true
-        Some(past)
+        return Some(past)
     }
 
     /// The weights that are packed themselves, by two states in turns. Gives how many there are.

@@ -28,7 +28,7 @@ pub fn folders_of<A: Alloc>(
             folder.clear()
         }
     }
-    Ok(folders.move())
+    return folders.move()
 }
 
 test "a list of folders is parted, but inside of quotes on Windows" fn(heap: Heap) {

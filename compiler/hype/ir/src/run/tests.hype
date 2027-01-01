@@ -78,7 +78,7 @@ fn random_form(heap: Heap, seed: u64) -> Result<Function, OutOfMemory> {
         nth => random_graph(heap, &mut random, nth == 1)?,
     }
     mark_at_random(&mut form, &mut random)?
-    Ok(form.move())
+    return form.move()
 }
 
 /// Has the blocks of a function say here and there what two variables are: a constant, one of the function's
@@ -110,7 +110,6 @@ fn mark_at_random(function: &mut Function, random: &mut Random) -> Result<(), Ou
         }
         function.blocks[id].marks = Run.new(start, function.marks.len())
     }
-    Ok(())
 }
 
 /// Tests of the first word one after another, as a `match` has them, where a word may come twice. Most cases
@@ -153,7 +152,7 @@ fn random_chain(heap: Heap, random: &mut Random) -> Result<Function, OutOfMemory
         builder.call(2, &[nth, ValueId.new(0)])?.drop()
         builder.give(nth)?
     }
-    Ok(builder.function.move())
+    return builder.function.move()
 }
 
 /// One of the types whose operators differ: narrower than a word or not, with a sign or none.
@@ -200,7 +199,7 @@ fn random_loop(heap: Heap, random: &mut Random) -> Result<Function, OutOfMemory>
     builder.jump(1, &[next])?
     builder.start(0)?.drop()
     builder.give(values[random.below(before)])?
-    Ok(builder.function.move())
+    return builder.function.move()
 }
 
 /// Adds up to `most` instructions of a turn, and to the values, all of them numbers of the type, what they give.
@@ -248,7 +247,6 @@ fn random_turn(
             _ => values.push(builder.word(.Int(op: .MulWrapping, ty:, lhs:, rhs:))?)?,
         }
     }
-    Ok(())
 }
 
 fn random_graph(
@@ -359,7 +357,7 @@ fn random_graph(
             builder.branch(test, to, ways[block][1])
         }
     }
-    Ok(builder.function.move())
+    return builder.function.move()
 }
 
 fn random_test(
@@ -374,7 +372,7 @@ fn random_test(
         builder.constant(u64.from(random.below(4)))?
     }
     let conds = [Cond.Eq, .Ne, .Below]
-    builder.test(conds[random.below(3)], lhs, u64.from(random.below(4)))
+    return builder.test(conds[random.below(3)], lhs, u64.from(random.below(4)))?
 }
 
 /// A function that gives what `FORM` gives of its own two words.
@@ -383,7 +381,7 @@ fn caller(heap: Heap) -> Result<Function, OutOfMemory> {
     let first = builder.start(2)?
     let given = builder.call(FORM.index(), &[first, ValueId.new(1)])?
     builder.give(given)?
-    Ok(builder.function.move())
+    return builder.function.move()
 }
 
 /// What a function of two words did before a step changed it, for each pair of words from 0 to 7: one more
@@ -398,7 +396,7 @@ impl Held {
             let given = [nth / 8, nth % 8]
             runs.push((given:, trace: trace(heap, function, &given)?))?
         }
-        Ok(Held(seed:, runs: runs.move()))
+        return Held(seed:, runs: runs.move())
     }
 
     /// How many of the runs came to an end, which alone say something.
@@ -421,7 +419,6 @@ impl Held {
                 panic("form ${self.seed} after ${step}, of ${given[0]} and ${given[1]}")
             }
         }
-        Ok(())
     }
 }
 
@@ -510,7 +507,6 @@ fn add_local(function: &mut Function, size: u64) -> Result<(), OutOfMemory> {
         home: Some(Home(base: .Slot(slot), offset: 0)),
     )
     function.variables.push(local)?.drop()
-    Ok(())
 }
 
 /// A function that writes, copies, begins anew and reads parts of its slots, some of it on one of two ways,
@@ -554,7 +550,7 @@ fn random_memory(heap: Heap, seed: u64) -> Result<Function, OutOfMemory> {
         }
     }
     builder.give(first)?
-    Ok(builder.function.move())
+    return builder.function.move()
 }
 
 /// Adds some instructions that write to the slots or read them, and to the values what they read.
@@ -629,7 +625,6 @@ fn random_writes(
             written[slot][at + nth] = written[from_slot][from_at + nth]
         }
     }
-    Ok(())
 }
 
 test "what a function reads of its memory is what it wrote there" fn(heap: Heap) {
@@ -839,7 +834,7 @@ fn copied(heap: Heap, is_known: bool) -> Result<Function, OutOfMemory> {
     for _ in 0..2_usize {
         rewriter.rewrite(&mut builder.function)?.drop()
     }
-    Ok(builder.function.move())
+    return builder.function.move()
 }
 
 test "what is made to be copied is made where it is copied to" fn(heap: Heap) {
@@ -992,17 +987,17 @@ fn alike_cases(heap: Heap, is_held: bool) -> Result<Function, OutOfMemory> {
     let param = builder.start(1)?
     builder.call(2, &[param])?.drop()
     builder.give(param)?
-    Ok(builder.function.move())
+    return builder.function.move()
 }
 
 /// What a word is shown as, or one that is gone.
 fn shown_word(heap: Heap, word: Option<u64>) -> Result<Vec<Byte>, OutOfMemory> {
-    (0..8_u64)
+    return (0..8_u64)
         .map(|nth| match word {
             Some(bits) => Byte.Is(u8.wrapping_from(bits >> 8 * nth)),
             None => Byte.Gone,
         })
-        .collect(heap)
+        .collect(heap)?
 }
 
 test "of the cases that one block stands for a debugger shows what none of them says"

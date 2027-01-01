@@ -72,7 +72,6 @@ impl Operators {
             }
             operators.mir.blocks[block].terminator = .Goto(first)
         }
-        Ok(())
     }
 
     fn binary(
@@ -83,22 +82,22 @@ impl Operators {
         rhs: Operand,
         written: Written,
     ) -> Result<BlockId, OutOfMemory> {
-        match operator {
+        return match operator {
             .Binary(op) => {
                 let is_lent = op.is_comparison()
                 let lhs = if is_lent { Operand.Copy(self.lent(heap, lhs)?) } else { lhs }
                 let rhs = if is_lent { Operand.Copy(self.lent(heap, rhs)?) } else { rhs }
-                self.assign(written.dest, .Binary(op:, lhs:, rhs:), written)
+                self.assign(written.dest, .Binary(op:, lhs:, rhs:), written)?
             },
             .Assign(op) => {
                 let place = self.lent(heap, lhs)?
                 let lhs = Operand.Copy(place)
-                self.assign(place, .Binary(op:, lhs:, rhs:), written)
+                self.assign(place, .Binary(op:, lhs:, rhs:), written)?
             },
             .Cmp => {
                 let lhs = Operand.Copy(self.lent(heap, lhs)?)
                 let rhs = Operand.Copy(self.lent(heap, rhs)?)
-                self.cmp(lhs, rhs, written)
+                self.cmp(lhs, rhs, written)?
             },
             .Neg | .Not | .Show | .Parse | .Hash | .IntoIter => panic("it is no binary operator"),
         }
@@ -171,7 +170,7 @@ impl Operators {
             dest: written.dest,
             next: written.next,
         )
-        self.mir.push_block(&statements, call, written.node)
+        return self.mir.push_block(&statements, call, written.node)?
     }
 
     /// The first block of `Ord.cmp`: `Less` where `lhs < rhs`, `Equal` where they are equal,
@@ -202,7 +201,7 @@ impl Operators {
         let is_equal = Rvalue.Binary(op: .Eq, lhs:, rhs:)
         let otherwise = self.choose(is_equal, bool_ty, equal, greater, written)?
         let is_less = Rvalue.Binary(op: .Lt, lhs:, rhs:)
-        self.choose(is_less, bool_ty, less, otherwise, written)
+        return self.choose(is_less, bool_ty, less, otherwise, written)?
     }
 
     /// A block that goes on to `then` where `cond` holds, and else to `otherwise`.
@@ -218,7 +217,7 @@ impl Operators {
         let cases = self.mir.cases.push(&[Case(value: 1, target: then)])?
         let switch = Terminator.Switch(value: .Copy(holds), cases:, otherwise:)
         let test = Statement.Assign(place: holds, value: cond)
-        self.mir.push_block(&[test], switch, written.node)
+        return self.mir.push_block(&[test], switch, written.node)?
     }
 
     /// A block that writes `value` to `place` and goes on after the call.
@@ -229,13 +228,13 @@ impl Operators {
         written: Written,
     ) -> Result<BlockId, OutOfMemory> {
         let statement = Statement.Assign(place:, value:)
-        self.mir.push_block(&[statement], .Goto(written.next), written.node)
+        return self.mir.push_block(&[statement], .Goto(written.next), written.node)?
     }
 
     /// The place a reference to a number, `operand`, refers to.
     fn lent(self: &mut Self, heap: Heap, operand: Operand) -> Result<Place, OutOfMemory> {
         let reference = operand.place() else { panic("a reference to a number is no constant") }
-        self.mir.project(heap, reference, .Deref)
+        return self.mir.project(heap, reference, .Deref)?
     }
 }
 
@@ -259,7 +258,7 @@ pub fn of_operator(
     builder.call(callee, &args, dest, node)?
     builder.end(.Return, node)?
     let (mir:, ..) = builder.move().finish(heap, params.len(), Vec.new(heap), NO_BOUNDS)?
-    Ok(mir.move())
+    return mir.move()
 }
 
 /// The body of `drop_in_place` of a pointer of the type `pointer`, which a table calls:
@@ -272,7 +271,7 @@ pub fn of_drop(heap: Heap, pointer: TyId, unit: TyId, node: NodeId) -> Result<Mi
     builder.drop_place(dropped, node)?
     builder.end(.Return, node)?
     let (mir:, ..) = builder.move().finish(heap, 1, Vec.new(heap), NO_BOUNDS)?
-    Ok(mir.move())
+    return mir.move()
 }
 
 /// The library item a value is shown by.

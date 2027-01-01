@@ -26,7 +26,7 @@ fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
                 put(&mut results, bits)?
             }
         }
-        return Out.write(&results)
+        return Out.write(&results)?
     }
     let name = args[2]
     let input = In.read_all(heap)?
@@ -49,7 +49,7 @@ fn main{Env, In, Out}(heap: Heap) -> Result<(), IoError> {
             _ => panic("no such type"),
         })?
     }
-    Out.write(&results)
+    Out.write(&results)?
 }
 
 fn word(words: &[u8], at: usize) -> u64 {
@@ -64,7 +64,6 @@ fn put(results: &mut Vec<u8>, bits: u64) -> Result<(), OutOfMemory> {
     for nth in 0..WORD {
         results.push(u8.wrapping_from(bits >> 8 * u64.from(nth)))?
     }
-    Ok(())
 }
 
 fn is_of_two(name: &Str) -> bool {

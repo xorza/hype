@@ -13,7 +13,7 @@ export fn told(heap: Heap, ast: &Ast, file: FileId) -> Result<Vec<Diagnostic>, O
         told.push(error.diagnostic(heap, file)?)?
     }
     told.as_mut_slice().sort_by(|a, b| a.order(b))
-    Ok(told.move())
+    return told.move()
 }
 
 /// Appends the errors of a file, whose tree is `ast`, as they print.
@@ -28,5 +28,4 @@ export fn render_errors(
     for diagnostic in &told(heap, ast, file)? {
         diagnostic.render(files, page, out)?
     }
-    Ok(())
 }

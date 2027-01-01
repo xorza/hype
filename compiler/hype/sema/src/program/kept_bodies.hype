@@ -53,19 +53,17 @@ impl KeptBodies {
     /// `None` where nothing was left.
     pub fn new(heap: Heap, bytes: Vec<u8>) -> Result<Option<KeptBodies>, OutOfMemory> {
         if bytes.is_empty() {
-            return Ok(None)
+            return None
         }
         let counts = [word(&bytes, 0), word(&bytes, 1), word(&bytes, 2)]
-        Ok(
-            Some(
-                KeptBodies(
-                    bytes: bytes.move(),
-                    package_count: counts[0],
-                    body_count: counts[1],
-                    known: Vec.filled(heap, counts[2], 0_u32)?,
-                    is_in_order: false,
-                    instances: None,
-                ),
+        return Some(
+            KeptBodies(
+                bytes: bytes.move(),
+                package_count: counts[0],
+                body_count: counts[1],
+                known: Vec.filled(heap, counts[2], 0_u32)?,
+                is_in_order: false,
+                instances: None,
             ),
         )
     }
@@ -89,7 +87,7 @@ impl KeptBodies {
         for nth in 0..self.package_count {
             rows.push(word(&self.bytes, COUNTS + nth))?
         }
-        Ok(rows.move())
+        return rows.move()
     }
 
     /// The body at `place`, where there is one.
@@ -99,12 +97,12 @@ impl KeptBodies {
             return None
         }
         let found = self.nth(nth)
-        (found.place == place).then(|| found)
+        return (found.place == place).then(|| found)
     }
 
     /// The bodies at `place` and past it.
     pub fn bodies_from(self: &Self, heap: Heap, place: usize) -> Result<Vec<Placed>, OutOfMemory> {
-        (self.first_from(place)..self.body_count).map(|nth| self.nth(nth)).collect(heap)
+        return (self.first_from(place)..self.body_count).map(|nth| self.nth(nth)).collect(heap)?
     }
 
     /// How many bodies are before `place`.
@@ -133,7 +131,7 @@ impl KeptBodies {
     /// The id here of what the row at `nth` has, where it is read.
     pub fn known(self: &Self, nth: usize) -> Option<usize> {
         let known = self.known[nth]
-        (known != 0).then(|| usize.from(known - 1))
+        return (known != 0).then(|| usize.from(known - 1))
     }
 
     pub fn set_known(self: &mut Self, nth: usize, id: usize) {
@@ -148,7 +146,7 @@ fn word(bytes: &[u8], nth: usize) -> usize {
 fn push_word(bytes: &mut Vec<u8>, number: usize) -> Result<(), OutOfMemory> {
     mut word = Array<u8, WORD>.filled(0)
     u32.from(number).put_le(&mut word)
-    bytes.push_all(&word)
+    bytes.push_all(&word)?
 }
 
 /// What a row has.
@@ -213,12 +211,12 @@ impl BodyRows {
 
     pub fn push_body(self: &mut Self, place: usize, bytes: &[u8]) -> Result<(), OutOfMemory> {
         self.bodies.push(Placed(place:, start: self.body_bytes.len()))?
-        self.body_bytes.push_all(bytes)
+        self.body_bytes.push_all(bytes)?
     }
 
     pub fn row(self: &Self, named: Named) -> Option<FoundRow> {
         let nth = *self.of_named.get(&named)?
-        Some(FoundRow(nth:, is_shared: !self.own.contains(&nth)))
+        return Some(FoundRow(nth:, is_shared: !self.own.contains(&nth)))
     }
 
     pub fn push_row(
@@ -234,7 +232,7 @@ impl BodyRows {
         if !is_shared {
             self.own.insert(nth)?.drop()
         }
-        Ok(nth)
+        return nth
     }
 
     /// All of them, as [`KeptBodies`] has them. `first_of` gives the first definition of a package.
@@ -271,7 +269,7 @@ impl BodyRows {
         assert(bytes.len() == head)
         bytes.push_all(&self.body_bytes)?
         bytes.push_all(&self.row_bytes)?
-        Ok(bytes.move())
+        return bytes.move()
     }
 }
 

@@ -120,6 +120,9 @@ struct Function {
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
     bool waits;
+    // Whether its result, as it is written, is known to be an `Option` or a `Result` before the
+    // body is read, so that it is given by a `return`, and which.
+    Lang gives;
     // Of a closure, whether what takes it calls it again, so that it gives nothing it holds away.
     bool called_again;
     // Of a closure whose place states a wrong type for what it returns.

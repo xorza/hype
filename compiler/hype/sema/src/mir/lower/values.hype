@@ -70,7 +70,7 @@ local fn lower_struct(
         .Variant(variant:, ..) => Rvalue.Variant(ty:, variant:, fields:),
         _ => .Aggregate(ty:, fields:),
     }
-    lowerer.builder.push(place, value, node)
+    lowerer.builder.push(place, value, node)?
 }
 
 /// An array of `items`. One that nothing takes is made too: what is moved into it has left its place.
@@ -87,7 +87,7 @@ local fn lower_array(
     let fields = lowerer.builder.operands.push(&lowerer.operand_stack[mark..])?
     lowerer.operand_stack.truncate(mark)
     let ty = lowerer.ty(expr)
-    lowerer.builder.push(place, .Aggregate(ty:, fields:), lowerer.hir.tables.nodes[expr])
+    lowerer.builder.push(place, .Aggregate(ty:, fields:), lowerer.hir.tables.nodes[expr])?
 }
 
 /// An operation on what is read, which one statement writes. It runs with nowhere for its value to go
@@ -126,7 +126,7 @@ local fn lower_operation(
         _ => panic("another expression is no operation"),
     }
     let place = lowerer.place_of(dest, expr)?
-    lowerer.builder.push(place, value, node)
+    lowerer.builder.push(place, value, node)?
 }
 
 /// The reference or the pointer `reference` as one to `pointee`, a type of no size.
@@ -135,13 +135,13 @@ fn unsized_as(
     reference: Operand,
     pointee: TyId,
 ) -> Result<Rvalue, OutOfMemory> {
-    match lowerer.program.types[pointee] {
+    return match lowerer.program.types[pointee] {
         .Dyn(dyn_ty) => {
             let ty = lowerer.program.types.intern(.Dyn(dyn_ty.unmarked()))?
-            Ok(Rvalue.Erase(operand: reference, ty:))
+            Rvalue.Erase(operand: reference, ty:)
         },
-        .Fn(..) => Ok(.Erase(operand: reference, ty: pointee)),
-        _ => Ok(.Unsize(reference)),
+        .Fn(..) => .Erase(operand: reference, ty: pointee),
+        _ => .Unsize(reference),
     }
 }
 
@@ -156,12 +156,12 @@ local fn lower_unsize(
     let ty = lowerer.ty(expr)
     if lowerer.program.types[ty] is .Adt(args:, ..) {
         lower_box_unsized(lowerer, heap, of, ty, args, dest, expr)?
-        return Ok(())
+        return
     }
     let reference = lower_operand(lowerer, heap, of)?
     let place = lowerer.place_of(dest, expr)?
     let value = unsized_as(lowerer, reference, lowerer.program.pointee(ty))?
-    lowerer.builder.push(place, value, lowerer.hir.tables.nodes[expr])
+    lowerer.builder.push(place, value, lowerer.hir.tables.nodes[expr])?
 }
 
 /// The library's `Box`, `of`, as one of the type `ty`, a `Box` of `args`, whose value has
@@ -196,7 +196,7 @@ fn lower_box_unsized(
     lowerer.builder.deinit(held, node)?
     let fields = lowerer.builder.operands.push(&[.Copy(pointer), .Move(alloc)])?
     let place = lowerer.place_of(dest, expr)?
-    lowerer.builder.push(place, .Aggregate(ty:, fields:), node)
+    lowerer.builder.push(place, .Aggregate(ty:, fields:), node)?
 }
 
 /// The `fn` that keeps `closure`.
@@ -227,7 +227,7 @@ local fn lower_own(
     }
     let dest = lowerer.place_of(dest, expr)?
     let ty = lowerer.ty(expr)
-    lowerer.builder.push(dest, .Own(place:, ty:), node)
+    lowerer.builder.push(dest, .Own(place:, ty:), node)?
 }
 
 /// A loan of the place `of`, or of the program's data that has its value.
@@ -249,7 +249,7 @@ local fn lower_ref(
         let global = constant_data(lowerer.program, hir, of)?
         let dest = lowerer.place_of(dest, expr)?
         lowerer.builder.push(dest, .Lend(global), node)?
-        return Ok(())
+        return
     }
     let place = lower_place(lowerer, heap, of)?
     if is_of_constant || is_closure || is_of_copied_name(lowerer, of)? {
@@ -259,7 +259,7 @@ local fn lower_ref(
         assert(!is_of_data(lowerer, of)?)
     }
     let dest = lowerer.place_of(dest, expr)?
-    lend_place(lowerer, borrow, place, of, dest, node)
+    lend_place(lowerer, borrow, place, of, dest, node)?
 }
 
 /// Writes the loan of `place`, which `of` names, to `dest`.
@@ -272,18 +272,16 @@ local fn lend_place(
     node: NodeId,
 ) -> Result<(), OutOfMemory> {
     lowerer.builder.note_read(place, lowerer.hir.tables.nodes[of])?
-    lowerer.builder.push(dest, .Ref(borrow:, place:), node)
+    lowerer.builder.push(dest, .Ref(borrow:, place:), node)?
 }
 
 /// Whether `value` is read where it is, from another binding than the one `target` is in and through no
 /// loan, so that it is the same after what `target` holds ends, or is lent.
 fn is_apart(lowerer: &mut Lowerer, value: ExprId, target: ExprId) -> Result<bool, OutOfMemory> {
-    Ok(
-        is_read(lowerer, value)? &&
-            is_inert(lowerer, value) &&
-            is_of_other(lowerer, value, target) &&
-            !is_behind_loan(lowerer, value),
-    )
+    return is_read(lowerer, value)? &&
+        is_inert(lowerer, value) &&
+        is_of_other(lowerer, value, target) &&
+        !is_behind_loan(lowerer, value)
 }
 
 /// `target = value`.
@@ -310,7 +308,7 @@ local fn lower_assign(
         let value = made else lower_operand(lowerer, heap, value)?
         lowerer.builder.push(place, .Use(value), node)?
         lowerer.write_unit(dest, expr)?
-        return Ok(())
+        return
     }
     let place = lower_place(lowerer, heap, target)?
     if needs_drop(lowerer.program, ty) {
@@ -344,7 +342,7 @@ local fn lower_assign(
         }
         lowerer.builder.push(place, .Use(value), node)?
     }
-    lowerer.write_unit(dest, expr)
+    lowerer.write_unit(dest, expr)?
 }
 
 /// `place op= value`.
@@ -376,7 +374,7 @@ local fn lower_compound_assign(
             let place = reach_last(lowerer, late, since)?
             lowerer.builder.push(place, .Binary(op:, lhs: .Copy(lhs), rhs:), node)?
             lowerer.write_unit(dest, expr)?
-            return Ok(())
+            return
         }
         reach_last(lowerer, late, .Nothing)?
     } else {
@@ -397,5 +395,5 @@ local fn lower_compound_assign(
         check_again(lowerer, place, node)?
     }
     lowerer.builder.push(place, .Binary(op:, lhs:, rhs:), node)?
-    lowerer.write_unit(dest, expr)
+    lowerer.write_unit(dest, expr)?
 }

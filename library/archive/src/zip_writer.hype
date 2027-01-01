@@ -141,7 +141,6 @@ impl<A: Alloc> ZipWriter<A> {
             self.directory.truncate(listed)
             fail ZipAddError.from(why)
         }
-        Ok(())
     }
 
     fn put(self: &mut Self, written: &Written, data: &[u8], stem: &Str) -> Result<(), OutOfMemory> {
@@ -149,7 +148,6 @@ impl<A: Alloc> ZipWriter<A> {
         self.out.push_all(data)?
         written.write_listed(&mut self.directory)?
         self.names.insert(String.from(self.alloc, stem)?)?.drop()
-        Ok(())
     }
 
     /// The whole, with its directory.
@@ -158,6 +156,6 @@ impl<A: Alloc> ZipWriter<A> {
         let from = u64.from(out.len())
         out.push_all(&self.directory)?
         write_end(&mut out, from, u64.from(self.names.len()))?
-        Ok(out.move())
+        return out.move()
     }
 }

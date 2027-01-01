@@ -96,7 +96,7 @@ impl PublicKey {
         if !input.is_empty() || !key.is_empty() {
             return None
         }
-        PublicKey.from_parts(n, e)
+        return PublicKey.from_parts(n, e)
     }
 
     /// The key of a big-endian modulus and exponent, or `None` as `from_der` gives it.
@@ -119,7 +119,7 @@ impl PublicKey {
         if exponent < 2 || exponent & 1 == 0 || exponent > (1 << 31) - 1 {
             return None
         }
-        Some(PublicKey(n:, e: exponent))
+        return Some(PublicKey(n:, e: exponent))
     }
 
     /// The size of the modulus in bytes, which is that of a signature.
@@ -164,14 +164,14 @@ impl PublicKey {
             return None
         }
         let m = Nat.from_bytes(plaintext, &self.n)?
-        Some(Bytes.of(&m.exp_short_var_time(self.e, &self.n), &self.n))
+        return Some(Bytes.of(&m.exp_short_var_time(self.e, &self.n), &self.n))
     }
 
     /// `m` as the signature of `c`, or `None` where it is not that. Which of the two is told by a branch, and a wrong one is
     /// given to nobody.
     fn signature_if_right(self: &Self, m: &Nat<LIMBS>, c: &Nat<LIMBS>) -> Option<Signature> {
         let c1 = m.exp_short_var_time(self.e, &self.n)
-        if c1.equal(c) == 1 { Some(Signature(bytes: Bytes.of(m, &self.n))) } else { None }
+        return if c1.equal(c) == 1 { Some(Signature(bytes: Bytes.of(m, &self.n))) } else { None }
     }
 }
 
@@ -179,7 +179,7 @@ impl PrivateKey {
     /// The key of an `RSAPrivateKey` of RFC 8017 in ASN.1's DER, or `None` where it is none, or one that is not used: its
     /// public key is not, it has more than two primes, or they are not each of half the bits of the modulus.
     export fn from_der(der: &[u8]) -> Option<PrivateKey> {
-        even_timing(|| PrivateKey.checked(der))
+        return even_timing(|| PrivateKey.checked(der))
     }
 
     fn checked(der: &[u8]) -> Option<PrivateKey> {
@@ -263,7 +263,7 @@ impl PrivateKey {
         if d.bit_len_var_time() <= n.bit_len() / 2 {
             return None
         }
-        Some(
+        return Some(
             PrivateKey(
                 public_key:,
                 p: p_secret.move(),
@@ -284,7 +284,7 @@ impl PrivateKey {
     export fn sign_pkcs1v15(self: &Self, hash: HashName, hashed: &[u8]) -> Option<Signature> {
         mut em = Bytes.zeros(self.public_key.size())
         pkcs1v15_construct_em(hash, hashed, em.as_mut_slice())
-        self.decrypt(&em)
+        return self.decrypt(&em)
     }
 
     /// Signs the digest `hashed` by PSS with a random salt as long as the digest, or gives `None` as `sign_pkcs1v15` does.
@@ -300,12 +300,12 @@ impl PrivateKey {
         // so it is k.
         mut em = Bytes.zeros(self.public_key.size())
         emsa_pss_encode(hashed, em.as_mut_slice(), self.public_key.n.bit_len() - 1, salt, &mut hash)
-        self.decrypt(&em)
+        return self.decrypt(&em)
     }
 
     /// The RSA private key operation. It checks the result to defend against errors in the CRT computation.
     fn decrypt(self: &Self, ciphertext: &Bytes) -> Option<Signature> {
-        even_timing(|| {
+        return even_timing(|| {
             let n = &self.public_key.n
             let p = &self.p.value
             let q = &self.q.value
@@ -324,7 +324,7 @@ impl PrivateKey {
             // m = m + m2 mod N
             let m = m.add(&m2.value.expanded_for(n), n)
 
-            self.public_key.signature_if_right(&m, &c)
+            return self.public_key.signature_if_right(&m, &c)
         })
     }
 }
@@ -344,7 +344,7 @@ fn checked_exponent(
     if de.is_one() == 0 || d.mod(p_minus_1).equal(&d_p.value) == 0 {
         return None
     }
-    Some(Secret(value: Bytes.of(&d_p.value, p_minus_1)))
+    return Some(Secret(value: Bytes.of(&d_p.value, p_minus_1)))
 }
 
 fn digests() -> (short: Array<u8, 32>, long: Array<u8, 64>) {
@@ -456,7 +456,7 @@ test "two public keys are equal by both of their numbers" fn(heap: Heap) {
     let key = |size: usize, last: u8, e: &[u8]| -> Result<PublicKey, OutOfMemory> {
         mut n = Vec.filled(heap, size, 0xa5_u8)?
         n[size - 1] = last
-        Ok(some(PublicKey.from_parts(&n, e)))
+        return some(PublicKey.from_parts(&n, e))
     }
     let one = key(256, 1, &[3])?
     assert(one == key(256, 1, &[0, 3])?)

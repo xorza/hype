@@ -134,11 +134,11 @@ struct Bytes { a: u8, b: u8 }
 comptime HALF_WRITTEN: Bytes = half_written(Heap.at_comptime())?
 fn half_written(heap: Heap) -> Result<Bytes, OutOfMemory> {
     let at = heap.alloc(2, 1)?
-    Ok(unsafe {
+    return unsafe {
         *at = 1
         let bytes: *mut Bytes = at.cast()
         *bytes
-    })
+    }
 }
 effect Log {
     fn note(self: &Self, x: i32)
@@ -155,7 +155,7 @@ struct Unshown { }
 fn length(word: &Str) -> Result<usize, Wrong> {
     if word.is_empty() { fail .NoWord }
     if word.len() > 4 { fail .TooLong(word.len()) }
-    Ok(word.len())
+    return word.len()
 }
 comptime EMPTY: usize = length("")?
 comptime LONG: usize = length("one")? + length("three")?
@@ -168,7 +168,7 @@ comptime SHORT: usize = length("one")?
 comptime OPENED: usize = SHORT catch _ { 0 }
 
 struct Table<T> { value: T }
-fn asked<T>() -> Result<usize, T> { Ok(1) }
+fn asked<T>() -> Result<usize, T> { return 1 }
 impl<T> Table<T> {
     comptime NONE: usize = length("")?
     comptime SHOWN: usize = asked<T>()?

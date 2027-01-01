@@ -61,7 +61,6 @@ impl Borrowck {
                 _ => panic("a closure is given one of its type"),
             }
         }
-        Ok(())
     }
 
     /// The type and the regions of a place, as they were read where the body uses it.
@@ -75,6 +74,6 @@ impl Borrowck {
 
     /// Those of what an operand reads, where it is no constant.
     pub fn operand(self: &Self, operand: Operand) -> Option<TypedPlace> {
-        Some(self.place(operand.place()?))
+        return Some(self.place(operand.place()?))
     }
 }

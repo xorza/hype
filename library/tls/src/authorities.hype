@@ -42,7 +42,7 @@ impl Authorities {
 
     /// Adds the authority of a certificate, given as DER.
     export fn add_der(self: &mut Self, certificate: &[u8]) -> Result<(), AddError> {
-        Ok(self.roots.add(&[anchor_of(certificate)?])?)
+        self.roots.add(&[anchor_of(certificate)?])?
     }
 
     /// Adds the authority of each certificate in a text of PEM, as a file with one has it, or of none where one is an error.
@@ -52,7 +52,7 @@ impl Authorities {
         for certificate in &certificates {
             anchors.push(anchor_of(certificate)?)?
         }
-        Ok(self.roots.add(&anchors)?)
+        self.roots.add(&anchors)?
     }
 
     /// How many there are.
@@ -67,7 +67,7 @@ impl Authorities {
         chain: &Vec<PayloadU24<A>, A>,
         now: Time,
     ) -> Result<(), CertificateError> {
-        webpki.verify_client_cert(alloc, &self.roots, chain, now)
+        webpki.verify_client_cert(alloc, &self.roots, chain, now)?
     }
 
     /// The names of the authorities, by which a client knows which of its certificates to show: none where they do not fit in the
@@ -81,15 +81,15 @@ impl Authorities {
         for name in &names {
             size += 2 + name.bytes.len()
         }
-        Ok(if size > HINTS_SIZE_MAX { Vec.new(alloc) } else { names.move() })
+        return if size > HINTS_SIZE_MAX { Vec.new(alloc) } else { names.move() }
     }
 }
 
 /// What is trusted of an authority whose certificate this is, in DER.
 pub fn anchor_of(certificate: &[u8]) -> Result<TrustAnchor, AddError> {
-    Ok(anchor_from_trusted_cert(certificate) catch error {
+    return anchor_from_trusted_cert(certificate) catch error {
         fail AddError.from(CertificateError.of(error))
-    })
+    }
 }
 
 /// The certificates of a text of PEM, each in DER, of which nothing was read yet.
@@ -104,7 +104,7 @@ pub fn certificates_of(heap: Heap, text: &[u8]) -> Result<Vec<Vec<u8>>, AddError
     if certificates.is_empty() {
         fail .NoCertificate
     }
-    Ok(certificates.move())
+    return certificates.move()
 }
 
 impl Show for AddError {

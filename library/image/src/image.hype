@@ -107,14 +107,12 @@ impl<A: Alloc> Image<A> {
             }
             wide.move()
         }
-        Ok(
-            Image(
-                width:,
-                height:,
-                channels: .Rgba,
-                samples: .Bits8(bytes.move()),
-                color: color.move(),
-            ),
+        return Image(
+            width:,
+            height:,
+            channels: .Rgba,
+            samples: .Bits8(bytes.move()),
+            color: color.move(),
         )
     }
 }

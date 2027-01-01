@@ -108,7 +108,7 @@ local fn push_pat(
     assert(ty_row == id)
     let node_row = checker.body.hir.pat_nodes.push(node)?
     assert(node_row == id)
-    Ok(id)
+    return id
 }
 
 /// Checks a whole pattern against `part`, the value it matches. What it binds is
@@ -121,7 +121,7 @@ local fn pattern_top(
     let mark = checker.walk.pat_names.len()
     let pat = pattern_beside(checker, node, part)?
     checker.walk.pat_names.truncate(mark)
-    Ok(pat)
+    return pat
 }
 
 /// Checks a pattern of an arm, which binds no name the ones before it do.
@@ -135,22 +135,22 @@ local fn pattern_beside(
     let pat = pattern(checker, node, part)?
     assert(checker.walk.or_frames.is_empty())
     assert(checker.walk.or_names.is_empty())
-    Ok(pat)
+    return pat
 }
 
 fn pattern(checker: &mut Checker, node: NodeId, part: Part) -> Result<PatId, OutOfMemory> {
     let Part(ty:, ..) = part
-    match checker.names.node(node) {
-        .Paren(inner) => pattern(checker, inner, part),
-        .Wildcard => push_pat(checker, .Wild, ty, node),
+    return match checker.names.node(node) {
+        .Paren(inner) => pattern(checker, inner, part)?,
+        .Wildcard => push_pat(checker, .Wild, ty, node)?,
         .Name if !is_lang_variant(&checker.names, checker.names.first_token(node)) =>
-            bind(checker, checker.names.first_token(node), .Shared, part, node),
-        .MutBind(name) => bind(checker, name, .Mutable, part, node),
-        .Binary(op: .BitOr, ..) => or_pattern(checker, node, part),
+            bind(checker, checker.names.first_token(node), .Shared, part, node)?,
+        .MutBind(name) => bind(checker, name, .Mutable, part, node)?,
+        .Binary(op: .BitOr, ..) => or_pattern(checker, node, part)?,
         _ => {
             let (part:, passed: layers) = part_behind(checker, part)?
             let pat = pattern_of_value(checker, node, part)?
-            through_layers(checker, pat, &layers, node)
+            through_layers(checker, pat, &layers, node)?
         },
     }
 }
@@ -165,7 +165,7 @@ fn part_behind(
     loop {
         part.ty = resolved(checker, part.ty)?
         let .Ref(mutability:, pointee:) = checker.kind(part.ty) else {
-            return Ok((part:, passed: layers.move()))
+            return (part:, passed: layers.move())
         }
         layers.push(part.ty)?
         part = Part(
@@ -194,66 +194,66 @@ local fn through_layers(
         let ty = if is_known { layer } else { checker.error }
         pat = push_pat(checker, .Deref(pat), ty, node)?
     }
-    Ok(pat)
+    return pat
 }
 
 /// Checks a pattern that says what it matches is, against a value behind no reference: a
 /// literal, or the fields of a type.
 fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> Result<PatId, OutOfMemory> {
     let Part(ty:, lent:) = part
-    match checker.names.node(node) {
+    return match checker.names.node(node) {
         .Name => match or_reported(checker.names.name(checker.names.first_token(node)))? {
             Ok(.Variant(def:, variant:)) =>
-                unit_variant_pattern(checker, def, .Unstated, variant, ty, node),
+                unit_variant_pattern(checker, def, .Unstated, variant, ty, node)?,
             Ok(_) => panic("`Some` names a variant"),
-            Err(_) => wrong_pat(checker, node),
+            Err(_) => wrong_pat(checker, node)?,
         },
-        .Int | .Float => literal_pattern(checker, node, node, false, ty),
+        .Int | .Float => literal_pattern(checker, node, node, false, ty)?,
         .Unary(op: .Neg, operand:) if checker.names.node(operand) is .Int | .Float =>
-            literal_pattern(checker, node, operand, true, ty),
+            literal_pattern(checker, node, operand, true, ty)?,
         .True | .False => {
             let value = Value.Bool(checker.names.node(node) == .True)
             let literal = constant(checker, value, checker.bool_ty, node)?
-            literal_against(checker, literal, ty, node)
+            literal_against(checker, literal, ty, node)?
         },
         .Char => {
             let literal = character(checker, node)?
-            literal_against(checker, literal, ty, node)
+            literal_against(checker, literal, ty, node)?
         },
-        .StrLiteral(pieces) => text_pattern(checker, pieces, ty, node),
+        .StrLiteral(pieces) => text_pattern(checker, pieces, ty, node)?,
         .Unit => {
             let ty = pattern_ty(checker, checker.unit, ty, node)?
-            push_pat(checker, .Fields(no_ids()), ty, node)
+            push_pat(checker, .Fields(no_ids()), ty, node)?
         },
-        .Tuple(fields) => tuple_pattern(checker, fields, part, node),
+        .Tuple(fields) => tuple_pattern(checker, fields, part, node)?,
         .Call(callee:, args:, ..) => if variant_of_name(checker, callee)? is Some(of) {
-            payload_pattern(checker, of, args, part, node)
+            payload_pattern(checker, of, args, part, node)?
         } else {
-            Ok(or_reported(call_pattern(checker, callee, args, part, node))? catch _ {
+            or_reported(call_pattern(checker, callee, args, part, node))? catch _ {
                 patterns_alone(checker, args)?
                 wrong_pat(checker, node)?
-            })
+            }
         },
         .Field(base:, name:) if constant_after_dot(checker, base, name)? is Some(constant) => {
             let at = checker.names.at(node)
             let declared = checker.names.program.def_location(constant)
             checker.names.error(.Pattern(.ConstantInPattern(at:, declared:)))?.drop()
-            wrong_pat(checker, node)
+            wrong_pat(checker, node)?
         },
         .Field(..) | .VariantName(..) =>
             match or_reported(pattern_constructor(checker, node, ty))? {
                 Ok(.Variant(def:, variant:, written:)) =>
-                    unit_variant_pattern(checker, def, written, variant, ty, node),
+                    unit_variant_pattern(checker, def, written, variant, ty, node)?,
                 // A struct's value names its fields.
                 Ok(.Struct(def:, ..)) => {
                     fields_form(checker, .Def(def), node)?.drop()
-                    wrong_pat(checker, node)
+                    wrong_pat(checker, node)?
                 },
-                Err(_) => wrong_pat(checker, node),
+                Err(_) => wrong_pat(checker, node)?,
             },
         _ => {
             checker.expected(.Pattern, node)?
-            wrong_pat(checker, node)
+            wrong_pat(checker, node)?
         },
     }
 }
@@ -270,12 +270,12 @@ fn unit_variant_pattern(
 ) -> Result<PatId, OutOfMemory> {
     if has_fields(checker, def, variant) {
         fields_form(checker, .Variant(def:, variant:), node)?.drop()
-        return wrong_pat(checker, node)
+        return wrong_pat(checker, node)?
     }
     let (matched:, ..) = or_reported(pattern_adt(checker, def, written, ty, node))? catch _ {
-        return wrong_pat(checker, node)
+        return wrong_pat(checker, node)?
     }
-    push_variant(checker, variant, no_ids(), matched, node)
+    return push_variant(checker, variant, no_ids(), matched, node)?
 }
 
 /// The pattern of a call, `callee(args)`: a struct's, or a variant's with fields. Where it fails, its
@@ -308,12 +308,12 @@ fn call_pattern(
             (of: .Variant(ty: named, variant:), ty: matched)
         },
     }
-    Ok(fields_pattern(checker, of, args, Part(ty:, lent:), node)?)
+    return fields_pattern(checker, of, args, Part(ty:, lent:), node)?
 }
 
 /// The pattern at `node` that is reported: it matches anything, and is of the error type.
 fn wrong_pat(checker: &mut Checker, node: NodeId) -> Result<PatId, OutOfMemory> {
-    push_pat(checker, .Wild, checker.error, node)
+    return push_pat(checker, .Wild, checker.error, node)?
 }
 
 /// The pattern of the variant at `variant` where a value of `ty` is matched: its parts alone where
@@ -326,10 +326,10 @@ local fn push_variant(
     node: NodeId,
 ) -> Result<PatId, OutOfMemory> {
     if ty == checker.never {
-        return push_pat(checker, .Fields(fields), ty, node)
+        return push_pat(checker, .Fields(fields), ty, node)?
     }
     assert(checker.kind(ty) is .Adt(..) | .Error)
-    push_pat(checker, .Variant(variant:, fields:), ty, node)
+    return push_pat(checker, .Variant(variant:, fields:), ty, node)?
 }
 
 /// The type a pattern that names its own, `named`, matches where a value of `ty` is
@@ -343,14 +343,14 @@ fn pattern_ty(
     node: NodeId,
 ) -> Result<TyId, OutOfMemory> {
     if checker.kind(ty) is .Error | .NeverTy {
-        return Ok(ty)
+        return ty
     }
     let at = checker.names.at(node)
     if is_same(checker, named, ty, at)? {
-        return Ok(named)
+        return named
     }
     checker.names.error(.Check(.Mismatch(expected: ty, found: named, at:)))?.drop()
-    Ok(checker.error)
+    return checker.error
 }
 
 /// The type a pattern that names the struct or enum `def`, with the generic arguments
@@ -366,7 +366,7 @@ fn pattern_adt(
 ) -> Result<(named: TyId, matched: TyId), Stopped> {
     if written is .Unstated {
         match checker.kind(ty) {
-            .Adt(def: of, ..) => if of == def { return Ok((named: ty, matched: ty)) },
+            .Adt(def: of, ..) => if of == def { return (named: ty, matched: ty) },
             _ => { },
         }
     }
@@ -383,13 +383,12 @@ fn pattern_adt(
         // A value of no type known, or of another, states none of the arguments.
         forget_args(checker, args)
     }
-    Ok((named:, matched:))
+    return (named:, matched:)
 }
 
 /// Checks the patterns of fields whose types are not known, each against nothing.
 fn patterns_alone(checker: &mut Checker, args: NodeList) -> Result<(), OutOfMemory> {
     patterns_of(checker, args, Part.given(checker.error))?.drop()
-    Ok(())
 }
 
 /// The patterns of fields, each checked against `part`, whichever it is of.
@@ -411,7 +410,7 @@ fn patterns_of(
     }
     let list = checker.body.hir.pat_lists.push(&checker.walk.pat_stack[mark..])?
     checker.walk.pat_stack.truncate(mark)
-    Ok(list)
+    return list
 }
 
 /// What the callee of a pattern of a value of `ty` names: `.Circle`, a variant of `ty`, or a
@@ -421,13 +420,15 @@ fn pattern_constructor(
     callee: NodeId,
     ty: TyId,
 ) -> Result<Constructor, Stopped> {
-    let .VariantName(name) = checker.names.node(callee) else { return constructor(checker, callee) }
+    let .VariantName(name) = checker.names.node(callee) else {
+        return constructor(checker, callee)?
+    }
     let ty = known(checker, ty, callee)?
     match checker.kind(ty) {
         .Error => fail .Reported(checker.names.assert_reported()),
         .Adt(def:, ..) => if checker.names.program.defs[def].kind == .Enum {
             let variant = variant_named(checker, def, name)?
-            return Ok(.Variant(def:, variant:, written: .Unstated))
+            return .Variant(def:, variant:, written: .Unstated)
         },
         _ => { },
     }
@@ -437,59 +438,56 @@ fn pattern_constructor(
 
 /// Whether the pattern at `node` leaves some value out by how it is written: a variant or a literal is in it.
 local fn is_partial(checker: &mut Checker, node: NodeId) -> Result<bool, OutOfMemory> {
-    match checker.names.node(node) {
-        .Int | .Float | .Char | .True | .False | .StrLiteral(_) | .Unary(..) => Ok(true),
-        .Name | .VariantName(_) | .Field(..) => names_variant(checker, node),
-        .Binary(op: .BitOr, lhs:, rhs:) =>
-            Ok(is_partial(checker, lhs)? || is_partial(checker, rhs)?),
-        .Labeled(value:, ..) => is_partial(checker, value),
-        .Tuple(fields) => is_any_partial(checker, fields),
-        .Call(callee:, args:, ..) => Ok(
-            names_variant(checker, callee)? ||
-                variant_of_name(checker, callee)? is Some(_) ||
-                is_any_partial(checker, args)?,
-        ),
-        _ => Ok(false),
+    return match checker.names.node(node) {
+        .Int | .Float | .Char | .True | .False | .StrLiteral(_) | .Unary(..) => true,
+        .Name | .VariantName(_) | .Field(..) => names_variant(checker, node)?,
+        .Binary(op: .BitOr, lhs:, rhs:) => is_partial(checker, lhs)? || is_partial(checker, rhs)?,
+        .Labeled(value:, ..) => is_partial(checker, value)?,
+        .Tuple(fields) => is_any_partial(checker, fields)?,
+        .Call(callee:, args:, ..) => names_variant(checker, callee)? ||
+            variant_of_name(checker, callee)? is Some(_) ||
+            is_any_partial(checker, args)?,
+        _ => false,
     }
 }
 
 fn is_any_partial(checker: &mut Checker, nodes: NodeList) -> Result<bool, OutOfMemory> {
     for nth in 0..nodes.len() {
         if is_partial(checker, checker.names.nth(nodes, nth))? {
-            return Ok(true)
+            return true
         }
     }
-    Ok(false)
+    return false
 }
 
 /// Whether a side of a pattern is the `Some` or the `Ok` of what it matches.
 local fn opened_by(checker: &mut Checker, pat: PatId) -> Result<Option<FallibleKind>, OutOfMemory> {
-    match checker.body.hir.pats[pat] {
-        .Deref(inner) => opened_by(checker, inner),
+    return match checker.body.hir.pats[pat] {
+        .Deref(inner) => opened_by(checker, inner)?,
         .Variant(variant:, ..) if variant == PRESENT => {
             let ty = checker.body.hir.pat_tys[pat]
-            Ok(fallible(checker, ty)?.map(|opened| opened.kind))
+            fallible(checker, ty)?.map(|opened| opened.kind)
         },
         .Or(sides) => {
             for nth in 0..checker.body.hir.pat_lists.get(sides).len() {
                 let side = checker.body.hir.pat_lists.get(sides)[nth]
                 if opened_by(checker, side)? is Some(kind) {
-                    return Ok(Some(kind))
+                    return Some(kind)
                 }
             }
-            Ok(None)
+            None
         },
-        _ => Ok(None),
+        _ => None,
     }
 }
 
 /// Whether a name in a pattern, at `node`, is of a variant.
 fn names_variant(checker: &mut Checker, node: NodeId) -> Result<bool, OutOfMemory> {
-    match checker.names.node(node) {
-        .VariantName(..) => Ok(true),
-        .Name => Ok(is_lang_variant(&checker.names, checker.names.first_token(node))),
-        .Field(base:, ..) => Ok(module_before_dot(checker, base)? is None),
-        _ => Ok(false),
+    return match checker.names.node(node) {
+        .VariantName(..) => true,
+        .Name => is_lang_variant(&checker.names, checker.names.first_token(node)),
+        .Field(base:, ..) => module_before_dot(checker, base)? is None,
+        _ => false,
     }
 }
 
@@ -502,14 +500,14 @@ fn constant_after_dot(
     let symbol = checker.names.symbol(name)?
     if module_before_dot(checker, base)? is Some(module) {
         let def = *(checker.names.program.sources.modules[module].items.get(&symbol) else {
-            return Ok(None)
+            return None
         })
-        return Ok(if checker.names.program.defs[def].kind == .Comptime { Some(def) } else { None })
+        return if checker.names.program.defs[def].kind == .Comptime { Some(def) } else { None }
     }
-    let (named:, ..) = (named_before_dot(checker, base)? else { return Ok(None) })
-    let named = named catch _ { return Ok(None) }
-    let owner = owner_named(checker, named)? else { return Ok(None) }
-    Ok(checker.names.program.members.constant(&checker.names.program.defs, owner, symbol))
+    let (named:, ..) = (named_before_dot(checker, base)? else { return None })
+    let named = named catch _ { return None }
+    let owner = owner_named(checker, named)? else { return None }
+    return checker.names.program.members.constant(&checker.names.program.defs, owner, symbol)
 }
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
@@ -545,11 +543,11 @@ local fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructo
                 fail .Reported(checker.names.error(.Resolve(.NotGeneric(at)))?)
             }
             let variant = variant_named(checker, def, name)?
-            return Ok(.Variant(def:, variant:, written: owner_written))
+            return .Variant(def:, variant:, written: owner_written)
         },
         _ => fail .Reported(checker.names.expected(.Ty, callee)?),
     }
-    match named {
+    return match named {
         .Def(def) if checker.names.program.defs[def].kind == .Struct => {
             let written = match written, own {
                 None, own => StatedArgs.own(own),
@@ -559,14 +557,14 @@ local fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructo
                     fail .Reported(checker.names.error(.Resolve(.NotGeneric(at)))?)
                 },
             }
-            Ok(.Struct(def:, written:))
+            return .Struct(def:, written:)
         },
         // A variant takes no arguments of its own.
         .Variant(def:, variant:) => if written is Some(written) {
             let at = checker.names.at(written.node)
             fail .Reported(checker.names.error(.Resolve(.NotGeneric(at)))?)
         } else {
-            Ok(.Variant(def:, variant:, written: .Unstated))
+            return .Variant(def:, variant:, written: .Unstated)
         },
         _ => fail .Reported(checker.names.expected(.Ty, callee)?),
     }
@@ -582,7 +580,7 @@ local fn variant_named(checker: &mut Checker, def: DefId, name: TokenId) -> Resu
         .map(|found| *found)
     if found is Some(variant) {
         checker.names.used_variant(def, variant, at)?
-        return Ok(variant)
+        return variant
     }
     if checker.names.is_cursor(name)? {
         checker.names.program.offer(.Variant(def)).drop()
@@ -601,10 +599,10 @@ fn literal_pattern(
 ) -> Result<PatId, OutOfMemory> {
     // One with no type stated has none here.
     if ty == checker.never {
-        return push_pat(checker, .Wild, ty, node)
+        return push_pat(checker, .Wild, ty, node)?
     }
     let value = literal(checker, node, written, is_negative, .Ty(ty))?
-    literal_against(checker, value, ty, node)
+    return literal_against(checker, value, ty, node)?
 }
 
 /// A string literal pattern, matched against a value of the type `ty`: a `Str` behind the
@@ -619,10 +617,10 @@ fn text_pattern(
     let found = checker.ty(literal)?
     let kind = checker.kind(ty)
     if found == checker.error {
-        return push_pat(checker, .Wild, found, node)
+        return push_pat(checker, .Wild, found, node)?
     }
     if kind == .Error || kind == .NeverTy {
-        return push_pat(checker, .Wild, ty, node)
+        return push_pat(checker, .Wild, ty, node)?
     }
     mut layers = Vec<TyId>.new(checker.heap)
     let is_taken = match kind {
@@ -633,7 +631,7 @@ fn text_pattern(
         },
         .Assoc(..) if is_open_assoc(checker, ty) => {
             not_known(checker, ty, node)?.drop()
-            return wrong_pat(checker, node)
+            return wrong_pat(checker, node)?
         },
         _ => false,
     }
@@ -641,10 +639,10 @@ fn text_pattern(
         let at = checker.names.at(node)
         checker.names.error(.Check(.Mismatch(expected: ty, found:, at:)))?.drop()
         forget_ty(checker, ty)
-        return wrong_pat(checker, node)
+        return wrong_pat(checker, node)?
     }
     let callee = or_reported(lang_method(checker, .Eq, "eq", .Pattern, node))? catch _ {
-        return wrong_pat(checker, node)
+        return wrong_pat(checker, node)?
     }
     // A literal with a substitution is a `Fmt`, which is no type a value is matched as.
     let .Literal(text) = checker.body.hir.exprs[literal] else {
@@ -655,7 +653,7 @@ fn text_pattern(
     oblige(checker, callee, generics, node)?
     let pat = Pat.Text(text:, callee:, generics:)
     let pat = push_pat(checker, pat, str_ty, node)?
-    through_layers(checker, pat, &layers, node)
+    return through_layers(checker, pat, &layers, node)?
 }
 
 /// A literal pattern, matched against a value of the type `ty`. Where nothing is known
@@ -673,7 +671,7 @@ fn literal_against(
             fits(checker, found, checker.error, checker.names.at(node))?.drop()
             checker.error
         },
-        .NeverTy => return push_pat(checker, .Wild, ty, node),
+        .NeverTy => return push_pat(checker, .Wild, ty, node)?,
         _ => if is_same(checker, found, ty, checker.names.at(node))? {
             ty
         } else {
@@ -685,7 +683,7 @@ fn literal_against(
             checker.error
         },
     }
-    push_pat(checker, .Literal(literal), ty, node)
+    return push_pat(checker, .Literal(literal), ty, node)?
 }
 
 /// `(min:, max: hi)`: a tuple's fields, each by its name, in any order.
@@ -698,10 +696,10 @@ fn tuple_pattern(
     let ty = known(checker, part.ty, node)?
     match checker.kind(ty) {
         .Tuple(..) =>
-            return fields_pattern(checker, .Tuple(ty), fields, Part(ty:, lent: part.lent), node),
+            return fields_pattern(checker, .Tuple(ty), fields, Part(ty:, lent: part.lent), node)?,
         .NeverTy => {
             let fields = patterns_of(checker, fields, part)?
-            return push_pat(checker, .Fields(fields), ty, node)
+            return push_pat(checker, .Fields(fields), ty, node)?
         },
         // What the fields are is not known: each is matched as the value is.
         .Error => { },
@@ -711,7 +709,7 @@ fn tuple_pattern(
         },
     }
     patterns_alone(checker, fields)?
-    wrong_pat(checker, node)
+    return wrong_pat(checker, node)?
 }
 
 /// A pattern of the fields of a struct, a variant or a tuple, `of`, each named once, and those left
@@ -729,7 +727,7 @@ fn fields_pattern(
         let .Variant(variant:, ..) = of else { panic("a value with no name is a variant's") }
         let field = positional_arg(checker, fields, node)? else {
             patterns_alone(checker, fields)?
-            return wrong_pat(checker, node)
+            return wrong_pat(checker, node)?
         }
         let field_ty = if is_never { ty } else { field_ty }
         let pat = if checker.names.node(field) == .Rest {
@@ -738,7 +736,7 @@ fn fields_pattern(
             pattern(checker, field, Part(ty: field_ty, lent:))?
         }
         let fields = checker.body.hir.pat_lists.push(&[pat])?
-        return push_variant(checker, variant, fields, ty, node)
+        return push_variant(checker, variant, fields, ty, node)?
     }
     among_fields(checker, of, fields)?
     let count = fields_len(checker, of)?
@@ -837,11 +835,11 @@ fn fields_pattern(
     let list = checker.body.hir.pat_lists.push(&checker.walk.pat_stack[mark..])?
     checker.walk.pat_stack.truncate(mark)
     if !is_whole {
-        return wrong_pat(checker, node)
+        return wrong_pat(checker, node)?
     }
-    match of {
-        .Variant(variant:, ..) => push_variant(checker, variant, list, ty, node),
-        .Struct(..) | .Tuple(..) => push_pat(checker, .Fields(list), ty, node),
+    return match of {
+        .Variant(variant:, ..) => push_variant(checker, variant, list, ty, node)?,
+        .Struct(..) | .Tuple(..) => push_pat(checker, .Fields(list), ty, node)?,
     }
 }
 
@@ -874,30 +872,30 @@ fn payload_pattern(
             let at = checker.names.at(node)
             checker.names.error(.Comptime(.PayloadForm(at)))?.drop()
             patterns_alone(checker, args)?
-            return wrong_pat(checker, node)
+            return wrong_pat(checker, node)?
         },
     }
     if bound is Some((token:, ..)) {
         let at = checker.names.at_token(token)
         if !checker.walk.or_frames.is_empty() {
             checker.names.error(.Comptime(.PayloadInOr(at)))?.drop()
-            return wrong_pat(checker, node)
+            return wrong_pat(checker, node)?
         }
         let name = checker.names.symbol(token)?
         if checker.names.is_constant_refused(token)? {
-            return wrong_pat(checker, node)
+            return wrong_pat(checker, node)?
         }
         bound_beside(checker, token)?
     }
     let ty = pattern_ty(checker, of.ty(), part.ty, node)?
     // What is not named is passed over, as by `_`: a struct is not taken apart for it.
     if bound is None && of is .Ty(_) {
-        return push_pat(checker, .Wild, ty, node)
+        return push_pat(checker, .Wild, ty, node)?
     }
     let fields = or_reported(fields_read(checker, of, node))? catch _ {
-        return wrong_pat(checker, node)
+        return wrong_pat(checker, node)?
     }
-    let count = fields_len(checker, fields)? else { return wrong_pat(checker, node) }
+    let count = fields_len(checker, fields)? else { return wrong_pat(checker, node)? }
     mut is_whole = true
     let first = BindingId.new(checker.body.hir.bindings.len())
     let mark = checker.walk.pat_stack.len()
@@ -930,11 +928,11 @@ fn payload_pattern(
     let fields = checker.body.hir.pat_lists.push(&checker.walk.pat_stack[mark..])?
     checker.walk.pat_stack.truncate(mark)
     if !is_whole {
-        return wrong_pat(checker, node)
+        return wrong_pat(checker, node)?
     }
-    match of {
-        .Variant(nth: variant, ..) => push_variant(checker, variant, fields, ty, node),
-        .Ty(_) => push_pat(checker, .Fields(fields), ty, node),
+    return match of {
+        .Variant(nth: variant, ..) => push_variant(checker, variant, fields, ty, node)?,
+        .Ty(_) => push_pat(checker, .Fields(fields), ty, node)?,
     }
 }
 
@@ -961,7 +959,7 @@ fn bound_ty(
         },
         _, _ => { },
     }
-    Ok((lent:, ty:))
+    return (lent:, ty:)
 }
 
 /// Keeps that the pattern being checked, or the parameters it is one of, bind the name at `token`,
@@ -985,9 +983,9 @@ local fn bound_beside(checker: &mut Checker, token: TokenId) -> Result<(), OutOf
         let at = checker.names.at_token(at)
         let first = checker.names.at_token(first)
         checker.names.error(.Resolve(.Redeclared(at:, first:)))?.drop()
-        return Ok(())
+        return
     }
-    checker.walk.pat_names.push(PatName(name:, token:))
+    checker.walk.pat_names.push(PatName(name:, token:))?
 }
 
 /// The pattern that binds `part` as `bound` says.
@@ -1002,7 +1000,7 @@ fn push_bound(
         Some(mutability) => Pat.Lent(binding:, mutability:),
         None => .Binding(binding),
     }
-    push_pat(checker, pat, part.ty, node)
+    return push_pat(checker, pat, part.ty, node)?
 }
 
 /// `A | B | C`: each side matches `part`, and binds what the first binds.
@@ -1071,7 +1069,7 @@ fn or_pattern(checker: &mut Checker, node: NodeId, part: Part) -> Result<PatId, 
         .all(|side| checker.kind(checker.body.hir.pat_tys[*side]) != .Error)
     checker.walk.pat_stack.truncate(mark)
     let ty = if is_whole { part.ty } else { checker.error }
-    push_pat(checker, .Or(list), ty, node)
+    return push_pat(checker, .Or(list), ty, node)?
 }
 
 /// A name a pattern binds, at `token`: a new binding, or in a side of `|` after the first
@@ -1086,7 +1084,7 @@ fn bind(
 ) -> Result<PatId, OutOfMemory> {
     if or_reported(checker.names.declarable(token))? is Err(_) ||
             checker.names.is_constant_refused(token)? {
-        return wrong_pat(checker, node)
+        return wrong_pat(checker, node)?
     }
     let first = checker.names.token_text(token).chars().next()
     let is_type_like = first is Some(first) && first >= 'A' && first <= 'Z'
@@ -1107,17 +1105,17 @@ fn bind(
             .position(|held| held.name == name)
         let nth = found else {
             if ty == checker.error {
-                return push_pat(checker, .Wild, ty, node)
+                return push_pat(checker, .Wild, ty, node)?
             }
             checker.names.error(.Pattern(.OrBinding(name:, differs: .Extra, at:)))?.drop()
-            return wrong_pat(checker, node)
+            return wrong_pat(checker, node)?
         }
         let slot = frame.first + nth
         let OrName(binding: first, seen:, ..) = checker.walk.or_names[slot]
         if seen is Some(seen) {
             let first = checker.names.at_token(seen)
             checker.names.error(.Resolve(.Redeclared(at:, first:)))?.drop()
-            return wrong_pat(checker, node)
+            return wrong_pat(checker, node)?
         }
         checker.walk.or_names[slot].seen = Some(token)
         checker.names.note_binding(token, checker.body.hir.binding_tokens[first.index()])?
@@ -1154,7 +1152,7 @@ fn bind(
         // It was to be a variant, and says of no other arm that it is never reached.
         checker.body.hir.pat_tys[pat] = checker.error
     }
-    Ok(pat)
+    return pat
 }
 
 /// Whether a pattern takes its value apart: names a struct, a tuple or a variant, on
@@ -1178,7 +1176,7 @@ local fn rest_of(checker: &mut Checker, pat: PatId, node: NodeId) -> Result<PatI
         checker.kind(ty) is .Adt(..) &&
         names_whole(checker, pat, &mut named)?
     if !is_split {
-        return push_pat(checker, .Wild, ty, node)
+        return push_pat(checker, .Wild, ty, node)?
     }
     let sides = checker.walk.pat_stack.len()
     for variant in 0..variants_of(checker.names.program, ty).len() {
@@ -1206,25 +1204,25 @@ local fn rest_of(checker: &mut Checker, pat: PatId, node: NodeId) -> Result<PatI
         },
     }
     checker.walk.pat_stack.truncate(sides)
-    Ok(rest)
+    return rest
 }
 
 /// Whether a pattern matches some variants and every value of each, which `named` gets.
 fn names_whole(checker: &Checker, pat: PatId, named: &mut Vec<usize>) -> Result<bool, OutOfMemory> {
-    match checker.body.hir.pats[pat] {
+    return match checker.body.hir.pats[pat] {
         .Variant(variant:, fields:) => {
             named.push(variant)?
-            Ok(checker.body.hir.pat_lists.get(fields).iter().all(|field| is_total(checker, *field)))
+            checker.body.hir.pat_lists.get(fields).iter().all(|field| is_total(checker, *field))
         },
         .Or(sides) => {
             for side in checker.body.hir.pat_lists.get(sides) {
                 if !names_whole(checker, *side, named)? {
-                    return Ok(false)
+                    return false
                 }
             }
-            Ok(true)
+            true
         },
-        _ => Ok(false),
+        _ => false,
     }
 }
 
@@ -1257,7 +1255,7 @@ local fn bound_by(
     bound: &mut Vec<Bound>,
 ) -> Result<(), OutOfMemory> {
     let own = bound.len()
-    bound_within(checker, pat, of, own, bound)
+    bound_within(checker, pat, of, own, bound)?
 }
 
 /// [`bound_by`] of a part of a pattern, whose names start at `own`: no other pattern binds one of them.
@@ -1269,16 +1267,16 @@ fn bound_within(
     bound: &mut Vec<Bound>,
 ) -> Result<(), OutOfMemory> {
     if of == .Known && checker.body.hir.pat_tys[pat] == checker.error {
-        return Ok(())
+        return
     }
     let found = match checker.body.hir.pats[pat] {
-        .Wild | .Literal(..) | .Text(..) => return Ok(()),
-        .Deref(pat) => return bound_within(checker, pat, of, own, bound),
+        .Wild | .Literal(..) | .Text(..) => return,
+        .Deref(pat) => return bound_within(checker, pat, of, own, bound)?,
         .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
             for part in checker.body.hir.pat_lists.get(parts) {
                 bound_within(checker, *part, of, own, bound)?
             }
-            return Ok(())
+            return
         },
         .Binding(binding) => Bound(binding:, lent: None),
         .Lent(binding:, mutability:) => Bound(binding:, lent: Some(mutability)),
@@ -1286,7 +1284,6 @@ fn bound_within(
     if !bound[own..].contains(&found) {
         bound.push(found)?
     }
-    Ok(())
 }
 
 /// What a scrutinee of a `let` or a `match`, `scrutinee`, is to its patterns: a place the body
@@ -1318,14 +1315,14 @@ local fn scrutinee(
         let token = checker.body.hir.binding_tokens[binding.index()]
         changeable_through(checker, scrutinee, checker.names.at_token(token))?
     }
-    let reach = reach(checker, scrutinee)? else { return Ok(scrutinee) }
+    let reach = reach(checker, scrutinee)? else { return scrutinee }
     if ty == checker.error {
-        return Ok(scrutinee)
+        return scrutinee
     }
     if reach == .Owned &&
             is_must_close(checker.names.program, ty) &&
             pats.iter().any(|pat| destructures(checker, *pat)) {
-        return push_move(checker, scrutinee)
+        return push_move(checker, scrutinee)?
     }
     for Bound(binding:, lent:) in names.move() {
         if lent is Some(_) {
@@ -1336,7 +1333,7 @@ local fn scrutinee(
         let at = checker.names.at_token(token)
         allowed(checker, ty, at, .Bound(reach))?.drop()
     }
-    Ok(scrutinee)
+    return scrutinee
 }
 
 /// The error of a part of the type `ty`, which is not copied, that a pattern binds at

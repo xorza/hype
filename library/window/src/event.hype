@@ -70,7 +70,7 @@ export enum Event {
 impl Event {
     /// The window that it is of.
     export fn window(self: &Self) -> Option<WindowId> {
-        match self {
+        return match self {
             .Redraw(window) => Some(*window),
             .Resized(window:, ..) => Some(*window),
             .CloseAsked(window) => Some(*window),

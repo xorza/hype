@@ -23,13 +23,13 @@ impl Draft {
         let origin = function.origins.push(
             Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
         )?
-        Ok(Draft(function: function.move(), origin:))
+        return Draft(function: function.move(), origin:)
     }
 
     /// Begins a block: where its parameters start.
     pub fn block(self: &mut Self, params: &[Class]) -> Result<usize, OutOfMemory> {
         let block = self.function.start_block(params, self.origin)?
-        Ok(self.function.blocks[block].params.start())
+        return self.function.blocks[block].params.start()
     }
 
     pub fn end(self: &mut Self, end: End) {
@@ -39,7 +39,6 @@ impl Draft {
     pub fn jump(self: &mut Self, to: usize, args: &[ValueId]) -> Result<(), OutOfMemory> {
         let args = self.function.push_list(args)?
         self.end(.Jump(to: BlockId.new(to), args:))
-        Ok(())
     }
 
     pub fn branch(
@@ -54,7 +53,7 @@ impl Draft {
     }
 
     pub fn give(self: &mut Self, class: Class, op: Op) -> Result<ValueId, OutOfMemory> {
-        self.function.insts.push(Inst(op:, class:, origin: self.origin))
+        return self.function.insts.push(Inst(op:, class:, origin: self.origin))?
     }
 
     pub fn int(
@@ -63,7 +62,7 @@ impl Draft {
         lhs: ValueId,
         rhs: ValueId,
     ) -> Result<ValueId, OutOfMemory> {
-        self.give(.Word, .Int(op:, ty: .Isize, lhs:, rhs:))
+        return self.give(.Word, .Int(op:, ty: .Isize, lhs:, rhs:))?
     }
 
     pub fn float(
@@ -72,18 +71,18 @@ impl Draft {
         lhs: ValueId,
         rhs: ValueId,
     ) -> Result<ValueId, OutOfMemory> {
-        self.give(.F64, .Float(op:, lhs:, rhs:))
+        return self.give(.F64, .Float(op:, lhs:, rhs:))?
     }
 
     /// Of a kernel's function, whose number is the first.
     pub fn call_kernel(self: &mut Self, args: &[ValueId]) -> Result<ValueId, OutOfMemory> {
         let args = self.function.push_list(args)?
-        self.give(.Word, .Syscall(args:, run: None))
+        return self.give(.Word, .Syscall(args:, run: None))?
     }
 
     pub fn call(self: &mut Self, args: &[ValueId]) -> Result<ValueId, OutOfMemory> {
         let args = self.function.push_list(args)?
-        self.give(.Nothing, .Call(callee: .Function(Id.new(0)), args:))
+        return self.give(.Nothing, .Call(callee: .Function(Id.new(0)), args:))?
     }
 }
 
@@ -103,5 +102,5 @@ pub fn chosen<M: Machine>(
     mut selected = Selected.new(heap)
     let target = select.Target(program: &program, registers: &registers, linkage: .Own)
     selected.select(&M.new(heap), target, function)?
-    Ok(Chosen(registers: registers.move(), selected: selected.move()))
+    return Chosen(registers: registers.move(), selected: selected.move())
 }

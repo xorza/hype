@@ -33,17 +33,15 @@ local fn type_before_dot(
 ) -> Result<Option<Result<(before: BeforeDot, stated: StatedArgs), Reported>>, OutOfMemory> {
     if param_before_dot(&mut checker.names, base)? is Some(ty) {
         if ty == checker.error {
-            return Ok(Some(Err(checker.names.assert_reported())))
+            return Some(Err(checker.names.assert_reported()))
         }
-        return Ok(Some(Ok((before: .Param(ty), stated: .Unstated))))
+        return Some(Ok((before: .Param(ty), stated: .Unstated)))
     }
-    let (named:, stated: written) = (named_before_dot(checker, base)? else { return Ok(None) })
-    Ok(
-        Some(match named {
-            Ok(named) => or_reported(type_named(checker, named, written, base))?,
-            Err(reported) => Err(reported),
-        }),
-    )
+    let (named:, stated: written) = (named_before_dot(checker, base)? else { return None })
+    return Some(match named {
+        Ok(named) => or_reported(type_named(checker, named, written, base))?,
+        Err(reported) => Err(reported),
+    })
 }
 
 /// The function `method` of the type `owner`, whose arguments are `written`, with its generic
@@ -71,7 +69,7 @@ local fn function_of_type(
     if found is Err(_) {
         forget_args(checker, owner_args)
     }
-    Ok(found?)
+    return found?
 }
 
 /// The arguments of the type `owner`, named at `base` with those `written`, before `name`.
@@ -82,12 +80,12 @@ fn args_before_dot(
     name: TokenId,
     base: NodeId,
 ) -> Result<ArgsId, Stopped> {
-    match owner {
-        .Adt(def) => item_args(checker, def, written, base),
-        .Builtin(..) | .StrTy => Ok(NO_ARGS),
-        .ArrayTy => array_args(checker, written, name, base),
+    return match owner {
+        .Adt(def) => item_args(checker, def, written, base)?,
+        .Builtin(..) | .StrTy => NO_ARGS,
+        .ArrayTy => array_args(checker, written, name, base)?,
         .Integer => match written {
-            .Own(args) => Ok(args),
+            .Own(args) => args,
             .Unstated | .First(..) => panic("an integer's type is its own argument"),
         },
         .Slice | .Ptr(..) => panic("a slice and a pointer have no name before a dot"),
@@ -95,7 +93,7 @@ fn args_before_dot(
             let at = checker.names.at(base)
             fail .Reported(checker.names.error(.Resolve(.NotGeneric(at)))?)
         } else {
-            Ok(NO_ARGS)
+            NO_ARGS
         },
     }
 }
@@ -110,17 +108,17 @@ local fn constant_of(
     name: TokenId,
     node: NodeId,
 ) -> Result<Option<ExprId>, OutOfMemory> {
-    let owner = owner_named(checker, named)? else { return Ok(None) }
+    let owner = owner_named(checker, named)? else { return None }
     let symbol = checker.names.symbol(name)?
     let def = checker.names.program.members.constant(
         &checker.names.program.defs,
         owner,
         symbol,
-    ) else { return Ok(None) }
+    ) else { return None }
     let at = checker.names.at_token(name)
     if !may_call(checker, def) {
         checker.names.unseen(def, at)?.drop()
-        return Ok(Some(checker.error_expr(node)?))
+        return Some(checker.error_expr(node)?)
     }
     checker.names.used(def, at)?
     let written = match named {
@@ -128,38 +126,38 @@ local fn constant_of(
         _ => written,
     }
     let args = or_reported(args_before_dot(checker, owner, written, name, base))? catch _ {
-        return Ok(Some(checker.error_expr(node)?))
+        return Some(checker.error_expr(node)?)
     }
     let generics = or_reported(method_args(checker, def, owner, args, None, at, node))? catch _ {
         forget_args(checker, args)
-        return Ok(Some(checker.error_expr(node)?))
+        return Some(checker.error_expr(node)?)
     }
-    Ok(Some(named_constant(checker, def, generics, node)?))
+    return Some(named_constant(checker, def, generics, node)?)
 }
 
 /// The argument that the type `ty` is to the block of every integer.
 local fn integer_args(checker: &mut Checker, ty: IntType) -> Result<StatedArgs, OutOfMemory> {
     let ty = checker.names.intern(.Int(ty))?
-    Ok(StatedArgs.Own(checker.names.program.types.args.intern(&[.Ty(ty)])?))
+    return StatedArgs.Own(checker.names.program.types.args.intern(&[.Ty(ty)])?)
 }
 
 /// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
 local fn owner_named(checker: &mut Checker, named: Named) -> Result<Option<Owner>, OutOfMemory> {
     let kind = match named {
         .Def(def) => return match checker.names.program.defs[def].kind {
-            .Struct | .Enum => Ok(Some(.Adt(def))),
-            .Effect => Ok(Some(.Effect(def))),
-            _ => Ok(None),
+            .Struct | .Enum => Some(.Adt(def)),
+            .Effect => Some(.Effect(def)),
+            _ => None,
         },
-        .Builtin(.ArrayTy) => return Ok(Some(.ArrayTy)),
-        .Builtin(.StrTy) => return Ok(Some(.StrTy)),
-        .Builtin(.Number(.Int(_))) => return Ok(Some(.Integer)),
+        .Builtin(.ArrayTy) => return Some(.ArrayTy),
+        .Builtin(.StrTy) => return Some(.StrTy),
+        .Builtin(.Number(.Int(_))) => return Some(.Integer),
         .Builtin(.Number(.Float(ty))) => TyKind.Float(ty),
         .Builtin(.Bool) => .Bool,
         .Builtin(.Char) => .Char,
-        .Builtin(_) | .Module(..) | .Variant(..) => return Ok(None),
+        .Builtin(_) | .Module(..) | .Variant(..) => return None,
     }
-    Ok(Some(.Builtin(checker.names.intern(kind)?)))
+    return Some(.Builtin(checker.names.intern(kind)?))
 }
 
 /// The type of the values and their number of the `Array` at `base`, before the function `name`:
@@ -174,7 +172,7 @@ fn array_args(
     let program = &*checker.names.program
     let own = program.members.of_type(.ArrayTy, symbol)
     let ty = match written, own {
-        .Own(args), _ => return Ok(args),
+        .Own(args), _ => return args,
         .Unstated, Some(def) => {
             let types = &mut checker.names.program.types
             let elem = checker.body.infer.fresh(.Any, types)?
@@ -183,7 +181,7 @@ fn array_args(
             checker.body.pending.inferred.push(Inferred(def:, args:, node: base))?
             let at = checker.names.at(base)
             checker.body.pending.held.push(MarkedArg(ty: elem, of: .Element, marks: NO_MARKS, at:))?
-            return Ok(args)
+            return args
         },
         _, _ => {
             let written = written.first().map(|written| written.args)
@@ -191,9 +189,9 @@ fn array_args(
         },
     }
     let ty = checker.names.in_instance(ty)?
-    match checker.kind(ty) {
+    return match checker.kind(ty) {
         .ArrayTy(elem:, len:) if elem != checker.error =>
-            Ok(checker.names.program.types.args.intern(&[.Ty(elem), .Value(len)])?),
+            checker.names.program.types.args.intern(&[.Ty(elem), .Value(len)])?,
         _ => fail .Reported(checker.names.assert_reported()),
     }
 }
@@ -210,13 +208,13 @@ local fn function_of_effect(
     let owner = Owner.Effect(effect_def)
     let symbol = checker.names.symbol(method.at)?
     if checker.names.program.members.method(&checker.names.program.defs, owner, symbol) is None {
-        return Ok(None)
+        return None
     }
     if written.first() is Some(_) {
         let at = checker.names.at(node)
-        return Ok(Some(Err(checker.names.error(.Resolve(.NotGeneric(at)))?)))
+        return Some(Err(checker.names.error(.Resolve(.NotGeneric(at)))?))
     }
-    Ok(Some(or_reported(own_method(checker, owner, .Def(effect_def), NO_ARGS, method, node))?))
+    return Some(or_reported(own_method(checker, owner, .Def(effect_def), NO_ARGS, method, node))?)
 }
 
 /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:
@@ -231,8 +229,8 @@ local fn has_own_method(
         &checker.names.program.defs,
         owner,
         symbol,
-    ) else { return Ok(false) }
-    Ok(may_call(checker, own) || trait_candidates(checker, ty, symbol)?.is_empty())
+    ) else { return false }
+    return may_call(checker, own) || trait_candidates(checker, ty, symbol)?.is_empty()
 }
 
 /// Whether the module being checked may name the function `def`.
@@ -253,5 +251,5 @@ local fn own_method(
     let MethodName(at: name, written:) = method
     let def = method_named(checker, owner, of, name)?
     let at = checker.names.at_token(name)
-    Ok((def:, args: method_args(checker, def, owner, owner_args, written, at, node)?))
+    return (def:, args: method_args(checker, def, owner, owner_args, written, at, node)?)
 }

@@ -24,15 +24,15 @@ pub fn note_effect_use(
     let Def(module: declared, name: effect_name, ..) = program.defs[effect_def]
     if program.sources.modules[declared].package == package ||
             program.sources.ast(program.def_file(user)).node(node) is .Test(..) {
-        return Ok(())
+        return
     }
     program.told.effect_use_count += 1
     let key = EffectUse(package:, effect_name:)
     // An editor has the bodies checked in another order.
     if program.told.effect_uses.get(&key) is Some(first) && order(first, &at) != .Greater {
-        return Ok(())
+        return
     }
-    program.told.effect_uses.insert(key, at)
+    program.told.effect_uses.insert(key, at)?
 }
 
 /// Which of two places the program is written to have first.

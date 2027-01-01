@@ -50,7 +50,7 @@ export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Result<Vec<Fo
         }
         folds.push(*fold)?
     }
-    Ok(folds.move())
+    return folds.move()
 }
 
 /// The last line of the `use` whose first token is the one at `nth`: its own where its braces are not closed.
@@ -74,7 +74,6 @@ fn add(run: Option<Fold>, folds: &mut Vec<Fold>) -> Result<(), OutOfMemory> {
     if run is Some(run) && run.last > run.first {
         folds.push(run)?
     }
-    Ok(())
 }
 
 /// A bracket that is not closed yet.
@@ -142,7 +141,6 @@ fn add_brackets(
             break
         }
     }
-    Ok(())
 }
 
 /// What a line is, where it is nothing but that. `next` is the first token that starts after the lines
@@ -166,7 +164,7 @@ fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) ->
     }
     let is_comment = file.text()[start..at.end()].starts_with("//") &&
         (token.start > start || tokens.span(file.text(), id).end() <= start)
-    is_comment.then(|| FoldKind.Comment)
+    return is_comment.then(|| FoldKind.Comment)
 }
 
 test "brackets, comments and uses fold" fn(heap: Heap) {

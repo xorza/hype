@@ -40,7 +40,7 @@ export fn dump_mir(program: &Program, out: &mut String) -> Result<(), OutOfMemor
             bodies.push(text.move())?
         }
     }
-    append_bodies(bodies.move(), out)
+    append_bodies(bodies.move(), out)?
 }
 
 /// Appends the text of each body of a dump, in the order of the texts: a function before the closures in it, and the
@@ -51,7 +51,6 @@ pub fn append_bodies(bodies: Vec<String>, out: &mut String) -> Result<(), OutOfM
     for body in &bodies {
         out.append(body.as_str())?
     }
-    Ok(())
 }
 
 /// Appends the body as text: its locals, then each block.
@@ -168,7 +167,6 @@ fn dump(mir: &Mir, program: &Program, out: &mut String) -> Result<(), OutOfMemor
         }
         out.append('\n')?
     }
-    Ok(())
 }
 
 /// A place as rustc's `Mir` writes one: `_1.hp`, `*_1`, `(*_1).hp` for a field of what
@@ -204,7 +202,7 @@ fn dump_place(
         }
         ty = Projection.ty_of(program, ty, &[part], &mir.env)
     }
-    out.append(text.move())
+    out.append(text.move())?
 }
 
 fn dump_operand(
@@ -221,7 +219,6 @@ fn dump_operand(
         },
         .Const(value) => out.append("${typed_value_text(program, value)}")?,
     }
-    Ok(())
 }
 
 /// The operands with commas between them, each after what `label` writes for its position.
@@ -240,7 +237,6 @@ fn dump_operands(
         label(nth, out)?
         dump_operand(mir, program, operand, out)?
     }
-    Ok(())
 }
 
 fn dump_rvalue(
@@ -293,7 +289,7 @@ fn dump_rvalue(
         // An array is written as its value is.
         .Aggregate(ty:, fields:) => if program.types[ty] is .ArrayTy(..) {
             out.append('[')?
-            dump_operands(mir, program, fields, |_, _| { Ok(()) }, out)?
+            dump_operands(mir, program, fields, |_, _| { }, out)?
             out.append(']')?
         } else {
             // A tuple is written as its value is, with no name.
@@ -306,7 +302,7 @@ fn dump_rvalue(
                 mir,
                 program,
                 fields,
-                |nth, out| { out.append("${field_name(program, ty, nth)}: ") },
+                |nth, out| { out.append("${field_name(program, ty, nth)}: ")? },
                 out,
             )?
             out.append(')')?
@@ -321,7 +317,7 @@ fn dump_rvalue(
                     mir,
                     program,
                     fields,
-                    |nth, out| { out.append("${&program.symbols[of_variant[nth].name]}: ") },
+                    |nth, out| { out.append("${&program.symbols[of_variant[nth].name]}: ")? },
                     out,
                 )?
                 out.append(')')?
@@ -418,5 +414,4 @@ fn dump_rvalue(
             out.append(')')?
         },
     }
-    Ok(())
 }

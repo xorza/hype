@@ -34,7 +34,9 @@ comptime FIONBIO = 0x8004_667e_u32
 pub unsafe fn start() -> Result<(), Failure> {
     mut about = Array<u64, 51>.filled(0)
     let code = unsafe { ws2_32.WSAStartup(0x202, about.as_mut_slice().as_mut_ptr()) }
-    if code != 0 { fail failure(code) } else { Ok(()) }
+    if code != 0 {
+        fail failure(code)
+    }
 }
 
 pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
@@ -58,7 +60,7 @@ pub unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
                 ws2_32.WSAIoctl(socket, *what, &no, 4, None, 0, &mut count, 0, 0).drop()
             }
         }
-        Ok(socket)
+        return socket
     }
 }
 
@@ -69,14 +71,14 @@ pub unsafe fn set_option(
     value: i32,
 ) -> Result<(), Failure> {
     let at: *i32 = &value
-    unsafe { done(ws2_32.setsockopt(socket, level, option, Some(at.cast()), 4)) }
+    unsafe { done(ws2_32.setsockopt(socket, level, option, Some(at.cast()), 4))? }
 }
 
 pub unsafe fn option_of(socket: usize, level: i32, option: i32) -> Result<i32, Failure> {
     mut value = 0_i32
     mut len = 4_i32
     unsafe { done(ws2_32.getsockopt(socket, level, option, &mut value, &mut len))? }
-    Ok(value)
+    return value
 }
 
 pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
@@ -84,7 +86,7 @@ pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result<(), Fail
     match unsafe { done(ws2_32.bind(socket, to.pointer(), len)) } {
         // So it says of a port that another socket has for itself, as each here does.
         Err(.Error(.NoPermission)) if !to.is_path() => fail .Error(.AddressInUse),
-        bound => bound,
+        bound => bound?,
     }
 }
 
@@ -92,21 +94,21 @@ pub unsafe fn listen_at(socket: usize, family: Family, waiting_max: i32) -> Resu
     // A number above 200 is taken as that, but for one written so,
     // [`SOMAXCONN_HINT`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-listen), which is TCP's alone.
     let count = if family == .Unix { waiting_max } else { -waiting_max }
-    unsafe { done(ws2_32.listen(socket, count)) }
+    unsafe { done(ws2_32.listen(socket, count))? }
 }
 
 pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     let len: *mut u32 = &mut into.len
-    unsafe { done(ws2_32.getsockname(socket, into.pointer(), len)) }
+    unsafe { done(ws2_32.getsockname(socket, into.pointer(), len))? }
 }
 
 pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result<(), Failure> {
     let len: *mut u32 = &mut into.len
-    unsafe { done(ws2_32.getpeername(socket, into.pointer(), len)) }
+    unsafe { done(ws2_32.getpeername(socket, into.pointer(), len))? }
 }
 
 pub unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
-    unsafe { done(ws2_32.shutdown(socket, 1)) }
+    unsafe { done(ws2_32.shutdown(socket, 1))? }
 }
 
 pub unsafe fn close_socket(socket: usize) {
@@ -116,7 +118,7 @@ pub unsafe fn close_socket(socket: usize) {
 /// Begins a connection, and gives `NotYet` until it is there.
 pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result<(), Failure> {
     let len = i32.from(to.len)
-    unsafe { done(ws2_32.connect(socket, to.pointer(), len)) }
+    unsafe { done(ws2_32.connect(socket, to.pointer(), len))? }
 }
 
 /// It never waits either, as the listener does not.
@@ -124,9 +126,9 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize,
     let len: *mut u32 = &mut from.len
     let accepted = unsafe { ws2_32.accept(socket, from.pointer(), len) }
     if accepted != INVALID_SOCKET {
-        return Ok(accepted)
+        return accepted
     }
-    match unsafe { last() } {
+    return match unsafe { last() } {
         // Of a connection that was gone, or lost its way, before it was accepted: the next may be there.
         .Error(.Reset | .Unreachable) => fail .Again,
         failure => fail failure,
@@ -135,17 +137,19 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize,
 
 pub unsafe fn error_of(socket: usize) -> Result<(), Failure> {
     let error = unsafe { option_of(socket, SOL_SOCKET, SO_ERROR)? }
-    if error != 0 { fail failure(error) } else { Ok(()) }
+    if error != 0 {
+        fail failure(error)
+    }
 }
 
 pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result<usize, Failure> {
     let len = i32.from(into.len())
-    unsafe { counted(ws2_32.recv(socket, into.as_mut_ptr(), len, 0)) }
+    return unsafe { counted(ws2_32.recv(socket, into.as_mut_ptr(), len, 0))? }
 }
 
 pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result<usize, Failure> {
     let len = i32.from(bytes.len())
-    unsafe { counted(ws2_32.send(socket, bytes.as_ptr(), len, 0)) }
+    return unsafe { counted(ws2_32.send(socket, bytes.as_ptr(), len, 0))? }
 }
 
 pub unsafe fn receive_from(
@@ -158,9 +162,9 @@ pub unsafe fn receive_from(
     let given = unsafe {
         ws2_32.recvfrom(socket, into.as_mut_ptr(), i32.from(room), 0, from.pointer(), from_len)
     }
-    match unsafe { counted(given) } {
-        Ok(count) => Ok(Message(count:, is_cut: false)),
-        Err(.Error(.TooLong)) => Ok(Message(count: room, is_cut: true)),
+    return match unsafe { counted(given) } {
+        Ok(count) => Message(count:, is_cut: false),
+        Err(.Error(.TooLong)) => Message(count: room, is_cut: true),
         Err(failure) => fail failure,
     }
 }
@@ -171,7 +175,7 @@ pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Resul
     }
     let len = i32.from(bytes.len())
     let to_len = i32.from(to.len)
-    unsafe { counted(ws2_32.sendto(socket, bytes.as_ptr(), len, 0, to.pointer(), to_len)) }
+    return unsafe { counted(ws2_32.sendto(socket, bytes.as_ptr(), len, 0, to.pointer(), to_len))? }
 }
 
 /// What a socket is asked about, by the [names of the system's own](https://github.com/libuv/libuv/blob/v1.x/src/win/winsock.h).
@@ -215,16 +219,17 @@ pub unsafe fn ask_ready(socket: usize, side: Side, poll: *mut Poll) -> Result<()
     if status < 0 {
         fail failure(unsafe { ntdll.RtlNtStatusToDosError(status) })
     }
-    Ok(())
 }
 
 /// How many bytes a call read or wrote.
 unsafe fn counted(given: i32) -> Result<usize, Failure> {
-    if given < 0 { fail unsafe { last() } } else { Ok(usize.from(given)) }
+    return if given < 0 { fail unsafe { last() } } else { usize.from(given) }
 }
 
 unsafe fn done(given: i32) -> Result<(), Failure> {
-    if given != 0 { fail unsafe { last() } } else { Ok(()) }
+    if given != 0 {
+        fail unsafe { last() }
+    }
 }
 
 unsafe fn last() -> Failure {

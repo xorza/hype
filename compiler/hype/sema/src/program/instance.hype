@@ -33,7 +33,7 @@ pub struct ErrorsOf {
 /// function that reflects.
 pub fn specialized(program: &Program, def: DefId) -> Option<Instance> {
     let instance = program.defs.specialized.get(&def)?
-    Some(program.instances[*instance])
+    return Some(program.instances[*instance])
 }
 
 /// What an instance is: its function and the arguments of the function's parameters.

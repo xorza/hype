@@ -99,7 +99,7 @@ fn generic<T>(value: T, f: fn(T) -> i32) -> i32 {
 
 fn boxed(heap: Heap, n: i32) -> Result<Box<fn(i32) -> i32>, OutOfMemory> {
     let times = move |x: i32| x * n
-    Ok(Box.new(heap, times.move())?)
+    return Box.new(heap, times.move())?
 }
 
 fn called{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -162,7 +162,6 @@ fn called{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     }
     // 10 * 6
     Out.print("${sum}")
-    Ok(())
 }
 
 fn length(name: &&Str) -> i32 {
@@ -252,11 +251,11 @@ fn around{Out}() {
 }
 
 fn lent(f: &fn() -> Option<i32>) -> Option<i32> {
-    f()
+    return f()
 }
 
 fn owned(f: fn() -> Option<i32>) -> Option<i32> {
-    f()
+    return f()
 }
 
 // Each gives what it captured, whose type the last line states, as often as it is called: 3 of `g`, and
@@ -277,7 +276,6 @@ fn stated_later{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${lent(&held) else 5} ${owned(held.move()) else 6}")
     v.push(1_i32)?
     Out.print("${n}")
-    Ok(())
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -285,5 +283,5 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     constant()
     given()
     around()
-    stated_later(heap)
+    stated_later(heap)?
 }

@@ -59,7 +59,7 @@ impl Queue {
                 self.has_main = false
             }
         }
-        Some(task)
+        return Some(task)
     }
 
     /// Takes the one that `nth` stand before, of more than so many.

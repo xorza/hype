@@ -36,11 +36,11 @@ pub unsafe fn start_child(
             }
         }
     }
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux_child.start(command, streams),
-            .Macos => macos_child.start(command, streams),
-            .Windows => windows_child.start(command, streams),
+            .Linux => linux_child.start(command, streams)?,
+            .Macos => macos_child.start(command, streams)?,
+            .Windows => windows_child.start(command, streams)?,
         }
     }
 }
@@ -50,39 +50,39 @@ pub unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
     unsafe {
         if bytes.is_empty() {
             return comptime if target.os == .Windows {
-                open("NUL", .Read)
+                open("NUL", .Read)?
             } else {
-                open("/dev/null", .Read)
+                open("/dev/null", .Read)?
             }
         }
-        comptime match target.os {
-            .Linux => linux_child.input_of(bytes),
-            .Macos => macos_child.input_of(bytes),
-            .Windows => windows_child.input_of(bytes),
+        return comptime match target.os {
+            .Linux => linux_child.input_of(bytes)?,
+            .Macos => macos_child.input_of(bytes)?,
+            .Windows => windows_child.input_of(bytes)?,
         }
     }
 }
 
 /// A pipe whose `from` is read by `read_pipe`.
 pub unsafe fn new_pipe() -> Result<Pipe, IoError> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux_child.new_pipe(),
-            .Macos => macos_child.new_pipe(),
-            .Windows => windows_child.new_pipe(),
+            .Linux => linux_child.new_pipe()?,
+            .Macos => macos_child.new_pipe()?,
+            .Windows => windows_child.new_pipe()?,
         }
     }
 }
 
 /// As `read`, of what `wait_ready` says is there.
 pub unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> {
-    unsafe {
+    return unsafe {
         comptime if target.os == .Windows {
             let len = min(into.len(), PIECE_MAX)
             let into = &mut into[..len]
-            windows_child.read_pipe(pipe, into)
+            windows_child.read_pipe(pipe, into)?
         } else {
-            read(pipe, into)
+            read(pipe, into)?
         }
     }
 }
@@ -90,11 +90,11 @@ pub unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> {
 /// Waits until one of a child's files has something to say, or `ns` have passed. None has where it
 /// ends sooner.
 pub unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux_child.wait_ready(child, ns),
-            .Macos => macos_child.wait_ready(child, ns),
-            .Windows => windows_child.wait_ready(child, ns),
+            .Linux => linux_child.wait_ready(child, ns)?,
+            .Macos => macos_child.wait_ready(child, ns)?,
+            .Windows => windows_child.wait_ready(child, ns)?,
         }
     }
 }
@@ -102,22 +102,22 @@ pub unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, I
 /// Whether `read` of a file, of `new_pipe` or of a stream, is known to give something or the end without a
 /// wait.
 pub unsafe fn is_ready(file: i32) -> Result<bool, IoError> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux_child.is_ready(file),
-            .Macos => macos_child.is_ready(file),
-            .Windows => windows_child.is_ready(file),
+            .Linux => linux_child.is_ready(file)?,
+            .Macos => macos_child.is_ready(file)?,
+            .Windows => windows_child.is_ready(file)?,
         }
     }
 }
 
 /// How many bytes a pipe holds that are not read.
 pub unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux_child.unread(pipe),
-            .Macos => macos_child.unread(pipe),
-            .Windows => windows_child.unread(pipe),
+            .Linux => linux_child.unread(pipe)?,
+            .Macos => macos_child.unread(pipe)?,
+            .Windows => windows_child.unread(pipe)?,
         }
     }
 }
@@ -126,11 +126,11 @@ pub unsafe fn unread(pipe: i32) -> Result<usize, IoError> {
 pub unsafe fn wait_child(process: i64) -> Result<Ended, IoError> {
     // Any other stands for several.
     assert(process > 0)
-    unsafe {
+    return unsafe {
         comptime match target.os {
-            .Linux => linux_child.wait(process),
-            .Macos => macos_child.wait(process),
-            .Windows => windows_child.wait(process),
+            .Linux => linux_child.wait(process)?,
+            .Macos => macos_child.wait(process)?,
+            .Windows => windows_child.wait(process)?,
         }
     }
 }
@@ -141,9 +141,9 @@ pub unsafe fn kill_child(process: i64) -> Result<(), IoError> {
     assert(process > 0)
     unsafe {
         comptime match target.os {
-            .Linux => linux_child.kill(process),
-            .Macos => macos_child.kill(process),
-            .Windows => windows_child.kill(process),
+            .Linux => linux_child.kill(process)?,
+            .Macos => macos_child.kill(process)?,
+            .Windows => windows_child.kill(process)?,
         }
     }
 }

@@ -128,7 +128,7 @@ impl LangItem {
 
     /// Which of the two traits of threads it is.
     pub fn thread_trait(self: Self) -> Option<ThreadTrait> {
-        match self {
+        return match self {
             .Send => Some(.Send),
             .Sync => Some(.Sync),
             _ => None,
@@ -145,7 +145,7 @@ impl PieceKind {
     /// The type the number a piece holds is first made one of, where it is a number.
     pub fn number(self: Self, shapes: &LangShapes) -> Option<NumberType> {
         let variant = shapes.variants(.Piece)[self.variant_index()]
-        match shapes.ty(shapes.fields_at(variant.fields)[0].ty) {
+        return match shapes.ty(shapes.fields_at(variant.fields)[0].ty) {
             .Int(ty) => Some(.Int(ty)),
             .Float(ty) => Some(.Float(ty)),
             _ => None,
@@ -155,7 +155,7 @@ impl PieceKind {
     /// The piece a value of a type of the kind `ty` is shown by with no format, where the compiler
     /// gives the type `Show`.
     pub fn of(ty: TyKind) -> Option<Self> {
-        Some(match ty {
+        return Some(match ty {
             .Int(ty) => match ty.signedness() {
                 .Signed => .Signed,
                 .Unsigned => .Unsigned,
@@ -185,22 +185,20 @@ pub struct LangItems {
 
 impl LangItems {
     local fn new(heap: Heap) -> Result<LangItems, OutOfMemory> {
-        Ok(
-            LangItems(
-                defs: Vec.filled(heap, LangItem.COUNT, None)?,
-                items: Map.new(heap),
-                wrong: None,
-            ),
+        return LangItems(
+            defs: Vec.filled(heap, LangItem.COUNT, None)?,
+            items: Map.new(heap),
+            wrong: None,
         )
     }
 
     pub fn get(self: &Self, item: LangItem) -> Option<DefId> {
-        self.defs[item.variant_index()]
+        return self.defs[item.variant_index()]
     }
 
     /// The lang item `def` is, where it is one.
     pub fn item_of(self: &Self, def: DefId) -> Option<LangItem> {
-        self.items.get(&def).map(|item| *item)
+        return self.items.get(&def).map(|item| *item)
     }
 
     /// States that `def` is `item`, which no item is yet.
@@ -210,7 +208,6 @@ impl LangItems {
         *slot = Some(def)
         let before = self.items.replace(def, item)?
         assert(before is None)
-        Ok(())
     }
 }
 

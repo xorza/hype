@@ -22,7 +22,7 @@ fn holds64<BY: u64>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> Result<u64, O
         assert(small % BY == small % by)
         sum = sum.wrapping_add(value / BY ^ value % BY)
     }
-    Ok(sum)
+    return sum
 }
 
 fn holds32<BY: u32>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> Result<u64, OutOfMemory> {
@@ -35,7 +35,7 @@ fn holds32<BY: u32>(values: &Vec<u64>, divisors: &mut Vec<u64>) -> Result<u64, O
         assert(value % BY == value % by)
         sum = sum.wrapping_add(u64.from(value / BY ^ value % BY))
     }
-    Ok(sum)
+    return sum
 }
 
 fn holds8<BY: u8>(divisors: &mut Vec<u64>) -> Result<u64, OutOfMemory> {
@@ -50,7 +50,7 @@ fn holds8<BY: u8>(divisors: &mut Vec<u64>) -> Result<u64, OutOfMemory> {
         assert(value / BY * BY + value % BY == value)
         sum += u64.from(value / BY ^ value % BY)
     }
-    Ok(sum)
+    return sum
 }
 
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
@@ -90,5 +90,4 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     for sum in &sums {
         Out.print("${*sum}")
     }
-    Ok(())
 }

@@ -93,7 +93,7 @@ impl Inbound {
         let grown = self.owed
         self.left += grown
         self.owed = 0
-        Some(u32.wrapping_from(grown))
+        return Some(u32.wrapping_from(grown))
     }
 }
 
@@ -124,7 +124,7 @@ impl<A: Alloc> Stream<A> {
 
     /// Why no more of this end's message is sent, if so.
     pub fn why_unsent(self: &Self) -> Option<HttpError> {
-        if self.rest is .Stopped { Some(.Net(.Stopped)) } else { self.failure }
+        return if self.rest is .Stopped { Some(.Net(.Stopped)) } else { self.failure }
     }
 
     /// Whether both messages are whole, by which it counts for neither end any more.
@@ -139,7 +139,9 @@ impl<A: Alloc> Stream<A> {
         is_over: bool,
     ) -> Result<(), Malformed> {
         self.left = length
-        if is_over { self.end_body() } else { Ok(()) }
+        if is_over {
+            self.end_body()?
+        }
     }
 
     /// Takes some of the body.
@@ -159,7 +161,6 @@ impl<A: Alloc> Stream<A> {
             self.read = 0
         }
         self.body.push_all(bytes)?
-        Ok(())
     }
 
     pub fn end_body(self: &mut Self) -> Result<(), Malformed> {
@@ -167,13 +168,12 @@ impl<A: Alloc> Stream<A> {
             fail .WrongLength
         }
         self.is_heard = true
-        Ok(())
     }
 
     /// How many bytes of the body are to be read yet, come or not, where that is known.
     pub fn left_to_read(self: &Self) -> Option<u64> {
         let to_come = if self.is_heard { 0 } else { self.left? }
-        Some(to_come + u64.from(self.unread()))
+        return Some(to_come + u64.from(self.unread()))
     }
 
     pub fn unread(self: &Self) -> usize {
@@ -191,7 +191,7 @@ impl<A: Alloc> Stream<A> {
         if self.is_heard {
             return Some(Ok(0))
         }
-        Some(Err(self.failure?))
+        return Some(Err(self.failure?))
     }
 
     /// Whether more of the body may be sent now: `None` where the other end has no room.
@@ -200,7 +200,7 @@ impl<A: Alloc> Stream<A> {
             return Some(Err(error))
         }
         let is_silent = self.rest is .Length(is_silent: true, ..) | .Unknown(true)
-        if is_silent || min(self.outbound, of_connection) > 0 { Some(Ok(())) } else { None }
+        return if is_silent || min(self.outbound, of_connection) > 0 { Some(Ok(())) } else { None }
     }
 
     /// Lets the other end's window grow by `count`, which may be below 0, and tells whether it may.

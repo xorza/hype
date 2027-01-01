@@ -93,7 +93,7 @@ impl<T, N: usize> Grid<T, N> {
 
     fn sum(self: &Self) -> usize { Self.ZERO + Self.BYTES }
 
-    fn taken() -> Option<T> { Self.FIRST }
+    fn taken() -> Option<T> { return Self.FIRST }
 }
 
 impl Grid<u8, 2> { comptime ONLY = 7_usize }

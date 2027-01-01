@@ -20,48 +20,48 @@ pub fn subst(
     bounds: Bounds,
 ) -> Result<TyId, OutOfMemory> {
     if !program.types.facts(ty).takes_args() {
-        return Ok(ty)
+        return ty
     }
-    match program.types[ty] {
-        .Param(_) if args == NO_ARGS => Ok(ty),
+    return match program.types[ty] {
+        .Param(_) if args == NO_ARGS => ty,
         .Param(param) => match program.types.args[args][param.index] {
-            .Ty(ty) => Ok(ty),
+            .Ty(ty) => ty,
             .Value(..) => panic("a type parameter's argument is a type"),
         },
         .Assoc(AssocTy(item:, args: inner)) => {
             let args = subst_args(program, inner, args, bounds)?
-            normalize(program, AssocTy(item:, args:), bounds)
+            normalize(program, AssocTy(item:, args:), bounds)?
         },
         .Adt(def:, args: inner) => {
             let inner = subst_args(program, inner, args, bounds)?
-            program.types.intern(.Adt(def:, args: inner))
+            program.types.intern(.Adt(def:, args: inner))?
         },
         .Closure(ClosureTy(def:, args: inner)) => {
             let args = subst_args(program, inner, args, bounds)?
-            program.types.intern(.Closure(ClosureTy(def:, args:)))
+            program.types.intern(.Closure(ClosureTy(def:, args:)))?
         },
         .Fn(fn_ty) => {
             let fn_ty = subst_fn(program, fn_ty, args, bounds)?
-            program.types.intern(.Fn(fn_ty))
+            program.types.intern(.Fn(fn_ty))?
         },
         .ExternFn(params:, ret:) => {
             let params = subst_tys(program, params, args, bounds)?
             let ret = subst(program, ret, args, bounds)?
-            program.types.intern(.ExternFn(params:, ret:))
+            program.types.intern(.ExternFn(params:, ret:))?
         },
         .Ref(mutability:, pointee:) => {
             let pointee = subst(program, pointee, args, bounds)?
             if program.types[pointee] == .Error {
-                return Ok(pointee)
+                return pointee
             }
-            program.types.intern(.Ref(mutability:, pointee:))
+            program.types.intern(.Ref(mutability:, pointee:))?
         },
         .Ptr(mutability:, pointee:) => {
             let pointee = subst(program, pointee, args, bounds)?
             if program.types[pointee] == .Error {
-                return Ok(pointee)
+                return pointee
             }
-            program.types.intern(.Ptr(mutability:, pointee:))
+            program.types.intern(.Ptr(mutability:, pointee:))?
         },
         .Tuple(fields) => {
             mut substituted = Vec<TupleField>.new(program.heap)
@@ -71,30 +71,30 @@ pub fn subst(
                     TupleField(name: field.name, ty: subst(program, field.ty, args, bounds)?),
                 )?
             }
-            program.tuple(&mut substituted)
+            program.tuple(&mut substituted)?
         },
         .ArrayTy(elem:, len:) => {
             let elem = subst(program, elem, args, bounds)?
             if program.types[elem] == .Error {
-                return Ok(elem)
+                return elem
             }
             let len = subst_value(program, len, args)
-            program.types.intern(.ArrayTy(elem:, len:))
+            program.types.intern(.ArrayTy(elem:, len:))?
         },
         .Slice(elem) => {
             let elem = subst(program, elem, args, bounds)?
             if program.types[elem] == .Error {
-                return Ok(elem)
+                return elem
             }
-            program.types.intern(.Slice(elem))
+            program.types.intern(.Slice(elem))?
         },
         .Dyn(dyn_ty) => {
             let args = subst_args(program, dyn_ty.args, args, bounds)?
             let DynTy(def:, stated:, threads:, ..) = dyn_ty
-            program.types.intern(.Dyn(DynTy(def:, args:, stated:, threads:)))
+            program.types.intern(.Dyn(DynTy(def:, args:, stated:, threads:)))?
         },
         .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Infer(..) | .Error =>
-            Ok(ty),
+            ty,
     }
 }
 
@@ -106,7 +106,7 @@ pub fn subst_args(
     bounds: Bounds,
 ) -> Result<ArgsId, OutOfMemory> {
     if !program.types.args_facts(inner).takes_args() {
-        return Ok(inner)
+        return inner
     }
     let count = program.types.args[inner].len()
     mut substituted = Vec<Arg>.new(program.heap)
@@ -117,7 +117,7 @@ pub fn subst_args(
             .Value(value) => .Value(subst_value(program, value, args)),
         })?
     }
-    program.types.args.intern(&substituted)
+    return program.types.args.intern(&substituted)?
 }
 
 /// A value with the argument of a value parameter, from `args`, put in where it is one, and

@@ -37,7 +37,6 @@ impl Spots {
         self.blocks.clear()
         self.checks.clear()
         self.blocks_end = 0
-        Ok(())
     }
 
     /// Has each spot be where its code is now.

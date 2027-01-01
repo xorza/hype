@@ -20,7 +20,7 @@ impl Sources {
                 give(short.index(), *long)
             }
         })?
-        Ok(Sources(longs: longs.move()))
+        return Sources(longs: longs.move())
     }
 
     /// The regions a value in a place of any of `to` may have come through, those of the place among
@@ -46,7 +46,7 @@ impl Sources {
                 }
             }
         }
-        Ok(found.move())
+        return found.move()
     }
 }
 
@@ -59,7 +59,7 @@ fn found(
     refused: Option<usize>,
 ) -> Result<Vec<usize>, OutOfMemory> {
     let found = sources.of(heap, to, |long| Some(long.index()) != refused)?
-    found.iter().map(|region| region.index()).collect(heap)
+    return found.iter().map(|region| region.index()).collect(heap)?
 }
 
 test "a value comes through each region that outlives, and through none that is refused"

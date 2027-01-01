@@ -32,7 +32,7 @@ impl Turn {
         let call_ns = f64.parse(words.next()?) catch _ { return None }
         let allocations = u64.parse(words.next()?) catch _ { return None }
         let calls = u64.parse(words.next()?) catch _ { return None }
-        (calls > 0 && words.next() is None).then(|| Turn(call_ns:, allocations:, calls:))
+        return (calls > 0 && words.next() is None).then(|| Turn(call_ns:, allocations:, calls:))
     }
 }
 
@@ -51,7 +51,7 @@ impl Iterator for Told {
         let line = &self.rest[start..]
         let end = line.find('\n')?
         self.rest = &line[end + 1..]
-        Some(&line[..end])
+        return Some(&line[..end])
     }
 }
 
@@ -79,13 +79,11 @@ impl Figures {
             allocations += turn.allocations
             calls += turn.calls
         }
-        Ok(
-            Figures(
-                median_ns:,
-                spread_ns: if above > below { above } else { below },
-                allocations:,
-                calls:,
-            ),
+        return Figures(
+            median_ns:,
+            spread_ns: if above > below { above } else { below },
+            allocations:,
+            calls:,
         )
     }
 
@@ -102,7 +100,7 @@ impl Figures {
         part.clear()
         push_allocations(self.allocations, self.calls, &mut part)?
         out.append("${GAP}${part}")?
-        pad(ALLOCATIONS_WIDTH, &part, out)
+        pad(ALLOCATIONS_WIDTH, &part, out)?
     }
 }
 
@@ -143,7 +141,7 @@ pub fn line(
             }
         },
     }
-    String.from(heap, "${out.as_str().trim_end()}\n")
+    return String.from(heap, "${out.as_str().trim_end()}\n")?
 }
 
 /// What an older build says of a bench.
@@ -162,14 +160,13 @@ fn sorted_times(heap: Heap, turns: &[Turn]) -> Result<Vec<f64>, OutOfMemory> {
     times.as_mut_slice().sort_by(|a, b| {
         if *a < *b { Ordering.Less } else if *a > *b { Ordering.Greater } else { Ordering.Equal }
     })
-    Ok(times.move())
+    return times.move()
 }
 
 fn pad(width: usize, part: &String, out: &mut String) -> Result<(), OutOfMemory> {
     for _ in cells(part)..width {
         out.append(' ')?
     }
-    Ok(())
 }
 
 /// Appends a length of time with three digits that count.
@@ -180,11 +177,11 @@ fn push_time(ns: f64, out: &mut String) -> Result<(), OutOfMemory> {
         // Rounded to three digits, 999.5 is 1,000.
         if count < 999.5 {
             push_digits(count, out)?
-            return out.append(" ${unit.name}")
+            return out.append(" ${unit.name}")?
         }
     }
     push_digits(ns / 1e9, out)?
-    out.append(" s")
+    out.append(" s")?
 }
 
 /// Appends three digits of `count` that count, and the zeros before them. Past 1,000 it has all before its point.
@@ -203,7 +200,7 @@ fn push_digits(count: f64, out: &mut String) -> Result<(), OutOfMemory> {
     } else {
         5
     }
-    push_fixed(count, decimals, out)
+    push_fixed(count, decimals, out)?
 }
 
 /// Appends how far the ends of a spread lie from `of`, in whole percents rounded up, and with one digit below 1%.
@@ -215,7 +212,6 @@ fn push_spread(spread: f64, of: f64, out: &mut String) -> Result<(), OutOfMemory
     } else {
         out.append("±${ceil(percents)}%")?
     }
-    Ok(())
 }
 
 /// The least whole number that is not below `count`, which is no negative one.
@@ -229,17 +225,17 @@ fn push_allocations(allocations: u64, calls: u64, out: &mut String) -> Result<()
     if allocations % calls == 0 {
         let each = allocations / calls
         out.append("${each}")?
-        return out.append(if each == 1 { " allocation" } else { " allocations" })
+        return out.append(if each == 1 { " allocation" } else { " allocations" })?
     }
     push_telling(f64.from(allocations) / f64.from(calls), out)?
-    out.append(" allocations")
+    out.append(" allocations")?
 }
 
 /// Appends a change from `before` in percents.
 fn push_change(change: f64, before: f64, out: &mut String) -> Result<(), OutOfMemory> {
     out.append(if change < 0.0 { '-' } else { '+' })?
     push_telling(100.0 * change.abs() / before, out)?
-    out.append('%')
+    out.append('%')?
 }
 
 /// Appends a number over zero with one digit after its point, and with more where it would read as zero.
@@ -252,9 +248,9 @@ fn push_telling(count: f64, out: &mut String) -> Result<(), OutOfMemory> {
     }
     if count < least {
         out.append("<")?
-        return push_fixed(2.0 * least, decimals, out)
+        return push_fixed(2.0 * least, decimals, out)?
     }
-    push_fixed(count, decimals, out)
+    push_fixed(count, decimals, out)?
 }
 
 comptime DECIMALS_MAX = 5_usize
@@ -268,7 +264,6 @@ fn push_fixed(count: f64, decimals: usize, out: &mut String) -> Result<(), OutOf
         4 => out.append("${count:.4}")?,
         _ => out.append("${count:.5}")?,
     }
-    Ok(())
 }
 
 /// Whether the times of `now` differ from those of `before` by more than chance gives once in 1,000 times where
@@ -292,7 +287,7 @@ fn is_change(heap: Heap, before: &[Turn], now: &[Turn]) -> Result<bool, OutOfMem
     let fewer = if lower < pairs - lower { lower } else { pairs - lower }
     let Orders(few:, all:) = orders(heap, TURNS, usize.from((fewer + 1) / 2))?
     // Either way counts.
-    Ok(2 * few * 1_000 <= all)
+    return 2 * few * 1_000 <= all
 }
 
 @derive(Copy, Eq, Show)
@@ -325,7 +320,7 @@ fn orders(heap: Heap, count: usize, pairs: usize) -> Result<Orders, OutOfMemory>
         few += if p <= pairs { of_all[p] } else { 0 }
         all += of_all[p]
     }
-    Ok(Orders(few:, all:))
+    return Orders(few:, all:)
 }
 
 test "the chances of an order are exact" fn(heap: Heap) {
@@ -344,7 +339,7 @@ test "the chances of an order are exact" fn(heap: Heap) {
 /// Turns of 1 call each that took these times, in tenths.
 @when(test)
 fn turns_of(heap: Heap, tenths: &[u32]) -> Result<Vec<Turn>, OutOfMemory> {
-    tenths.iter().map(|tenths| turn(f64.from(*tenths) / 10.0)).collect(heap)
+    return tenths.iter().map(|tenths| turn(f64.from(*tenths) / 10.0)).collect(heap)?
 }
 
 @when(test)
@@ -382,7 +377,6 @@ fn pushes(
     mut out = String.new(heap)
     push(&mut out)?
     assert(out.as_str() == expected)
-    Ok(())
 }
 
 test "a time has three digits that count" fn(heap: Heap) {

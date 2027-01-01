@@ -19,11 +19,11 @@ impl Number {
         self.number |= u64.from(byte & 0x7f) << self.bits
         self.bits += 7
         if byte >= 0x80 {
-            return Ok(None)
+            return None
         }
         let number = self.number
         *self = Number.new()
-        Ok(Some(number))
+        return Some(number)
     }
 }
 
@@ -38,7 +38,7 @@ fn read(bytes: &[u8]) -> Option<u64> {
         }
         assert(told is None)
     }
-    None
+    return None
 }
 
 test "a number is its bytes, and no longer than it has to be" fn() {

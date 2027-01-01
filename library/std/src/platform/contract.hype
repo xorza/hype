@@ -31,7 +31,6 @@ pub fn check_path(path: &Str) -> Result<(), IoError> {
     if path.len() >= PATH_MAX || path.contains('\0') {
         fail .InvalidPath
     }
-    Ok(())
 }
 
 /// What came of a move that puts nothing in the place of anything.

@@ -113,7 +113,7 @@ fn first(text: &[u8], byte: u8) -> Option<usize> {
         }
         at += 1
     }
-    None
+    return None
 }
 
 fn memory{Out}() {

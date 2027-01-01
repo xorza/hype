@@ -36,15 +36,13 @@ pub struct KnownTys {
 impl KnownTys {
     pub fn new(shapes: &mut ShapeBuilder) -> Result<KnownTys, OutOfMemory> {
         let byte = shapes.push_ty(.Int(U8))?
-        Ok(
-            KnownTys(
-                word: shapes.pointer(.Mutable, .Int(U64))?,
-                bytes: shapes.pointer(.Mutable, .Int(U8))?,
-                read_bytes: shapes.pointer(.Shared, .Int(U8))?,
-                byte_slice: shapes.reference(.Shared, .Slice(byte))?,
-                text: shapes.reference(.Shared, .StrTy)?,
-                job: shapes.reference(.Mutable, .AsyncFn)?,
-            ),
+        return KnownTys(
+            word: shapes.pointer(.Mutable, .Int(U64))?,
+            bytes: shapes.pointer(.Mutable, .Int(U8))?,
+            read_bytes: shapes.pointer(.Shared, .Int(U8))?,
+            byte_slice: shapes.reference(.Shared, .Slice(byte))?,
+            text: shapes.reference(.Shared, .StrTy)?,
+            job: shapes.reference(.Mutable, .AsyncFn)?,
         )
     }
 }
@@ -101,7 +99,7 @@ impl ShapeBuilder {
                 items: Run.new(self.shapes.items.len(), self.shapes.items.len()),
                 function: None,
             ),
-        )
+        )?
     }
 
     fn last(self: &mut Self) -> &mut LangSpec {
@@ -112,7 +110,6 @@ impl ShapeBuilder {
     fn with_params(self: &mut Self, params: &[&Str]) -> Result<(), OutOfMemory> {
         let params = self.push_names(params)?
         self.last().params = params
-        Ok(())
     }
 
     fn push_names(self: &mut Self, names: &[&Str]) -> Result<Run, OutOfMemory> {
@@ -120,13 +117,13 @@ impl ShapeBuilder {
         for name in names {
             self.shapes.param_names.push(self.shapes.names.intern(*name)?)?
         }
-        Ok(Run.new(start, self.shapes.param_names.len()))
+        return Run.new(start, self.shapes.param_names.len())
     }
 
     fn push_fields(self: &mut Self, fields: &[LangField]) -> Result<Run, OutOfMemory> {
         let start = self.shapes.fields.len()
         self.shapes.fields.push_all(fields)?
-        Ok(Run.new(start, self.shapes.fields.len()))
+        return Run.new(start, self.shapes.fields.len())
     }
 
     /// A variant of the enum begun last.
@@ -136,7 +133,6 @@ impl ShapeBuilder {
         let end = self.shapes.variants.len()
         let spec = self.last()
         spec.variants = Run.new(spec.variants.start(), end)
-        Ok(())
     }
 
     fn structure(
@@ -151,7 +147,6 @@ impl ShapeBuilder {
         self.with_params(params)?
         let fields = self.push_fields(fields)?
         self.last().fields = fields
-        Ok(())
     }
 
     fn push_item(
@@ -163,13 +158,12 @@ impl ShapeBuilder {
         let end = self.shapes.items.len()
         let spec = self.last()
         spec.items = Run.new(spec.items.start(), end)
-        Ok(())
     }
 
     /// An associated type of the trait begun last.
     fn assoc(self: &mut Self, name: &Str) -> Result<(), OutOfMemory> {
         let name = self.shapes.names.intern(name)?
-        self.push_item(name, None)
+        self.push_item(name, None)?
     }
 
     /// A function of the trait begun last, with no generic parameter of its own.
@@ -182,7 +176,7 @@ impl ShapeBuilder {
         let params = self.push_fields(params)?
         let names = self.last().params
         let shape = self.push_fn(name, SAFE, names, 0, "", params, ret)?
-        self.push_item(shape.name, Some(shape))
+        self.push_item(shape.name, Some(shape))?
     }
 
     /// A function that is a lang item, whose marker is its name.
@@ -193,7 +187,7 @@ impl ShapeBuilder {
         params: &[StatedParam],
         ret: LangTy,
     ) -> Result<(), OutOfMemory> {
-        self.begin_generic(item, name, &[], "", params, ret)
+        self.begin_generic(item, name, &[], "", params, ret)?
     }
 
     /// One with the generic parameters `names`, declared as `generics`.
@@ -211,7 +205,6 @@ impl ShapeBuilder {
         let params = self.push_params(params)?
         let shape = self.push_fn(name, SAFE, own, names.len(), generics, params, ret)?
         self.last().function = Some(shape)
-        Ok(())
     }
 
     /// The intrinsic after the last one, with the generic parameters `own` beside those of its block.
@@ -232,7 +225,7 @@ impl ShapeBuilder {
         let names = Run.new(start, self.push_names(own)?.end())
         let params = self.push_params(params)?
         let shape = self.push_fn(name, kind, names, own.len(), generics, params, ret)?
-        self.shapes.intrinsics.push(IntrinsicShape(intrinsic:, place:, shape:))
+        self.shapes.intrinsics.push(IntrinsicShape(intrinsic:, place:, shape:))?
     }
 
     fn push_params(self: &mut Self, params: &[StatedParam]) -> Result<Run, OutOfMemory> {
@@ -241,7 +234,7 @@ impl ShapeBuilder {
             let field = self.field(param.name, param.ty)?
             self.shapes.fields.push(field)?
         }
-        Ok(Run.new(start, self.shapes.fields.len()))
+        return Run.new(start, self.shapes.fields.len())
     }
 
     fn push_fn(
@@ -254,21 +247,19 @@ impl ShapeBuilder {
         params: Run,
         ret: LangTy,
     ) -> Result<FnShape, OutOfMemory> {
-        Ok(
-            FnShape(
-                name: self.shapes.names.intern(name)?,
-                kind:,
-                names:,
-                own:,
-                generics: self.shapes.names.intern(generics)?,
-                params:,
-                ret: self.shapes.tys.push(ret)?,
-            ),
+        return FnShape(
+            name: self.shapes.names.intern(name)?,
+            kind:,
+            names:,
+            own:,
+            generics: self.shapes.names.intern(generics)?,
+            params:,
+            ret: self.shapes.tys.push(ret)?,
         )
     }
 
     pub fn push_ty(self: &mut Self, ty: LangTy) -> Result<Id<LangTy>, OutOfMemory> {
-        self.shapes.tys.push(ty)
+        return self.shapes.tys.push(ty)?
     }
 
     pub fn pointer(
@@ -276,11 +267,11 @@ impl ShapeBuilder {
         mutability: Mutability,
         pointee: LangTy,
     ) -> Result<LangTy, OutOfMemory> {
-        Ok(LangTy.Pointer(mutability:, pointee: self.shapes.tys.push(pointee)?))
+        return LangTy.Pointer(mutability:, pointee: self.shapes.tys.push(pointee)?)
     }
 
     fn field(self: &mut Self, name: &Str, ty: LangTy) -> Result<LangField, OutOfMemory> {
-        Ok(LangField(name: self.shapes.names.intern(name)?, ty: self.shapes.tys.push(ty)?))
+        return LangField(name: self.shapes.names.intern(name)?, ty: self.shapes.tys.push(ty)?)
     }
 
     pub fn reference(
@@ -288,11 +279,11 @@ impl ShapeBuilder {
         mutability: Mutability,
         pointee: LangTy,
     ) -> Result<LangTy, OutOfMemory> {
-        Ok(LangTy.Ref(mutability:, pointee: self.shapes.tys.push(pointee)?))
+        return LangTy.Ref(mutability:, pointee: self.shapes.tys.push(pointee)?)
     }
 
     fn assoc_ty(self: &mut Self, name: &Str) -> Result<LangTy, OutOfMemory> {
-        Ok(LangTy.Assoc(self.shapes.names.intern(name)?))
+        return LangTy.Assoc(self.shapes.names.intern(name)?)
     }
 
     /// `a + b`, which takes both.
@@ -307,7 +298,7 @@ impl ShapeBuilder {
         self.assoc("Output")?
         let params = [self.field("self", .SelfTy)?, self.field("rhs", .Param(0))?]
         let output = self.assoc_ty("Output")?
-        self.method(name, &params, output)
+        self.method(name, &params, output)?
     }
 
     /// `-a`, which takes it.
@@ -321,7 +312,7 @@ impl ShapeBuilder {
         self.assoc("Output")?
         let params = [self.field("self", .SelfTy)?]
         let output = self.assoc_ty("Output")?
-        self.method(name, &params, output)
+        self.method(name, &params, output)?
     }
 
     /// `a += b`, which takes `b` and changes `a`.
@@ -335,20 +326,20 @@ impl ShapeBuilder {
         self.with_params(&["Rhs"])?
         let by_mut = self.reference(.Mutable, .SelfTy)?
         let params = [self.field("self", by_mut)?, self.field("rhs", .Param(0))?]
-        self.method(name, &params, .Unit)
+        self.method(name, &params, .Unit)?
     }
 
     /// `a == b`, which borrows both.
     fn comparison(self: &mut Self, name: &Str, ret: LangTy) -> Result<(), OutOfMemory> {
         let by_ref = self.reference(.Shared, .SelfTy)?
         let params = [self.field("self", by_ref)?, self.field("other", by_ref)?]
-        self.method(name, &params, ret)
+        self.method(name, &params, ret)?
     }
 
     /// A variant of `Piece`, whose value is shown in no fewer characters than its width.
     fn piece(self: &mut Self, name: &Str, value: LangTy) -> Result<(), OutOfMemory> {
         let fields = [self.field("value", value)?, self.field("width", .Int(.Usize))?]
-        self.variant(name, &fields)
+        self.variant(name, &fields)?
     }
 
     /// The same of a number, which zeros may stand before.
@@ -358,7 +349,7 @@ impl ShapeBuilder {
             self.field("width", .Int(.Usize))?,
             self.field("fill", .Item(.Fill))?,
         ]
-        self.variant(name, &fields)
+        self.variant(name, &fields)?
     }
 
     pub fn declare(self: &mut Self) -> Result<(), OutOfMemory> {
@@ -723,7 +714,7 @@ impl ShapeBuilder {
         // What the backend keeps in registers of several numbers.
         let parts = LangTy.ArrayOf(elem: self.shapes.tys.push(.Param(0))?, len: .Param(1))
         let fields = [self.field("parts", parts)?]
-        self.structure(.Simd, "simd", "Simd", &["T", "N"], &fields)
+        self.structure(.Simd, "simd", "Simd", &["T", "N"], &fields)?
     }
 }
 
