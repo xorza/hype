@@ -43,7 +43,8 @@ HAVE = {
     "CompilerMethods": ["MTL4Compiler"],
     "DescriptorMethods": [
         "@MTL4ArgumentTableDescriptor", "@MTLHeapDescriptor", "@MTLTextureDescriptor", "@MTLSamplerDescriptor",
-        "@MTLDepthStencilDescriptor", "@MTL4LibraryFunctionDescriptor", "@MTL4ComputePipelineDescriptor",
+        "@MTLDepthStencilDescriptor", "@MTL4LibraryFunctionDescriptor", "@MTL4SpecializedFunctionDescriptor", "@MTLFunctionConstantValues",
+        "@MTL4ComputePipelineDescriptor",
         "@MTL4RenderPipelineDescriptor", "@MTL4MeshRenderPipelineDescriptor", "@MTL4RenderPipelineColorAttachmentDescriptor", "@MTL4RenderPassDescriptor",
         "@MTLRenderPassColorAttachmentDescriptor", "@MTLRenderPassDepthAttachmentDescriptor",
         "@MTLIndirectCommandBufferDescriptor", "@MTLCompileOptions", "@MTLPrimitiveAccelerationStructureDescriptor",
