@@ -65,8 +65,8 @@ src/main.hype:52:31: error: `Open` is must-close, and `T` of `Sizeless` takes no
 struct Shut { value: Sizeless<Open> }
                               ^^^^
 src/shadow.hype:2:12: error: the item `@lang(writer)` marks is named `Writer`
-pub struct u8 { n: i32 }
-           ^^
+pub struct Byte { n: i32 }
+           ^^^^
 src/shadow.hype:4:4: error: `@lang(no_test)` marks an item of another shape: `no_test` is the function `fn no_test() -> u8`
-fn no_test() -> u8 { 0 }
+fn no_test() -> Byte { Byte(n: 0) }
    ^^^^^^^

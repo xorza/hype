@@ -59,6 +59,6 @@ comptime COUNT = absent()
 
 //- src/shadow.hype
 @lang(writer)
-pub struct u8 { n: i32 }
+pub struct Byte { n: i32 }
 @lang(no_test)
-fn no_test() -> u8 { 0 }
+fn no_test() -> Byte { Byte(n: 0) }

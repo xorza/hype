@@ -41,9 +41,12 @@ void check_unsafe(Module *module, Span at) {
                                                    "manifest does not say `has_unsafe: true`"});
     }
 }
+// Whether `name` is the language's, and no item of a library stands for it.
+static bool own_name(const char *name) {
+    return primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self");
+}
 bool reserved_name(const char *name) {
-    return primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
-           implicit_type(name) != LI_NONE ||
+    return own_name(name) || implicit_type(name) != LI_NONE ||
            implicit_variant((Text){.data = name, .length = strlen(name)}) != LI_NONE;
 }
 static void name_of_language(Syntax *s, const Token *at, const char *name) {
@@ -497,7 +500,8 @@ static void collect(LangItems *lang, Package *package, Module *m) {
                 redeclared_in(s, at, name, first->module->syntax, first->at);
                 continue;
             }
-        } else if (before == s->problems.error_count && !check_name(s, at, name)) {
+        } else if ((before == s->problems.error_count || own_name(name)) &&
+                   !check_name(s, at, name)) {
             continue;
         }
         Item *item = insert(m, at, name);

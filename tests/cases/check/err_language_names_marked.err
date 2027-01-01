@@ -1,0 +1,24 @@
+src/main.hype:2:7: error: `nothing_such` names no lang item
+@lang(nothing_such)
+      ^^^^^^^^^^^^
+src/main.hype:3:8: error: `Array` is the language's name, and a program cannot declare it
+struct Array<T, N: usize> { own: NoSuch }
+       ^^^^^
+src/main.hype:5:6: error: `u32` is the language's name, and a program cannot declare it
+enum u32 { Own(of: NoSuch) }
+     ^^^
+src/main.hype:5:6: error: the item `@lang(option)` marks is named `Option`
+enum u32 { Own(of: NoSuch) }
+     ^^^
+src/main.hype:6:7: error: `nothing_such` names no lang item
+@lang(nothing_such)
+      ^^^^^^^^^^^^
+src/main.hype:7:8: error: `Str` is the language's name, and a program cannot declare it
+struct Str { own: NoSuch }
+       ^^^
+src/main.hype:11:35: error: expected `bool`, found `u32`
+fn wrong(holds: &Holds) -> bool { holds.all[0] }
+                                  ^^^^^^^^^^^^
+src/main.hype:13:7: error: `nothing_such` names no lang item
+@lang(nothing_such)
+      ^^^^^^^^^^^^

@@ -1,0 +1,19 @@
+//- package.hon
+Package(name: "corpus.err_language_names_marked")
+//- src/main.hype
+// No item stands for a type of the language's own, so one of that name with a wrong marker hides none.
+@lang(nothing_such)
+struct Array<T, N: usize> { own: NoSuch }
+@lang(option)
+enum u32 { Own(of: NoSuch) }
+@lang(nothing_such)
+struct Str { own: NoSuch }
+struct Holds { all: Array<u32, 3>, name: &Str }
+fn first(holds: &Holds) -> u32 { holds.all[0] }
+fn long(holds: &Holds) -> usize { holds.name.len() }
+fn wrong(holds: &Holds) -> bool { holds.all[0] }
+// An `Option` is the library's, and the one that is declared here stands for it.
+@lang(nothing_such)
+struct Option<T> { own: T }
+fn own(option: Option<u32>) -> u32 { option.own }
+fn main() { }

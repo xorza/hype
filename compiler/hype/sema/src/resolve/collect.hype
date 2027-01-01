@@ -395,11 +395,15 @@ impl Collector {
         let ast = self.program.sources.ast(file)
         let text = self.program.sources.files()[file].text()
         let name_text = token_text(ast.tokens(), text, name)
-        // A lang item alone declares the name it stands for, and one whose marker is wrong is reported. No
-        // constant of a type has the name of what is read of one, as `Self.fields`.
-        if lang == Ok(None) &&
-                (Builtin.from_name(name_text) is Some(_) ||
-                    (parent is .Impl(_) && kind == .Comptime && is_of_type(name_text))) {
+        // A lang item alone declares the name it stands for, and one whose marker is wrong is reported. What is
+        // the language's own no item stands for, and no constant of a type has the name of what is read of one, as
+        // `Self.fields`.
+        let is_taken = match Builtin.from_name(name_text) {
+            None => parent is .Impl(_) && kind == .Comptime && is_of_type(name_text),
+            Some(.Lang(_) | .LangVariant(_)) => lang == Ok(None),
+            Some(_) => true,
+        }
+        if is_taken {
             self.program.report(.Resolve(.ReservedName(at)))?.drop()
             return
         }
