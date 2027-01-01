@@ -174,7 +174,7 @@ Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests
 
 ## Found
 
-- **A shader of corners may write memory**, which Vulkan allows only on a device whose `vertexPipelineStoresAndAtomics` was asked for, and nobody asks. `root.seen[vertex.index] = …` in a `@VertexStage` function is accepted.
+Nothing now.
 
 ## Decisions
 

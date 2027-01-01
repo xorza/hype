@@ -18,7 +18,7 @@ use spirv.module.Word
 use spirv.number.{Kind, array_of, binary, convert, unary}
 use spirv.numbers.{filled, parts_of, taken_apart, zeros}
 use spirv.op.Op
-use spirv.place.{Place, at_index, bare, is_named, keep, lend, read, refer, variable, write}
+use spirv.place.{Place, at_index, bare, is_named, keep, lend, read, refer, variable, write, writes}
 use spirv.types.Storage
 
 /// [`Fma`](https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html) of `GLSL.std.450`.
@@ -237,6 +237,9 @@ fn call_instruction(
     if body.at is None {
         return None
     }
+    if op.is_of_memory() {
+        writes(body)?
+    }
     if Operand.capability(op) is Some(capability) {
         for one in capability {
             body.module.need(*one)?
@@ -253,6 +256,9 @@ fn call_instruction(
         }
         let found = Wanted.of(body, shape, given[texture], sampler.map(|nth| given[nth]))?
         let of = found else { fail .Instruction(def) }
+        if shape == .Written {
+            writes(body)?
+        }
         wanted = Some((named:, of:))
     }
     mut guard: Option<Guard> = None

@@ -31,6 +31,8 @@ export enum ShaderError {
     ManyBetween(ty: TyId, started: DefId),
     /// What the shader that `started` starts gives a picture, a `ty`, is no color.
     Color(ty: TyId, started: DefId),
+    /// The shader that `started` starts for each corner changes memory.
+    Writes(started: DefId),
     /// An address, a `ty`, in a constant that the shader that `started` starts reads. SPIR-V has no constant of one, not even of 0.
     InData(ty: TyId, started: DefId),
 }
@@ -113,6 +115,14 @@ impl ShaderError {
                 String.from(
                     heap,
                     "`${def_path(program, started)}` gives a `${ty_name(program, ty)}` as a color, which is a struct of four numbers, each an `f32`, an `f16`, a `u32` or an `i32`",
+                )?,
+            ),
+            .Writes(started) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` changes memory or a texture, and not every GPU lets a shader of corners: one of pixels does it, or a dispatch",
                 )?,
             ),
             .InData(ty:, started:) => Diagnostic.error(

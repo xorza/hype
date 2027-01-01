@@ -440,7 +440,9 @@ fn ask(body: &mut Body, def: DefId, args: &[Word]) -> Result<Option<Word>, Shade
         places.push(.Value(*arg))?
     }
     let of = body_of(body.program, def)
+    let may_write = replace(&mut body.may_write, true)
     let value = call_with(body, def, &places, of.tables.tys[of.root])?
+    body.may_write = may_write
     body.checks = Some(checks.move())
     return value
 }

@@ -331,6 +331,25 @@ impl Op {
                 .FOrdGreaterThanEqual
     }
 
+    /// Whether it is an atomic operation, or changes what a pointer leads to.
+    pub fn is_of_memory(self: Self) -> bool {
+        self is
+            .Store |
+                .AtomicLoad |
+                .AtomicStore |
+                .AtomicExchange |
+                .AtomicCompareExchange |
+                .AtomicIAdd |
+                .AtomicISub |
+                .AtomicSMin |
+                .AtomicUMin |
+                .AtomicSMax |
+                .AtomicUMax |
+                .AtomicAnd |
+                .AtomicOr |
+                .AtomicXor
+    }
+
     /// Whether what it gives is made of the values that it takes, and of nothing else.
     pub fn is_of_values(self: Self) -> bool {
         self.is_of_floats() ||

@@ -131,10 +131,18 @@ pub fn write(body: &mut Body, place: Place, ty: TyId, value: Word) -> Result<(),
         }
     }
     if storage == .Behind {
+        writes(body)?
         let align = lies(body.program, ty).align
         body.emit(.Store, &[pointer.number, value.number, ALIGNED, align])?
     } else {
         body.emit(.Store, &[pointer.number, value.number])?
+    }
+}
+
+/// Holds the shader to what its stage may do, where it changes the memory that the program reaches too.
+pub fn writes(body: &Body) -> Result<(), ShaderError> {
+    if body.at is Some(_) && !body.may_write {
+        fail .Writes(body.types.started)
     }
 }
 

@@ -79,6 +79,8 @@ pub struct Body {
     pub globals: Map<Lying, Word>,
     /// The table of each type of texture or sampler.
     pub tables: Map<Word, Word>,
+    /// Whether it may change the memory that the program and the shader both reach.
+    pub may_write: bool,
     /// What it checks, where it is built for tests, but for what the library's functions do that are told of it.
     pub checks: Option<Checks>,
 }
