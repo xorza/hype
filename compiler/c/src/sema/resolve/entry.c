@@ -1,12 +1,15 @@
 #include "entry.h"
+#include "asked_std.h"
 #include "base/arena.h"
 #include "checker.h"
 #include "generics.h"
 #include "lang.h"
+#include "manifest/manifest.h"
 #include "marker_kind.h"
 #include "on_demand.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
+#include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/types/callable.h"
 #include "sema/types/instance.h"
@@ -40,6 +43,20 @@ static void main_error(Checker *c, Span at, Type error) {
                           "` has no impl of `Show`");
     }
     diagnose(c->syntax, (Problem){.span = at, .text = message});
+}
+
+// What the `main` of a program without `std` needs of it, or null. A `core` that takes the place of
+// the compiler's has itself what it serves of a program.
+static const char *lacking(const Checker *c, const Function *f, bool heap, bool fails) {
+    const Program *program = c->checked->program;
+    const bool has = program->library[LIBRARY_STD]
+                         ? holds_std(program, f->package)
+                         : program->library[LIBRARY_CORE]->role != ROLE_EMBEDDED;
+    return has        ? NULL
+           : heap     ? "the heap that `main` takes is given"
+           : fails    ? "the error `main` returns is printed"
+           : f->waits ? "a `main` that may wait is run"
+                      : NULL;
 }
 
 static bool stated_cases(Checker *c, const Node *test, uint32_t *count) {
@@ -178,6 +195,16 @@ void check_entry(Checker *c, Function *f, const Token *at) {
                     : "a test takes the heap, `heap: Heap`, and values made by "
                       "chance where `@cases(100)` stands above it";
         diagnose(c->syntax, (Problem){.span = at->span, .text = why});
+    }
+    const char *needs = main ? lacking(c, f, heaps, ends && result) : NULL;
+    if (needs) {
+        diagnose(c->syntax, (Problem){.span = at->span,
+                                      .text = COMBINE(
+                                          c->arena, needs,
+                                          " by `std`, which no package of the program asks for: "
+                                          "`dependencies: (std: Compiler)` in its manifest does")});
+        f->start = NULL;
+        return;
     }
     if (ends && result) {
         main_error(c, at->span, record_of(f->result)->members[1].type);

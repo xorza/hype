@@ -264,7 +264,7 @@ fn a_build_that_is_verified_takes_no_body() {
     );
     let known = |name: &str| {
         let cache = Cache::empty(&format!("self/kept/verified/{name}"));
-        // The first build checks the whole of `std`.
+        // The first build checks the whole of `core`.
         assert_eq!(cache.run(&root, &["build", "none"]), printed(""));
         cache
     };
@@ -278,17 +278,17 @@ fn a_build_that_is_verified_takes_no_body() {
     // Those that the compiler holds.
     let verified = known("again");
     let [proven, checked] = made(&verified, &["--verify"]);
-    assert_eq!(proven, 2);
-    assert_eq!(made(&verified, &["--verify"]), [3, checked]);
+    assert_eq!(proven, 1);
+    assert_eq!(made(&verified, &["--verify"]), [2, checked]);
 
     let taken = known("taken");
     let [proven, checked] = made(&taken, &[]);
-    assert_eq!(proven, 2);
+    assert_eq!(proven, 1);
     // The value in `one` is in its body, so nothing asks for `TWO` or `two`.
     let output = root.join("taken.exe");
     assert_eq!(
         made(&taken, &["--output", output.to_str().unwrap()]),
-        [3, checked - 2]
+        [2, checked - 2]
     );
 }
 
@@ -698,7 +698,7 @@ fn an_editor_keeps_which_dependencies_are_right_and_takes_it() {
             ("lib/src/lib.hype", library.as_bytes()),
             (
                 "app/package.hon",
-                b"Package(name: \"t.app\", dependencies: (lib: Path(\"../lib\")))\n",
+                b"Package(name: \"t.app\", dependencies: (std: Compiler, lib: Path(\"../lib\")))\n",
             ),
             ("app/src/main.hype", main.as_bytes()),
         ];

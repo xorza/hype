@@ -4,7 +4,8 @@
 #include "syntax/node.h"
 #include "syntax/token.h"
 
-// The packages that every other one has and no manifest names, whose text is in the compiler.
+// The packages whose text is in the compiler: `core`, which every other one has and no manifest
+// names, and `std`, which a manifest asks for by `std: Compiler`.
 typedef enum { LIBRARY_NONE, LIBRARY_CORE, LIBRARY_STD, LIBRARY_COUNT } Library;
 
 typedef struct Entry Entry;

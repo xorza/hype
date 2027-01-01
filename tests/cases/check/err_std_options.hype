@@ -1,0 +1,5 @@
+//- package.hon
+// Options of `std` are set by a package that asks for it.
+Package(name: "corpus.err_std_options", set_options: (std: (counts_heap: true)))
+//- src/main.hype
+fn main() { }

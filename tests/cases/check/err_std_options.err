@@ -1,0 +1,3 @@
+package.hon:2:55: error: no dependency has this name
+Package(name: "corpus.err_std_options", set_options: (std: (counts_heap: true)))
+                                                      ^^^

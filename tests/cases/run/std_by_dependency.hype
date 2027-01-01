@@ -1,0 +1,36 @@
+//- package.hon
+Package(
+    name: "corpus.std_by_dependency",
+    dependencies: (middle: Path("middle")),
+)
+//- src/main.hype
+use middle.lib.one
+
+// What it depends on has `std` by another package, and so has the program, which a heap is given and whose error is printed.
+fn main(heap: Heap) -> Result<u8, OutOfMemory> {
+    mut sizes = Vec<u8>.new(heap)
+    sizes.push(one())?
+    Ok(sizes[0] + 2)
+}
+//- middle/package.hon
+Package(
+    name: "corpus.middle",
+    dependencies: (last: Path("../last")),
+)
+//- middle/src/lib.hype
+use last.lib.next
+
+export fn one() -> u8 {
+    next(0)
+}
+//- last/package.hon
+Package(
+    name: "corpus.last",
+    dependencies: (std: Compiler),
+)
+//- last/src/lib.hype
+use std.clock.Duration
+
+export fn next(n: u8) -> u8 {
+    if Duration.from_ms(1000) == Duration.from_s(1) { n + 1 } else { n }
+}

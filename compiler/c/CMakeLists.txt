@@ -136,6 +136,7 @@ add_library(compiler OBJECT
     src/sema/program/notes.c
     src/sema/program/program.c
     src/sema/program/reflected.c
+    src/sema/resolve/asked_std.c
     src/sema/resolve/associated.c
     src/sema/resolve/branches.c
     src/sema/resolve/brought.c

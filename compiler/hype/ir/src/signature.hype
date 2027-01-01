@@ -10,6 +10,7 @@ use leaves.Leaves
 use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.instance.InstanceId
+use sema.program.runtime.Runtime
 use sema.program.ty.TyId
 use syntax.node.Linkage
 use target.platform.Target
@@ -283,9 +284,11 @@ fn fault_of(
         if program.name(program.instances[made.instance].def) == name {
             mut builder = Builder.new(heap)
             mut function = Function.new(heap)
-            builder.build(program, made.instance, &mut function) catch _ {
-                panic("`${name}` is built")
-            }
+            builder.build(
+                Runtime.of(program, made.instance)?,
+                made.instance,
+                &mut function,
+            ) catch _ { panic("`${name}` is built") }
             change(&mut function)?
             let leaves = &mut builder.leaves
             return check_signatures(heap, program, leaves, made.instance, &function)

@@ -1,0 +1,3 @@
+package.hon:1:59: error: the `std` of the compiler is for its own `core`, and the workspace has another and no `std`
+Package(name: "corpus.err_std_of_nothing", dependencies: (std: Compiler))
+                                                          ^^^

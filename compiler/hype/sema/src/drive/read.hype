@@ -2,6 +2,7 @@
 
 use drive.settle.{compute_conditions, settle_values, tell_circular}
 use program.Program
+use program.asked_std.hold_to_asked_std
 use program.def.DefId
 use program.layouts.NO_BOUNDS
 use program.limits.Limits
@@ -72,6 +73,7 @@ export fn read_program(program: &mut Program, limits: Limits) -> Result<(), OutO
     hold_stated_bounds(&mut Resolver.new(program, first))?
     settle_values(&mut Resolver.new(program, first))?
     compute_conditions(program)?
+    hold_to_asked_std(program)?
     tell_circular(program)?
     if program.lang.wrong is Some(_) {
         program.progress = .Stopped

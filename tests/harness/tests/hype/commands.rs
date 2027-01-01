@@ -803,15 +803,13 @@ fn what_a_command_took_is_told(asked: Compiler) {
         told.number(name).unwrap()
     };
 
-    let mut library = Vec::new();
-    for package in ["library/core", "library/std"] {
-        let package = repository().join(package);
-        library.push(fs::read(package.join("package.hon")).unwrap());
-        let files = files_below(&package.join("src")).into_iter();
-        // Beside the code are notes.
-        let files = files.filter(|(path, _)| path.extension().is_some_and(|it| it == "hype"));
-        library.extend(files.map(|(_, text)| text));
-    }
+    let package = repository().join("library/core");
+    let mut library = vec![fs::read(package.join("package.hon")).unwrap()];
+    // Beside the code are notes.
+    let sources = files_below(&package.join("src"))
+        .into_iter()
+        .filter(|(path, _)| path.extension().is_some_and(|it| it == "hype"));
+    library.extend(sources.map(|(_, text)| text));
     // One that ends in a line end has another line, with nothing in it.
     let library_lines = library
         .iter()
@@ -820,8 +818,8 @@ fn what_a_command_took_is_told(asked: Compiler) {
     let checked = |own_files: usize| {
         let (end, said, told) = run(&["check", "--metrics", "--dump", "mir"], &built[..3]);
         assert_eq!((end, &*said), (End::Status(0), ""));
-        // With `core` and `std`.
-        assert_eq!(number(&told, "programs", "packages"), 3);
+        // With `core`, and no `std`, as nothing asks for it.
+        assert_eq!(number(&told, "programs", "packages"), 2);
         let sources = (library.len() + own_files) as u64;
         assert_eq!(number(&told, "programs", "files"), sources);
         // The files here have a line each.
@@ -901,8 +899,8 @@ fn what_was_checked_is_counted(asked: Compiler) {
         assert_eq!(run("nothing", &["cache", "--limit", "0"]), printed(""));
     }
     let [packages, proven, alone] = checked("nothing", "fn main() { }");
-    // With `core` and `std`, which are the compiler's own.
-    assert_eq!((packages, proven), (4, 2));
+    // With `core`, which is the compiler's own.
+    assert_eq!((packages, proven), (3, 1));
     for (calls, count) in [
         ("", 0),
         ("let _ = same(1_u8)", 1),
@@ -913,14 +911,14 @@ fn what_was_checked_is_counted(asked: Compiler) {
     ] {
         let main = format!("fn same<T>(x: T) -> T {{ x }}\nfn main() {{ {calls} }}");
         let told = checked("nothing", &main);
-        assert_eq!(told, [4, 2, alone + count], "{calls}");
+        assert_eq!(told, [3, 1, alone + count], "{calls}");
     }
 
     // The one in Hype keeps what it found right.
     if asked == Compiler::InHype {
-        assert_eq!(checked("kept", "fn main() { }")[..2], [4, 2]);
+        assert_eq!(checked("kept", "fn main() { }")[..2], [3, 1]);
         let main = "use lib.lib.one\nfn main() { let _ = one() }";
-        assert_eq!(checked("kept", main)[..2], [4, 3]);
+        assert_eq!(checked("kept", main)[..2], [3, 2]);
     }
 }
 

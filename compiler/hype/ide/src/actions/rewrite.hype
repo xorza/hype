@@ -5,6 +5,7 @@ use actions.selected.comments_in
 use change.Change
 use edit.{Edit, NewName, Piece}
 use fmt.format_tree
+use manifest.manifest_edit.with_dependency
 use no_edit.NoEdit
 use sema.program.Program
 use sema.program.audience.sees
@@ -34,6 +35,8 @@ pub struct Rewrite {
     /// The paths that are to be brought in.
     used: Vec<String>,
     names: Vec<String>,
+    /// What the manifest of the file's package has for its text.
+    of_manifest: Option<Change>,
 }
 
 impl Rewrite {
@@ -46,6 +49,7 @@ impl Rewrite {
             edits: Vec.new(heap),
             used: Vec.new(heap),
             names: Vec.new(heap),
+            of_manifest: None,
         )
     }
 
@@ -110,6 +114,26 @@ impl Rewrite {
         if !self.used.iter().any(|one| one.as_str() == path) {
             self.used.push(String.from(self.program.heap, path)?)?
         }
+        Ok(())
+    }
+
+    /// Has the package of the file depend on what `entry` says. Its manifest has no error.
+    pub fn add_dependency(self: &mut Self, entry: &Str) -> Result<(), OutOfMemory> {
+        let heap = self.program.heap
+        let sources = &self.program.sources
+        let file = sources.packages[sources.modules[self.module].package].manifest_file
+        let manifest = &sources.files()[file]
+        let edited = with_dependency(heap, manifest.text(), entry)?
+        let laid_out = format_tree.format(
+            heap,
+            manifest.name(),
+            &Ast.parse_hon(heap, &edited)?,
+            &edited,
+        )?
+        let TextEdit(at:, text:) = (difference(heap, manifest.text(), &laid_out)? else {
+            panic("it has an entry more")
+        })
+        self.of_manifest = Some(Change(file:, at:, text: text.move()))
         Ok(())
     }
 
@@ -210,6 +234,9 @@ impl Rewrite {
         assert(next == self.edits.len())
         // The `use` lines may stand after an item that is changed.
         changes.as_mut_slice().sort_by_key(|it| it.at.start())
+        if self.of_manifest.move() is Some(change) {
+            changes.push(change.move())?
+        }
         Ok(Finished(changes: changes.move(), standing: standing.move()))
     }
 }

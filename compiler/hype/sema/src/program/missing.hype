@@ -32,6 +32,8 @@ export enum What {
     Await,
     /// `mut`, for the binding that this token names first.
     Mut(name: Span),
+    /// `std: Compiler`, in the manifest of the file's package.
+    Std,
 }
 
 /// Arms that cover what a `match` leaves out.
@@ -98,6 +100,7 @@ export fn missing(
             },
             .Check(.NotAwaited(at:, ..)) => (at:, what: .Await),
             .Place(.NotMutable(at:, declared:, ..)) => (at:, what: .Mut(declared.span)),
+            .Package(.StdUnasked(at)) | .Lang(.MainNeedsStd(at:, ..)) => (at:, what: .Std),
             _ => continue,
         }
         let is_here = at.file == file &&

@@ -166,20 +166,34 @@ impl Sources {
         if self.library_of(other) is Some(library) {
             return Ok(self.library_seen(package, library) is Some(_))
         }
+        Ok(self.needed(heap, package)?.as_slice().contains(&other))
+    }
+
+    /// Whether a program of `package` has `std`: its manifest asks for it, or that of one that it depends on by itself or by
+    /// another. One with an error may ask for anything.
+    pub fn holds_std(self: &Self, heap: Heap, package: PackageId) -> Result<bool, OutOfMemory> {
+        let needed = self.needed(heap, package)?
+        Ok(
+            needed.iter().any(|one| self.std == Some(*one) || match self.packages[*one].manifest() {
+                Ok(manifest) => manifest.std_at() is Some(_),
+                Err(_) => true,
+            }),
+        )
+    }
+
+    /// `package`, and what it depends on by itself or by another, the library aside.
+    fn needed(self: &Self, heap: Heap, package: PackageId) -> Result<Vec<PackageId>, OutOfMemory> {
         mut met = Vec.from(heap, [package])?
         mut next = 0_usize
         while next < met.len() {
             for (value: to, ..) in &self.packages[met[next]].dependencies {
-                if *to == other {
-                    return Ok(true)
-                }
-                if met.as_slice().position(to) is None {
+                if !met.as_slice().contains(to) {
                     met.push(*to)?
                 }
             }
             next += 1
         }
-        Ok(false)
+        Ok(met.move())
     }
 
     /// The first package that declares `name`, where one does.

@@ -1954,7 +1954,10 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     remotes.git(&folder, &["commit", "--quiet", "-m", "x"]);
     remotes.git(&folder, &["tag", &format!("v{version}")]);
 
-    remotes.write(&[("app/package.hon", "Package(name: \"mona.app\")\n")]);
+    remotes.write(&[(
+        "app/package.hon",
+        "Package(name: \"mona.app\", dependencies: (std: Compiler))\n",
+    )]);
     // Those that every package has are the compiler's.
     let refused = remotes.hype_in("app", &["add", "https://example.org/hype", "library/std"]);
     assert_eq!(refused.end, End::Status(1));

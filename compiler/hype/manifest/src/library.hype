@@ -1,4 +1,5 @@
-/// The packages that every other one has and no manifest names, whose text is in the compiler.
+/// The packages whose text is in the compiler: `core`, which every other one has and no manifest names, and `std`, which a
+/// manifest asks for by `std: Compiler`.
 @derive(Copy, Eq)
 export enum Library {
     /// What is written without the system.

@@ -18,6 +18,7 @@ use search.Searcher
 use sema.program.Program
 use sema.program.def.DefId
 use sema.program.instance.InstanceId
+use sema.program.runtime.Runtime
 use share.Sharer
 use signature.check_signatures
 use std.threads.Threads
@@ -49,7 +50,7 @@ export struct Functions {
 
 /// What the steps that make a function are held to.
 @derive(Copy)
-struct Steps { heap: Heap, program: &Program, verify: Verify }
+struct Steps { heap: Heap, program: &Program, runtime: Runtime, verify: Verify }
 
 impl Steps {
     /// Holds what `step` left of a function to be well formed.
@@ -111,9 +112,9 @@ impl Functions {
         verify: Verify,
         forms: &mut Forms,
     ) -> Result<Self, Unbuilt> {
-        let steps = Steps(heap:, program:, verify:)
+        let steps = Steps(heap:, program:, runtime: Runtime.of(program, entry)?, verify:)
         mut workers = workers(steps)?
-        mut reached = Reached.new(heap, program, entry)?
+        mut reached = Reached.new(heap, steps.runtime, entry)?
         mut functions = build_all(steps, &mut reached, &mut workers, forms)?
         let calls = calls_of(heap, &reached, &functions)?
         let layers = Layers.find(heap, &calls)?
@@ -296,7 +297,7 @@ fn build_reached{Threads}(
             if ready.get(round[nth]) is Some(form) {
                 return Ok(Some(form.fitted(heap)?))
             }
-            match worker.builder.build(program, round[nth], &mut worker.work) {
+            match worker.builder.build(steps.runtime, round[nth], &mut worker.work) {
                 Ok(_) => {
                     steps.hold(
                         "build",
@@ -419,7 +420,7 @@ fn finish_reached{Threads}(
     let Steps(heap:, program:, ..) = steps
     mut functions = functions.move()
     let running = workers_for(functions.len())
-    mut reached = Reached.new(heap, program, entry)?
+    mut reached = Reached.new(heap, steps.runtime, entry)?
     // An instance is met once, so this ends after the program's.
     mut count = 0_usize
     while count < reached.list.len() {
@@ -658,13 +659,13 @@ impl Reached {
         Reached(program:, list: Vec.new(heap), places: Map.new(heap), root_count: 0)
     }
 
-    fn new(heap: Heap, program: &Program, entry: InstanceId) -> Result<Self, OutOfMemory> {
-        mut reached = Reached.of(heap, program)
+    fn new(heap: Heap, runtime: Runtime, entry: InstanceId) -> Result<Self, OutOfMemory> {
+        mut reached = Reached.of(heap, runtime.program)
         reached.meet(entry)?
-        if program.runtime_start() is Some(runtime) {
-            reached.meet(runtime)?
+        if runtime.start() is Some(start) {
+            reached.meet(start)?
         }
-        if program.panic_lock() is Some(lock) {
+        if runtime.panic_lock() is Some(lock) {
             reached.meet(lock)?
         }
         reached.root_count = reached.list.len()

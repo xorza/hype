@@ -1,0 +1,3 @@
+src/main.hype:2:10: error: the heap that `main` takes is given by `std`, which no package of the program asks for: `dependencies: (std: Compiler)` in its manifest does
+async fn main(heap: Heap) -> Result<(), OutOfMemory> { Vec<u8>.new(heap).push(1) }
+         ^^^^

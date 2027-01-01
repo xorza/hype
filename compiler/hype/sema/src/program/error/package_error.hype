@@ -32,6 +32,10 @@ pub enum PackageError {
     LibraryModule(module: ModuleId),
     /// A package that has the name of one of the library, and is not that.
     LibraryName(package: PackageId),
+    /// A `use` of `std` in a package that does not ask for it. `at` is the name it brings in.
+    StdUnasked(at: Location),
+    /// A package that asks for `std`, at `at`, where the workspace has a `core` of its own and no `std`.
+    StdOfNothing(at: Location),
     /// An option set that `package` does not declare. `at` is its name.
     OptionUnknown(at: Location, package: PackageId),
     /// An option set a second time, by another entry of the same package. `at` is its name.
@@ -98,17 +102,31 @@ impl PackageError {
             .LibraryName(package) => {
                 let message = String.from(
                     program.heap,
-                    "the library has this name, and every package has it already: only a member of the workspace of what is built takes its place",
+                    "the library has this name: only a member of the workspace of what is built takes its place",
                 )?
                 (message: message.move(), place: .Span(named(program, package).at))
             },
             .LibraryModule(module) => {
                 let message = String.from(
                     program.heap,
-                    "`core` and `std` start a path in the packages that every other one has, so no module of a package's own is named so",
+                    "`core` and `std` start a path in the library, so no module of a package's own is named so",
                 )?
                 (message: message.move(), place: .File(program.sources.modules[module].file()))
             },
+            .StdUnasked(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does",
+                )?,
+                place: .Span(at),
+            ),
+            .StdOfNothing(at) => (
+                message: String.from(
+                    program.heap,
+                    "the `std` of the compiler is for its own `core`, and the workspace has another and no `std`",
+                )?,
+                place: .Span(at),
+            ),
             .OptionUnknown(at:, package:) => (
                 message: String.from(
                     program.heap,

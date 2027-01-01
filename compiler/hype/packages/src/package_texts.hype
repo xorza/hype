@@ -81,12 +81,22 @@ export struct ModuleText {
     export ast: Option<Ast>,
 }
 
+/// Which programs are read with the `std` of this compiler.
+@derive(Copy, Eq)
+export enum StdRead {
+    /// Each of which a package may need it, as most are read sooner without.
+    Needed,
+    /// Each, for what it has to be named.
+    Always,
+}
+
 impl PackageTexts {
     /// Reads the packages of `graph` that are asked for, and every package they depend on, depth first in the
     /// order a manifest names them, which is the order in which what cannot be read is found.
     export fn read{Clock, Env, Fs, Out, Processes}(
         heap: Heap,
         graph: &mut PackageGraph,
+        std: StdRead,
     ) -> Result<PackageTexts, LoadError> {
         graph.resolve()?
         let is_read = Vec.filled(heap, graph.nodes.len(), false)?
@@ -99,7 +109,7 @@ impl PackageTexts {
         for nth in 0..graph.roots.len() {
             reading.read_with_dependencies(graph, graph.roots[nth])?
         }
-        reading.read_library(graph)?
+        reading.read_library(graph, std)?
         Ok(reading.move().ranked(graph)?)
     }
 }
@@ -124,11 +134,12 @@ struct Rank { depth: usize, name: String, place: usize }
 struct Open { node: usize, next: usize }
 
 impl Reading {
-    /// Reads the packages that every other one has: each a member of the workspace of what is built, or the one this
+    /// Reads the packages of the library: each a member of the workspace of what is built, or the one this
     /// compiler holds. What is read may be it already.
     fn read_library{Clock, Env, Fs}(
         self: &mut Self,
         graph: &mut PackageGraph,
+        std: StdRead,
     ) -> Result<(), LoadError> {
         for library in &[Library.Core, .Std] {
             let read = self.texts.packages.iter().find(|one| one.library(graph) == Some(*library))
@@ -136,16 +147,40 @@ impl Reading {
                 continue
             }
             if graph.member_of(*library) is Some(node) {
-                self.read_with_dependencies(graph, node)?
+                if *library == .Core || std == .Always || self.may_need_std(graph) {
+                    self.read_with_dependencies(graph, node)?
+                }
                 continue
             }
             // The `std` that this compiler holds is written for the `core` that it holds.
             let holds_core = self.texts.packages.iter().any(|one| one.of == .Held(.Core))
-            if *library == .Core || holds_core {
+            if *library == .Core || holds_core && (std == .Always || self.may_need_std(graph)) {
                 self.hold(graph.reader, *library)?
             }
         }
         Ok(())
+    }
+
+    /// Whether a package that is read may need `std`: its manifest asks for it, or a text of it has a word that a `use` of it
+    /// has, or a test or a bench, which it runs, or a condition that names those. What else has such a word costs time alone,
+    /// as whether a program has `std` is known by the manifests.
+    fn may_need_std(self: &Self, graph: &PackageGraph) -> bool {
+        mut module = 0_usize
+        self.texts.packages.iter().any(|package| {
+            let modules = &self.texts.modules[module..module + package.module_count]
+            module += package.module_count
+            let node = package.node() else { return false }
+            // One with an error may ask for anything.
+            let is_asked = match graph.nodes[node].manifest() {
+                Some(manifest) => manifest.std_at() is Some(_),
+                None => true,
+            }
+            is_asked ||
+                modules.iter().any(|one| {
+                    let text = one.file.text()
+                    ["std", "test", "bench"].iter().any(|word| text.contains(*word))
+                })
+        })
     }
 
     /// Takes the package of the library that this compiler holds.
@@ -273,7 +308,7 @@ impl Reading {
         node: usize,
     ) -> Result<(), LoadError> {
         let heap = self.heap
-        let manifest = graph.nodes[node].take_source()?
+        let manifest = graph.nodes[node].source(heap)?
         self.is_read[node] = true
         let place = node
         let node = &graph.nodes[node]
@@ -396,7 +431,9 @@ fn{Clock, Env, Out, Processes}(heap: Heap) {
             ),
         ] {
             mut graph = PackageGraph.asked(heap, *asked, .Command) catch _ { panic("each is read") }
-            let texts = PackageTexts.read(heap, &mut graph) catch _ { panic("each is read") }
+            let texts = PackageTexts.read(heap, &mut graph, .Always) catch _ {
+                panic("each is read")
+            }
             mut names = String.new(heap)
             mut module_count = 0_usize
             for package in &texts.packages {

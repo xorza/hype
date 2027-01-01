@@ -1,0 +1,65 @@
+//- package.hon
+Package(
+    name: "corpus.err_std_unasked",
+    dependencies: (asks: Path("asks"), plain: Path("plain")),
+    allow_effects: (Out: ["corpus.asks", "corpus.plain"]),
+)
+//- src/main.hype
+use asks.lib.shown
+use plain.lib.double
+use std.out.Out
+use std.env.Env
+
+// The first that is read for more than a test is told of, though what the package depends on has `std`.
+fn main{Env, Out}() {
+    Out.print(shown())
+    double(2_i32).drop()
+}
+//- src/condition.hype
+use core.target
+use std.env.Env
+use std.out.Out
+
+@when(test && target.os == .Linux)
+fn of_tests{Env}() { Env.var("A").drop() }
+
+// It is there in a build that has no tests.
+@when(test || target.os == .Linux)
+fn of_linux{Out}() { Out.print("a") }
+//- src/tested.hype
+use core.target
+use std.bench.Bench
+use std.env.Env
+use std.out.Out
+
+@when(test || (bench && target.os == .Linux))
+fn printed{Out}() { Out.print("a") }
+
+test "a test is given what it takes" fn{Env, Out}() {
+    assert(Env.var("A")? is None)
+    printed()
+}
+
+bench "a bench is as well" fn(bench: Bench) { bench.move().run(|| 1_u8)? }
+//- src/by_method.hype
+use std.log.logged.Logged
+use std.log.logged.Fields
+
+// A trait is read by what it gives a value, and one that nothing reads is warned of alone.
+fn is_nothing(x: &u8) -> bool { x.logged() is .Nothing }
+//- asks/package.hon
+Package(name: "corpus.asks", dependencies: (std: Compiler))
+//- asks/src/lib.hype
+use std.out.Out
+
+export fn shown() -> &Str { "a" }
+
+export fn show{Out}() { Out.print(shown()) }
+//- plain/package.hon
+Package(name: "corpus.plain")
+//- plain/src/lib.hype
+use std.out.Out
+
+export fn double(x: i32) -> i32 { x * 2 }
+
+export fn show{Out}() { Out.print("a") }

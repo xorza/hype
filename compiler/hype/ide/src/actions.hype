@@ -74,6 +74,8 @@ enum Fix {
     CallEffects(at: Span, effects: Vec<DefId>),
     /// Puts `text` at `at`.
     Put(at: Span, text: String),
+    /// Writes `std: Compiler` in the manifest of the file's package.
+    Std,
 }
 
 impl Fix {
@@ -92,6 +94,7 @@ impl Fix {
             .CallEffects(at:, effects:) =>
                 write_call_effects(program, file, *at, effects, rewrite)?,
             .Put(at:, text:) => rewrite.put(*at, String.from(program.heap, text.as_str())?)?,
+            .Std => rewrite.add_dependency("std: Compiler")?,
         }
         Ok(())
     }
@@ -287,6 +290,7 @@ impl Offers {
                     fix: .Put(at:, text: put.move()),
                 )
             },
+            .Std => (title: String.from(heap, "Add `std: Compiler` to the manifest")?, fix: .Std),
         }
         self.fix(module, title.move(), fix.move(), &message)
     }

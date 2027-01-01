@@ -14,7 +14,10 @@
 
 NamedPackages packages_named(const Module *from) {
     const Package *own = from->scope->package;
-    const Program *program = from->scope->checked->program;
+    Program *program = from->scope->checked->program;
+    if (!program->library[LIBRARY_STD] && program->library[LIBRARY_CORE]->role == ROLE_EMBEDDED) {
+        program->seeks_std = true;
+    }
     size_t capacity = LIBRARY_COUNT;
     for (const Import *edge = own->imports; edge; edge = edge->next) {
         ++capacity;

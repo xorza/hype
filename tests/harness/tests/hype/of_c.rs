@@ -75,7 +75,10 @@ fn with_std_of(name: &str, main: &[u8], std: &[u8]) -> PathBuf {
                 "workspace.hon",
                 b"Workspace(members: (app: \"app\", std: \"std\"))",
             ),
-            ("app/package.hon", b"Package(name: \"mona.app\")"),
+            (
+                "app/package.hon",
+                b"Package(name: \"mona.app\", dependencies: (std: Compiler))",
+            ),
             ("app/src/main.hype", main),
         ],
     );

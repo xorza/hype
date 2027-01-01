@@ -150,7 +150,7 @@ impl Manifest {
                 None => { },
             }
         }
-        each_is_named(&mut reader, &set_options, &dependencies)?
+        each_is_named(&mut reader, &set_options, &dependencies, std_at is Some(_))?
         if Library.named(&name.of.text) is Some(_) {
             let first = match std_at {
                 Some(at) => Some(at),

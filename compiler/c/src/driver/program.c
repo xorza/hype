@@ -485,6 +485,44 @@ static void take_workspaces(Program *program, Graph *graph) {
     }
 }
 
+static bool has_text(Text text, const char *word) {
+    const size_t length = strlen(word);
+    const char *at = text.data;
+    for (size_t left = text.length; left >= length;) {
+        const char *next = memchr(at, *word, left - length + 1);
+        if (!next) {
+            return false;
+        }
+        if (!memcmp(next, word, length)) {
+            return true;
+        }
+        left -= (size_t)(next - at) + 1;
+        at = next + 1;
+    }
+    return false;
+}
+// The rule is that of `may_need_std` in `packages/src/package_texts.hype`, which says why it is so.
+static bool may_need_std(const Program *program) {
+    if (program->reads_std) {
+        return true;
+    }
+    for (const Package *p = program->packages; p; p = p->next) {
+        if (p->role == ROLE_EMBEDDED) {
+            continue;
+        }
+        if (p->manifest.uses_std || p->manifest.state != MANIFEST_READ) {
+            return true;
+        }
+        for (const Module *m = p->modules; m; m = m->next) {
+            const Text text = m->syntax->file.text;
+            if (has_text(text, "std") || has_text(text, "test") || has_text(text, "bench")) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool load_packages(Program *program, Graph *graph, const Request *requests) {
     Loading loading = {
         .program = program, .graph = graph, .requests = requests, .tail = &program->packages};
@@ -498,7 +536,7 @@ bool load_packages(Program *program, Graph *graph, const Request *requests) {
         }
     }
     for (Library which = LIBRARY_CORE; which < LIBRARY_COUNT; ++which) {
-        if (program->library[which]) {
+        if (program->library[which] || (which == LIBRARY_STD && !may_need_std(program))) {
             continue;
         }
         const Package *core = program->library[LIBRARY_CORE];

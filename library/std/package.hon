@@ -1,5 +1,5 @@
-// What asks the system, which every package but `core` sees as `std` and no manifest names. Its text is in
-// the compiler.
+// What asks the system, which a package sees as `std` whose manifest says `std: Compiler`. Its text is in the
+// compiler.
 Package(
     name: "hype.std",
     version: "0.1.0",

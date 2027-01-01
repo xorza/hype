@@ -24,6 +24,8 @@ pub enum LangError {
     /// The lang item `item`, which what is written at `at` takes as `by` says, and no
     /// package of the program declares.
     LangMissing(item: LangItem, by: LangUse, at: Location),
+    /// A `main` that needs `std` in a program whose packages do not ask for it. `at` is its name.
+    MainNeedsStd(needs: MainNeeds, at: Location),
     /// `@lang` with something else than one name, or a second on one item, or bare on an item
     /// that is no `impl` block. `at` is the marker.
     LangForm(at: Location),
@@ -93,6 +95,20 @@ impl LangError {
                 )?,
                 location: at,
             ),
+            .MainNeedsStd(needs:, at:) => {
+                let what = match needs {
+                    .Heap => "the heap that `main` takes is given",
+                    .Error => "the error `main` returns is printed",
+                    .Runner => "a `main` that may wait is run",
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "${what} by `std`, which no package of the program asks for: `dependencies: (std: Compiler)` in its manifest does",
+                    )?,
+                    location: at,
+                )
+            },
             .LangMissing(item:, by:, at:) => {
                 let what = match by {
                     .Operator => "this operator calls the trait",
@@ -183,6 +199,10 @@ impl LangError {
         Ok(told(message.move(), location, notes.move()))
     }
 }
+
+/// What a `main` has that `std` serves.
+@derive(Copy, Eq)
+pub enum MainNeeds { Heap, Error, Runner }
 
 /// How what is written takes a lang item.
 @derive(Copy, Eq)

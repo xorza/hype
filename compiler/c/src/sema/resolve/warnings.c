@@ -260,22 +260,23 @@ static bool has_item(const Item *trait, const char *name) {
     }
     return false;
 }
+bool is_read_by(const Syntax *s, const Item *item, const Node *n) {
+    if (n->kind == N_NAME) {
+        return equals(spelling(s, n->first), item->name);
+    }
+    return n->kind == N_FIELD && item->node->kind == N_TRAIT &&
+           has_item(item, token_text(s, token_of(n, R_NAME)));
+}
 // What a condition leaves out reads a name too, as another target has it.
 static void take_read(Unread *unread, Syntax *s, const Node *n) {
     if (n->kind == N_USE || !unread->count) {
         return;
     }
     if (n->kind == N_NAME || n->kind == N_FIELD) {
-        const char *name = token_text(s, n->kind == N_NAME ? n->first : token_of(n, R_NAME));
         size_t kept = 0;
         for (size_t i = 0; i < unread->count; ++i) {
             const Item *item = unread->items[i];
-            // A trait is what lets its methods be called, so one of their names reads it, whoever's
-            // method it is.
-            const bool is_read = n->kind == N_NAME
-                                     ? !strcmp(item->name, name)
-                                     : item->node->kind == N_TRAIT && has_item(item, name);
-            if (!is_read) {
+            if (!is_read_by(s, item, n)) {
                 unread->items[kept++] = item;
             }
         }

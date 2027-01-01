@@ -1,0 +1,50 @@
+use program.Program
+use program.instance.InstanceId
+use program.intrinsic.Intrinsic
+use program.lang.LangItem
+
+/// What an executable has of what the library runs a program by: that of `std` only where a package of it asks for `std`, as the
+/// program may have it read for the tests of a package alone.
+@derive(Copy)
+export struct Runtime { export program: &Program, has_std: bool }
+
+impl Runtime {
+    /// That of the executable that starts at `entry`: one of tests or of benches has all of `std`.
+    export fn of(program: &Program, entry: InstanceId) -> Result<Runtime, OutOfMemory> {
+        let packages = &program.sources.packages
+        let of = packages.ids().find(|package| packages[*package].entry == Some(entry))
+        let has_std = match of {
+            Some(package) => program.sources.holds_std(program.heap, package)?,
+            None => true,
+        }
+        Ok(Runtime(program:, has_std:))
+    }
+
+    /// The instance of the library's function that a call of an intrinsic runs, where the library declares it and a call
+    /// of the intrinsic reached it.
+    export fn function(self: Self, intrinsic: Intrinsic) -> Option<InstanceId> {
+        match self.instance(intrinsic.runtime()?) {
+            Some(runtime) => Some(runtime),
+            None => self.instance(intrinsic.of_core()?),
+        }
+    }
+
+    /// The instance of what a panic calls before it prints, where the library declares it.
+    export fn panic_lock(self: Self) -> Option<InstanceId> {
+        self.instance(.RuntimePanicLock)
+    }
+
+    /// The instance of what is called before the first function, where the library declares it.
+    export fn start(self: Self) -> Option<InstanceId> {
+        self.instance(.RuntimeStart)
+    }
+
+    fn instance(self: Self, item: LangItem) -> Option<InstanceId> {
+        let program = self.program
+        let def = program.lang.get(item)?
+        if !self.has_std && Some(program.package_of(def)) == program.sources.std {
+            return None
+        }
+        program.lang_instance(item)
+    }
+}

@@ -42,11 +42,11 @@ impl Files {
 impl Given {
     /// The case `name` as one package of a workspace, in a folder of its name. `nth` tells it from the others, as no two packages
     /// have one name, and that of a case may be as long as one can be. `None` where it is more than one package, or its manifest
-    /// says more than its name and that it has `unsafe` code.
+    /// says more than its name, that it uses `std` and that it has `unsafe` code.
     pub(crate) fn member(name: &str, nth: usize, case: &Fixture<'_>) -> Option<Self> {
         const MANIFEST: &str = "package.hon";
 
-        let own_name = format!("Package(name: \"corpus.{}\"", case.case());
+        let own_name = format!("\"corpus.{}\"", case.case());
         let mut manifest = None;
         for (file, &(path, text)) in case.files().iter().enumerate() {
             // One with no end of its last line has no other file behind it.
@@ -54,17 +54,22 @@ impl Given {
                 return None;
             }
             if path == MANIFEST {
-                let rest = text.strip_prefix(&*own_name)?;
-                if ![")\n", ", has_unsafe: true)\n"].contains(&rest) {
+                // On one line or on several, and a change that parts a word is none of them.
+                let said: Vec<&str> = text.split_whitespace().collect();
+                let said = said.join(" ").replace("( ", "(").replace(", )", ")");
+                let said = said.strip_prefix(&*format!("Package(name: {own_name}"))?;
+                let said = said.replacen(", dependencies: (std: Compiler)", "", 1);
+                let said = said.replacen(", has_unsafe: true", "", 1);
+                if ![")", " )"].contains(&&*said) {
                     return None;
                 }
-                manifest = Some((file, rest));
+                manifest = Some((file, text));
             } else if !path.starts_with("src/") {
                 return None;
             }
         }
-        let (manifest, rest) = manifest?;
-        let renamed = format!("Package(name: \"corpus.copy_{nth}\"{rest}");
+        let (manifest, text) = manifest?;
+        let renamed = text.replacen(&*own_name, &format!("\"corpus.copy_{nth}\""), 1);
         let case = case.with_text(manifest, &renamed);
         Some(Self {
             name: String::from(name),
@@ -299,8 +304,8 @@ pub(crate) fn hold(checks: &[Check]) {
 #[derive(Debug)]
 pub(crate) struct Case {
     pub(crate) folder: PathBuf,
-    /// Whether its manifest says no more than its name, which is none of the library's, and that it has `unsafe` code, and it is
-    /// no workspace.
+    /// Whether its manifest says no more than its name, which is none of the library's, that it has `unsafe` code and that it
+    /// uses `std`, and it is no workspace.
     pub(crate) is_plain: bool,
 }
 
@@ -321,6 +326,7 @@ pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
         let file = path.file_name().unwrap().to_str().unwrap();
         let folder = Program::of_case(&group, file, &text).folder();
         let manifest = fs::read_to_string(folder.join("package.hon")).unwrap();
+        let manifest = manifest.replace("dependencies: (std: Compiler)", "");
         Case {
             is_plain: ![
                 "allow_",
@@ -377,11 +383,18 @@ fn a_case_of_one_package_alone_is_a_member() {
     let has_unsafe = member(&format!("{has_unsafe}{main}")).unwrap().text;
     assert!(has_unsafe.contains("Package(name: \"corpus.copy_3\", has_unsafe: true)\n"));
 
+    let laid_out = "//- package.hon\nPackage(\n    name: \"corpus.it\",\n    dependencies: (std: Compiler),\n)\n";
+    let has_std = member(&format!("{laid_out}{main}")).unwrap().text;
+    assert!(has_std.contains(
+        "Package(\n    name: \"corpus.copy_3\",\n    dependencies: (std: Compiler),\n)\n"
+    ));
+
     let other = manifest.replace("corpus.it", "corpus.other");
     let depends = manifest.replace("\")", "\", dependencies: (lib: Path(\"lib\")))");
     for none in [
         main.to_owned(),
         format!("{other}{main}"),
+        format!("{}{main}", laid_out.replace("Compiler", "Com\npiler")),
         format!("{depends}{main}"),
         format!("{manifest}{main}//- lib/src/lib.hype\nfn f() {{}}\n"),
         format!("{manifest}{main}").trim_end().to_owned(),

@@ -1,0 +1,35 @@
+//- package.hon
+Package(
+    name: "corpus.no_std",
+)
+//- src/main.hype
+// A program of `core` alone has an effect of its own, a lock, and a number that it ends with.
+use core.sync.Atomic
+
+effect Count {
+    fn next(self: &Self) -> u8
+}
+
+struct Counter { at: Atomic<u64> }
+
+impl Count for Counter {
+    fn next(self: &Self) -> u8 {
+        u8.wrapping_from(self.at.add(1)) % 2
+    }
+}
+
+fn sum{Count}(times: usize) -> u8 {
+    mut sum = 0_u8
+    for _ in 0..times {
+        sum += Count.next()
+    }
+    sum
+}
+
+fn main() -> u8 {
+    with Count = Counter(at: Atomic.new(0)) {
+        // 0 + 1 + 0, and then 1 + 0 + 1 and so on.
+        assert(sum(3) == 1)
+        sum(201)
+    }
+}

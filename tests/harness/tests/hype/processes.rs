@@ -462,7 +462,7 @@ fn main{Env, Out, Threads}() {
     for (name, target, library, call) in programs {
         let main = PROGRAM.replace("LIBRARY\n", library).replace("CALL", call);
         let text = format!(
-            "//- package.hon\nPackage(name: \"corpus.{name}\", has_unsafe: true)\n\
+            "//- package.hon\nPackage(name: \"corpus.{name}\", dependencies: (std: Compiler), has_unsafe: true)\n\
              //- src/main.hype\n{main}"
         );
         let program = Program::of_case(group, name, &text);
@@ -544,7 +544,7 @@ fn main{Out, Threads}() {
         let main = PROGRAM.replace("WORD_COUNT", words);
         let name = format!("guard_{words}");
         let text = format!(
-            "//- package.hon\nPackage(name: \"corpus.{name}\", has_unsafe: true)\n\
+            "//- package.hon\nPackage(name: \"corpus.{name}\", dependencies: (std: Compiler), has_unsafe: true)\n\
              //- src/main.hype\n{main}"
         );
         let program = Program::of_case(&asked.place("guard"), &name, &text);

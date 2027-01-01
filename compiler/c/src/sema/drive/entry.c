@@ -13,6 +13,7 @@
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/asked_std.h"
 #include "sema/resolve/entry.h"
 #include "sema/resolve/lang.h"
 #include "sema/resolve/on_demand.h"
@@ -403,6 +404,7 @@ void start_entries(Checked *checked) {
             is_started = true;
             if (p->role == ROLE_BUILT) {
                 checked->entry = p->entry;
+                checked->entry_holds_std = holds_std(checked->program, p);
             }
         }
     }

@@ -2,6 +2,7 @@
 #include "base/arena.h"
 #include "codegen/image.h"
 #include "files.h"
+#include "graph.h"
 #include "host.h"
 #include "metrics.h"
 #include "program.h"
@@ -10,6 +11,7 @@
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
 #include "source/text.h"
+#include <assert.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -65,7 +67,7 @@ static bool told(const Checked *checked) {
     }
     return true;
 }
-bool prepare(Checked *checked, const Asked *asked, Metrics *metrics) {
+static bool read_and_check(Checked *checked, const Asked *asked, Metrics *metrics) {
     Program *program = checked->program;
     stage_begin(metrics, STAGE_LOAD);
     if (!load_packages(program, asked->graph, asked->requests)) {
@@ -79,7 +81,28 @@ bool prepare(Checked *checked, const Asked *asked, Metrics *metrics) {
     stage_begin(metrics, STAGE_CHECK);
     check_all(checked);
     metrics_checked(metrics, checked);
-    return !report_errors(program) && told(checked) && flush(&program->diagnostics);
+    return !report_errors(program) && told(checked);
+}
+bool prepare(Checked *checked, const Asked *asked, Metrics *metrics) {
+    Program *program = checked->program;
+    const size_t told_before = program->diagnostics.length;
+    bool ok = read_and_check(checked, asked, metrics);
+    if (program->seeks_std) {
+        // The program is wrong, and is read again with `std`, for what is told to name what that
+        // has.
+        const Graph graph = *asked->graph;
+        Graph again = {.files = graph.files, .told = graph.told};
+        program->diagnostics.length = told_before;
+        *program = (Program){.arena = program->arena,
+                             .target = program->target,
+                             .diagnostics = program->diagnostics,
+                             .reads_std = true};
+        *checked = (Checked){.program = program, .discard_mir = checked->discard_mir};
+        ok = read_and_check(checked, &(Asked){.graph = &again, .requests = asked->requests},
+                            metrics);
+        assert(!ok);
+    }
+    return ok && flush(&program->diagnostics);
 }
 
 bool prepare_entry(Checked *checked, const Asked *asked, Metrics *metrics) {

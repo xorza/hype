@@ -41,6 +41,8 @@ export struct PackageGraph {
     export roots: Vec<usize>,
     export nodes: Vec<PackageNode>,
     export workspaces: Vec<WorkspaceNode>,
+    /// Whether the `needs` of each node are known.
+    is_resolved: bool,
     /// The members that are the library's, of a workspace that lists what is asked for.
     core: Option<usize>,
     std: Option<usize>,
@@ -66,16 +68,16 @@ export struct PackageNode {
     export needs: Vec<usize>,
 }
 
-/// The manifest of a package, as far as it came. Its text is here until the program has it.
+/// The manifest of a package, as far as it came.
 enum ManifestState {
     /// It cannot be read, which is told as the package is loaded.
     Unread(cause: LoadError),
     /// It has errors, which `report` has too.
     Wrong(source: SourceFile, report: Report),
     /// That of a package in a folder.
-    Read(source: Option<SourceFile>, manifest: Manifest),
+    Read(source: SourceFile, manifest: Manifest),
     /// That of a release, whose manifest the choice goes by.
-    Released(source: Option<SourceFile>, name: String),
+    Released(source: SourceFile, name: String),
     /// It cannot be read or has errors, which is told.
     Told,
 }
@@ -118,6 +120,7 @@ impl PackageGraph {
             roots: Vec.new(heap),
             nodes: Vec.new(heap),
             workspaces: Vec.new(heap),
+            is_resolved: false,
             core: None,
             std: None,
             places: Map.new(heap),
@@ -172,8 +175,12 @@ impl PackageGraph {
         Ok(self.workspaces[place].folder.file(self.heap, WORKSPACE_FILE)?.shown.move())
     }
 
-    /// Finds every package that those asked for depend on.
+    /// Finds every package that those asked for depend on, where they are not found yet.
     export fn resolve{Clock, Env, Fs, Out, Processes}(self: &mut Self) -> Result<(), LoadError> {
+        if self.is_resolved {
+            return Ok(())
+        }
+        self.is_resolved = true
         self.find_library()?
         mut asked = Vec<Vec<Asked>>.new(self.heap)
         self.follow_folders(&mut asked)?
@@ -423,7 +430,7 @@ impl PackageGraph {
         workspace: Option<usize>,
     ) -> Result<ManifestState, OutOfMemory> {
         Ok(match self.manifest(&source, workspace)? {
-            Ok(manifest) => .Read(source: Some(source.move()), manifest: manifest.move()),
+            Ok(manifest) => .Read(source: source.move(), manifest: manifest.move()),
             Err(report) => .Wrong(source: source.move(), report: report.move()),
         })
     }
@@ -596,7 +603,7 @@ impl PackageGraph {
                 let shown = folder.file(heap, MANIFEST_FILE)?.shown.move()
                 let text = String.from(heap, source.text())?
                 source = package_files.source(heap, shown.move(), text.move())?
-                let file = ManifestState.Released(source: Some(source.move()), name: name.move())
+                let file = ManifestState.Released(source: source.move(), name: name.move())
                 (manifest: Some(manifest.move()), file: file.move())
             },
             Err(report) => {
@@ -717,25 +724,24 @@ impl PackageNode {
         }
     }
 
-    /// The text of the manifest of a package in a folder, which has no error. It is asked for before the program has it.
+    /// The text of the manifest of a package in a folder, which has no error.
     pub fn text(self: &Self) -> &Str {
         match &self.file {
-            .Read(source: Some(source), ..) => source.text(),
+            .Read(source:, ..) => source.text(),
             _ => panic("it is required"),
         }
     }
 
-    /// Its manifest's file, which is asked for once.
-    export fn take_source(self: &mut Self) -> Result<SourceFile, LoadError> {
-        let source = match &mut self.file {
-            .Read(source:, ..) | .Released(source:, ..) => replace(source, None),
-            .Unread(_) | .Wrong(..) | .Told => match replace(&mut self.file, .Told) {
-                .Unread(cause) => fail cause.move(),
-                .Wrong(source:, ..) => Some(source.move()),
-                _ => None,
-            },
+    /// Its manifest's file, for a program to have. One with an error is asked for once, as it is told then.
+    export fn source(self: &mut Self, heap: Heap) -> Result<SourceFile, LoadError> {
+        if &self.file is .Read(source:, ..) | .Released(source:, ..) {
+            return Ok(source.copy(heap)?)
         }
-        Ok(source.move() else { panic("it is taken once") })
+        match replace(&mut self.file, .Told) {
+            .Unread(cause) => fail cause.move(),
+            .Wrong(source:, ..) => Ok(source.move()),
+            _ => panic("its error is told once"),
+        }
     }
 }
 

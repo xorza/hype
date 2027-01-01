@@ -1,0 +1,3 @@
+src/main.hype:1:10: error: a `main` that may wait is run by `std`, which no package of the program asks for: `dependencies: (std: Compiler)` in its manifest does
+async fn main() { }
+         ^^^^

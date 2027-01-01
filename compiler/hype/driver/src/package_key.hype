@@ -256,7 +256,7 @@ struct Keying {
     build: BuildOf,
     /// Where the modules of each package start among all.
     starts: Vec<usize>,
-    /// The keys of the packages that every other one has, once each is known.
+    /// The keys of the packages of the library, once each is known.
     library: Vec<Key>,
     options: Vec<SetOption>,
     keys: Vec<Option<Key>>,
@@ -403,7 +403,7 @@ comptime FILES: Array<(path: &Str, text: &Str), 9> = [
     ),
     (
         path: "app/package.hon",
-        text: "Package(name: \"mona.app\", dependencies: (world: Workspace))\n",
+        text: "Package(name: \"mona.app\", dependencies: (std: Compiler, world: Workspace))\n",
     ),
     (path: "app/src/main.hype", text: "fn main() { }\n"),
     (
@@ -417,7 +417,7 @@ comptime FILES: Array<(path: &Str, text: &Str), 9> = [
     (
         path: "tool/package.hon",
         text:
-            "Package(name: \"mona.tool\", dependencies: (world: Path(\"../world\")), set_options: (world: (depth: 2)))\n",
+            "Package(name: \"mona.tool\", dependencies: (std: Compiler, world: Path(\"../world\")), set_options: (world: (depth: 2)))\n",
     ),
     (path: "tool/src/main.hype", text: "fn main() { }\n"),
 ]
@@ -456,7 +456,9 @@ fn keyed{Clock, Env, Out, Processes, Threads}(
         mut graph = PackageGraph.asked{Fs}(heap, &join(heap, folder, asked)?, .Command) catch _ {
             panic("each is read")
         }
-        let texts = PackageTexts.read{Loading}(heap, &mut graph) catch _ { panic("each is read") }
+        let texts = PackageTexts.read{Loading}(heap, &mut graph, .Needed) catch _ {
+            panic("each is read")
+        }
         let keys = PackageKeys.of(heap, &graph, &texts, build)?
         for (at: nth, item: package) in texts.packages.iter().enumerate() {
             let name = package.name(&graph)
@@ -596,7 +598,8 @@ fn{Clock, Env, Out, Processes, Threads}(heap: Heap) {
     let files = [
         (path: "workspace.hon", text: "Workspace(members: (core: \"core\", std: \"std\"))\n"),
         (path: "core/package.hon", text: "Package(name: \"hype.core\")\n"),
-        (path: "core/src/one.hype", text: "export struct One { }\n"),
+        // By its test `std` is read too.
+        (path: "core/src/one.hype", text: "export struct One { }\ntest \"one\" fn() { }\n"),
         (path: "std/package.hon", text: "Package(name: \"hype.std\")\n"),
         (path: "std/src/two.hype", text: "export struct Two { }\n"),
     ]

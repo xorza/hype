@@ -367,6 +367,8 @@ struct Checked {
     struct StatedUse *stated_uses;
     Progress progress;
     bool untimed, discard_mir, several;
+    // Whether the program that starts at `entry` has `std`.
+    bool entry_holds_std;
     // Of generic functions, for the values that the compiler runs as for the program.
     size_t instance_count;
     // Whether it is told that they are too many.

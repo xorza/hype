@@ -15,6 +15,7 @@ use packages.streams.{page, tell}
 use sema.drive
 use sema.drive.frame.lay_out_frames_of
 use sema.drive.read.read_program
+use sema.program.brought.seeks_std
 use sema.program.grants.grant_warnings
 use sema.program.instance.InstanceId
 use sema.program.limits.RUN
@@ -55,7 +56,7 @@ impl ReadPackages {
         tests: Option<TestKind>,
         made: &Made,
     ) -> Result<ReadPackages, LoadError> {
-        let texts = PackageTexts.read{Loading}(heap, graph)?
+        let texts = PackageTexts.read{Loading}(heap, graph, .Needed)?
         let keys = made.keys(graph, &texts, target, tests)?
         Ok(ReadPackages(texts: texts.move(), target:, tests:, keys: keys.move()))
     }
@@ -63,18 +64,35 @@ impl ReadPackages {
     /// Checks the packages, which `graph` was asked for, as one program, and prints what there is to tell. `bodies` are those
     /// of the packages that are known to be right, `known` among them. Its own are appended to `hir`, where one is given.
     /// `None` with anything wrong.
-    pub fn check{Clock, Fs, Metrics, Out, Terminal, Threads}(
+    pub fn check{Loading, Metrics, Terminal, Threads}(
         self: Self,
         heap: Heap,
-        graph: &PackageGraph,
+        graph: &mut PackageGraph,
         bodies: Bodies,
         known: &Roots,
         hir: Option<&mut String>,
         made: &mut Made,
     ) -> Result<Option<CheckedPackages>, OutOfMemory> {
-        let (session:, roots:, keys:) = self
+        let ReadPackages(target:, tests:, ..) = &self
+        let (target:, tests:) = (target: *target, tests: *tests)
+        (mut session:, let roots:, let keys:) = self
             .move()
             .checked(heap, graph, bodies, known, hir.move(), made)?
+        if seeks_std(&session.program) {
+            // It is wrong, and is read again with `std`, for what is told to name what that has.
+            match PackageTexts.read{Loading}(heap, graph, .Always) {
+                Ok(texts) => {
+                    let again = ReadPackages(texts: texts.move(), target:, tests:, keys: None)
+                    let (session: again, ..) = again
+                        .move()
+                        .checked(heap, graph, bodies, known, None, made)?
+                    session = again.move()
+                },
+                Err(.OutOfMemory) => fail OutOfMemory(),
+                // What was read before says what is wrong as well.
+                Err(_) => { },
+            }
+        }
         mut report = String.new(heap)
         let error_count = session.report(page{Terminal}(), &mut report)?
         tell{Out}(&report)

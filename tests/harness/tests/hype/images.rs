@@ -19,6 +19,25 @@ of_both! {
     an_executable_loads_the_libraries_its_functions_name,
     an_executable_lists_each_address_its_data_holds,
     an_executable_states_what_it_needs,
+    a_program_without_std_holds_nothing_of_it,
+}
+
+/// The size of each is that of the start and the end of a process. A larger one holds more than the program asks for.
+fn a_program_without_std_holds_nothing_of_it(asked: Compiler) {
+    let group = &asked.place("sizes");
+    let alone = Program::alone(group, "alone", "fn main() { }\n");
+    let with_std = Program::new(group, "with_std", "fn main() { }\n");
+    let built = |program: &Program| {
+        assert_eq!(program.build_for(asked, "x86_64-linux"), printed(""));
+        fs::read(program.executable("x86_64-linux")).unwrap()
+    };
+    let bytes = match asked {
+        Compiler::InC | Compiler::Peer => 4_736,
+        Compiler::InHype => 1_784,
+    };
+    assert_eq!(built(&alone).len(), bytes);
+    // Its heap is in every program that has it.
+    assert!(built(&with_std).len() > 10 * bytes);
 }
 
 /// The three of these a machine of the newest system does not show: that an older macOS runs it, how deep the stack of a
@@ -205,7 +224,7 @@ fn main{Env, Out}(heap: Heap) {
     for (name, target, declared, call) in programs {
         let text = PROGRAM.replace("EXTERN", declared).replace("CALL", call);
         let text = format!(
-            "//- package.hon\nPackage(name: \"corpus.{name}\", has_unsafe: true)\n\
+            "//- package.hon\nPackage(name: \"corpus.{name}\", dependencies: (std: Compiler), has_unsafe: true)\n\
              //- src/main.hype\n{text}"
         );
         let program = Program::of_case(group, name, &text);
@@ -237,6 +256,7 @@ fn an_executable_loads_the_libraries_its_functions_name(asked: Compiler) {
 //- package.hon
 Package(
     name: \"mona.sockets\",
+    dependencies: (std: Compiler),
     has_unsafe: true
 )
 //- src/main.hype

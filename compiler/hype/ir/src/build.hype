@@ -22,6 +22,7 @@ use sema.mir.{LocalId, Mir, Operand, Place, RESULT, Rvalue, callee_types}
 use sema.program.Program
 use sema.program.frame.Frame
 use sema.program.instance.InstanceId
+use sema.program.runtime.Runtime
 use sema.program.ty.TyId
 use sema.types.layouts.{
     array_len, elem, field_slot, known_layout, range_ty, repr, second_word, stride, tag,
@@ -85,6 +86,7 @@ impl Where {
 /// One function being built.
 pub struct Building {
     pub program: &Program,
+    pub runtime: Runtime,
     pub instance: InstanceId,
     pub mir: &Mir,
     pub by: &mut Builder,
@@ -143,10 +145,11 @@ impl Builder {
     /// Writes the function that an instance with a body is, in the place of what `out` had.
     pub fn build(
         self: &mut Self,
-        program: &Program,
+        runtime: Runtime,
         instance: InstanceId,
         out: &mut Function,
     ) -> Result<(), Unbuilt> {
+        let program = runtime.program
         let mir = program.mir(instance)
         self.homes.clear()
         self.values.clear()
@@ -158,6 +161,7 @@ impl Builder {
         )?
         mut building = Building(
             program:,
+            runtime:,
             instance:,
             mir:,
             by: self,

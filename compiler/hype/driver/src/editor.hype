@@ -170,7 +170,7 @@ fn read_program{Loading, Threads}(
     mut graph = PackageGraph.asked{Fs}(heap, folder, reader)?
     let texts = known_texts(
         heap,
-        PackageTexts.read{Loading}(heap, &mut graph)?,
+        PackageTexts.read{Loading}(heap, &mut graph, .Always)?,
         &mut session.program,
     )?
     let made = match &trusted {

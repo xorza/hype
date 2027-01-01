@@ -88,6 +88,18 @@ fn modules_named(program: &Program, from: ModuleId) -> Result<Vec<ModuleId>, Out
     Ok(modules.move())
 }
 
+/// Whether something is wrong by a name that `std` may have, in a program that was read without it.
+export fn seeks_std(program: &Program) -> bool {
+    let core = program.sources.core else { return false }
+    if program.sources.std is Some(_) || !program.sources.is_held(core) {
+        return false
+    }
+    program.told.errors().iter().any(|error| match error {
+        .Resolve(.Unresolved(_)) | .Check(.MethodOfUnnamed(..) | .NoMethod(..)) => true,
+        _ => false,
+    })
+}
+
 /// What has the name at `at`, which nothing declares there: items, and modules where a dot stands after it.
 pub fn named(program: &Program, at: Location) -> Result<Brought, OutOfMemory> {
     mut found = Brought.new()

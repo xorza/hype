@@ -5,12 +5,14 @@
 use actions.actions
 use change.changed
 use core_of_tests.add_core
-use program_of_tests.{MAIN, SHAPES, TestProgram}
-use sema.drive.check_file
+use program_of_tests.{MAIN, MANIFEST, SHAPES, TestProgram}
+use sema.drive.{check, check_file}
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
 use sema.program.limits.RUN
+use sema.program.package.PackagePlace
+use source.source_file.file_of
 use source.span.Span
 
 /// The text less its marks, and what is between them: `‹` and `›`, or `‹` alone for a place.
@@ -516,4 +518,53 @@ test "what else is missing is written" fn(heap: Heap) {
         Asked.new(heap, &marked, shapes)?.errors(heap)?.as_str() ==
             "`s` was moved, and holds no value here\n",
     )
+}
+
+/// A package whose manifest is `manifest` and whose `main` is `main`, beside a `std` with one function.
+fn beside_std(heap: Heap, manifest: &Str, main: &Str) -> Result<Program, OutOfMemory> {
+    mut program = TestProgram(manifest:, main:).read(heap)?
+    add_core(&mut program)?
+    let place = PackagePlace(
+        workspace: None,
+        role: .Dependency,
+        library: Some(.Program),
+        chooser: .Root,
+        release: None,
+    )
+    let std = program.add_package(
+        file_of(heap, "/std/package.hon", "Package(name: \"hype.std\")")?,
+        place,
+    )?
+    let text = file_of(heap, "/std/src/out.hype", "export fn say() { }")?
+    program.add_module(std, &["out"], text.move())?.drop()
+    Ok(program.move())
+}
+
+test "a package that uses `std` is given the entry for it" fn(heap: Heap) {
+    let title = "Add `std: Compiler` to the manifest"
+    let written = "Package(\n    name: \"a.b\",\n    dependencies: (std: Compiler),\n)\n"
+    for one in &[
+        (main: "use std.out.‹say\nfn f() { say() }\n", manifest: "Package(name: \"a.b\")\n"),
+        (
+            main: "fn ‹main(heap: Heap) { heap.drop() }\n",
+            manifest: "Package(name: \"a.b\", dependencies: ())\n",
+        ),
+    ] {
+        let (text:, at:) = selected(heap, one.main)?
+        mut program = beside_std(heap, one.manifest, &text)?
+        check(&mut program)?
+        let offered = actions(&program, MAIN, at)?
+        assert(offered.len() == 1)
+        assert(offered[0].title.as_str() == title)
+        assert(offered[0].is_preferred)
+        let tried = offered[0].tried(&program) catch _ { panic("it is written") }
+        let changes = tried.changes.as_slice()
+        assert(changed(heap, changes, MAIN, &text)? is None)
+        let manifest = changed(heap, changes, MANIFEST, one.manifest)? else {
+            panic("it changes the manifest")
+        }
+        assert(manifest.as_str() == written)
+        mut after = beside_std(heap, &manifest, &text)?
+        assert(tried.trial.refusal(&mut after)? is None)
+    }
 }

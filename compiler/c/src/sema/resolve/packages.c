@@ -17,11 +17,10 @@ static void check_package_name(const Program *program, Package *p) {
     Manifest *m = &p->manifest;
     if (library_named(m->name) != LIBRARY_NONE) {
         if (p->library == LIBRARY_NONE) {
-            diagnose(&m->syntax,
-                     (Problem){.span = m->name_span,
-                               .text = "the library has this name, and every package has it "
-                                       "already: only a member of the workspace of what is built "
-                                       "takes its place"});
+            diagnose(&m->syntax, (Problem){.span = m->name_span,
+                                           .text = "the library has this name: only a member of "
+                                                   "the workspace of what is built "
+                                                   "takes its place"});
         }
         return;
     }
@@ -380,10 +379,9 @@ static bool parsed(const Program *program) {
 static void check_module_name(const Module *m) {
     const Text top = {.data = m->name, .length = strcspn(m->name, "/")};
     if (library_labelled(top) != LIBRARY_NONE) {
-        diagnose(m->syntax,
-                 (Problem){.place = AT_FILE,
-                           .text = "`core` and `std` start a path in the packages that every other "
-                                   "one has, so no module of a package's own is named so"});
+        diagnose(m->syntax, (Problem){.place = AT_FILE,
+                                      .text = "`core` and `std` start a path in the library, so no "
+                                              "module of a package's own is named so"});
         return;
     }
     for (const char *name = m->name; *name;) {

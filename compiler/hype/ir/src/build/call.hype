@@ -9,10 +9,10 @@ use inst.{Access, Callee, ValueId}
 use name.Name
 use sema.mir
 use sema.mir.{Operand, Place, callee_types}
-use sema.program.Program
 use sema.program.def.DefId
 use sema.program.instance.InstanceId
 use sema.program.intrinsic.Intrinsic
+use sema.program.runtime.Runtime
 use sema.program.ty.TyId
 use sema.types.layouts.known_layout
 use sema.value.scalar.{PAIR_SECOND, bits_of}
@@ -69,12 +69,12 @@ local fn call_any(
                 if instruction(b, called, intrinsic, args, dest)? {
                     return Ok(())
                 }
-                if intrinsic == .PanicText && program.runtime_function(intrinsic) is None {
+                if intrinsic == .PanicText && b.runtime.function(intrinsic) is None {
                     let (params:, ret:) = callee_types(program, callee)
                     call(b, .PanicText(called), None, params, ret, args, dest)?
                     return Ok(())
                 }
-                let runtime = runtime(program, called, intrinsic)?
+                let runtime = library_function(b.runtime, called, intrinsic)?
                 let state = match intrinsic {
                     .HeapAlloc | .HeapFree => Some(Name.HeapState(runtime)),
                     _ => None,
@@ -109,7 +109,7 @@ fn instruction(
             let run = if intrinsic == .Syscall {
                 None
             } else {
-                Some(runtime(program, called, intrinsic)?)
+                Some(library_function(b.runtime, called, intrinsic)?)
             }
             let start = b.by.values.len()
             for arg in args {
@@ -125,11 +125,11 @@ fn instruction(
             if is_linux && !is_linked {
                 fail .NoThreadEntry(b.instance)
             }
-            let run = runtime(program, called, intrinsic)?
+            let run = library_function(b.runtime, called, intrinsic)?
             b.push(.Name(.ThreadEntry(run)), .Word)?
         },
         .FaultEntry => {
-            let run = runtime(program, called, intrinsic)?
+            let run = library_function(b.runtime, called, intrinsic)?
             b.push(.Name(.FaultEntry(run)), .Word)?
         },
         .SignalReturn => {
@@ -361,13 +361,13 @@ fn lent(b: &mut Building, operand: Operand) -> Result<ValueId, OutOfMemory> {
 }
 
 /// The library's function that `intrinsic`, which `callee` is, runs.
-fn runtime(
-    program: &Program,
+fn library_function(
+    runtime: Runtime,
     callee: InstanceId,
     intrinsic: Intrinsic,
 ) -> Result<InstanceId, Unbuilt> {
-    match program.runtime_function(intrinsic) {
-        Some(runtime) => Ok(runtime),
-        None => fail .NoRuntime(program.instances[callee].def),
+    match runtime.function(intrinsic) {
+        Some(function) => Ok(function),
+        None => fail .NoRuntime(runtime.program.instances[callee].def),
     }
 }

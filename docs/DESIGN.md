@@ -800,6 +800,7 @@ Package(
     version: "0.3.0",
     allow_unsafe: ["mona.sqlite"],
     dependencies: (
+        std: Compiler,
         sqlite: Path("../sqlite"),
         json: Git(url: "https://example.org/mona/json", name: "mona.json", at: Tag("v1.4.0"), hash: "h2:..."),
     ),
@@ -892,6 +893,7 @@ Package(
     executable: "game",                 // without it, the package's part of `name`
     macos: 26,                          // the first macOS it runs on
     dependencies: (
+        std: Compiler,                  // the standard library
         json: Git(url: "https://example.org/mona/json", name: "mona.json", at: Tag("v1.4.0"), hash: "h2:..."),
         tools: Path("../tools"),        // a folder
     ),
@@ -920,7 +922,7 @@ hype update                               # every entry with a tag to the newest
   - A panic in it prints its line and ends the program with the status 101, as in any other: where no package has a [`@lang(runtime_panic)`](#attributes), the text is written by the code that the compiler makes for a failed check.
   - A `Mutex` and a `Once` work in it too: who waits for one tries until it has it, as nothing in `core` asks the system to wait.
   - Refused: the processor's trap with nothing printed, by which a program says less of what went wrong for leaving `std` out.
-  - Cost: a fix in `Vec` or in `File` comes with a compiler, which holds 1.2 MB of text more for `std`.
+  - Cost: one that [runs out of stack](#errors) is ended by the system with nothing printed, as `std` answers for that. A fix in `Vec` or in `File` comes with a compiler, which holds 1.2 MB of text more for `std`.
 - **`core` depends on nothing, and `std` on `core` alone**, so neither has `dependencies`.
 - **A name of the library has one home**, `core.vec.Vec`, and `std` exports none of `core` again.
   - Refused: `std.vec.Vec` beside it, as in [Rust](https://doc.rust-lang.org/core/), two spellings that a linter then [tells apart](https://rust-lang.github.io/rust-clippy/master/index.html#std_instead_of_core).
@@ -985,7 +987,7 @@ Workspace(                      // workspace.hon, in the folder above the member
 ```
 Package(                        // game/package.hon
     name: "mona.game",
-    dependencies: (sqlite: Workspace, audio: Workspace, json: Path("../../json")),
+    dependencies: (std: Compiler, sqlite: Workspace, audio: Workspace, json: Path("../../json")),
 )
 ```
 

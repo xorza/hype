@@ -26,7 +26,7 @@ impl Program {
     /// `modules` is the text of its `main`, and what other files a case has behind that.
     pub(crate) fn new(group: &str, name: &str, modules: &str) -> Self {
         let text = format!(
-            "//- package.hon\nPackage(name: \"corpus.{name}\")\n\
+            "//- package.hon\nPackage(name: \"corpus.{name}\", dependencies: (std: Compiler))\n\
              //- src/main.hype\n{modules}"
         );
         Self::of_case(group, name, &text)

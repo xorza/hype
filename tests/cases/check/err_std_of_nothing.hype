@@ -1,0 +1,12 @@
+//- workspace.hon
+Workspace(members: (here: ".", core: "core"))
+//- package.hon
+Package(name: "corpus.err_std_of_nothing", dependencies: (std: Compiler))
+//- src/main.hype
+fn main() { }
+//- core/package.hon
+Package(name: "hype.core")
+//- core/src/none.hype
+// It takes the place of the compiler's, which alone its `std` is for.
+@lang(option)
+export enum Option<T> { Some(value: T), None }

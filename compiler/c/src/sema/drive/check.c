@@ -21,6 +21,7 @@
 #include "sema/program/notes.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/asked_std.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/circle.h"
 #include "sema/resolve/conformance.h"
@@ -265,6 +266,7 @@ bool check_declarations(Checked *checked) {
     if (checked->lang.wrong) {
         return false;
     }
+    hold_to_asked_std(program);
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             warn_unread_imports(m);

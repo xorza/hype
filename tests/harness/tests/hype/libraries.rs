@@ -22,6 +22,7 @@ of_both! {
 const MANIFEST: &str = "\
 Package(
     name: \"corpus.app\",
+    dependencies: (std: Compiler),
     has_unsafe: true
 )
 ";

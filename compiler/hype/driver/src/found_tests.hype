@@ -162,7 +162,7 @@ impl FoundTests {
             )
         } else {
             let roots = Roots(known: proofs.move(), started: started.move())
-            let checked = read.move().check(heap, &graph, .Taken, &roots, None, made)? else {
+            let checked = read.move().check(heap, &mut graph, .Taken, &roots, None, made)? else {
                 return Ok(None)
             }
             let declared = declared_tests(heap, &checked, known.move(), kind)? else {
@@ -278,7 +278,7 @@ impl FoundTests {
     }
 
     /// Writes the executable of each package that has something to run. `None` with anything in the way, which is printed.
-    pub fn build{Clock, Fs, Metrics, Out, Terminal, Threads}(
+    pub fn build{Loading, Metrics, Terminal, Threads}(
         self: &mut Self,
         heap: Heap,
         made: &mut Made,
@@ -297,7 +297,9 @@ impl FoundTests {
                     replace(&mut self.stage, .Wrong) is .Read(packages:, known:) {
                 let roots = Roots(known: known.move(), started: started.move())
                 self.stage = .Checked(
-                    (packages.move().check(heap, &self.graph, .Taken, &roots, None, made)? else {
+                    (packages
+                        .move()
+                        .check(heap, &mut self.graph, .Taken, &roots, None, made)? else {
                         return Ok(None)
                     }),
                 )

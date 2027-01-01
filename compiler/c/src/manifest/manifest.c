@@ -489,11 +489,13 @@ static void dependencies(Manifest *m, const Node *value, Standing standing) {
         }
     }
 }
-static void apply_options(Manifest *m, const Dependency *set) {
+static void apply_options(Manifest *m, Standing standing, const Dependency *set) {
     for (; set; set = set->next) {
         Dependency *to = find_dependency(m, set->name);
-        if (library_labelled((Text){.data = set->name, .length = strlen(set->name)}) ==
-            LIBRARY_STD) {
+        // Each member of a workspace asks for `std` by itself.
+        if ((m->uses_std || standing == WORKSPACE) &&
+            library_labelled((Text){.data = set->name, .length = strlen(set->name)}) ==
+                LIBRARY_STD) {
             m->std_options = set->options;
         } else if (to) {
             to->options = set->options;
@@ -732,7 +734,7 @@ static void read_parts(Manifest *m, const Node *value, Standing standing,
         take_shared(m, standing, workspace);
     }
     if (!s->problems.error_count) {
-        apply_options(m, set);
+        apply_options(m, standing, set);
     }
 }
 

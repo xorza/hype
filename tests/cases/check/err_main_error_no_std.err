@@ -1,0 +1,3 @@
+src/main.hype:7:4: error: the error `main` returns is printed by `std`, which no package of the program asks for: `dependencies: (std: Compiler)` in its manifest does
+fn main() -> Result<(), Wrong> { fail .Small }
+   ^^^^

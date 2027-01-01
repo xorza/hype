@@ -12,7 +12,7 @@ use program.closures.{ClosureEffect, or_too_large}
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.DefId
 use program.entry.{Entry, StartError, Test, TestRuns, Tests}
-use program.error.lang_error.{LangError, LangUse}
+use program.error.lang_error.{LangError, LangUse, MainNeeds}
 use program.goal.{or_unmet, self_arg}
 use program.instance.{Instance, InstanceId}
 use program.lang.LangItem
@@ -231,6 +231,21 @@ fn entry_instance(
     if !is_taken || ends is None {
         program.report(.Instance(.EntrySignature(entry:, at:)))?.drop()
     }
+    if entry == .Main && !has_std(program, program.package_of(def))? {
+        let needs = if heap_count != 0 {
+            Some(MainNeeds.Heap)
+        } else if ends is Some(.Fallible(_)) {
+            Some(.Error)
+        } else if signature.asyncness != .Plain {
+            Some(.Runner)
+        } else {
+            None
+        }
+        if needs is Some(needs) {
+            program.report(.Lang(.MainNeedsStd(needs:, at:)))?.drop()
+            return Ok(None)
+        }
+    }
     let error = if ends is Some(.Fallible(error)) {
         main_error(program, error, at)?
         Some(error)
@@ -343,6 +358,19 @@ fn main_result(program: &mut Program, ret: TyId) -> Result<Option<EntryResult>, 
     }
     let error = args_ty(program, args, 1)
     Ok(is_status(program, args_ty(program, args, 0))?.then(|| EntryResult.Fallible(error)))
+}
+
+/// Whether a program of `package` has `std`, or what stands for it: a `core` that takes the place of the compiler's has itself what
+/// it serves of a program.
+fn has_std(program: &Program, package: PackageId) -> Result<bool, OutOfMemory> {
+    let sources = &program.sources
+    if sources.std is None {
+        return Ok(match sources.core {
+            Some(core) => !sources.is_held(core),
+            None => true,
+        })
+    }
+    sources.holds_std(program.heap, package)
 }
 
 /// Holds the type of the error of a `main` to what ends a run with one: it is shown, and

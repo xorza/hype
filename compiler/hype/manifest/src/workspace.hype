@@ -102,7 +102,8 @@ impl Workspace {
             dependencies.push(one.move())?
         }
         each_folder_once(&mut reader, &dependencies)?
-        each_is_named(&mut reader, &set_options, &dependencies)?
+        // Each of its members asks for `std` by itself.
+        each_is_named(&mut reader, &set_options, &dependencies, true)?
         if reader.is_wrong {
             return Ok(None)
         }

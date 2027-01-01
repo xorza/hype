@@ -821,27 +821,6 @@ impl Program {
         }
     }
 
-    /// The instance of the library's function that a call of an intrinsic runs in an executable,
-    /// where the library declares it and a call of the intrinsic reached it.
-    export fn runtime_function(self: &Self, intrinsic: Intrinsic) -> Option<InstanceId> {
-        match self.lang_instance(intrinsic.runtime()?) {
-            Some(runtime) => Some(runtime),
-            None => self.lang_instance(intrinsic.of_core()?),
-        }
-    }
-
-    /// The instance of what an executable's panic calls before it prints, where the library
-    /// declares it.
-    export fn panic_lock(self: &Self) -> Option<InstanceId> {
-        self.lang_instance(.RuntimePanicLock)
-    }
-
-    /// The instance of what an executable calls before its first function, where the library
-    /// declares it.
-    export fn runtime_start(self: &Self) -> Option<InstanceId> {
-        self.lang_instance(.RuntimeStart)
-    }
-
     /// How a program starts a thread, and how it waits for one: the library's functions, and those that
     /// stand in their place in a program for Linux that loads a library.
     export fn threads(
@@ -857,7 +836,7 @@ impl Program {
     }
 
     /// The instance of a function of the library's with no generic parameter.
-    fn lang_instance(self: &Self, item: LangItem) -> Option<InstanceId> {
+    pub fn lang_instance(self: &Self, item: LangItem) -> Option<InstanceId> {
         let def = self.lang.get(item)?
         self.instances.find(&Instance(def:, args: NO_ARGS))
     }

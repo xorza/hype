@@ -215,7 +215,7 @@ fn check{Loading, Metrics, Terminal, Threads}(
         .map(|root| root.move().map(|root| root.move().proof.move()))
         .collect(heap)?
     let known = Roots(known: known.move(), started: Vec.new(heap))
-    let packages = packages.move().check(heap, &graph, .Taken, &known, hir.move(), made)? else {
+    let packages = packages.move().check(heap, &mut graph, .Taken, &known, hir.move(), made)? else {
         return Ok(FAILURE)
     }
     made.keep_roots(&packages.keys, &packages.session.program, &[])?
@@ -364,7 +364,7 @@ fn build_package{Loading, Metrics, Terminal, Threads}(
         }
         // It is checked whatever is known of it, as the order in which its bodies are is that of what is built.
         let known = Roots(known: Vec.new(heap), started: Vec.new(heap))
-        mut packages = packages.move().check(heap, &alone, bodies, &known, None, made)? else {
+        mut packages = packages.move().check(heap, &mut alone, bodies, &known, None, made)? else {
             return Ok(None)
         }
         if packages.is_silent {

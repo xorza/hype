@@ -139,7 +139,7 @@ const Checked *checked_with(Arena *arena, Target target, Function *runtime) {
     Item *item = NEW(arena, Item, 1);
     *item = (Item){.value.function = runtime};
     Checked *checked = NEW(arena, Checked, 1);
-    *checked = (Checked){.program = program, .entry = runtime};
+    *checked = (Checked){.program = program, .entry = runtime, .entry_holds_std = true};
     checked->lang.items[LI_RUNTIME_FAULT] = item;
     checked->lang.items[LI_RUNTIME_THREAD] = checked->lang.items[LI_RUNTIME_FREE] = item;
     return checked;

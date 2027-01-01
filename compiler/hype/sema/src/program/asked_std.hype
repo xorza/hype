@@ -1,0 +1,132 @@
+//! That a package has `std` by its manifest, and what has it without.
+
+use program.Program
+use program.def.DefId
+use program.error.SemaError
+use program.module.Module
+use source.location.Location
+use syntax.ast.Ast
+use syntax.node.NodeId
+use syntax.token.TokenId
+use syntax.tokens.token_text
+use value.symbol.Symbol
+
+/// Reports the first `use` of `std` in each file whose package does not ask for it, and each package that asks where there is
+/// none. What tests and benches alone read needs no asking, as no program that the package is in has it.
+pub fn hold_to_asked_std(program: &mut Program) -> Result<(), OutOfMemory> {
+    mut errors = Vec<SemaError>.new(program.heap)
+    for package in program.sources.packages.ids() {
+        if program.sources.library_of(package) is Some(_) || program.is_taken(package) {
+            continue
+        }
+        let manifest = program.sources.packages[package].manifest() catch _ { continue }
+        if manifest.std_at() is Some(at) {
+            if program.sources.std is None {
+                let at = Location(file: program.sources.packages[package].manifest_file, span: at)
+                errors.push(.Package(.StdOfNothing(at)))?
+            }
+            continue
+        }
+        for (value: module, ..) in &program.sources.packages[package].modules {
+            if unasked(program, &program.sources.modules[*module])? is Some(token) {
+                let at = program.token_location(program.sources.modules[*module].file(), token)
+                errors.push(.Package(.StdUnasked(at)))?
+            }
+        }
+    }
+    for error in errors.move() {
+        program.report(error)?.drop()
+    }
+    Ok(())
+}
+
+/// A name that a `use` brings in from `std`, at `token`.
+struct Brought { name: Symbol, token: TokenId, of_trait: Option<DefId> }
+
+impl Brought {
+    /// Whether `name` reads it, which stands by itself or is a member of something. A trait is what lets its methods be called, so
+    /// one of their names reads it, whoever's method it is.
+    fn is_read_by(self: &Self, program: &Program, name: Symbol, is_member: bool) -> bool {
+        if !is_member {
+            return self.name == name
+        }
+        let of = self.of_trait else { return false }
+        program.members.items_of(of).iter().any(|item| program.defs[*item].name == name)
+    }
+}
+
+/// The first name that the file of `module` brings in from `std` and reads outside its tests, its benches and what is there for
+/// those alone.
+fn unasked(program: &Program, module: &Module) -> Result<Option<TokenId>, OutOfMemory> {
+    mut brought = Vec<Brought>.new(program.heap)
+    for (key: name, value: import) in &module.imports {
+        let of = match import.target {
+            Ok(.Module(module)) => program.sources.modules[module].package,
+            Ok(.Def(def)) => program.package_of(def),
+            Err(_) => continue,
+        }
+        if program.sources.std == Some(of) {
+            let of_trait = match import.target {
+                Ok(.Def(def)) if program.defs[def].kind == .Trait => Some(def),
+                _ => None,
+            }
+            brought.push(Brought(name: *name, token: import.name, of_trait:))?
+        }
+    }
+    if brought.is_empty() {
+        return Ok(None)
+    }
+    let ast = program.sources.ast(module.file())
+    let text = program.sources.files()[module.file()].text()
+    mut first: Option<TokenId> = None
+    mut left = Vec.from(program.heap, [ast.root()])?
+    while left.pop() is Some(node) {
+        match ast.node(node) {
+            .Use(..) | .Test(..) => continue,
+            .Name | .Field(..) => {
+                let token = match ast.node(node) {
+                    .Field(name:, ..) => name,
+                    _ => ast.first_token(node),
+                }
+                let is_member = ast.node(node) is .Field(..)
+                let name = program.symbols.find(token_text(ast.tokens(), text, token))
+                for one in &brought {
+                    let is_before = match first {
+                        Some(before) => one.token.index() < before.index(),
+                        None => true,
+                    }
+                    if is_before && name is Some(name) && one.is_read_by(program, name, is_member) {
+                        first = Some(one.token)
+                    }
+                }
+            },
+            _ => { },
+        }
+        let start = left.len()
+        ast.children(node, &mut left)?
+        let is_for_tests = left[start..].iter().any(|child| match ast.node(*child) {
+            .When(condition) => asks_for_tests(ast, text, condition),
+            _ => false,
+        })
+        if is_for_tests {
+            left.truncate(start)
+        }
+    }
+    Ok(first)
+}
+
+/// Whether the condition `node` holds in no build but one of tests or of benches, as it is written.
+fn asks_for_tests(ast: &Ast, text: &Str, node: NodeId) -> bool {
+    match ast.node(node) {
+        .Name => {
+            let name = token_text(ast.tokens(), text, ast.first_token(node))
+            name == "test" || name == "bench"
+        },
+        .Paren(inner) => asks_for_tests(ast, text, inner),
+        .Binary(op: .And, lhs:, rhs:) =>
+            asks_for_tests(ast, text, lhs) || asks_for_tests(ast, text, rhs),
+        .Binary(op: .Or, lhs:, rhs:) =>
+            asks_for_tests(ast, text, lhs) && asks_for_tests(ast, text, rhs),
+        _ => false,
+    }
+}

@@ -68,6 +68,9 @@ typedef struct {
     Package *packages, *first;
     // `core`, and `std` where the program has one.
     Package *library[LIBRARY_COUNT];
+    // Whether `std` is read whatever the packages say, and whether, where it is not, something is
+    // wrong by a name that it may have.
+    bool reads_std, seeks_std;
     struct Taken *taken;
     size_t package_count;
     Buffer diagnostics;

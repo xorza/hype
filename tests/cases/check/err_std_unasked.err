@@ -1,0 +1,15 @@
+src/by_method.hype:1:20: error: `Logged` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
+use std.log.logged.Logged
+                   ^^^^^^
+src/by_method.hype:2:20: warning: nothing in this file reads `Fields`
+use std.log.logged.Fields
+                   ^^^^^^
+src/condition.hype:3:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
+use std.out.Out
+            ^^^
+src/main.hype:3:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
+use std.out.Out
+            ^^^
+plain/src/lib.hype:1:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
+use std.out.Out
+            ^^^

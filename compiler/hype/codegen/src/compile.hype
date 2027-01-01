@@ -17,6 +17,7 @@ use machine.Machine
 use names.Item
 use sema.program.Program
 use sema.program.instance.InstanceId
+use sema.program.runtime.Runtime
 use std.threads.Threads
 use symbols.Symbols
 use target.platform.Os
@@ -65,6 +66,7 @@ fn object_of<M: Machine + Send>{Threads}(
     let registers = M.registers(heap, system)?
     let job = Job(
         program:,
+        runtime: Runtime.of(program, entry)?,
         entry:,
         system:,
         calls_library: functions.calls_library,

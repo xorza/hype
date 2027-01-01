@@ -5,6 +5,7 @@
 #include "elf.h"
 #include "imports.h"
 #include "macho.h"
+#include "manifest/manifest.h"
 #include "pe.h"
 #include "reach.h"
 #include "sema/program/checked.h"
@@ -49,7 +50,10 @@ Offsets relocation_offsets(Buffer *image, const Relocation *first, size_t data) 
 
 const Function *language_function(const Checked *checked, Lang item) {
     const Item *decl = checked->lang.items[item];
-    return decl ? decl->value.function : NULL;
+    // It may have been read for the tests of a package alone.
+    const bool held =
+        decl && (checked->entry_holds_std || decl->module->scope->package->library != LIBRARY_STD);
+    return held ? decl->value.function : NULL;
 }
 size_t *unplaced(Arena *arena, size_t count) {
     size_t *places = NEW(arena, size_t, count);

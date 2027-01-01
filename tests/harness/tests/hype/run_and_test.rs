@@ -111,7 +111,7 @@ fn tests_of(folder: &Path, args: &[&str]) -> Run {
 const MISTOLD: &str = r#"//- package.hon
 Package(
     name: "mona.mistold",
-    dependencies: (serial: Path("{repo}/library/serial")),
+    dependencies: (std: Compiler, serial: Path("{repo}/library/serial")),
 )
 //- src/main.hype
 use core.alloc.Alloc
@@ -612,7 +612,7 @@ export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
                 "package.hon",
                 with_root(
                     "Package(name: \"mona.app\", \
-                     dependencies: (lib: Path(\"lib\")))",
+                     dependencies: (std: Compiler, lib: Path(\"lib\")))",
                 )
                 .as_bytes(),
             ),
@@ -789,6 +789,7 @@ fn a_program_is_built_and_run() {
     const PROGRAM: &str = r#"//- package.hon
 Package(
     name: "corpus.program",
+    dependencies: (std: Compiler),
     executable: "greet",
     has_unsafe: true
 )
