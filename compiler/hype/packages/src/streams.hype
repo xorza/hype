@@ -1,5 +1,6 @@
 //! What the compiler prints.
 
+use core.build.test
 use core.cmp.min
 use core.io_error.IoError
 use core.sync.Mutex

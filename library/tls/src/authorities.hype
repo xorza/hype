@@ -2,6 +2,7 @@
 
 use certificate_error.CertificateError
 use core.alloc.Alloc
+use core.build.test
 use msgs.base.{NonEmpty, PayloadU16, PayloadU24}
 use msgs.deframer.buffers.MAX_HANDSHAKE_SIZE
 use pki_types.pem.{Error, SliceIter}

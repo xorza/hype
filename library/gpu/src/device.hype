@@ -1,6 +1,7 @@
 //! A device of the machine, and what all that is made of it shares.
 
 use checks.{Checks, OWN_FIXED, Room, record_size}
+use core.build.test
 use core.marker.{Send, Sync}
 use core.mem
 use core.sync.{Atomic, Mutex}

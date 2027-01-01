@@ -1,6 +1,7 @@
 //! Values found by a key.
 
 use alloc.Alloc
+use build.test
 use cmp.max
 use hash.{HashKey, Hasher}
 use intrinsics.random_word

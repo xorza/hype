@@ -1,8 +1,9 @@
 //! Runs a function in the form, so that a test asks what a function does and not how it is written.
 
-@when(test) module
+@when(build.test) module
 
 use collections.id.Run
+use core.build
 use function.{ENTRY, Function}
 use inst.{Address, Callee, Inst, Test, ValueId}
 use sema.value.bin_op.bit

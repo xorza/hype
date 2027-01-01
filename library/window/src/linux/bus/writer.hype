@@ -2,6 +2,7 @@
 
 @when(target.os == .Linux) module
 
+use core.build.test
 use core.target
 
 /// Each value is written after as many zeros as bring it to a multiple of its size, so this starts at a multiple of 8 of a message.

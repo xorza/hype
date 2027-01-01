@@ -1,6 +1,7 @@
 //! `hype.serial` over the files that every reader of `.hon` is held to.
 @when(test) module
 
+use core.build.test
 use core.number.Parse
 use core.ordered_map.OrderedMap
 use core.path

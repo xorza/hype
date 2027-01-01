@@ -1,6 +1,7 @@
 //! What is read to its end.
 
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.{max, min}
 use core.io_error.IoError
 

@@ -2,6 +2,7 @@
 //! that held on the way there.
 
 use collections.id.Id
+use core.build.test
 use core.cmp.{max, min}
 use function.{Function, Origin}
 use inst.{Address, Cond, Inst, Op, Test, ValueId}

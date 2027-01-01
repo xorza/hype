@@ -1,5 +1,6 @@
 //! What a device has to have, and has switched on.
 
+use core.build.test
 use core.mem.size_of
 use platform.vulkan.{
     InstanceCommands, VkPhysicalDevice, VkPhysicalDeviceAccelerationStructureFeaturesKHR,

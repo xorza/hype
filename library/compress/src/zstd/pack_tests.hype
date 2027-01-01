@@ -2,6 +2,7 @@
 @when(test) module
 
 use bit_writer.BitWriter
+use core.build.test
 use effort.Effort
 use packed.{fed, taken}
 use samples.{grain_of, log_of, noise_of}

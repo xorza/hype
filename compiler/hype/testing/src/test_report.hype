@@ -2,6 +2,7 @@
 //! fails what it wrote.
 
 use case_search.{SMALLER_S, Stop}
+use core.build.test
 use core.io_error.IoError
 use core.mem.replace
 use outcome.{Outcome, Tail, outcome}

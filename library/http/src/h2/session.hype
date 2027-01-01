@@ -3,6 +3,7 @@
 
 use answer_head.AnswerHead
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.{max, min}
 use core.mem.replace
 use error.HttpError

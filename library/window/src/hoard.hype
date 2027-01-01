@@ -3,6 +3,7 @@
 @when(test) module
 
 use core.alloc.Alloc
+use core.build.test
 use core.mem.{align_of, size_of}
 use std.usage.Usage
 

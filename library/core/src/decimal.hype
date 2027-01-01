@@ -2,6 +2,7 @@
 //! whole numbers of any size.
 
 use big.Big
+use build.test
 use cmp.min
 use number.ParseError
 use scaled.{POWER_MIN, Scale, log2_pow10}

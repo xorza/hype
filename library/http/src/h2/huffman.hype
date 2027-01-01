@@ -1,6 +1,7 @@
 //! The code by which HPACK writes a text in fewer bits, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541#appendix-B).
 
 use core.alloc.Alloc
+use core.build.test
 use std.hex
 
 /// How many bits stand for each byte, and for the end, which no text has.

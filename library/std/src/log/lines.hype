@@ -1,5 +1,6 @@
 //! Records as lines, one after another.
 
+use core.build.test
 use core.io_error.IoError
 use core.sync.Mutex
 use core.text_buffer.show_whole

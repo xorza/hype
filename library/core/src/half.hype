@@ -2,6 +2,7 @@
 //! the next, up to 65,504, and whole numbers alone from 1,024 on. It is to store numbers in, of which a program
 //! computes in `f32`: a sum of ones in `f16` ends at 2,048.
 
+use build.test
 use cmp.max
 use float.{f32_bits, f32_of, f64_bits, f64_of}
 

@@ -2,6 +2,7 @@
 
 use check.closure.declare_closure
 use check.kept.codec.{BodyReader, BodyWriter, Kept, Met}
+use core.build.test
 use core.mem.replace
 use drive.{check, check_more, check_proven}
 use mir.Mir

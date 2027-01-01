@@ -4,6 +4,7 @@
 use base64
 use core.alloc.Alloc
 use core.arena.Arena
+use core.build.test
 use core.failing_alloc.FailingAlloc
 use core.sync.Atomic
 use hex

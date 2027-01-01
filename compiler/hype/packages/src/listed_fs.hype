@@ -1,5 +1,6 @@
 //! Files that are held in memory.
 
+use core.build.test
 use core.io_error.IoError
 use core.path.{is_inside, join, name, parent}
 use core.sync.Mutex

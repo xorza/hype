@@ -1,6 +1,7 @@
 //! What a line of a log says of its own length.
 @when(test) module
 
+use core.build.test
 use json.json_form.LineFields
 use packed
 use std.log.logged.{Fields, LogValue}

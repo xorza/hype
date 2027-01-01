@@ -4,6 +4,7 @@
 
 use actions.rewrite.Rewrite
 use actions_tests.Asked
+use core.build.test
 use edit.Piece
 use program_of_tests.{MAIN, TestProgram}
 use source.location.Location

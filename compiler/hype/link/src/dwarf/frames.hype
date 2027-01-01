@@ -2,6 +2,7 @@
 //! entry, and each states what it does from there on.
 
 use collections.id.items_of
+use core.build.test
 use error.LinkError
 use file.File
 use fixture.add

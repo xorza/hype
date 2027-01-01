@@ -1,5 +1,6 @@
 //! Holds a formatted text to say what the one it was made of does.
 
+use core.build.test
 use derived.{derived, path_text}
 use gap.Gap
 use source.hidden_char.Untrusted

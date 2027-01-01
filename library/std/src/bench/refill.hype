@@ -3,6 +3,7 @@
 @when(bench) module
 
 use bench.{Bench, hidden}
+use core.build.bench
 
 fn refill<T: Copy>(heap: Heap, bench: Bench, count: usize, value: T) -> Result<(), OutOfMemory> {
     let count = hidden(count)

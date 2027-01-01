@@ -1,5 +1,6 @@
 //! The table of the addresses that the loader fills in.
 
+use core.build.test
 use file.{File, next_multiple}
 use macho.commands.{BASE, Loaded, PAGE_SIZE, Part, Segment, put_c_name}
 use macho.libraries.Libraries

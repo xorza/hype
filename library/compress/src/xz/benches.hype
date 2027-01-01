@@ -1,6 +1,7 @@
 //! How long a megabyte takes, of what Python packed.
 @when(bench) module
 
+use core.build.bench
 use std.bench.Bench
 use xz
 use xz.test_data.WHOLE

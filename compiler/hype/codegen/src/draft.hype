@@ -3,6 +3,7 @@
 @when(test) module
 
 use collections.id.Id
+use core.build.test
 use ir.function.{BlockId, End, Function, Origin}
 use ir.inst.{Class, Cond, Inst, Op, Test, ValueId}
 use machine.Machine

@@ -3,6 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/record_layer.rs
 
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.min
 use enums.{ContentType, ProtocolVersion}
 use error.Error

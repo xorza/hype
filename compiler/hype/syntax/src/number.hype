@@ -1,5 +1,6 @@
 //! Number literals.
 
+use core.build.test
 use error.{SyntaxError, SyntaxErrorKind}
 use number_type.NumberType
 use scan

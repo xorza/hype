@@ -4,6 +4,7 @@ use check.Checker
 use check.definition.{check_definitions, definition}
 use check.started.tell_called
 use check.uniformity.hold_uniform
+use core.build.test
 use core.mem.replace
 use drive.entry.entries
 use drive.frame.{lay_out_frames, leave_out_frames}

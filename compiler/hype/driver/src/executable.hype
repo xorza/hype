@@ -3,6 +3,7 @@
 use built_program.{BuiltFiles, BuiltProgram}
 use codegen.compile.compile
 use codegen.error.CodegenError
+use core.build.test
 use core.io_error.IoError
 use core.mem.replace
 use core.path

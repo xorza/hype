@@ -1,6 +1,7 @@
 //! Made by `scripts/xz.py`: what other programs packed.
 @when(test || bench) module
 
+use core.build.{bench, test}
 use packed.Packed
 
 pub comptime WHOLE: &[Packed] = &[

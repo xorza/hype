@@ -5,6 +5,7 @@
 
 use bits.rotate_left_32
 use byteorder.{le_put_u32, le_u32}
+use core.build.test
 use core.cmp.min
 use core.mem.Secret
 use core.simd.Simd

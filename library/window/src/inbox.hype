@@ -1,5 +1,6 @@
 //! What a program is still to be told of its windows and of what a person does to them, in the order it is told.
 
+use core.build.test
 use event.Event
 use event_queue.EventQueue
 use fingers.Fingers

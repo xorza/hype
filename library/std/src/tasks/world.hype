@@ -3,6 +3,7 @@
 use channel.Channel
 use clock.{Clock, Duration, Instant}
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.min
 use core.ordered_map.OrderedMap
 use core.ptr.dangling

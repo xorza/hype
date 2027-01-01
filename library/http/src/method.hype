@@ -1,5 +1,6 @@
 //! What a request asks for.
 
+use core.build.test
 use core.number.Parse
 use error.Malformed
 use std.date.Date

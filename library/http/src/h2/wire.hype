@@ -6,6 +6,7 @@
 
 @when(test) module
 
+use core.build.test
 use core.number.Parse
 use h2.frame.{
     ACK, END_HEADERS, END_STREAM, FrameHeader, HEADER_LENGTH, Kind, PADDED, PREFACE, PRIORITY,

@@ -3,6 +3,7 @@
 @when(test) module
 
 use client.Client
+use core.build.test
 use core.marker.{Send, Sync}
 use core.sync.Mutex
 use error.HttpError

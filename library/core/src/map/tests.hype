@@ -3,6 +3,7 @@
 @when(test) module
 
 use alloc.Alloc
+use build.test
 use iter.DoubleEndedIterator
 use ordered_map.OrderedMap
 use sync.Atomic

@@ -1,5 +1,6 @@
 //! Which entries of the cache leave where they take more than its limit.
 
+use core.build.test
 use std.time.Time
 
 /// A file that the compiler made, and when it was used last.

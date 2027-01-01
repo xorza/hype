@@ -9,6 +9,7 @@ use common_state.HandshakeKind
 use conn.Connection
 use core.alloc.Alloc
 use core.arena.Arena
+use core.build.test
 use core.cmp.min
 use core.failing_alloc.FailingAlloc
 use enums.{ContentType, ProtocolVersion}

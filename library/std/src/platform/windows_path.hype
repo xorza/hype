@@ -1,5 +1,6 @@
 //! A path of Windows, in units of UTF-16. It asks nothing of the system, so its tests run on any.
 
+use core.build.test
 use platform.utf16.{BACKSLASH, Units}
 
 comptime COLON = 0x3a_u16

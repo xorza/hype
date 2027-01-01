@@ -3,6 +3,7 @@
 //! end all that is known, so a read may be done once for several.
 
 use collections.id.Id
+use core.build.test
 use core.cmp.min
 use function.{Function, Slot}
 use inst.{Access, Address, Inst, Op, Scaled, ValueId, is_fill}

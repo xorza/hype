@@ -1,6 +1,7 @@
 //! What the loader reads of an executable that calls functions of libraries: the loader's own path, the
 //! libraries, the name of each function, and where to write its address.
 
+use core.build.test
 use elf.section.{
     GLOBAL_FUNCTION, Part, SHF_ALLOC, SHF_WRITE, SHT_STRTAB, SYMBOL_LEN, Section, add_name,
 }

@@ -2,6 +2,7 @@
 //! so the code is the same with it as without.
 
 use collections.id.Id
+use core.build.test
 use core.cmp.{max, min}
 use function.{Origin, Slot}
 use inst.ValueId

@@ -1,6 +1,7 @@
 //! The headers of HTTP/2 as they are sent, by [RFC 7541](https://www.rfc-editor.org/rfc/rfc7541).
 
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.min
 use h2.huffman
 use h2.table.{TABLE_MAX, Table}

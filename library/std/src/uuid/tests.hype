@@ -2,6 +2,7 @@
 
 use clock.Clock
 use clock.set_clock.SetClock
+use core.build.test
 use core.number.Parse
 use random.Random
 use text_error.TextError

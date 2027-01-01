@@ -2,6 +2,7 @@
 @when(test) module
 
 use core.arena.Arena
+use core.build.test
 use image.{Image, Samples}
 use jpeg
 use png

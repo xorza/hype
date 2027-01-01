@@ -6,6 +6,7 @@ use answer_head.AnswerHead
 use client.{Answer, Client, Exchange}
 use compress.deflate.Format
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.min
 use core.failing_alloc.FailingAlloc
 use core.marker.Send

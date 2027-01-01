@@ -4,6 +4,7 @@ use borrowck.constraints.Outlives
 use borrowck.regions.{CONSTANT, Region, RegionId}
 use collections.bit_set.BitSet
 use collections.groups.Groups
+use core.build.test
 
 /// The constraints of a body: the regions that outlive each.
 local struct Sources { longs: Groups<RegionId> }

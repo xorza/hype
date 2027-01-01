@@ -3,6 +3,7 @@
 
 @when(test) module
 
+use core.build.test
 use destination
 use executable
 use host.host

@@ -6,6 +6,7 @@ use aarch64.reg.{FP, LR, SP, X0, X1, X16, X17, X19, X2, X9, ZR}
 use any_reg.AnyReg
 use checks.{Checks, Site}
 use collections.id.Id
+use core.build.test
 use ir.function.{Function, Origin}
 use ir.inst
 use ir.inst.{Class, EvenTiming, Op, SwapWidth, TurnWidth, ValueId}

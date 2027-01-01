@@ -3,6 +3,7 @@
 @when(test) module
 
 use colors.colors
+use core.build.test
 use hints.hints
 use hover.hover
 use names.{definitions, type_definitions, uses_in_file}

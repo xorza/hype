@@ -3,6 +3,7 @@
 use authorities.{AddError, Authorities, BAD_PEM, anchor_of, certificates_of}
 use certificate_error.CertificateError
 use core.alloc.Alloc
+use core.build.test
 use core.io_error.IoError
 use msgs.base.PayloadU24
 use native_certs.{CERTIFICATE_DIRS, CERTIFICATE_FILE_NAMES, load_native_certs}

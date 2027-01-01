@@ -2,6 +2,7 @@
 @when(test) module
 
 use color.Color
+use core.build.test
 use image.Image
 use image_error.{ImageError, Unsupported}
 use jpeg.{read, write}

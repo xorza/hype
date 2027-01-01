@@ -2,6 +2,7 @@
 //! so that what is found last takes a few tests and not as many as there are.
 
 use collections.id.{Id, NO_RUN, Run}
+use core.build
 use core.iter.IntoIterator
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Inst, Op, Test, ValueId}
@@ -430,7 +431,7 @@ fn link(function: &Function, id: BlockId) -> Option<Link> {
 }
 
 /// Holds the chain of the test below to what each number leads to.
-@when(test)
+@when(build.test)
 fn hold_chain(heap: Heap, function: &Function) -> Result<(), OutOfMemory> {
     for (word:, nth:) in &[
         (word: 9_u64, nth: 8_u64),

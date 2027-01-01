@@ -1,6 +1,7 @@
 //! A number made one of another type, or tested to be one.
 
 use build.{Building, Read, float}
+use core.build.test
 use core.float.{f32_bits, f64_bits, f64_of}
 use inst.{Class, Cond, Test, ValueId}
 use sema.value.conversion.{Conversion, ConvertTy}

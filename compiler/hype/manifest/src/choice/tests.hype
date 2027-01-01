@@ -9,6 +9,7 @@ use choice.conflict.{Conflict, NODES_MAX}
 use choice.roots.Roots
 use choice.settled.{Settled, Taken}
 use collections.interner.StrInterner
+use core.build.test
 use core.number.Parse
 use dependency.Dependency
 use error.ManifestError

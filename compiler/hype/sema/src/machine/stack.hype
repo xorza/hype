@@ -1,6 +1,7 @@
 //! The locals of the calls that run.
 
 use collections.id.Run
+use core.build.test
 use machine.allocation.{Buffer, Slot, SlotId}
 use program.limits.STACK_BYTES_MAX
 use value.layout.Layout

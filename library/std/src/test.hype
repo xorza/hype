@@ -1,6 +1,7 @@
 //! What an executable of a package's tests or of its benches runs: the one its argument names. That of
 //! benches prints their names where it has none.
 
+use core.build.bench
 use core.text_buffer.show_buffered
 use intrinsics.out_of_memory
 use platform.{program, terminal}

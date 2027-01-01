@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use sema.drive.check
 use sema.program.Program
 use sema.program.package.PackagePlace

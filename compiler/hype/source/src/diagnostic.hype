@@ -1,6 +1,7 @@
 //! What is wrong with a text, as a reader sees it.
 
 use collections.table.Table
+use core.build.test
 use core.cmp.{Ordering, max, min}
 use core.iter.DoubleEndedIterator
 use hidden_char.{CODE_DIGITS, HiddenChar, Untrusted}

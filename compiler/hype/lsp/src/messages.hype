@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use serial.json
 
 /// The first message of an editor, of which `abilities` are the members.

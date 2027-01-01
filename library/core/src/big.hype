@@ -1,5 +1,7 @@
 //! A whole number of any size its words hold.
 
+use build.test
+
 /// A whole number below `2^(32 * N)`, its lowest word first. A result that is not below it is a
 /// panic.
 pub struct Big<N: usize> { words: Array<u32, N>, len: usize }

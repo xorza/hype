@@ -4,6 +4,7 @@
 
 use clock.Duration
 use core.alloc.Alloc
+use core.build.test
 use core.failing_alloc.FailingAlloc
 use core.marker.Sync
 use core.mem.replace

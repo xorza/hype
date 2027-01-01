@@ -1,6 +1,7 @@
 //! What is found of a test that fails in one of its cases: which it is, and the least that fails as it does.
 
 use case_search.{CaseSearch, Numbers, Tried}
+use core.build.test
 use core.cmp.{max, min}
 use core.io_error.IoError
 use core.number.Parse

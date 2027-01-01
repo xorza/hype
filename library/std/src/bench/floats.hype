@@ -3,6 +3,7 @@
 @when(bench) module
 
 use bench.Bench
+use core.build.bench
 
 comptime COUNT = 1000_u32
 

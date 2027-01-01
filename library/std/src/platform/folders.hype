@@ -1,5 +1,6 @@
 //! The folders of the system, asked one way whichever it is.
 
+use core.build.test
 use core.io_error.IoError
 use core.ops.Destroy
 use core.target

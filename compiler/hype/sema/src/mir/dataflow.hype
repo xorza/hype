@@ -1,6 +1,7 @@
 use collections.bit_set.BitSet
 use collections.id.Run
 use collections.sparse_map.SparseMap
+use core.build.test
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Place, Point, RESULT, Statement}
 use mir.entry_states.EntryStates
 use mir.lowered.Lowered

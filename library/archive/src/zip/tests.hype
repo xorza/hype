@@ -3,6 +3,7 @@
 
 use archive_error.ArchiveError
 use compress.adler32.Adler32
+use core.build.test
 use entry.Entry
 use std.time.Time
 use suite.{change, show}

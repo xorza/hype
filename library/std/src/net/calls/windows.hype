@@ -2,6 +2,7 @@
 
 @when(target.os == .Windows) module
 
+use core.build.test
 use core.target
 use net.{Net, readiness, socket}
 use net.address.Address

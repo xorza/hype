@@ -260,7 +260,7 @@ def turned(data, text):
 
 def main():
     print("//! Made by `scripts/zstd.py`: what other programs packed.")
-    print("@when(test) module\n\nuse packed.Packed\n")
+    print("@when(test) module\n\nuse core.build.test\nuse packed.Packed\n")
     whole({name: (data, zstd.decompress(data)) for name, data in WHOLE.items()})
     print("/// By the name of a short one, the bits that say nothing of the text: each may be another one.")
     print("pub comptime TURNED: &[(name: &Str, bits: &[usize])] = &[")

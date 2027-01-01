@@ -5,6 +5,7 @@ Package(
 //- src/main.hype
 // What is no bench: one in another item, one with a marker, and one of a name that is taken. The body of
 // one is checked as any is.
+use core.build.{bench, test}
 use std.bench.Bench
 use text.word
 
@@ -53,5 +54,7 @@ fn neither() -> u8 { 1 }
 fn names_neither() -> u8 { neither() + word() }
 //- src/text.hype
 @when(bench) module
+
+use core.build.bench
 
 pub fn word() -> u8 { 1 }

@@ -1,6 +1,7 @@
 //! What each reader makes of a text or of bytes that somebody broke.
 @when(test) module
 
+use core.build.test
 use core.cmp.min
 use decode.Decode
 use encode.Encode

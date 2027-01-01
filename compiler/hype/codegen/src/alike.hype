@@ -2,6 +2,7 @@
 
 use code.Link
 use collections.id.Id
+use core.build.test
 use core.hash.Hasher
 use link.frame.SavedReg
 use names.{Item, LineKey, Named, Names}

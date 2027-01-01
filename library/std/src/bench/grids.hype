@@ -4,6 +4,7 @@
 @when(bench) module
 
 use bench.{Bench, hidden}
+use core.build.bench
 use grid.Grid
 use grid.view.GridView
 

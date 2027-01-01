@@ -1,6 +1,7 @@
 //! Threads that run what does not wait for its tasks: a read of a file, or a long computation. They are
 //! counted apart from the processors, as they mostly wait for the system.
 
+use core.build.test
 use core.marker.Sync
 use core.mem.{align_of, replace, size_of}
 use core.ptr.dangling

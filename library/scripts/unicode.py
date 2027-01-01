@@ -202,6 +202,7 @@ def unicode(version, cases):
         f"//! Written by `library/scripts/unicode.py` from the Unicode Character Database {version},",
         "//! never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
         "",
+        "use build.test",
         "use letter_case.{CaseRun, Several}",
         "",
         "/// The version of Unicode by which `core` tells white space and upper and lower case.",

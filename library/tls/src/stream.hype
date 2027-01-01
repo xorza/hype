@@ -5,6 +5,7 @@ use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.min
 use core.mem.replace
 use core.sync.Mutex

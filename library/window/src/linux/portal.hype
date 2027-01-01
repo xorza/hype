@@ -2,6 +2,7 @@
 
 @when(target.os == .Linux) module
 
+use core.build.test
 use core.target
 use event_queue.EventQueue
 use file_dialog.{FileDialog, FileFilter}

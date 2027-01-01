@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use drive.{check, check_into}
 use program.Program
 use program.diagnostics.diagnostics

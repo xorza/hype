@@ -3,6 +3,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/handy.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/limited_cache.rs
 
+use core.build.test
 use core.deque.Deque
 use core.mem.replace
 use core.sync.Mutex

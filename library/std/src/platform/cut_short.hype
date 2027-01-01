@@ -3,6 +3,7 @@
 
 @when(test && target.os != .Windows) module
 
+use core.build.test
 use core.io_error.IoError
 use core.target
 use intrinsics.start_thread

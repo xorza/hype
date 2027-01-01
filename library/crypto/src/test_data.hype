@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use hash.{Hash, SIZE_MAX}
 use hmac.Hmac
 use std.hex.{of, read}

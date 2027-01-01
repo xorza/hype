@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use terminal.event.{Event, Key, Modifiers}
 use terminal.screen.sequences.{PASTED_MAX, Sequences}
 

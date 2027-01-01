@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use random.Random
 use tasks.idle.{Idle, Standing, Wake, counted}
 

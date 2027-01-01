@@ -1,3 +1,4 @@
+use core.build.test
 use core.cmp.min
 use error.LinkError
 use file.{File, next_multiple}

@@ -4,6 +4,7 @@
 //! the frame pointer.
 
 use collections.id.{Run, items_of}
+use core.build.test
 use core.cmp.max
 use core.iter.DoubleEndedIterator
 use file.{File, next_multiple}

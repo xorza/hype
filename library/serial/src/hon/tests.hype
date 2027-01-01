@@ -1,6 +1,7 @@
 //! What a value is in `.hon`, and what is read as one.
 @when(test) module
 
+use core.build.test
 use core.ordered_map.OrderedMap
 use decode.Decode
 use encode.Encode

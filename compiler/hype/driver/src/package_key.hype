@@ -1,5 +1,6 @@
 //! What a package is named by in the cache: a hash of all that a check of it reads.
 
+use core.build.test
 use core.cmp.min
 use core.path.join
 use link.identity.ID_LEN

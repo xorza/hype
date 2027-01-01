@@ -2,6 +2,7 @@
 //!
 //! webpki 7d4f8d83cc13d3f4169ef774aebb6319a376e000: src/subject_name/ip_address.rs
 
+use core.build.test
 use core.number.Parse
 use std.net.address.Ip
 use webpki.error.Error

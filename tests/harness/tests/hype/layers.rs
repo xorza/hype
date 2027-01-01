@@ -97,17 +97,25 @@ fn names(code: &str) -> HashSet<&str> {
     names
 }
 
+/// What stands before a module or an item that is there for the tests alone.
+const FOR_TESTS: [&str; 2] = ["@when(test)", "@when(build.test)"];
+
 /// Each use of a later module that the code of `modules` has, by the paths of both. What the tests at the
 /// end of a module name is not looked at: they stand after the whole package.
 fn uses_up(modules: &[Module<'_>]) -> BTreeSet<(String, String)> {
     let paths: HashSet<&str> = modules.iter().map(|it| it.path).collect();
     let mut found = BTreeSet::new();
     for Module { path, code } in modules {
-        if code.contains("@when(test) module\n") {
+        if FOR_TESTS
+            .iter()
+            .any(|it| code.contains(&format!("{it} module\n")))
+        {
             continue;
         }
-        let ends = ["\ntest \"", "\n@when(test)\n", "\n@cases("];
-        let end = ends.iter().filter_map(|it| code.find(it)).min();
+        let ends = FOR_TESTS.map(|it| format!("\n{it}\n"));
+        let ends = ends.iter().map(String::as_str);
+        let ends = ends.chain(["\ntest \"", "\n@cases("]);
+        let end = ends.filter_map(|it| code.find(it)).min();
         let (used, rest) = uses(&code[..end.unwrap_or(code.len())]);
         let names = names(&rest);
         for used in used {

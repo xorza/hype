@@ -1,5 +1,6 @@
 //! What a file declares, and what is inside what.
 
+use core.build.test
 use one_line.in_one_line
 use source.span.Span
 use syntax.ast.Ast

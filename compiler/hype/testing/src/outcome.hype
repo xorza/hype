@@ -1,5 +1,6 @@
 //! How a run of a test ended, and the ends of what it wrote.
 
+use core.build.test
 use std.lossy
 use std.process.Ended
 

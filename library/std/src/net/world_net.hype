@@ -4,6 +4,7 @@ use bench.allocation_count
 use channel.Channel
 use clock.{Clock, Duration}
 use core.alloc.Alloc
+use core.build.test
 use core.marker.Sync
 use core.sync.Atomic
 use net.{Accepted, Bound, Net, Received}

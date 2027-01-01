@@ -1,6 +1,7 @@
 //! What `hype.serial` writes in the syntax of the language, held to the parser: this package alone names both.
 @when(test) module
 
+use core.build.test
 use core.ordered_map.OrderedMap
 use serial.encode.Encode
 use serial.hon

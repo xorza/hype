@@ -1,4 +1,5 @@
 use content_hash.ContentHash
+use core.build.test
 
 /// A file of a repository.
 export struct ContentFile {

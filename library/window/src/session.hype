@@ -1,5 +1,6 @@
 //! What a program does with its windows.
 
+use core.build.test
 use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event

@@ -3,6 +3,7 @@
 @when(test) module
 
 use alloc.Alloc
+use build.test
 use ops.Destroy
 use runs.Runs
 use sync.Atomic

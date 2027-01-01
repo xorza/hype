@@ -2,6 +2,7 @@
 //! nothing a repository holds is run or written out as a file.
 
 use child.end
+use core.build.test
 use core.number.Parse
 use load_error.LoadError
 use manifest.content_list.ContentFile

@@ -4,6 +4,7 @@
 
 use collections.interner.StrInterner
 use content_hash.ContentHash
+use core.build.test
 use dependency.{Source, StatedBy}
 use error.{Form, ManifestError}
 use package.Manifest

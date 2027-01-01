@@ -1,5 +1,6 @@
 @when(test) module
 
+use core.build.test
 use offered.{ManifestFile, offered}
 use source.span.Span
 use syntax.error.SyntaxError

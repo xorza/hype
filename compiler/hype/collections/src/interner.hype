@@ -1,5 +1,6 @@
 //! Each distinct value once, so two ids are equal exactly when what they name is.
 
+use core.build.test
 use core.hash.Hasher
 use core.iter.IntoIterator
 use core.mem.replace

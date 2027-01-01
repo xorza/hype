@@ -2,6 +2,7 @@
 
 use base64.{of, read}
 use bench.Bench
+use core.build.bench
 use hex
 
 comptime LEN = 65_536_usize

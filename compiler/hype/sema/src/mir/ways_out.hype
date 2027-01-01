@@ -3,6 +3,7 @@
 use collections.id.Run
 use collections.slices.Slices
 use collections.table.Table
+use core.build.test
 use core.hash.Hasher
 use mir.{Block, BlockId, Case, ENTRY, LocalId, Mir, Place, Terminator}
 use mir.body_builder.BodyBuilder

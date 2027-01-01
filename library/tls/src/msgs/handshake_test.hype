@@ -4,6 +4,7 @@
 
 @when(test) module
 
+use core.build.test
 use enums.{CipherSuite, ProtocolVersion, SignatureScheme}
 use error.InvalidMessage
 use msgs.base.{Payload, PayloadU16, PayloadU24, PayloadU8}

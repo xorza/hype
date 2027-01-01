@@ -3,6 +3,7 @@
 
 @when(test) module
 
+use core.build.test
 use extension.Extension
 use reg.{FpReg, Reg}
 use width.Width

@@ -1,6 +1,7 @@
 //! What a server of names is asked and answers, as [RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-4)
 //! has it.
 
+use core.build.test
 use core.letter_case.is_same_ascii
 use net.address.Ip
 use net.names.addresses.Addresses

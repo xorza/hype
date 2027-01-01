@@ -2,6 +2,7 @@
 
 use collections.id.Id
 use collections.interner.StrInterner
+use core.build.test
 use core.float
 use core.float.{f32_bits, f64_bits, f64_of}
 use core.float_text.show_f16

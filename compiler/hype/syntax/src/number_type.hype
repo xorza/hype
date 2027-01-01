@@ -1,5 +1,6 @@
 //! The built-in number types, by their names.
 
+use core.build.test
 use core.number.Parse
 
 /// A built-in number type, as a literal's suffix and a type's name spell it.

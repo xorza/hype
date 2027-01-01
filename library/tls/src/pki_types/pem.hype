@@ -2,6 +2,7 @@
 //!
 //! pki_types 26de75cf1eab9143c5a97faa1effca237b401b86: src/pem.rs
 
+use core.build.test
 use core.iter.DoubleEndedIterator
 use core.mem.wipe
 use pki_types.base64

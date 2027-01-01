@@ -1,5 +1,6 @@
 //! What a search of a text looks for, and the search.
 
+use build.test
 use character.encode
 use words.{HIGHEST, LOWEST, WORD, first_marked, word_at}
 

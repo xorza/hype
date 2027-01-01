@@ -1,3 +1,7 @@
+build.bench() -> bool
+  Call builds_benches: bool
+build.test() -> bool
+  Call builds_tests: bool
 fmt.is_test(name: &Str) -> bool
   Block: bool
     value: Literal true: bool

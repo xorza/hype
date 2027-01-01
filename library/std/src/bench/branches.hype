@@ -3,6 +3,7 @@
 @when(test || bench) module
 
 use bench.{Bench, hidden}
+use core.build.{bench, test}
 use core.cmp.min
 use random.{Random, SeededRandom}
 

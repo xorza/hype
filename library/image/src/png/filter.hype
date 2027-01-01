@@ -1,5 +1,6 @@
 //! What each row was made smaller by, by [9.2](https://www.w3.org/TR/png-3/#9Filter-types).
 
+use core.build.test
 use core.cmp.min
 use core.simd.Simd
 

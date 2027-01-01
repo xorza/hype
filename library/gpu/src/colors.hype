@@ -1,5 +1,6 @@
 //! What a fragment shader gives to the pictures of a pass.
 
+use core.build.test
 use core.simd.Part
 use linear.vec4.Vec4
 use pipeline.COLORS_MAX

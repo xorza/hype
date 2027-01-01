@@ -23,5 +23,5 @@ with tarfile.open(fileobj=out, mode="w", format=tarfile.PAX_FORMAT) as tar:
 
 packed = lzma.compress(out.getvalue(), lzma.FORMAT_XZ)
 print("//! Written by `scripts/extract.py`.")
-print("@when(test) module\n")
+print("@when(test) module\n\nuse core.build.test\n")
 print(f'pub comptime TAR_XZ = "{base64.b64encode(packed).decode()}"')

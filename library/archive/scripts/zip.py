@@ -347,7 +347,7 @@ MADE = {
 
 def main():
     print("//! Made by `scripts/zip.py`: zips, and what is in each.")
-    print("@when(test) module\n\nuse suite.Case\n")
+    print("@when(test) module\n\nuse core.build.test\nuse suite.Case\n")
     print("/// Of other programs, a whole tree.")
     show("PROGRAMS", PROGRAMS)
     print("/// Put together by hand.")

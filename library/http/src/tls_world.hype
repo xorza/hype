@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use std.net.address.Address
 use test_world.HOME
 use tls.authorities.Authorities

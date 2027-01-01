@@ -1,6 +1,7 @@
 //! What each type is as bytes, to the bit, and that no bytes are more than an error.
 @when(test) module
 
+use core.build.test
 use core.cmp.{max, min}
 use core.deque.Deque
 use core.float.{f32_bits, f32_of}

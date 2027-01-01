@@ -3,6 +3,7 @@
 @when(bench) module
 
 use bench.{Bench, hidden}
+use core.build.bench
 
 comptime COUNT: usize = 64
 

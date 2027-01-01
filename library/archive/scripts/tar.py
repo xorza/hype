@@ -242,7 +242,7 @@ MADE = {
 
 def main():
     print("//! Made by `scripts/tar.py`: archives, and what is in each.")
-    print("@when(test) module\n\nuse suite.Case\n")
+    print("@when(test) module\n\nuse core.build.test\nuse suite.Case\n")
     print("/// Of other programs, whole trees.")
     show("PROGRAMS", {name: (data, lines(tree, whole) + "end") for name, (data, tree, whole) in PROGRAMS.items()})
     print("/// Put together by hand.")

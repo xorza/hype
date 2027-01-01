@@ -2,6 +2,7 @@
 //! `post` has asked chance when it comes. Nothing here waits, which is for `WorldNet` to do.
 
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.{max, min}
 use core.deque.Deque
 use core.marker.Send

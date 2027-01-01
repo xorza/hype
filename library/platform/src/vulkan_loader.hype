@@ -1,6 +1,7 @@
 //! The system's Vulkan, opened as the program runs, so a machine without it gives an error where a program
 //! that names the library by `extern` would not start.
 
+use core.build.test
 use core.mem.size_of
 use core.{slice, target}
 use linux.dynamic_library

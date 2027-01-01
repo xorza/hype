@@ -3,6 +3,7 @@
 @when(test) module
 
 use collections.id.{Id, Run}
+use core.build.test
 use core.sync.Once
 use function.{Function, Slot}
 use hoist.Hoister

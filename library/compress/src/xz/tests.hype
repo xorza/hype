@@ -1,6 +1,7 @@
 //! Reading, held to what other programs packed.
 @when(test) module
 
+use core.build.test
 use packed.{adler_of, broken, fed, hold, taken}
 use std.hex
 use unpack_error.UnpackError

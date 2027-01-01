@@ -1,6 +1,7 @@
 //! What a console of Windows gives and takes, UTF-16, from and to UTF-8. It asks nothing of the system, so its
 //! tests run on any.
 
+use core.build.test
 use core.character.encode
 use core.cmp.{max, min}
 use core.io_error.IoError

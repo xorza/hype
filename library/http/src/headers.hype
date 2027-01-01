@@ -1,6 +1,7 @@
 //! The headers of a message, and its trailers.
 
 use core.alloc.Alloc
+use core.build.test
 use core.character.encode
 use core.letter_case.is_same_ascii
 use std.bench.{Bench, hidden}

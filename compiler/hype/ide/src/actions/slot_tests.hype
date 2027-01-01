@@ -3,6 +3,7 @@
 @when(test) module
 
 use actions.slot.{Parents, Slot}
+use core.build.test
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text

@@ -5,6 +5,7 @@ use allocate.Allocator
 use any_reg.AnyReg
 use check_plan.{Fault, check}
 use collections.id.{Run, items_of}
+use core.build.test
 use core.cmp.max
 use core.mem.replace
 use draft.{Chosen, Draft, chosen}

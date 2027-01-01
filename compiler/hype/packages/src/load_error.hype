@@ -1,5 +1,6 @@
 //! Why a package cannot be read.
 
+use core.build.test
 use core.io_error.IoError
 use edit_error.EditError
 use manifest.choice.conflict.Conflict

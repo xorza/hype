@@ -4,6 +4,7 @@
 use aarch64.assembler.{A64Assembler, FP_TEMP, TEMP, TEMP2, word}
 use aarch64.inst.{Inst, Mask}
 use aarch64.reg.{V0, V1, ZR}
+use core.build.test
 use ir.lanes.{Lanes, VectorOp}
 use machine.{Place, Step, fp, given, given_fp}
 use reg.{FpReg, Reg}

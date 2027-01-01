@@ -1,6 +1,7 @@
 //! Upper and lower case, by the rules of Unicode that are of no one language.
 
 use alloc.Alloc
+use build.test
 use character.encode
 use chars.Chars
 use iter.DoubleEndedIterator

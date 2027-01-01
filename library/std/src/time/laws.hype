@@ -3,6 +3,7 @@
 @when(test) module
 
 use clock.Duration
+use core.build.test
 use core.number.Parse
 use date.Date
 use time.Time

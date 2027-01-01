@@ -4,6 +4,7 @@ use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.sparse_map.SparseMap
 use collections.sparse_maps.SparseMaps
+use core.build.test
 use core.cmp.min
 use mir.{Block, BlockId, ENTRY, Mir}
 use mir.test_graph.graph

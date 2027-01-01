@@ -1,3 +1,4 @@
+use core.build.test
 use core.cmp.min
 use core.float.{f32_bits, f64_bits, f64_of}
 use syntax.number_type.{FloatType, IntType}

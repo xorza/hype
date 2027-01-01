@@ -1,6 +1,7 @@
 //! How long the picture of a camera takes, 12 million pixels in color, as it is held upright and on its side.
 @when(bench) module
 
+use core.build.bench
 use image.Image
 use jpeg
 use png

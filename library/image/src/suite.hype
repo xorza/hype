@@ -2,6 +2,7 @@
 @when(test) module
 
 use compress.adler32.Adler32
+use core.build.test
 use image.Image
 use image_error.ImageError
 use read_limits.ReadLimits

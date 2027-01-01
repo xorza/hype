@@ -3,6 +3,7 @@
 @when(test) module
 
 use collections.id.Id
+use core.build.test
 use draft.Draft
 use ir.function.{Function, Origin}
 use ir.variable.Variable

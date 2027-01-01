@@ -4,6 +4,7 @@ use any_reg.AnyReg
 use checks.Check
 use code.Code
 use collections.id.{Id, Run}
+use core.build.test
 use draft.Draft
 use frame.Frame
 use ir.function.{BlockId, Function, Slot}

@@ -3,6 +3,7 @@
 @when(test) module
 
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.{max, min}
 use core.failing_alloc.FailingAlloc
 use core.marker.Sync

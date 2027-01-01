@@ -2,6 +2,8 @@
 //! a worker by its number alone, so a test drives it with no thread. The lock of the scheduler's is held for each
 //! call.
 
+use core.build.test
+
 @derive(Copy, Eq)
 pub enum Standing {
     /// No thread runs it yet.

@@ -2,6 +2,7 @@
 
 use channel.Channel
 use clock.Duration
+use core.build.test
 use core.marker.{Send, Sync}
 use core.sync.{Atomic, Mutex}
 use erased.Erased

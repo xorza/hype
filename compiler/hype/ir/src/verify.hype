@@ -1,6 +1,7 @@
 //! Whether a function is well formed, which every pass leaves it: held by the compiler's own gate.
 
 use collections.id.{Id, NO_RUN, Run}
+use core.build
 use dominators.Dominators
 use function.{Block, BlockId, ENTRY, End, Function, OWN, Origin, Slot}
 use inst.{Access, Address, Class, Inst, Op, Scaled, Test, TurnWidth, ValueId, is_fill}
@@ -388,12 +389,12 @@ fn class_of(inst: Inst) -> Class {
     }
 }
 
-@when(test)
+@when(build.test)
 fn v(nth: usize) -> ValueId {
     ValueId.new(nth)
 }
 
-@when(test)
+@when(build.test)
 fn b(nth: usize) -> BlockId {
     BlockId.new(nth)
 }
@@ -412,7 +413,7 @@ fn b(nth: usize) -> BlockId {
 /// b3:
 ///     return v4
 /// ```
-@when(test)
+@when(build.test)
 fn a_loop(heap: Heap) -> Result<Function, OutOfMemory> {
     mut function = Function.new(heap)
     let origin = function.origins.push(
@@ -442,23 +443,23 @@ fn a_loop(heap: Heap) -> Result<Function, OutOfMemory> {
     return function.move()
 }
 
-@when(test)
+@when(build.test)
 fn add(lhs: usize, rhs: usize) -> Op {
     Op.Int(op: .Add, ty: .Usize, lhs: v(lhs), rhs: v(rhs))
 }
 
 /// The end of the loop's second block, with other ways on.
-@when(test)
+@when(build.test)
 fn branch(yes: usize, no: usize) -> End {
     End.Branch(test: Test(cond: .Lt, lhs: v(4), rhs: v(0)), yes: b(yes), no: b(no))
 }
 
-@when(test)
+@when(build.test)
 fn jump(to: usize, args: Run) -> End {
     End.Jump(to: b(to), args:)
 }
 
-@when(test)
+@when(build.test)
 fn refused(heap: Heap, function: &Function, fault: Fault) {
     match verify(heap, function, .Finished) {
         Ok(_) => panic("it is well formed"),
@@ -586,37 +587,37 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
     refused(heap, &function, .WrongRow(b(2)))
 }
 
-@when(test)
+@when(build.test)
 fn operator(op: BinOp) -> Op {
     Op.Int(op:, ty: .Usize, lhs: v(3), rhs: v(0))
 }
 
-@when(test)
+@when(build.test)
 fn shifted(op: BinOp) -> Op {
     Op.VectorShift(op:, lanes: .U8, value: v(3), count: v(3))
 }
 
-@when(test)
+@when(build.test)
 fn turned(width: TurnWidth, by: u32) -> Op {
     Op.RotateLeft(width:, value: v(3), by:)
 }
 
-@when(test)
+@when(build.test)
 fn scaled(by: u8) -> Address {
     Address(base: v(0), index: Some(Scaled(value: v(3), by:)), offset: 0)
 }
 
-@when(test)
+@when(build.test)
 fn store(to: Address) -> Op {
     Op.Store(access: .Word, to:, value: v(3))
 }
 
-@when(test)
+@when(build.test)
 fn fill(access: Access, size: u64) -> Op {
     Op.Fill(access:, to: v(0), value: v(3), size:)
 }
 
-@when(test)
+@when(build.test)
 fn marked(heap: Heap, home: Option<Home>, marks: &[Mark]) -> Result<Function, OutOfMemory> {
     mut builder = Builder.new(heap)?
     builder.function.variables.push(word_variable(0))?.drop()

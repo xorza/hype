@@ -1,8 +1,9 @@
-@when(test) module
+@when(build.test) module
 
 use add_run.Wanted
 use args.args.Args
 use command.{Command, Dump, Formatted, about, folder, target, text}
+use core.build
 use manifest.release.CommitId
 use manifest.repository.Repository
 use manifest.version.Version

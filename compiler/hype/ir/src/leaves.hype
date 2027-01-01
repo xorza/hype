@@ -2,6 +2,7 @@
 
 use c_rules.{CRules, Way}
 use collections.id.Run
+use core.build.test
 use inst.{Access, Leaf}
 use sema.machine.tests.Checked
 use sema.program.Program

@@ -1,6 +1,7 @@
 //! Made by `scripts/deflate.py`: what other programs packed.
 @when(test) module
 
+use core.build.test
 use packed.Packed
 
 pub comptime WHOLE: &[Packed] = &[

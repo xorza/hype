@@ -3,6 +3,7 @@
 @when(test) module
 
 use clock.{Clock, Duration}
+use core.build.test
 use core.io_error.IoError
 use core.{path, target}
 use fs.{EntryKind, File, Fs}

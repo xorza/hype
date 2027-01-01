@@ -1,5 +1,6 @@
 //! Many maps of the rows of one table.
 
+use core.build.test
 use core.cmp.max
 use id.{Id, NO_RUN, Run}
 use sparse_map.{Entry, SparseMap}

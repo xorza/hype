@@ -1,6 +1,7 @@
 //! Made by `scripts/zip.py`: zips, and what is in each.
 @when(test) module
 
+use core.build.test
 use suite.Case
 
 /// Of other programs, a whole tree.

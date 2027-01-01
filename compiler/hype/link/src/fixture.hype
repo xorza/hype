@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use frame.Caller
 use object.Object
 use parts.FunctionId

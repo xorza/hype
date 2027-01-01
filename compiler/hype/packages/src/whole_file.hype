@@ -1,6 +1,7 @@
 //! Files that are written whole: whoever opens one has what was there or all that is there now, and a write
 //! that fails leaves what was there.
 
+use core.build.test
 use core.io_error.IoError
 use core.path.{join, name, parent}
 use core.sync.Atomic

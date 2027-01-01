@@ -5,6 +5,7 @@ use aarch64.inst.{
     cmp, cmp_imm, extend, mov, reaches, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X16, X2, X9, ZR}
+use core.build.test
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use reg.{FpReg, Reg}

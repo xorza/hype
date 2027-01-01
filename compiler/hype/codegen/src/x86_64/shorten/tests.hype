@@ -3,6 +3,7 @@
 use any_reg.AnyReg
 use code.Code
 use collections.id.Id
+use core.build.test
 use rows.CodePlace
 use x86_64.inst.Cond
 use x86_64.reg.RBX

@@ -143,7 +143,7 @@ def told(raw):
 
 def main():
     print("//! Made by `scripts/deflate.py`: what other programs packed.")
-    print("@when(test) module\n\nuse packed.Packed\n")
+    print("@when(test) module\n\nuse core.build.test\nuse packed.Packed\n")
     whole({name: (data, zlib.decompress(data)) for name, data in WHOLE.items()})
     print("/// Streams with nothing around them, in base 16, and what they give where they are right.")
     print("pub comptime RAW: &[(hex: &Str, gives: Option<(len: usize, sum: u32)>)] = &[")

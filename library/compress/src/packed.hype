@@ -2,6 +2,7 @@
 @when(test || bench) module
 
 use adler32.Adler32
+use core.build.{bench, test}
 use core.cmp.min
 use deflate.Format
 use effort.Effort

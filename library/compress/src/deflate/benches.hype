@@ -1,6 +1,7 @@
 //! How long a megabyte takes, of a log as text is and of grain as a picture is.
 @when(bench) module
 
+use core.build.bench
 use core.cmp.min
 use deflate.{Format, Unpacker}
 use effort.Effort

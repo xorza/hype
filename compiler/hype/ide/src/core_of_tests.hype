@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use sema.program.Program
 use sema.program.package.PackagePlace
 use source.source_file.file_of

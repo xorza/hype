@@ -4,7 +4,7 @@ use std.log.logged.Logged
 src/by_method.hype:2:20: warning: nothing in this file reads `Fields`
 use std.log.logged.Fields
                    ^^^^^^
-src/condition.hype:3:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
+src/condition.hype:4:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
 use std.out.Out
             ^^^
 src/main.hype:3:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does

@@ -1,6 +1,8 @@
 //- package.hon
 Package(name: "hype.core")
 //- src/main.hype
+use build.test
+
 @lang(option)
 enum Option<T> { Some(value.move(): T), None }
 
@@ -62,3 +64,10 @@ comptime COUNT = absent()
 pub struct Byte { n: i32 }
 @lang(no_test)
 fn no_test() -> Byte { Byte(n: 0) }
+//- src/build.hype
+pub comptime test = builds_tests()
+pub comptime bench = builds_benches()
+@intrinsic
+fn builds_tests() -> bool
+@intrinsic
+fn builds_benches() -> bool

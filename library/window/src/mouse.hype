@@ -1,5 +1,6 @@
 //! Which window the pointer is in, and which buttons it is told to be held.
 
+use core.build.test
 use event.Event
 use event_queue.EventQueue
 use keyboard.Modifiers

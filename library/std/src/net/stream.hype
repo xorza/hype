@@ -1,6 +1,7 @@
 //! Connections, and what takes them.
 
 use clock.Duration
+use core.build.test
 use core.target
 use log.logged.Logged
 use net.{Accepted, Net, calls}

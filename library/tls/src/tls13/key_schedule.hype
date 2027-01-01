@@ -4,6 +4,7 @@
 
 use common_state.{CommonState, Side}
 use core.alloc.Alloc
+use core.build.test
 use crypto.aead.Aead
 use msgs.message.PlainMessage
 use provider.cipher.{AeadKey, Iv, LessSafeKey}

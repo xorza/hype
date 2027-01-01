@@ -3,6 +3,7 @@
 
 @when(target.os == .Windows) module
 
+use core.build.test
 use core.target
 
 local unsafe extern fn AcquireSRWLockExclusive(lock: *mut u64)

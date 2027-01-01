@@ -3,6 +3,7 @@
 @when(test) module
 
 use collections.id.Id
+use core.build.test
 use function.{BlockId, Function, OWN, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use syntax.node.NodeId

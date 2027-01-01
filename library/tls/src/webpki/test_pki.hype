@@ -3,6 +3,7 @@
 @when(test) module
 
 use certified_key.CertifiedKey
+use core.build.test
 use core.cmp.min
 use crypto.ecdsa.PrivateKey
 use crypto.sha256

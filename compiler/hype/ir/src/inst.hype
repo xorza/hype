@@ -1,6 +1,7 @@
 //! What a function in the form does, an instruction at a time.
 
 use collections.id.{Id, NO_RUN, Run}
+use core.build
 use function.{Origin, Slot}
 use lanes.{Lanes, VectorOp}
 use name.Name
@@ -885,7 +886,7 @@ test "mapping reads the operands in the same order as listing them" fn(heap: Hea
 }
 
 /// Where the variant of a value stands among those of its enum, and how many these are.
-@when(test)
+@when(build.test)
 fn variant_of<T>(value: &T) -> (at: usize, count: usize) {
     mut count = 0_usize
     comptime for _v in T.variants {

@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use build.test
 use iter.IntoIterator
 use marker.Send
 use mem.replace

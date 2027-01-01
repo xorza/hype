@@ -3,6 +3,7 @@
 use build.Builder
 use c_rules.CRules
 use collections.id.{NO_RUN, Run}
+use core.build.test
 use core.cmp.max
 use function.{ENTRY, Function}
 use inst.{Callee, Class, Inst, Op, ValueId}

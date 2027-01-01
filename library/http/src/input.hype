@@ -1,6 +1,7 @@
 //! What has come and is not read.
 
 use core.alloc.Alloc
+use core.build.test
 use core.cmp.min
 use syntax.{CR, LF}
 

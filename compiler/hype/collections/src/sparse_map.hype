@@ -1,5 +1,6 @@
 //! What some rows of a table have.
 
+use core.build.test
 use core.iter.DoubleEndedIterator
 use id.Id
 

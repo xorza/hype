@@ -3,6 +3,7 @@
 @when(test) module
 
 use change.changed
+use core.build.test
 use program_of_tests.{MAIN, MANIFEST, SHAPES, TestProgram}
 use references.references
 use rename.rename

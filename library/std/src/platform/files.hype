@@ -1,6 +1,7 @@
 //! The files of the system, asked one way whichever it is. What asks it something is an `unsafe fn`, here and in each system's modules, as
 //! no signature tells of it: the implementation of an effect that calls one answers for that.
 
+use core.build.test
 use core.cmp.min
 use core.io_error.IoError
 use core.{slice, target}

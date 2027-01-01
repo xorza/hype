@@ -1,5 +1,6 @@
 //! What a check finds of a package, for the checks after it: that it is right.
 
+use core.build.test
 use drive.{check, check_more, check_proven}
 use program.Program
 use program.effect_packages.EffectUse

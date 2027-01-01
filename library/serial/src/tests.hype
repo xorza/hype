@@ -1,6 +1,7 @@
 //! What each type is written as, to the letter, and how it comes back.
 @when(test) module
 
+use core.build.test
 use core.deque.Deque
 use core.ordered_map.OrderedMap
 use core.sync.Mutex

@@ -5,6 +5,7 @@
 
 use client.{Client, Exchange}
 use client_test.slowly_asked
+use core.build.test
 use core.cmp.min
 use core.marker.{Send, Sync}
 use core.sync.{Atomic, Mutex}

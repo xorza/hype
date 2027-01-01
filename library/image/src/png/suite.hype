@@ -2,6 +2,7 @@
 //! granted." By `scripts/test_data.py`, with what its decoder makes of each.
 @when(test) module
 
+use core.build.test
 use suite.Case
 
 pub comptime SUITE: &[Case] = &[

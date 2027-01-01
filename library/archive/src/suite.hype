@@ -2,6 +2,7 @@
 @when(test) module
 
 use compress.deflate.Format
+use core.build.test
 use entry.Entry
 use std.base64
 

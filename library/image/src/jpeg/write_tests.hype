@@ -2,6 +2,7 @@
 @when(test) module
 
 use compress.adler32.Adler32
+use core.build.test
 use image.{Channels, Image}
 use image_error.UnwritableError
 use jpeg.code_maker.MadeCodes

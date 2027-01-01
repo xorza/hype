@@ -1,3 +1,4 @@
+use core.build.test
 use core.float.{f32_bits, f64_bits}
 use syntax.number_type.{FloatType, IntType, NumberType}
 use value.bin_op.bit

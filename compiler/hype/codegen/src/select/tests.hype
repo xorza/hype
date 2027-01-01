@@ -4,6 +4,7 @@
 
 use aarch64.assembler.A64Assembler
 use collections.id.NO_RUN
+use core.build.test
 use draft.{Chosen, Draft, chosen}
 use ir.function.End
 use ir.inst.{Access, Address, Class, Scaled, Test, ValueId}

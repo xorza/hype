@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use build.test
 use deque.Deque
 use failing_alloc.FailingAlloc
 use ordered_map.OrderedMap

@@ -4,6 +4,7 @@
 use color.{Cicp, Color}
 use compress.crc32.Crc32
 use compress.deflate.Format
+use core.build.test
 use image.{Channels, Image}
 use image_error.ImageError
 use png.chunk.{Chunk, put_chunk}

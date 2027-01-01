@@ -116,6 +116,7 @@ def png_suite(folder):
 //! granted." By `scripts/test_data.py`, with what its decoder makes of each.
 @when(test) module
 
+use core.build.test
 use suite.Case
 
 pub comptime SUITE: &[Case] = &[''')
@@ -182,6 +183,7 @@ def jpeg_suite(folder):
     print("""//! JPEG files, by `scripts/test_data.py`: `cjpeg` of libjpeg-turbo wrote them, and each is to be what its `djpeg` makes of it.
 @when(test) module
 
+use core.build.test
 use suite.Case
 
 /// A picture of PngSuite, and the Adler-32 of the file that `cjpeg -baseline -optimize` makes of it.

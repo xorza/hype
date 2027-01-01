@@ -3,6 +3,7 @@
 
 use core.alloc.Alloc
 use core.arena.Arena
+use core.build.test
 use core.failing_alloc.FailingAlloc
 use core.ordered_map.OrderedMap
 use encode.Encode

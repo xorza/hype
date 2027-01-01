@@ -4,6 +4,7 @@
 
 use any_reg.AnyReg
 use collections.id.Id
+use core.build.test
 use draft.{Chosen, Draft, chosen}
 use frame.{Frame, SIZE_MAX, bounded}
 use ir.function.{Function, Origin, Slot}

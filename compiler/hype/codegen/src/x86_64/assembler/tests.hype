@@ -4,6 +4,7 @@ use any_reg.AnyReg
 use checks.{Checks, Site}
 use code.Label
 use collections.id.Id
+use core.build.test
 use float.FloatSize
 use ir.function.{Function, Origin}
 use ir.inst

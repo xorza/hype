@@ -1,6 +1,7 @@
 //! What the system and the heap tell of the program.
 
 use clock.Duration
+use core.build.test
 use core.cmp.max
 use intrinsics.atomic_store
 use platform.{clock, memory, program}

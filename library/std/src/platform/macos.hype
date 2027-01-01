@@ -2,6 +2,7 @@
 
 @when(target.os == .Macos) module
 
+use core.build.test
 use core.io_error.IoError
 use core.ptr.from_address
 use core.target

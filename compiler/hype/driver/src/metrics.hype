@@ -1,5 +1,6 @@
 //! What a `check` or a `build` takes, which `--metrics` tells.
 
+use core.build.test
 use core.sync.{Atomic, Mutex}
 use sema.program.Program
 use sema.program.program_size.ProgramSize

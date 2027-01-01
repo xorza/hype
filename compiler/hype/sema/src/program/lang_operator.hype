@@ -1,5 +1,6 @@
 //! The functions of the library's traits that the compiler supplies for its own types.
 
+use core.build.test
 use program.lang.LangItem
 use program.ty.TyKind
 use value.bin_op.BinOp

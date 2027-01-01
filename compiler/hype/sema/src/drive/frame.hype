@@ -3,6 +3,7 @@
 
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
+use core.build.test
 use core.cmp.max
 use drive.check
 use drive.frame_errors.FrameErrors

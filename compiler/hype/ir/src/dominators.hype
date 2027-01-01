@@ -1,4 +1,5 @@
 use collections.id.{Id, NO_RUN}
+use core.build.test
 use core.cmp.min
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Inst, Test}

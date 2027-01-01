@@ -1,5 +1,6 @@
 @when(test) module
 
+use core.build.test
 use std.clock.Duration
 use std.clock.set_clock.SetClock
 use std.time.Time

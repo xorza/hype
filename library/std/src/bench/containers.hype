@@ -3,6 +3,7 @@
 @when(bench) module
 
 use bench.Bench
+use core.build.bench
 use core.ordered_map.OrderedMap
 use core.side_table.SideTable
 use core.slot_map.{Id, SlotMap}

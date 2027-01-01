@@ -160,6 +160,7 @@ Package(
     dependencies: (world: Path("../world")),
 )
 //- tested/src/lib.hype
+use core.build.test
 use world.net.{Fake, Net}
 
 @when(test)

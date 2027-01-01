@@ -1,6 +1,7 @@
 //! What a program on Windows is started with, as the other systems give it: the arguments and the
 //! environment as lists of pointers to UTF-8, each ended by a zero.
 
+use core.build.test
 use core.mem.{align_of, size_of}
 use core.slice.{from_parts, from_parts_mut}
 use intrinsics.{heap_alloc, heap_free}

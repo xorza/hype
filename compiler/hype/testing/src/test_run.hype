@@ -1,6 +1,7 @@
 //! A run of tests, each in a process of its own.
 
 use case_search.SMALLER_S
+use core.build
 use core.io_error.IoError
 use core.sync.{Atomic, Mutex}
 use failed_case.CaseTest
@@ -189,7 +190,7 @@ impl Listed {
 }
 
 /// A package `p` of the tests named, that all run so.
-@when(test)
+@when(build.test)
 fn package_of(heap: Heap, names: &[&Str], runs: TestRuns) -> Result<PackageTests, OutOfMemory> {
     mut tests = Vec<PackageTest>.new(heap)
     for name in names {
@@ -211,7 +212,7 @@ fn package_of(heap: Heap, names: &[&Str], runs: TestRuns) -> Result<PackageTests
 }
 
 /// `c` is not there.
-@when(test)
+@when(build.test)
 struct OneMissing { }
 
 impl Script for OneMissing {
@@ -272,7 +273,7 @@ test "a test that is known to pass is not started" fn{Clock, Threads}(heap: Heap
 }
 
 /// Keeps the lines that say how a test ended.
-@when(test)
+@when(build.test)
 fn ends(text: &Str, heap: Heap) -> Result<String, OutOfMemory> {
     mut ends = String.new(heap)
     for line in text.lines() {
@@ -284,7 +285,7 @@ fn ends(text: &Str, heap: Heap) -> Result<String, OutOfMemory> {
 }
 
 /// Each fails, and where `a` and `b` run at once `a` ends last.
-@when(test)
+@when(build.test)
 struct SecondFirst { }
 
 impl Script for SecondFirst {

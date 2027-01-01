@@ -1,6 +1,7 @@
 //! Reading, held to what other programs packed.
 @when(test) module
 
+use core.build.test
 use crc32.Crc32
 use deflate.{Format, Unpacker}
 use deflate.test_data.{RAW, WHOLE}

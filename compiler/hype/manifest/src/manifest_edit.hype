@@ -3,6 +3,7 @@
 //! be formatted.
 
 use content_hash.ContentHash
+use core.build.test
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.NodeId

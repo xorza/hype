@@ -4,6 +4,7 @@
 
 use bits.sub_64
 use byteorder.be_u64
+use core.build.test
 use core.iter.DoubleEndedIterator
 use core.mem.Secret
 use key_bytes.KeyBytes

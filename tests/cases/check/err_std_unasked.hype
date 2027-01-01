@@ -16,6 +16,7 @@ fn main{Env, Out}() {
     double(2_i32).drop()
 }
 //- src/condition.hype
+use core.build.test
 use core.target
 use std.env.Env
 use std.out.Out
@@ -27,6 +28,7 @@ fn of_tests{Env}() { Env.var("A").drop() }
 @when(test || target.os == .Linux)
 fn of_linux{Out}() { Out.print("a") }
 //- src/tested.hype
+use core.build.{bench, test}
 use core.target
 use std.bench.Bench
 use std.env.Env

@@ -1,6 +1,7 @@
 //! Files as the format has them now, written down, so that a change of the format is seen.
 @when(test) module
 
+use core.build.test
 use decode.Decode
 use encode.Encode
 use read_error.ReadError

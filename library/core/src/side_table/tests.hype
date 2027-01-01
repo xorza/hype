@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use build.test
 use runs.tests.{Counted, Ended}
 use side_table.SideTable
 use slot_map.{Id, SlotMap}

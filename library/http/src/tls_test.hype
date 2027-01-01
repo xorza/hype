@@ -4,6 +4,7 @@
 
 use client.Client
 use core.arena.Arena
+use core.build.test
 use core.sync.Mutex
 use error.HttpError
 use headers.Headers

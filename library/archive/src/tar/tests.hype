@@ -2,6 +2,7 @@
 @when(test) module
 
 use compress.adler32.Adler32
+use core.build.test
 use core.cmp.min
 use entry.Entry
 use std.time.Time

@@ -1,5 +1,6 @@
 //! What a program sets of a shader as its pipeline is made.
 
+use core.build.test
 use core.float.f32_bits
 
 /// How many numbers that is at most.

@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use error.Malformed
 use std.clock.Duration
 use std.net.Net

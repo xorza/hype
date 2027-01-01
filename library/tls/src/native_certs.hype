@@ -4,6 +4,7 @@
 //! native_certs 4bcc4bb91d0b0bdffa49a9b3c85bb0fc03d49899: src/unix.rs
 //! openssl_probe f5964f9e8994251dea150d3e82fcabca8433731c: src/lib.rs
 
+use core.build.test
 use core.io_error.IoError
 use core.path.join
 use pki_types.pem.SliceIter

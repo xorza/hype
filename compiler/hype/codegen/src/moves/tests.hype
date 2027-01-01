@@ -3,6 +3,7 @@
 @when(test) module
 
 use any_reg.AnyReg
+use core.build.test
 use ir.inst.{Class, ValueId}
 use moves.{From, Moves, Scratch, To}
 use plan.Action

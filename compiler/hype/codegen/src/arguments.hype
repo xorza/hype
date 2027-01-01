@@ -1,4 +1,5 @@
 use any_reg.{AnyReg, kind_of}
+use core.build.test
 use core.cmp.max
 use ir.inst.{Access, Class, Leaf}
 use reg.{FpReg, Reg}

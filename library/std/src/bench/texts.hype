@@ -3,6 +3,7 @@
 @when(bench) module
 
 use bench.{Bench, hidden}
+use core.build.bench
 use core.number.Parse
 
 comptime MIB = 1_048_576_usize

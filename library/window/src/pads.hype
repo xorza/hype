@@ -1,5 +1,6 @@
 //! What a program is still to be told of its gamepads. Each system says how a gamepad stands, and this what of it is news.
 
+use core.build.test
 use event.Event
 use event_queue.EventQueue
 use hoard.Hoard

@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use machine.allocation.SlotId
 use machine.memory.{HEAP_ALIGN_MAX, HEAP_BYTES_MAX, Memory}
 use machine.pointer.{Base, Pointer}

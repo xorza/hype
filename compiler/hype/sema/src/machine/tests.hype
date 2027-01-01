@@ -3,6 +3,7 @@
 
 @when(test) module
 
+use core.build.test
 use drive.check
 use machine.{Machine, Outcome}
 use program.Program

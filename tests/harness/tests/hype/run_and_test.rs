@@ -464,6 +464,7 @@ Package(
     name: "mona.benched"
 )
 //- src/main.hype
+use core.build.{bench, test}
 use std.bench.Bench
 
 bench "a block" fn(heap: Heap, bench: Bench) {
@@ -497,7 +498,7 @@ fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
     let only = |text| ["bench", "benched", "--only", text];
     assert_eq!(hype(above, &only("times")), gave(1, &expected, ""));
     let expected =
-        "bench main: fails ... failed\n    src/main.hype:7:34: error: 7\n\n1 of 1 bench failed\n";
+        "bench main: fails ... failed\n    src/main.hype:8:34: error: 7\n\n1 of 1 bench failed\n";
     assert_eq!(hype(above, &only("fail")), gave(1, expected, ""));
     let no_name = "error: no bench's name holds `is not`\n";
     assert_eq!(hype(above, &only("is not")), gave(1, "", no_name));
@@ -585,7 +586,8 @@ fn a_wrong_manifest_is_told_as_a_check_tells_it() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_condition_knows_whether_the_tests_are_built() {
-    const MAIN: &str = r#"use lib.kind.kind
+    const MAIN: &str = r#"use core.build.test
+use lib.kind.kind
 use std.out.Out
 
 comptime ROWS: i32 = comptime if test { 7 } else { 1 }
@@ -604,6 +606,8 @@ test "is built" fn() {
 test "is never there" fn() { }
 "#;
     const KIND: &str = "\
+use core.build.test
+
 export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
 ";
     let folder = SCRATCH.folder(

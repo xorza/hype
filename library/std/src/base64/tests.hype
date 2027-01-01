@@ -1,6 +1,7 @@
 @when(test) module
 
 use base64.{Alphabet, of, read}
+use core.build.test
 use text_error.TextError
 
 test "the examples of RFC 4648 go there and back" fn(heap: Heap) {

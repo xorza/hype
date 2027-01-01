@@ -1,6 +1,7 @@
 //! The fields of the types that a body holds.
 
 use collections.id.Run
+use core.build.test
 use drive.check
 use program.Program
 use program.adt.{adt_fields, captures}

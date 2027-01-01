@@ -1,6 +1,7 @@
 //! What an executable's intrinsics call. Its heap is pools over the system's pages, in pages of
 //! their own.
 
+use core.build.test
 use core.mem.size_of
 use core.ptr.from_address
 use core.target

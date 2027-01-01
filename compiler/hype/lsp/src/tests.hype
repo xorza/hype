@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use document.Homed
 use messages.{ask, ask_as, ask_at, change, open, result, search, start, tell}
 use queue.QUESTION_COUNT_MAX

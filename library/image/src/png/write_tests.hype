@@ -4,6 +4,7 @@
 use color.{Cicp, Color}
 use compress.deflate.Format
 use compress.effort.Effort
+use core.build.test
 use image.{Channels, Image}
 use png.chunk.Chunk
 use png.{read, write}

@@ -2,6 +2,7 @@
 //! asked, which takes whole numbers of any size.
 
 use big.Big
+use build.test
 use cmp.max
 use float.{f32_bits, f32_of, f64_bits, f64_of}
 use fmt.Fill

@@ -2,6 +2,7 @@
 
 use any_reg.AnyReg
 use collections.id.{NO_RUN, Run}
+use core.build.test
 use draft.Draft
 use ir.function.{BlockId, ENTRY}
 use ir.inst.ValueId

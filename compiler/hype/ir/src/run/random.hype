@@ -1,5 +1,7 @@
 @when(test) module
 
+use core.build.test
+
 /// Numbers that look random, the same ones for a seed: a
 /// [linear congruential generator](https://www.pcg-random.org/) of 64 bits.
 pub struct Random { state: u64 }

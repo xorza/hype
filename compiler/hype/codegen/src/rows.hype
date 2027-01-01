@@ -1,5 +1,6 @@
 use collections.id.Id
 use collections.table.Table
+use core.build.test
 use sema.program.instance.InstanceId
 use shifts.Shifts
 

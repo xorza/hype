@@ -3,6 +3,7 @@
 @when(test) module
 
 use completion.{AskedText, CURSOR_NAME, Completion, ItemKind, completion}
+use core.build.test
 use core_of_tests.add_core
 use parameters.parameters
 use program_of_tests.{MAIN, TestProgram}

@@ -1,6 +1,7 @@
 //! The scopes of a function's code, as the tree that debug info has them in, whatever its form.
 
 use collections.id.{Id, Run}
+use core.build.test
 use core.iter.DoubleEndedIterator
 use object.Object
 use parts.Function

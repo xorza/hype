@@ -4,6 +4,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/sign.rs
 
 use core.alloc.Alloc
+use core.build.test
 use core.mem.Secret
 use crypto.{ecdsa, ed25519, rsa, sha256, sha512}
 use enums.SignatureScheme

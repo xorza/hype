@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use core.build.test
 use core.target
 use env.Env
 use env.given_env.GivenEnv

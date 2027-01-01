@@ -1,6 +1,7 @@
 //! What a run of benches prints: a line a bench, how long a call takes and how many blocks it asks the heap
 //! for, and what an older build gave.
 
+use core.build.test
 use core.cmp.Ordering
 use core.number.Parse
 use std.grid.Grid

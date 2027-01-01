@@ -1,5 +1,6 @@
 //! What a number literal says.
 
+use core.build.test
 use number.{Base, Number}
 use number_type.{NumberType, U8}
 

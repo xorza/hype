@@ -363,7 +363,7 @@ def told(name, data):
 
 def main():
     print("//! Made by `scripts/xz.py`: what other programs packed.")
-    print("@when(test || bench) module\n\nuse packed.Packed\n")
+    print("@when(test || bench) module\n\nuse core.build.{bench, test}\nuse packed.Packed\n")
     whole({name: (data, lzma.decompress(data)) for name, data in WHOLE.items()})
     print("/// Files put together by hand, and samples of XZ Utils, in base 16, and what they give where they are right.")
     print("pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option<(len: usize, sum: u32)>)] = &[")

@@ -1,6 +1,7 @@
 //! A run of benches: one at a time, in turns that are each a process of its own.
 
 use bench_report.{Older, TURNS, Turn, line, told}
+use core.build.test
 use core.io_error.IoError
 use core.sync.Mutex
 use outcome.Outcome

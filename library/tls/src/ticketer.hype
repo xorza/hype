@@ -4,6 +4,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/ticketer.rs
 
 use core.alloc.Alloc
+use core.build.test
 use core.mem.{Secret, replace}
 use core.sync.Mutex
 use crypto.aead.{Aead, NONCE_SIZE, TAG_SIZE}

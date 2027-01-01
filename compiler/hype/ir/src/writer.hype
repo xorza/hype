@@ -1,5 +1,6 @@
 use bounds.{Bounds, KnownBounds}
 use collections.id.{Id, Run}
+use core.build
 use core.float.{f32_bits, f64_bits}
 use core.iter.DoubleEndedIterator
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
@@ -684,7 +685,7 @@ impl Writer {
 }
 
 /// Starts a function that takes a word, and gives that.
-@when(test)
+@when(build.test)
 fn started(writer: &mut Writer) -> Result<ValueId, OutOfMemory> {
     writer.clear(0)?
     writer.out.origins
@@ -694,21 +695,21 @@ fn started(writer: &mut Writer) -> Result<ValueId, OutOfMemory> {
 }
 
 /// Ends the function that was started: it gives the values.
-@when(test)
+@when(build.test)
 fn give(writer: &mut Writer, values: &[ValueId]) -> Result<(), OutOfMemory> {
     let values = writer.out.push_list(values)?
     writer.end(.Return(values))
     writer.finish(|end| end)?
 }
 
-@when(test)
+@when(build.test)
 comptime TYPES = ["i1", "u1", "i7", "u7", "u8", "i32", "u32", "i64", "u64", "isize", "usize"]
 
-@when(test)
+@when(build.test)
 comptime CONDS = [Cond.Eq, .Ne, .Lt, .Le, .Gt, .Ge, .Below, .BelowEq, .Above, .AboveEq]
 
 /// Numbers of a type at its ends and at each change of what an operator is made to.
-@when(test)
+@when(build.test)
 fn edges(ty: IntType) -> Array<u64, 10> {
     let ends = int.range(ty)
     let least = int.bits(ty, ends.min) else { panic("a type holds its least number") }
@@ -723,7 +724,7 @@ fn edges(ty: IntType) -> Array<u64, 10> {
 
 /// What the interpreter says of an operator of a number and a word, in the order the test below writes
 /// them, or of the first that panics.
-@when(test)
+@when(build.test)
 fn each_way(op: BinOp, ty: IntType, number: u64, given: u64) -> Result<Array<u64, 6>, PanicKind> {
     let left = op.eval_int(ty, number, given)?
     let right = op.eval_int(ty, given, number)?
@@ -734,7 +735,7 @@ fn each_way(op: BinOp, ty: IntType, number: u64, given: u64) -> Result<Array<u64
 }
 
 /// An operator, and before it the check of what is needed for it.
-@when(test)
+@when(build.test)
 fn operate(
     writer: &mut Writer,
     op: BinOp,
