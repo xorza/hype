@@ -1,6 +1,36 @@
 # Roadmap of generated code
 
-What to try so that the programs `hype` builds run faster, in the order it is recommended. It stands beside the [roadmap](roadmap.md), which holds all other work. Nothing here is decided: an item gets a proposal and a prototype when it is next, and stays only by the [rule for a step](../compiler/hype/ir/AGENTS.md#doing-less). The numbers are [measured](research/2027-01-02-generated-code.md) unless a source is linked.
+What to try so that the programs `hype` builds run faster, in the order it is recommended. It stands beside the [roadmap](roadmap.md), which holds all other work. Nothing here is decided: each item is [researched before it is coded](#how-an-item-is-taken), and stays only by the [rule for a step](../compiler/hype/ir/AGENTS.md#doing-less). The numbers are [measured](research/2027-01-02-generated-code.md) unless a source is linked.
+
+## How an item is taken
+
+**No code of an item is written before its research is.** What this page says of an item is a reason to look at it, and no design: it was found in a survey of all ten, and the compiler changes under it.
+
+1. **Research the item by itself, in depth.** The result goes to `research/`, dated, and answers:
+   - What does the compiler do there today, and what was [refused](../compiler/hype/ir/AGENTS.md#doing-less) before, and why?
+   - How do others do it, by their source and not by their documentation alone: LLVM, GCC, Go, .NET, Cranelift, and the papers they follow? What does each technique promise, and does Hype need that?
+   - What is different on x86-64 and AArch64, and on Linux, macOS and Windows?
+   - How much can it bring at most, measured today on the compiler, the benches of the library and the kernels? What does it cost in build time and size of code?
+2. **Judge its size by what was found.**
+   - One piece of work gets a proposal in `proposals/`, then a prototype.
+   - Several that land and are measured each by itself get a roadmap of their own, `codegen/<item>.md`, in the form of this page: its items in order, what speaks for each, and what is not recommended. The item here then links to it.
+   - One that is not worth it goes to [Not recommended](#not-recommended), with the number that says so.
+3. **Each item of such a roadmap starts at step 1 again**, with research of its own, however much its roadmap says of it. What landed before it has changed the code and the numbers.
+
+**An experiment ends in one of three ways**, by the [rule for a step](../compiler/hype/ir/AGENTS.md#doing-less):
+
+- **It helps and hurts nothing**: it is finished and stays.
+- **It does not help**: it goes to [Not recommended](#not-recommended), or to what is refused in the `AGENTS.md` it belongs to, with its number.
+- **It helps one thing and hurts another**, and no rule here says which counts more: that is the user's decision, and it waits without holding up the work. The code leaves the tree and is kept in a folder of its own, `codegen/undecided/<experiment>/`:
+  - `change.patch`, all of the change with its tests, which applies to the commit that the text names and passes the gate there.
+  - `README.md`, which can be read weeks later by itself: the question, what is gained and what is lost in numbers, on which processors and systems that was measured and where it was not, the options with the one recommended, and the commit.
+  - The research of the experiment, which lies here and not in `research/` until it is decided.
+
+  The item links to the folder, and the next one is begun. A later item that changes what the experiment was measured on says so in its `README.md`.
+
+Once the user has decided, the change is made on the code of that day and measured again, or the refusal is written down with its number. Research that a decision cites moves to `research/`, and the folder is deleted.
+
+A roadmap in `codegen/` is deleted with its last item, as a proposal is. The order of this page is looked at again after each item, by the new numbers.
 
 ## What the numbers say
 
