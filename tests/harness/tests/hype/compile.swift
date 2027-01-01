@@ -36,6 +36,12 @@ func corners(for text: String) throws -> MTLFunction {
             + "vertex Out main0() { return Out{}; }")
 }
 
+/// A mesh of nothing that takes what the task in `text` gives, as many bytes as Metal has a task give.
+let noMesh = """
+    struct Out { float4 place [[position]]; };
+    [[mesh]] void main0(mesh<Out, void, 3, 1, topology::triangle> made) { made.set_primitive_count(0); }
+    """
+
 func makePipeline(_ text: String) throws {
     let function = try shader(text)
     // The Mac of CI has a simulated GPU, which may trace no rays. The text is compiled there all the same.
@@ -44,6 +50,20 @@ func makePipeline(_ text: String) throws {
     }
     if function.functionType == .kernel {
         _ = try device.makeComputePipelineState(function: function)
+        return
+    }
+    if function.functionType == .mesh || function.functionType == .object {
+        // As for the rays above.
+        guard device.supportsFamily(.apple7) || device.supportsFamily(.mac2) else { return }
+        let info = MTLMeshRenderPipelineDescriptor()
+        info.depthAttachmentPixelFormat = .depth32Float
+        if function.functionType == .object {
+            info.objectFunction = function
+            info.meshFunction = try shader("#include <metal_stdlib>\nusing namespace metal;\n" + noMesh)
+        } else {
+            info.meshFunction = function
+        }
+        _ = try device.makeRenderPipelineState(descriptor: info, options: [])
         return
     }
     let info = MTLRenderPipelineDescriptor()

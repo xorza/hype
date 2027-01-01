@@ -214,6 +214,27 @@ fn shader_value(
             of.push(option_inner(program, signature.ret) else signature.ret)?
             LangItem.GpuFragmentShader
         },
+        .Mesh(..) => {
+            if params.len() < 3 {
+                return checker.error_expr(node)?
+            }
+            of.push(params[1])?
+            of.push(match gpu_ty(program, params[2]) {
+                Some(.Mesh(given)) => given,
+                _ => return checker.error_expr(node)?,
+            })?
+            LangItem.GpuMeshShader
+        },
+        .Task(_) => {
+            if params.len() < 2 {
+                return checker.error_expr(node)?
+            }
+            let .Ref(pointee:, ..) = program.types[params[1]] else {
+                return checker.error_expr(node)?
+            }
+            of.push(pointee)?
+            LangItem.GpuTaskShader
+        },
     }
     of.push(fixed_of(program, params) else unit)?
     let generics = or_reported(item_args(checker, def, written, node))? catch _ {

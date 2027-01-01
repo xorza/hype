@@ -402,6 +402,60 @@ gpu fn corner_has_none(root: Root) -> Corner<()> {
     Corner(place: Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0), given: ())
 }
 
+// A mesh is sized by all of its group alike, and a task says alike how many meshes it starts. What it gives them differs, as each thread writes some.
+@lang(gpu_mesh_stage)
+struct MeshStage { group: Array<u32, 3>, corners: u32, triangles: u32 }
+@lang(gpu_task_stage)
+struct TaskStage { group: Array<u32, 3> }
+@lang(gpu_mesh)
+struct Mesh<V> { private: () }
+impl<V> Mesh<V> {
+    @uniform(flow: group, takes: group)
+    @instruction(spirv: "mesh_counts", metal: "mesh_counts")
+    gpu fn sized(self: Self, corners: u32, triangles: u32)
+}
+@MeshStage(group: [4, 1, 1], corners: 4, triangles: 2)
+gpu fn mesh(root: Root, given: Pair, mesh: Mesh<()>, thread: Thread) {
+    if given.left == 0 { return }
+    blended(1.0).drop()
+    mesh.move().sized(given.right, root.from[thread.group[0]])
+}
+@MeshStage(group: [4, 1, 1], corners: 4, triangles: 2)
+gpu fn late_mesh(root: Root, _given: (), mesh: Mesh<()>, thread: Thread) {
+    if thread.nth_in_group == 0 { return }
+    mesh.move().sized(3, 1)
+}
+@MeshStage(group: [4, 1, 1], corners: 4, triangles: 2)
+gpu fn uneven_mesh(root: Root, _given: (), mesh: Mesh<()>, thread: Thread) {
+    mesh.move().sized(3, thread.nth_in_group)
+}
+@TaskStage(group: [4, 1, 1])
+gpu fn task(root: Root, given: &mut Pair, thread: Thread) -> Array<u32, 3> {
+    given.left = thread.nth_in_group
+    blended(1.0).drop()
+    if root.count == 0 { return [0, 0, 0] }
+    [root.from[thread.group[0]], 1, 1]
+}
+@TaskStage(group: [4, 1, 1])
+gpu fn task_of_given(root: Root, given: &mut Pair) -> Array<u32, 3> { [given.left, 1, 1] }
+@TaskStage(group: [4, 1, 1])
+gpu fn task_of_thread(root: Root, _given: &mut (), thread: Thread) -> Array<u32, 3> {
+    if thread.nth_in_group == 0 {
+        return [0, 0, 0]
+    }
+    [1, 1, 1]
+}
+// Where a group has one thread, nothing differs from it.
+@TaskStage(group: [1, 1, 1])
+gpu fn lone_task(root: Root, given: &mut Pair, thread: Thread) -> Array<u32, 3> {
+    if given.right == thread.at[0] { together() }
+    [given.left, 1, 1]
+}
+@Compute(group: [1, 1, 1])
+gpu fn lone(root: Root, thread: Thread) {
+    if thread.nth_in_group == 0 { thread.wait() }
+}
+
 // What the marker says, each once and for one of the two.
 @uniform
 gpu fn bare() { }

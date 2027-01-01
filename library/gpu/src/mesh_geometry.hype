@@ -1,0 +1,63 @@
+//! What gives the triangles of a draw of meshes.
+
+use fixed.FIXED_MAX
+use mesh.Mesh
+use mesh_shader.{MeshShader, MeshStage}
+use shader.ShaderForms
+use task_shader.{TaskShader, TaskStage}
+
+/// A mesh, and the task before it where it has one. One that takes something of a task is never without it.
+export struct MeshGeometry<R, V> { pub mesh: Stage, pub task: Option<Stage> }
+
+/// What is left of a shader once its types have been held to those of others.
+@derive(Copy)
+pub struct Stage { pub forms: &ShaderForms, pub fixed: Array<u32, FIXED_MAX> }
+
+impl<R, V> Copy for MeshGeometry<R, V> { }
+
+impl<R, V> MeshGeometry<R, V> {
+    /// As many groups of `mesh` as the draw says.
+    export fn new(mesh: MeshShader<R, (), V>) -> MeshGeometry<R, V> {
+        MeshGeometry(mesh: Stage(forms: mesh.forms, fixed: mesh.fixed), task: None)
+    }
+
+    /// As many groups of `task` as the draw says, each of which starts some of `mesh`.
+    export fn after<P>(
+        task: TaskShader<R, P>,
+        mesh: MeshShader<R, P, V>,
+    ) -> MeshGeometry<R, V> from (task, mesh) {
+        MeshGeometry(
+            mesh: Stage(forms: mesh.forms, fixed: mesh.fixed),
+            task: Some(Stage(forms: task.forms, fixed: task.fixed)),
+        )
+    }
+}
+
+@derive(Copy)
+struct TestRoot { count: u32 }
+
+@MeshStage(group: [4, 2, 1], corners: 3, triangles: 1)
+gpu fn nothing(root: TestRoot, _chosen: (), mesh: Mesh<()>) {
+    mesh.move().sized(0, 0).drop()
+}
+
+@MeshStage(group: [1, 3, 1], corners: 3, triangles: 1)
+gpu fn chosen(root: TestRoot, chosen: TestRoot, mesh: Mesh<()>) {
+    mesh.move().sized(0, 0).drop()
+}
+
+@TaskStage(group: [1, 1, 5])
+gpu fn choose(root: TestRoot, chosen: &mut TestRoot) -> Array<u32, 3> {
+    chosen.count = root.count
+    [root.count, 1, 1]
+}
+
+// On Metal each pipeline is told of its groups by what the shaders say beside their text.
+test "a geometry has its shaders with the groups that they run in" fn() {
+    let alone = MeshGeometry.new(nothing)
+    assert(alone.mesh.forms.group == [4, 2, 1])
+    assert(alone.task is None)
+    let after = MeshGeometry.after(choose, chosen)
+    assert(after.mesh.forms.group == [1, 3, 1])
+    assert(after.task is Some(task) && task.forms.group == [1, 1, 5])
+}

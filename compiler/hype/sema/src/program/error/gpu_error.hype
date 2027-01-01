@@ -36,6 +36,8 @@ pub enum GpuError {
     Differs(what: Differing, def: DefId, needed: Level, found: Level, at: Location, by: Location),
     /// `def`, called at `at` in what starts `stage`, needs the three pixels beside the one that it is for.
     NoQuad(def: DefId, stage: ShaderStage, at: Location),
+    /// What a task gives is not the same for each thread of its group, by what stands at `at`.
+    GroupsDiffer(at: Location),
 }
 
 /// What is not the same for each of some threads.
@@ -68,6 +70,10 @@ pub enum Starting {
     InBlock,
     /// A side of its group is 0.
     NoThreads,
+    /// Its group has more than each device has.
+    ManyThreads,
+    /// Its mesh has no corner or no triangle, or more than each device has.
+    MeshCounts,
     /// The marker is for another stage than the first.
     Stages,
     /// What it gives.
@@ -76,6 +82,10 @@ pub enum Starting {
     Root,
     /// The second one of a fragment shader, or that it has none.
     FromCorners,
+    /// The second one of a mesh shader, or that of a task, which gives it.
+    FromTask,
+    /// The third one of a mesh shader.
+    Mesh,
     /// Another parameter, which nothing gives.
     Given,
     /// A second `Fixed`.
@@ -221,6 +231,8 @@ impl GpuError {
                 let threads = match stage {
                     .Compute(_) => "the threads of a dispatch",
                     .Vertex | .Fragment => "the corners of a draw",
+                    .Mesh(..) => "the threads of a mesh",
+                    .Task(_) => "the threads of a task",
                 }
                 (
                     message: String.from(
@@ -230,6 +242,13 @@ impl GpuError {
                     location: at,
                 )
             },
+            .GroupsDiffer(at) => (
+                message: String.from(
+                    program.heap,
+                    "a task gives how many groups of meshes it starts, which is the same for all threads of its group, and this may differ",
+                )?,
+                location: at,
+            ),
         }
         return told(message.move(), location, notes.move())
     }
@@ -248,6 +267,18 @@ fn starting(heap: Heap, why: Starting, stage: ShaderStage) -> Result<String, Out
             "the first parameter of what ${starter} starts is the root: a struct, by value",
         )?,
         .NoThreads => "a group has a thread along each side, so no side is 0",
+        .ManyThreads => if stage is .Compute(_) {
+            "a group of a dispatch has up to 256 threads, and up to 64 along z: not every GPU has more"
+        } else {
+            "a group of a mesh or of a task has up to 128 threads: not every GPU has more"
+        },
+        .MeshCounts => "a mesh has 1 to 256 corners and 1 to 256 triangles: not every GPU has more",
+        .FromTask => if stage is .Task(_) {
+            "the second parameter of a task is what it gives its meshes: a `&mut` to a struct or to `()`"
+        } else {
+            "the second parameter of what a draw starts for a mesh is what its task gives it: a struct by value, or `()`"
+        },
+        .Mesh => "the third parameter of what a draw starts for a mesh is its `Mesh`",
         .Stages => "a `gpu fn` is of one stage, and another marker says which",
         .FromCorners =>
             "the second parameter of what a draw starts for each pixel is what the corners give it: a struct by value, or `()`",
@@ -259,6 +290,9 @@ fn starting(heap: Heap, why: Starting, stage: ShaderStage) -> Result<String, Out
             .Vertex => "what a draw starts for each corner gives a `Corner`",
             .Fragment =>
                 "what a draw starts for each pixel gives its color, a struct of its colors or an `Option` of either",
+            .Mesh(..) =>
+                "nothing takes the result of what a draw starts for a mesh: its corners and triangles go to its `Mesh`",
+            .Task(_) => "a task gives how many groups of meshes it starts, an `Array<u32, 3>`",
         },
         .Given => match stage {
             .Compute(_) =>
@@ -267,6 +301,10 @@ fn starting(heap: Heap, why: Starting, stage: ShaderStage) -> Result<String, Out
                 "nothing gives this parameter: after the root, what a draw starts for each corner takes a `Vertex` or one `Fixed`",
             .Fragment =>
                 "nothing gives this parameter: after what the corners give, what a draw starts for each pixel takes a `Pixel` or one `Fixed`",
+            .Mesh(..) =>
+                "nothing gives this parameter: after its `Mesh`, what a draw starts for a mesh takes a `Thread`, a `Group` or one `Fixed`",
+            .Task(_) =>
+                "nothing gives this parameter: after what it gives its meshes, a task takes a `Thread`, a `Group` or one `Fixed`",
         },
     }
     return String.from(heap, said)?

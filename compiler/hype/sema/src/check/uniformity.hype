@@ -256,6 +256,8 @@ impl Walk {
                 // The threads of a draw are each for another corner.
                 Some(.Vertex) => Spread.of(.Differs, at.span),
                 _ if stage == Some(.Fragment) && nth == 1 => spread.with_own(Some(at.span)),
+                // Each thread of the group writes there.
+                _ if stage is Some(.Task(_)) && nth == 1 => Spread.of(.Differs, at.span),
                 _ => spread,
             }
             // A change of what a reference is to is seen by who calls, whoever returned before it.
@@ -289,7 +291,12 @@ impl Walk {
         }
         self.errors = Some(Vec.new(heap))
         self.body()?
-        let errors = replace(&mut self.errors, None) else { panic("they were just set") }
+        mut errors = replace(&mut self.errors, None) else { panic("they were just set") }
+        let (level:, at:) = self.result.level()
+        if self.stage is Some(.Task(_)) && level != .Group && !self.is_alone() {
+            let file = self.program.def_file(self.def)
+            errors.push(.GroupsDiffer(Location(file:, span: at)))?
+        }
         mut written = Vec<Spread>.new(heap)
         for nth in 0..self.params.len() {
             let is_written = self.program.types[self.params[nth]] is .Ref(mutability: .Mutable, ..)
@@ -780,7 +787,7 @@ impl Walk {
         level: Level,
     ) -> Result<(), OutOfMemory> {
         // What is asked hangs on all that is found.
-        if self.errors is None {
+        if self.errors is None || level <= .Subgroup && self.is_alone() {
             return
         }
         let (level: found, at:) = spread.level()
@@ -800,6 +807,11 @@ impl Walk {
         if &mut self.errors is Some(errors) {
             errors.push(error)?
         }
+    }
+
+    /// Whether its groups have one thread each, which nothing differs from.
+    fn is_alone(self: &Self) -> bool {
+        return self.stage is Some(stage) && stage.group() == Some([1, 1, 1])
     }
 
     fn span(self: &Self, expr: ExprId) -> Span {

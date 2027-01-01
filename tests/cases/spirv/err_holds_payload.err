@@ -1,0 +1,3 @@
+err_holds_payload/src/main.hype:81:8: error: `main.of_more` has 16388 bytes in what a task gives its meshes, and not every GPU has more than 16384
+gpu fn of_more(root: Root, given: &mut More) -> Array<u32, 3> {
+       ^^^^^^^

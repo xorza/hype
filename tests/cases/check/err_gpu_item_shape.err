@@ -64,6 +64,15 @@ gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, number
 src/main.hype:48:8: error: this package does not allow unsafe code: its manifest does not say `has_unsafe: true`
 gpu fn gpu_check_texture(checks: &mut GpuChecks, shader: u32, check: u32, number: u32) -> bool {
        ^^^^^^^^^^^^^^^^^
-src/main.hype:52:8: error: `@lang(gpu_ray_query)` marks an item of another shape: `RayQuery` is a struct with the fields `private: ()`
+src/main.hype:52:8: error: `@lang(gpu_mesh_stage)` marks an item of another shape: `MeshStage` is a struct with the fields `group: Array<u32, 3>`, `corners: u32` and `triangles: u32`
+struct MeshStage { group: Array<u32, 3>, triangles: u32, corners: u32 }
+       ^^^^^^^^^
+src/main.hype:54:8: error: `@lang(gpu_task_stage)` marks an item of another shape: `TaskStage` is a struct with the fields `group: Array<u32, 3>`
+struct TaskStage { group: u32 }
+       ^^^^^^^^^
+src/main.hype:56:8: error: `@lang(gpu_mesh)` marks an item of another shape: `Mesh<V>` is a struct with the fields `private: ()`
+struct Mesh { private: () }
+       ^^^^
+src/main.hype:58:8: error: `@lang(gpu_ray_query)` marks an item of another shape: `RayQuery` is a struct with the fields `private: ()`
 struct RayQuery { number: u64 }
        ^^^^^^^^

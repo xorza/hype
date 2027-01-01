@@ -12,22 +12,30 @@ use shader_code.ShaderCode
 use shader_error.ShaderError
 use spirv.between.{BUILT_IN, Leaving, from_corners, input, leave, push_numbers, vector}
 use spirv.body.{Body, Frame, body_of}
+use spirv.call.write_call
 use spirv.checks.begin
 use spirv.instruction.SUBGROUPS
+use spirv.mesh.{Mesh, need_meshes, payload}
 use spirv.module.{Module, Word}
 use spirv.number.array_of
 use spirv.numbers.{filled, parts_of}
 use spirv.op.Op
-use spirv.place.{Place, own, part_as}
+use spirv.place.{Place, bare, own, part_as}
+use spirv.promised.hold
 use spirv.types.{BLOCK, OFFSET, Storage, Types, float_ty, is_whole, lies}
 
 comptime SHADER = 1_u32
 comptime PHYSICAL_ADDRESSES = 5347_u32
 comptime PHYSICAL_64 = 5348_u32
 comptime GLSL_450 = 1_u32
-comptime VERTEX = 0_u32
-comptime FRAGMENT = 4_u32
+pub comptime VERTEX = 0_u32
+pub comptime FRAGMENT = 4_u32
 comptime COMPUTE = 5_u32
+pub comptime TASK = 5364_u32
+pub comptime MESH = 5365_u32
+comptime OUTPUT_VERTICES = 26_u32
+comptime OUTPUT_PRIMITIVES = 5270_u32
+comptime OUTPUT_TRIANGLES = 5298_u32
 comptime ORIGIN_UPPER_LEFT = 7_u32
 comptime LOCAL_SIZE = 17_u32
 comptime DRAW_PARAMETERS = 4427_u32
@@ -48,12 +56,14 @@ pub fn write_body(
     mut body = Body(
         program:,
         shaders:,
+        started: started.runs,
         module: module.move(),
         types: Types.new(heap, started.of.def),
         functions:,
         at: None,
         inputs: Vec.new(heap),
         leaving: Leaving.none(heap),
+        mesh: None,
         is_precise: is_precise(program, started.runs),
         globals: Map.new(heap),
         tables: Map.new(heap),
@@ -93,7 +103,22 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
             _ => panic("a vertex shader gives a corner, by its check"),
         },
         .Fragment => body.leaving = Leaving.of_pixel(body, started.ret)?,
+        .Mesh(corners:, triangles:, ..) => {
+            need_meshes(body)?
+            let given = match gpu_ty(body.program, frame.hir.tables.bindings[BindingId.new(2)].ty) {
+                Some(.Mesh(given)) => given,
+                _ => panic("a mesh shader takes its mesh third, by its check"),
+            }
+            body.mesh = Some(Mesh.new(body, given, corners, triangles)?)
+        },
+        // What it gives its meshes is its second parameter.
+        .Task(_) => need_meshes(body)?,
     }
+    let mesh = match started.stage {
+        .Mesh(corners:, ..) => Some((corners:, parts: body.leaving.part_count())),
+        _ => None,
+    }
+    hold(body.program, started, mesh)?
     for nth in 0..frame.hir.param_count {
         let binding = BindingId.new(nth)
         let of = frame.hir.tables.bindings[binding]
@@ -111,14 +136,36 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
                 built_in(body, ty, &OF_VERTEX)?
             },
             Some(.Pixel) => built_in(body, ty, &OF_PIXEL)?,
+            // It has no value of its own: what is given to it goes to `Body.mesh`.
+            Some(.Mesh(_)) => .Value(body.held(None, ty)?),
+            _ if nth == 1 && started.stage is .Mesh(..) => payload(body, ty)?,
+            _ if nth == 1 && started.stage is .Task(_) => {
+                let place = payload(body, bare(body.program, ty))?
+                let given = if place is .Behind(pointer:, ..) { Some(pointer) } else { None }
+                body.leaving = Leaving.of_task(heap, started.ret, given)
+                place
+            },
             _ => if nth == 0 { root(body, ty)? } else { from_corners(body, ty)? },
         }
         frame.bindings.insert(binding, own(body, place, of)?)?.drop()
     }
-    let root = frame.hir.root
-    let value = body.expr(&mut frame, root)?
+    let value = match started.stage {
+        // Not each driver takes a task that starts its meshes in several places, as
+        // [Direct3D](https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html#dispatchmesh-intrinsic) has none.
+        .Task(_) => {
+            frame.exit = .End
+            write_call(body, &mut frame, started.ret)?
+        },
+        _ => {
+            let root = frame.hir.root
+            body.expr(&mut frame, root)?
+        },
+    }
     leave(body, value)?
     body.module.emit(.FunctionEnd, &[])?
+    if started.stage is .Mesh(..) && !body.module.comes_once(.SetMeshOutputsEXT, heap)? {
+        fail .Sizes(started.of.def)
+    }
     match started.stage {
         .Compute(group) => {
             body.module.start(COMPUTE, main, &body.inputs)?
@@ -129,6 +176,19 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
         .Fragment => {
             body.module.start(FRAGMENT, main, &body.inputs)?
             body.module.head(.ExecutionMode, &[main.number, ORIGIN_UPPER_LEFT])?
+        },
+        .Mesh(group:, corners:, triangles:) => {
+            body.module.start(MESH, main, &body.inputs)?
+            let mode = [main.number, LOCAL_SIZE, group[0], group[1], group[2]]
+            body.module.head(.ExecutionMode, &mode)?
+            body.module.head(.ExecutionMode, &[main.number, OUTPUT_VERTICES, corners])?
+            body.module.head(.ExecutionMode, &[main.number, OUTPUT_PRIMITIVES, triangles])?
+            body.module.head(.ExecutionMode, &[main.number, OUTPUT_TRIANGLES])?
+        },
+        .Task(group) => {
+            body.module.start(TASK, main, &body.inputs)?
+            let mode = [main.number, LOCAL_SIZE, group[0], group[1], group[2]]
+            body.module.head(.ExecutionMode, &mode)?
         },
     }
 }

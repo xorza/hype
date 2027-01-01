@@ -15,7 +15,7 @@ use spirv.types.{Storage, next_multiple}
 
 /// The memory that a pointer leads to.
 @derive(Copy, Eq)
-pub enum Space { Thread, Group, Constant, Device, DeviceRead }
+pub enum Space { Thread, Group, Constant, Device, DeviceRead, Payload, PayloadRead }
 
 impl Space {
     pub fn text(self: Self) -> &Str {
@@ -25,6 +25,8 @@ impl Space {
             .Constant => "constant",
             .Device => "device",
             .DeviceRead => "const device",
+            .Payload => "object_data",
+            .PayloadRead => "const object_data",
         }
     }
 }
@@ -72,6 +74,8 @@ impl Types {
             let Instruction(op:, operands:) = listing.at(start)
             start = listing.after(start)
             let word = match op {
+                // What a mesh is given, for which Metal has a type. No value is an array of vectors.
+                .TypeArray if listing.of(operands[1]).op == .TypeVector => continue,
                 .TypeStruct | .TypeArray => operands[0],
                 .CopyLogical => {
                     types.copy(listing, operands[0], listing.type_of(operands[2]))?

@@ -1,10 +1,12 @@
 //! The code of a shader in Metal's language: its blocks as `if`s and loops, and each of its words as a value with a name.
 
+use core.iter.DoubleEndedIterator
 use metal.listing.{Instruction, Listing}
 use metal.operation.{operation, said}
 use metal.types.{Space, Types}
 use metal.value.{pointer, value}
 use shader_code.ShaderCode
+use spirv.entry.{MESH, TASK}
 use spirv.types.Storage
 
 /// What a pointer that the shader made leads to, and the name that it has.
@@ -19,6 +21,10 @@ pub struct Pointer {
     pub is_place: bool,
 }
 
+/// The item at `index` of `variable`, one of those of a mesh.
+@derive(Copy)
+struct MeshPart { variable: u32, index: u32 }
+
 /// What `break` leaves, and where `continue` goes in it, if it is a loop.
 @derive(Copy)
 struct Around { breaks: u32, continues: Option<u32> }
@@ -29,6 +35,8 @@ pub struct Body {
     pub types: &Types,
     pub out: String,
     pub pointers: Map<u32, Pointer>,
+    /// The pointers to what a mesh is given of a corner or a triangle, which Metal has none to.
+    parts: Map<u32, MeshPart>,
     /// The constants that are asked for by name.
     pub constants: Set<u32>,
     /// The declarations of what `escaping` has.
@@ -58,6 +66,7 @@ impl Body {
             types:,
             out: String.new(heap),
             pointers: Map.new(heap),
+            parts: Map.new(heap),
             constants: Set.new(heap),
             early: String.new(heap),
             escaping: Set.new(heap),
@@ -78,6 +87,7 @@ impl Body {
         self.out.clear()
         self.early.clear()
         self.pointers.clear()
+        self.parts.clear()
         self.constants.clear()
         self.given_in.clear()
         self.written.clear()
@@ -161,6 +171,16 @@ impl Body {
                     return None
                 },
                 .Unreachable => return None,
+                .EmitMeshTasksEXT => {
+                    self.line("grid.set_threadgroups_per_grid(uint3(")?
+                    for nth in 0_usize..3 {
+                        self.out.append(if nth == 0 { "" } else { ", " })?
+                        value(self, operands[nth])?
+                    }
+                    self.out.append("));\n")?
+                    self.return_()?
+                    return None
+                },
                 _ => self.instruction(start)?,
             }
             start = self.listing.after(start)
@@ -168,7 +188,7 @@ impl Body {
     }
 
     fn return_(self: &mut Self) -> Result<(), OutOfMemory> {
-        self.line(if self.listing.gives_any() { "return out;\n" } else { "return;\n" })?
+        self.line(if self.listing.returns_any() { "return out;\n" } else { "return;\n" })?
     }
 
     fn branch(self: &mut Self, from: u32, merge: u32, operands: &[u32]) -> Result<(), OutOfMemory> {
@@ -279,11 +299,26 @@ impl Body {
             .AccessChain if self.listing.is_table(operands[2]) => return,
             .Load | .SampledImage if self.listing.is_picture(operands[0]) => return,
             .ConvertUToAccelerationStructureKHR => return,
+            .AccessChain if self.listing.stage == MESH && self.is_given(operands[2]) => {
+                let part = MeshPart(variable: operands[2], index: operands[3])
+                self.parts.insert(operands[1], part)?
+                return
+            },
             .AccessChain => {
                 self.chain(operands)?
                 return
             },
+            .SetMeshOutputsEXT => {
+                self.line("made.set_primitive_count(")?
+                value(self, operands[1])?
+                self.out.append(");\n")?
+                return
+            },
             .Store => {
+                if self.parts.get(&operands[0]) is Some(part) {
+                    self.give_part(*part, operands[1])?
+                    return
+                }
                 if self.types.is_empty(self.listing.type_of(operands[1])) {
                     return
                 }
@@ -334,6 +369,37 @@ impl Body {
         }
     }
 
+    /// Whether `word` is a variable that the shader gives.
+    fn is_given(self: &Self, word: u32) -> bool {
+        let Instruction(op:, operands:) = self.listing.of(word)
+        op == .Variable && operands[2] == Storage.Output.code()
+    }
+
+    /// Gives a mesh `part`, which is `word`. Metal takes a corner as a whole, and each store of one writes all its parts, in the order
+    /// that the start names them in.
+    fn give_part(self: &mut Self, part: MeshPart, word: u32) -> Result<(), OutOfMemory> {
+        let MeshPart(variable:, index:) = part
+        if self.listing.is_triangles(variable) {
+            for nth in 0_u32..3 {
+                self.line("made.set_index(")?
+                value(self, index)?
+                self.out.append(" * 3 + ${nth}, ")?
+                value(self, word)?
+                self.out.append("[${nth}]);\n")?
+            }
+            return
+        }
+        self.line("out.v${variable} = ")?
+        value(self, word)?
+        self.out.append(";\n")?
+        let last = self.listing.inputs.iter().rev().find(|it| self.listing.holder(**it) == "out.")
+        if last is Some(last) && *last == variable {
+            self.line("made.set_vertex(")?
+            value(self, index)?
+            self.out.append(", out);\n")?
+        }
+    }
+
     /// The variable `word`, which the function has or is given.
     fn variable(self: &mut Self, word: u32) -> Result<(), OutOfMemory> {
         let Instruction(operands:, ..) = self.listing.of(word)
@@ -353,6 +419,8 @@ impl Body {
             Space.Constant
         } else if operands[2] == Storage.Workgroup.code() {
             Space.Group
+        } else if operands[2] == Storage.Payload.code() {
+            if self.listing.stage == TASK { Space.Payload } else { Space.PayloadRead }
         } else {
             Space.Thread
         }

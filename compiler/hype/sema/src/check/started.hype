@@ -15,8 +15,14 @@ use resolve.Resolver
 use resolve.signatures.signature
 use syntax.function.Function
 use syntax.node.NodeId
+use syntax.number_type.U32
+use types.layouts.{array_len, elem}
 
-/// What `@Compute(group: [x, y, z])`, `@VertexStage` or `@FragmentStage` says.
+/// How many corners a mesh has at most, and how many triangles, as each device of Vulkan that has meshes
+/// [promises](https://docs.vulkan.org/spec/latest/chapters/limits.html), as it does the numbers of threads below.
+comptime MESH_MAX = 256_u32
+
+/// What `@Compute(group: [x, y, z])` or the marker of another stage says.
 @derive(Copy)
 pub struct StageMark { pub marker: DefId, pub stage: ShaderStage }
 
@@ -34,6 +40,7 @@ fn stage_marks(
     signature(&mut Resolver.new(program, module), def)?.drop()
     let of = NodeKey(file: program.def_file(def), node: program.defs[def].node)
     mut first: Option<StageMark> = None
+    mut first_item: Option<LangItem> = None
     for nth in program.markers.of(of) {
         let marker = program.markers.get(nth)
         let at = program.def_location(marker)
@@ -44,35 +51,50 @@ fn stage_marks(
             }
             continue
         }
-        let stage = match lang_of(program, computed.ty) {
-            Some(.GpuCompute) => {
-                let .Global(global) = computed.value else { continue }
-                ShaderStage.Compute(group_in(program.data.get(global).bytes))
-            },
-            Some(.GpuVertexStage) => ShaderStage.Vertex,
-            Some(.GpuFragmentStage) => ShaderStage.Fragment,
-            _ => continue,
+        let item = lang_of(program, computed.ty)
+        let stage = if item is Some(.GpuVertexStage) {
+            ShaderStage.Vertex
+        } else if item is Some(.GpuFragmentStage) {
+            ShaderStage.Fragment
+        } else {
+            if !(item is Some(.GpuCompute | .GpuMeshStage | .GpuTaskStage)) {
+                continue
+            }
+            let .Global(global) = computed.value else { continue }
+            let bytes = program.data.get(global).bytes
+            let group = [number_in(bytes, 0), number_in(bytes, 1), number_in(bytes, 2)]
+            if item is Some(.GpuMeshStage) {
+                ShaderStage.Mesh(
+                    group:,
+                    corners: number_in(bytes, 3),
+                    triangles: number_in(bytes, 4),
+                )
+            } else if item is Some(.GpuTaskStage) {
+                ShaderStage.Task(group)
+            } else {
+                ShaderStage.Compute(group)
+            }
         }
-        if first is Some(StageMark(stage: before, ..)) {
+        if first is Some(_) {
             // Two of one type are told of as any are.
-            if before is .Compute(_) && stage is .Compute(_) || before == stage {
+            if first_item == item {
                 continue
             }
             return (first:, second: Some(marker))
         }
         first = Some(StageMark(marker:, stage:))
+        first_item = item
     }
     return (first:, second: None)
 }
 
-fn group_in(bytes: &[u8]) -> Array<u32, 3> {
-    mut group: Array<u32, 3> = [0, 0, 0]
-    for side in 0_usize..3 {
-        for at in 0_usize..4 {
-            group[side] |= u32.from(bytes[side * 4 + at]) << u32.from(at * 8)
-        }
+/// The `u32` at the position `nth` in `bytes`.
+fn number_in(bytes: &[u8], nth: usize) -> u32 {
+    mut number = 0_u32
+    for at in 0_usize..4 {
+        number |= u32.from(bytes[nth * 4 + at]) << u32.from(at * 8)
     }
-    group
+    number
 }
 
 /// What a marker that the language knows is for.
@@ -84,12 +106,14 @@ pub enum MarkerUse {
     Blends,
 }
 
-/// What one of the type `ty` is for. How large a group is is not read.
+/// What one of the type `ty` is for. The numbers that it says are not read.
 pub fn marker_use(program: &Program, ty: TyId) -> Option<MarkerUse> {
     return Some(match lang_of(program, ty)? {
         .GpuCompute => .Starts(.Compute([1, 1, 1])),
         .GpuVertexStage => .Starts(.Vertex),
         .GpuFragmentStage => .Starts(.Fragment),
+        .GpuMeshStage => .Starts(.Mesh(group: [1, 1, 1], corners: 1, triangles: 1)),
+        .GpuTaskStage => .Starts(.Task([1, 1, 1])),
         .GpuFlat | .GpuNoPerspective => .Blends,
         _ => return None,
     })
@@ -121,8 +145,21 @@ pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(
     if program.defs[def].parent != .Module {
         program.report(.Gpu(.Starts(why: .InBlock, stage:, at: marked_at)))?.drop()
     }
-    if stage is .Compute(group) && group.iter().any(|side| *side == 0) {
-        program.report(.Gpu(.Starts(why: .NoThreads, stage:, at: marked_at)))?.drop()
+    if stage.group() is Some(group) {
+        let why = if group.iter().any(|side| *side == 0) {
+            Some(Starting.NoThreads)
+        } else if has_too_many(stage, group) {
+            Some(Starting.ManyThreads)
+        } else {
+            None
+        }
+        if why is Some(why) {
+            program.report(.Gpu(.Starts(why:, stage:, at: marked_at)))?.drop()
+        }
+    }
+    if stage is .Mesh(corners:, triangles:, ..) &&
+            !(is_mesh_count(corners) && is_mesh_count(triangles)) {
+        program.report(.Gpu(.Starts(why: .MeshCounts, stage:, at: marked_at)))?.drop()
     }
     let Function(name:, params:, ret:, ..) = checker.names.function(node)
     if signature.ret != checker.error && !gives_right(checker.names.program, stage, signature.ret) {
@@ -132,11 +169,10 @@ pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(
         }
         checker.names.error(.Gpu(.Starts(why: .Returns, stage:, at:)))?.drop()
     }
-    let stated_count = if stage == .Fragment { 2_usize } else { 1 }
-    if params.len() < stated_count {
-        let why = if params.is_empty() { Starting.Root } else { Starting.FromCorners }
+    let stated = stated_params(stage)
+    if params.len() < stated.len() {
         let at = checker.names.at_token(name)
-        checker.names.error(.Gpu(.Starts(why:, stage:, at:)))?.drop()
+        checker.names.error(.Gpu(.Starts(why: stated[params.len()], stage:, at:)))?.drop()
     }
     mut has_fixed = false
     for nth in 0..params.len() {
@@ -149,40 +185,82 @@ pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(
         if ty == checker.error {
             continue
         }
-        let item = lang_of(program, ty)
-        let is_struct = program.types[ty] is .Adt(def:, ..) &&
-            program.defs[def].kind == .Struct &&
-            !is_of_gpu(item)
-        let why = if nth == 0 {
-            if is_struct {
+        let why = if nth < stated.len() {
+            if is_stated(program, stage, stated[nth], ty) {
                 continue
             }
-            Starting.Root
-        } else if nth < stated_count {
-            if is_struct || program.types[ty] == .Unit {
-                continue
-            }
-            Starting.FromCorners
-        } else if item == Some(.GpuFixed) {
-            if !has_fixed {
-                has_fixed = true
-                continue
-            }
-            Starting.Fixed
+            stated[nth]
         } else {
-            let is_given = match stage {
-                .Compute(_) => item is Some(.GpuThread | .GpuSubgroup | .GpuGroup),
-                .Vertex => item == Some(.GpuVertex),
-                .Fragment => item == Some(.GpuPixel),
+            let item = lang_of(program, ty)
+            if item == Some(.GpuFixed) {
+                if !has_fixed {
+                    has_fixed = true
+                    continue
+                }
+                Starting.Fixed
+            } else {
+                let is_given = match stage {
+                    .Compute(_) => item is Some(.GpuThread | .GpuSubgroup | .GpuGroup),
+                    .Mesh(..) | .Task(_) => item is Some(.GpuThread | .GpuGroup),
+                    .Vertex => item == Some(.GpuVertex),
+                    .Fragment => item == Some(.GpuPixel),
+                }
+                if is_given {
+                    continue
+                }
+                Starting.Given
             }
-            if is_given {
-                continue
-            }
-            Starting.Given
         }
         let at = checker.names.at_token(name)
         checker.names.error(.Gpu(.Starts(why:, stage:, at:)))?.drop()
     }
+}
+
+/// Whether a group of `stage`, no side of which is 0, has more threads than each device has.
+fn has_too_many(stage: ShaderStage, group: Array<u32, 3>) -> bool {
+    let (side_max:, z_max:) = if stage is .Compute(_) {
+        (side_max: 256_u32, z_max: 64_u32)
+    } else {
+        (side_max: 128, z_max: 128)
+    }
+    if group[0] > side_max || group[1] > side_max || group[2] > z_max {
+        return true
+    }
+    return group[0] * group[1] * group[2] > side_max
+}
+
+fn is_mesh_count(count: u32) -> bool {
+    1 <= count && count <= MESH_MAX
+}
+
+/// What the first parameters of what starts `stage` are, each by what is wrong where it is not that.
+fn stated_params(stage: ShaderStage) -> &[Starting] {
+    match stage {
+        .Compute(_) | .Vertex => &[.Root],
+        .Fragment => &[.Root, .FromCorners],
+        .Mesh(..) => &[.Root, .FromTask, .Mesh],
+        .Task(_) => &[.Root, .FromTask],
+    }
+}
+
+/// Whether a parameter of the type `ty` is the one of `stage` that is `what`.
+fn is_stated(program: &Program, stage: ShaderStage, what: Starting, ty: TyId) -> bool {
+    if what == .Mesh {
+        return lang_of(program, ty) == Some(.GpuMesh)
+    }
+    mut ty = ty
+    if what == .FromTask && stage is .Task(_) {
+        let .Ref(mutability: .Mutable, pointee:) = program.types[ty] else { return false }
+        ty = pointee
+    }
+    return is_own_struct(program, ty) || what != .Root && program.types[ty] == .Unit
+}
+
+/// Whether `ty` is a struct that the program makes.
+fn is_own_struct(program: &Program, ty: TyId) -> bool {
+    program.types[ty] is .Adt(def:, ..) &&
+        program.defs[def].kind == .Struct &&
+        !is_of_gpu(lang_of(program, ty))
 }
 
 /// Whether `item` is a type of which the GPU gives a value, and the program none.
@@ -195,23 +273,28 @@ fn is_of_gpu(item: Option<LangItem>) -> bool {
                 .GpuRayQuery |
                 .GpuFixed |
                 .GpuVertex |
-                .GpuPixel,
+                .GpuPixel |
+                .GpuMesh,
         )
 }
 
 /// Whether what starts a function of `stage` takes a `ty` of it.
 fn gives_right(program: &Program, stage: ShaderStage, ty: TyId) -> bool {
     match stage {
-        .Compute(_) => program.types[ty] == .Unit,
+        .Compute(_) | .Mesh(..) => program.types[ty] == .Unit,
         .Vertex => gpu_ty(program, ty) is Some(.Corner(_)),
         .Fragment => {
             let given = option_inner(program, ty) else ty
-            program.types[given] == .Unit ||
-                program.types[given] is .Adt(def:, ..) &&
-                    program.defs[def].kind == .Struct &&
-                    !is_of_gpu(lang_of(program, given))
+            program.types[given] == .Unit || is_own_struct(program, given)
         },
+        .Task(_) => is_sides(program, ty),
     }
+}
+
+/// Whether `ty` is an `Array<u32, 3>`.
+export fn is_sides(program: &Program, ty: TyId) -> bool {
+    let .ArrayTy(..) = program.types[ty] else { return false }
+    return array_len(program, ty) == Some(3) && program.types[elem(program, ty)] == .Int(U32)
 }
 
 /// The type `C` of the `Fixed<C>` among the types `params` of what is started.

@@ -1,0 +1,29 @@
+//! What a draw starts in groups, each of which gives corners and triangles.
+
+use fixed.GpuFixed
+use shader.ShaderForms
+
+/// Marks the `gpu fn` that a draw starts for a mesh, in groups of up to 128 threads, which have up to 256 `corners` and up to 256
+/// `triangles`. Its first parameter is the root that the draw gives, its second what its task gives it, `()` where that is nothing, and its
+/// third its [`Mesh`](mesh.Mesh). After them stand a [`Thread`](thread.Thread), a [`Group`](group.Group) and the
+/// [`Fixed`](fixed.Fixed) that it asks for.
+@lang(gpu_mesh_stage)
+export struct MeshStage { export group: Array<u32, 3>, export corners: u32, export triangles: u32 }
+
+/// The name of a function with [`MeshStage`] is a value of this type, with the types of its root, of what its task gives it, of what each
+/// corner gives and, where it takes a [`Fixed`](fixed.Fixed), of what is to be set.
+@lang(gpu_mesh_shader)
+export struct MeshShader<R, P, V, F = ()> {
+    pub forms: &ShaderForms,
+    /// What is set, as `GpuFixed.words` has it.
+    pub fixed: Array<u32, 16>,
+}
+
+impl<R, P, V, F> Copy for MeshShader<R, P, V, F> { }
+
+impl<R, P, V, F: GpuFixed> MeshShader<R, P, V, F> {
+    /// As [`ComputeShader.fixed`](compute_shader.ComputeShader.fixed).
+    export fn fixed(self: Self, values: F) -> MeshShader<R, P, V> {
+        MeshShader(forms: self.forms, fixed: values.words())
+    }
+}

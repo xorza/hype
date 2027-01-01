@@ -1,0 +1,85 @@
+//! The ways through a function.
+
+use spirv.op.Op
+
+/// Whether `op` stands in `words` once, where each way from their start to the end of the thread leads through it. They are the
+/// instructions of a function after its first label.
+pub fn comes_once(words: &[u32], op: Op, heap: Heap) -> Result<bool, OutOfMemory> {
+    mut blocks = Map<u32, usize>.new(heap)
+    mut count = 0_usize
+    mut at = 0_usize
+    while at < words.len() {
+        let code = code_at(words, at)
+        if code == Op.Label.code() {
+            blocks.insert(words[at + 1], at)?.drop()
+        } else if code == op.code() {
+            count += 1
+        }
+        at += len_at(words, at)
+    }
+    if count != 1 {
+        return false
+    }
+    mut seen = Set<u32>.new(heap)
+    mut left = Vec<usize>.new(heap)
+    left.push(0)?
+    while left.pop() is Some(from) {
+        at = from
+        loop {
+            let code = code_at(words, at)
+            let end = at + len_at(words, at)
+            let operands = &words[at + 1..end]
+            if code == op.code() {
+                break
+            }
+            if code == Op.Return.code() {
+                return false
+            }
+            if code == Op.Branch.code() {
+                lead(operands[0], &blocks, &mut seen, &mut left)?
+                break
+            }
+            if code == Op.BranchConditional.code() {
+                lead(operands[1], &blocks, &mut seen, &mut left)?
+                lead(operands[2], &blocks, &mut seen, &mut left)?
+                break
+            }
+            if code == Op.Switch.code() {
+                // What is chosen by, the block for all else, and then each number with its block.
+                lead(operands[1], &blocks, &mut seen, &mut left)?
+                mut nth = 3_usize
+                while nth < operands.len() {
+                    lead(operands[nth], &blocks, &mut seen, &mut left)?
+                    nth += 2
+                }
+                break
+            }
+            if code == Op.Unreachable.code() {
+                break
+            }
+            at = end
+        }
+    }
+    return true
+}
+
+/// Has the block `label` looked at, once.
+fn lead(
+    label: u32,
+    blocks: &Map<u32, usize>,
+    seen: &mut Set<u32>,
+    left: &mut Vec<usize>,
+) -> Result<(), OutOfMemory> {
+    if seen.insert(label)? {
+        left.push(*(blocks.get(&label) else { panic("each block that is led to is there") }))?
+    }
+}
+
+/// The number of the `op` that stands there.
+fn code_at(words: &[u32], at: usize) -> u16 {
+    u16.wrapping_from(words[at])
+}
+
+fn len_at(words: &[u32], at: usize) -> usize {
+    usize.from(words[at] >> 16)
+}

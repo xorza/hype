@@ -1,0 +1,3 @@
+err_sized_twice/src/main.hype:96:8: error: `main.in_two` has to size its mesh in one place, which each way through it leads to: where nothing is to be seen, it has 0 corners and 0 triangles
+gpu fn in_two(root: Root, _given: (), mesh: Mesh<()>) {
+       ^^^^^^

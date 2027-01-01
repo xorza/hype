@@ -1,0 +1,91 @@
+//- package.hon
+Package(
+    name: "corpus.err_holds_payload",
+    has_unsafe: true,
+)
+//- src/main.hype
+// So is how much a task gives.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+impl<T, N: usize> GpuIndex for Group<T, N> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_thread)
+@derive(Copy)
+struct Thread {
+    at: Array<u32, 3>,
+    group: Array<u32, 3>,
+    in_group: Array<u32, 3>,
+    nth_in_group: u32,
+}
+impl Thread {
+    @uniform(flow: group)
+    @instruction(
+        spirv: "OpControlBarrier 2 2 264",
+        metal: "threadgroup_barrier(mem_flags::mem_threadgroup)",
+    )
+    gpu fn wait(self: Self)
+}
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
+@lang(gpu_mesh_stage)
+struct MeshStage { group: Array<u32, 3>, corners: u32, triangles: u32 }
+@lang(gpu_task_stage)
+struct TaskStage { group: Array<u32, 3> }
+@lang(gpu_flat)
+struct Flat { }
+@derive(Copy)
+struct Vec4<T = f32> { x: T, y: T, z: T, w: T }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+@lang(gpu_mesh)
+struct Mesh<V> { private: () }
+struct SizedMesh<V> { private: () }
+impl<V> Copy for SizedMesh<V> { }
+impl<V> Mesh<V> {
+    @uniform(flow: group, takes: group)
+    @instruction(spirv: "mesh_counts", metal: "mesh_counts")
+    gpu fn sized(self: Self, corners: u32, triangles: u32) -> SizedMesh<V>
+}
+impl<V> SizedMesh<V> {
+    @instruction(spirv: "mesh_corner", metal: "mesh_corner")
+    gpu fn set_corner(self: Self, index: u32, corner: Corner<V>)
+    @instruction(spirv: "mesh_triangle", metal: "mesh_triangle")
+    gpu fn set_triangle(self: Self, index: u32, corners: Array<u32, 3>)
+}
+
+@derive(Copy)
+struct Most { all: Array<u32, 4096> }
+@derive(Copy)
+struct More { all: Array<u32, 4096>, one: bool }
+@derive(Copy)
+struct Root { count: u32 }
+@TaskStage(group: [1, 1, 1])
+gpu fn of_most(root: Root, given: &mut Most) -> Array<u32, 3> {
+    given.all[0] = root.count
+    [1, 1, 1]
+}
+@TaskStage(group: [1, 1, 1])
+gpu fn of_more(root: Root, given: &mut More) -> Array<u32, 3> {
+    given.all[0] = root.count
+    [1, 1, 1]
+}
+fn main() { }

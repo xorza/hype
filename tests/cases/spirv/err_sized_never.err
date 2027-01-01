@@ -1,0 +1,3 @@
+err_sized_never/src/main.hype:72:8: error: `main.nowhere` has to size its mesh in one place, which each way through it leads to: where nothing is to be seen, it has 0 corners and 0 triangles
+gpu fn nowhere(root: Root, _given: (), mesh: Mesh<()>) { }
+       ^^^^^^^

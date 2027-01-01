@@ -1,0 +1,3 @@
+err_holds_groups/src/main.hype:79:8: error: `main.of_more` has 16388 bytes in its `Group`s, and not every GPU has more than 16384
+gpu fn of_more(root: Root, one: Group<u32, 4096>, two: Group<u8, 1>) {
+       ^^^^^^^

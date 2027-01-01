@@ -14,6 +14,7 @@ use shader_error.ShaderError
 use spirv.between.{Leaving, leave}
 use spirv.call.call
 use spirv.checks.{Checks, converted, right_side}
+use spirv.mesh.{Mesh, held_sides}
 use spirv.module.{Module, Word}
 use spirv.number.{binary, convert, data, literal, unary}
 use spirv.op.Op
@@ -64,6 +65,8 @@ pub struct Loop {
 pub struct Body {
     pub program: &Program,
     pub shaders: &Shaders,
+    /// The function that is started.
+    pub started: DefId,
     pub module: Module,
     pub types: Types,
     /// The set of functions of `GLSL.std.450`.
@@ -73,6 +76,8 @@ pub struct Body {
     /// The variables that its start names: what it is given, and what it gives.
     pub inputs: Vec<Word>,
     pub leaving: Leaving,
+    /// The mesh that it gives, whose corners are in `leaving`.
+    pub mesh: Option<Mesh>,
     /// Whether the function that is written has `@precise`.
     pub is_precise: bool,
     /// The variable of each constant that is indexed.
@@ -379,7 +384,7 @@ impl Body {
                     Some(value) => self.expr(frame, value)?,
                     None => None,
                 }
-                return self.return_(frame, word)?
+                return self.return_(frame, expr, word)?
             },
             .Ref(..) |
             .Function(_) |
@@ -408,9 +413,24 @@ impl Body {
         return Way(value:, end:)
     }
 
+    /// What the function of `frame` gives by its `value` at `at`.
+    pub fn given(
+        self: &mut Self,
+        frame: &Frame,
+        at: ExprId,
+        value: Word,
+    ) -> Result<Word, ShaderError> {
+        return if self.started == frame.def && self.leaving.is_of_task() {
+            held_sides(self, frame, at, value)?
+        } else {
+            value
+        }
+    }
+
     pub fn return_(
         self: &mut Self,
         frame: &mut Frame,
+        at: ExprId,
         value: Option<Word>,
     ) -> Result<Option<Word>, ShaderError> {
         match frame.exit {
@@ -421,6 +441,7 @@ impl Body {
             .End => return value,
             .After(merge:, result:, ty:, has_left:) => {
                 if value is Some(value) {
+                    let value = self.given(frame, at, value)?
                     write(self, result, ty, value)?
                 }
                 self.run_defers(frame, 0)?

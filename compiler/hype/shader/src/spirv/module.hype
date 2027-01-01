@@ -5,6 +5,7 @@
 use collections.interner.SliceInterner
 use shader_code.ShaderCode
 use spirv.op.Op
+use spirv.ways.comes_once
 
 /// What is of the function alone, as [`Storage`](spirv.types.Storage) has it.
 comptime FUNCTION = 7_u32
@@ -290,6 +291,11 @@ impl Module {
     /// Starts the block that `label` names.
     pub fn label(self: &mut Self, label: Word) -> Result<(), OutOfMemory> {
         push(&mut self.body.words, .Label, &[label.number])?
+    }
+
+    /// Whether `op` stands in the function once, where each thread comes to it.
+    pub fn comes_once(self: &Self, op: Op, heap: Heap) -> Result<bool, OutOfMemory> {
+        return comes_once(&self.body.words, op, heap)?
     }
 
     /// The whole module.

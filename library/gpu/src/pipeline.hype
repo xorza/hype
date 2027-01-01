@@ -5,12 +5,14 @@ use core.ops.Destroy
 use data.GpuValue
 use device.Device
 use driver.PipelineHandle
+use fixed.FIXED_MAX
 use format.Format
 use fragment_shader.FragmentShader
 use gpu_error.GpuError
 use gpu_feature.GpuFeature
+use mesh_geometry.MeshGeometry
 use picture.Samples
-use shader.Shader
+use shader.{Shader, ShaderForms}
 use vertex_shader.VertexShader
 
 /// To how many pictures a pass draws at once, as many as each device of Vulkan 1.4 takes.
@@ -30,10 +32,9 @@ export struct DrawPipeline<R: GpuValue> {
 export enum Geometry<R, V> {
     /// A shader that is called for each corner, and gives its place.
     Vertices(shader: VertexShader<R, V>, topology: Topology),
-    /// A shader that runs in groups of up to 128 threads, as a compute shader does, each of which gives up to 256 corners and up to 256
-    /// points, lines or triangles between them. A `task` runs before it in groups of its own, each of which starts up to 1,024 of the
-    /// others and gives them up to 16 KiB. Only a device with `GpuFeature.MeshShaders` has it.
-    Meshes(shader: Shader, task: Option<Shader>),
+    /// A shader that runs in groups, each of which gives corners and the triangles between them, and maybe a task before it. Only a
+    /// device with `GpuFeature.MeshShaders` has it.
+    Meshes(geometry: MeshGeometry<R, V>),
 }
 
 impl<R, V> Copy for Geometry<R, V> { }
@@ -168,28 +169,25 @@ impl<R: GpuValue> DrawPipeline<R> {
             formats.depth = Some(depth.format)
         }
         let stages = match options.geometry {
-            .Vertices(shader:, topology:) => {
-                let own = device.fixed_of_checks(shader.forms)?
-                DrawStages.Vertices(
-                    shader: Shader.compiled(shader.forms, shader.fixed, own),
-                    topology:,
-                )
-            },
-            .Meshes(shader:, task:) => {
+            .Vertices(shader:, topology:) =>
+                DrawStages.Vertices(shader: made(device, shader.forms, shader.fixed)?, topology:),
+            .Meshes(MeshGeometry(mesh:, task:)) => {
                 if !device.has(.MeshShaders) {
                     panic(
                         "the pipeline `${options.label}` is of meshes, and the device has no ${GpuFeature.MeshShaders}",
                     )
                 }
-                DrawStages.Meshes(shader:, task:)
+                let task = match task {
+                    Some(task) => Some(made(device, task.forms, task.fixed)?),
+                    None => None,
+                }
+                DrawStages.Meshes(shader: made(device, mesh.forms, mesh.fixed)?, task:)
             },
         }
-        let fragment = options.fragment
-        let own = device.fixed_of_checks(fragment.forms)?
         let setup = DrawSetup(
             label: options.label,
             stages:,
-            fragment: Shader.compiled(fragment.forms, fragment.fixed, own),
+            fragment: made(device, options.fragment.forms, options.fragment.fixed)?,
             formats:,
             depth: options.depth,
             blend: options.blend,
@@ -208,6 +206,14 @@ impl<R: GpuValue> DrawPipeline<R> {
             is_of_meshes: stages is .Meshes(..),
         )
     }
+}
+
+fn made(
+    device: &Device,
+    forms: &ShaderForms,
+    fixed: Array<u32, FIXED_MAX>,
+) -> Result<Shader, GpuError> from forms {
+    return Shader.compiled(forms, fixed, device.fixed_of_checks(forms)?)
 }
 
 /// Panics where the shader of the pipeline `label` gives not one color for each picture in `formats`, of the numbers that it holds.

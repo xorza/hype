@@ -1,0 +1,32 @@
+//! The corners and the triangles that a mesh gives.
+
+use vertex_shader.Corner
+
+/// What a group of a mesh gives, a parameter of what a draw starts for one. [`sized`](Mesh.sized) says how many corners and
+/// triangles it has.
+@lang(gpu_mesh)
+export struct Mesh<V> { private: () }
+
+/// A mesh whose corners and triangles are counted, each of which one thread of its group sets, in any order.
+export struct SizedMesh<V> { private: () }
+
+impl<V> Copy for SizedMesh<V> { }
+
+impl<V> Mesh<V> {
+    /// How many corners and how many triangles there are, no more than its [`MeshStage`](mesh_shader.MeshStage) says, and 0 of each where
+    /// nothing is to be seen. It is called in one place, which each way through the shader leads to, and with the same for all threads of
+    /// the group, or the program does not compile.
+    @uniform(flow: group, takes: group)
+    @instruction(spirv: "mesh_counts", metal: "mesh_counts")
+    export gpu fn sized(self: Self, corners: u32, triangles: u32) -> SizedMesh<V>
+}
+
+impl<V> SizedMesh<V> {
+    /// Sets the corner `index`, which is one of those that there are.
+    @instruction(spirv: "mesh_corner", metal: "mesh_corner")
+    export gpu fn set_corner(self: Self, index: u32, corner: Corner<V>)
+
+    /// Sets the triangle `index` to be the one between three `corners`, of which the first gives what [`Flat`](vertex_shader.Flat) marks.
+    @instruction(spirv: "mesh_triangle", metal: "mesh_triangle")
+    export gpu fn set_triangle(self: Self, index: u32, corners: Array<u32, 3>)
+}

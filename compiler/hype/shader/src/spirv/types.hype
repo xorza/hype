@@ -14,7 +14,7 @@ use syntax.number_type.{FloatType, IntType}
 /// Where what a pointer leads to is, by the [numbers](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#Storage_Class)
 /// of its specification.
 @derive(Copy, Eq, Hash)
-pub enum Storage { Table, Input, Output, Workgroup, Function, Root, Behind }
+pub enum Storage { Table, Input, Output, Workgroup, Function, Root, Behind, Payload }
 
 impl Storage {
     pub fn code(self: Self) -> u32 {
@@ -26,6 +26,7 @@ impl Storage {
             .Function => 7,
             .Root => 9,
             .Behind => 5349,
+            .Payload => 5402,
         }
     }
 

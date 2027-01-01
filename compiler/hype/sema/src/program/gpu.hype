@@ -30,9 +30,21 @@ export enum ShaderStage {
     Vertex,
     /// A draw, for each pixel that it covers.
     Fragment,
+    /// A draw, in groups of so many threads, each of which gives up to so many corners and triangles between them.
+    Mesh(group: Array<u32, 3>, corners: u32, triangles: u32),
+    /// A draw before its meshes, in groups of so many threads, each of which starts some of those.
+    Task(group: Array<u32, 3>),
 }
 
 impl ShaderStage {
+    /// How many threads a group has along x, y and z, where it runs in groups.
+    export fn group(self: Self) -> Option<Array<u32, 3>> {
+        return match self {
+            .Compute(group) | .Mesh(group:, ..) | .Task(group) => Some(group),
+            .Vertex | .Fragment => None,
+        }
+    }
+
     pub fn starter(self: Self) -> &Str {
         if self is .Compute(_) { "a dispatch" } else { "a draw" }
     }
@@ -61,6 +73,8 @@ export enum GpuTy {
     Pixel,
     /// Where a corner is, and what its pixels are given of it.
     Corner(of: TyId),
+    /// The corners and triangles that a group gives, whose pixels are given a type of each corner.
+    Mesh(of: TyId),
 }
 
 /// What `ty` is of these, where it is one.
@@ -82,6 +96,7 @@ export fn gpu_ty(program: &Program, ty: TyId) -> Option<GpuTy> {
         .GpuVertex => .Vertex,
         .GpuPixel => .Pixel,
         .GpuCorner => .Corner(ty_of(args[0])),
+        .GpuMesh => .Mesh(ty_of(args[0])),
         _ => return None,
     })
 }

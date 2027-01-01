@@ -1,5 +1,7 @@
 //! The instructions of a shader by what they give, as they are read for Metal.
 
+use spirv.entry.MESH
+use spirv.mesh.TRIANGLE_INDICES
 use spirv.module.HEAD_LEN
 use spirv.op.Op
 use spirv.types.Storage
@@ -168,9 +170,10 @@ impl Listing {
         operands[0]
     }
 
-    /// Whether the shader gives anything to what comes after it.
-    pub fn gives_any(self: &Self) -> bool {
-        self.inputs.iter().any(|it| self.of(*it).operands[2] == Storage.Output.code())
+    /// Whether its function returns what the shader gives. A mesh has each corner taken from it instead.
+    pub fn returns_any(self: &Self) -> bool {
+        self.stage != MESH &&
+            self.inputs.iter().any(|it| self.of(*it).operands[2] == Storage.Output.code())
     }
 
     /// Where what a variable `word` of the shader is in Metal, which has a struct of all that it gives, and one of what it is
@@ -181,12 +184,31 @@ impl Listing {
             return ""
         }
         if operands[2] == Storage.Output.code() {
-            return "out."
+            return if self.is_triangles(word) { "" } else { "out." }
         }
         if operands[2] == Storage.Input.code() && self.locations.get(&word) is Some(_) {
             return "given."
         }
         ""
+    }
+
+    /// Whether `word` is the variable of the corners of each triangle of a mesh.
+    pub fn is_triangles(self: &Self, word: u32) -> bool {
+        self.built_ins.get(&word) is Some(code) && *code == TRIANGLE_INDICES
+    }
+
+    /// The type of what the variable `word` holds, of one corner where it has each of a mesh.
+    pub fn held(self: &Self, word: u32) -> u32 {
+        let ty = self.of(self.type_of(word)).operands[2]
+        if self.stage == MESH && self.of(word).operands[2] == Storage.Output.code() {
+            return self.of(ty).operands[1]
+        }
+        ty
+    }
+
+    /// How many items the variable `word` of a mesh has.
+    pub fn count(self: &Self, word: u32) -> u32 {
+        self.number(self.of(self.of(self.type_of(word)).operands[2]).operands[2])
     }
 
     /// Whether `word` is the table of the textures of a type, or that of the samplers.
@@ -239,6 +261,8 @@ fn gives(op: Op) -> Gives {
         .Return |
         .Unreachable |
         .TerminateInvocation |
+        .SetMeshOutputsEXT |
+        .EmitMeshTasksEXT |
         .RayQueryInitializeKHR |
         .RayQueryTerminateKHR |
         .RayQueryConfirmIntersectionKHR => .Nothing,

@@ -2,7 +2,7 @@
 Package(
     name: "tests.gpu",
 
-    // The driver takes the shaders on this program's word.
+    // A `gpu fn` reads and writes what an address leads to.
     has_unsafe: true,
     dependencies: (
         std: Compiler,

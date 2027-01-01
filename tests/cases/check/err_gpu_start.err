@@ -1,225 +1,342 @@
-src/main.hype:57:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
+src/main.hype:63:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
     @Compute(group: [1, 1, 1])
      ^^^^^^^
-src/main.hype:61:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
+src/main.hype:67:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
     @Compute(group: [1, 1, 1])
      ^^^^^^^
-src/main.hype:65:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
+src/main.hype:71:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
     @Compute(group: [1, 1, 1])
      ^^^^^^^
-src/main.hype:68:2: error: a dispatch starts a `gpu fn`, and this is none
+src/main.hype:74:2: error: a dispatch starts a `gpu fn`, and this is none
 @Compute(group: [1, 1, 1])
  ^^^^^^^
-src/main.hype:70:2: error: a dispatch starts a `gpu fn`, and this is none
+src/main.hype:76:2: error: a dispatch starts a `gpu fn`, and this is none
 @Compute(group: [1, 1, 1])
  ^^^^^^^
-src/main.hype:71:18: error: a dispatch starts a `gpu fn`, and this is none
+src/main.hype:77:18: error: a dispatch starts a `gpu fn`, and this is none
 struct Marked { @Compute(group: [2, 1, 1]) x: u32 }
                  ^^^^^^^
-src/main.hype:73:8: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:79:8: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn rootless() { }
        ^^^^^^^^
-src/main.hype:75:18: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:81:18: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn of_number(root: u32) { }
                  ^^^^
-src/main.hype:77:13: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:83:13: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn lent(root: &Root) { }
             ^^^^
-src/main.hype:79:24: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:85:24: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn of_any<T: Copy>(root: T) { }
                        ^^^^
-src/main.hype:81:18: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:87:18: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn by_thread(thread: Thread, root: Root) { }
                  ^^^^^^
-src/main.hype:81:34: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+src/main.hype:87:34: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
 gpu fn by_thread(thread: Thread, root: Root) { }
                                  ^^^^
-src/main.hype:83:20: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:89:20: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn by_subgroup(subgroup: Subgroup, root: Root) { }
                    ^^^^^^^^
-src/main.hype:83:40: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+src/main.hype:89:40: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
 gpu fn by_subgroup(subgroup: Subgroup, root: Root) { }
                                        ^^^^
-src/main.hype:85:17: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:91:17: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn by_group(held: Group<u32, 4>) { }
                 ^^^^
-src/main.hype:89:25: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+src/main.hype:95:25: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
 gpu fn asks(root: Root, count: u32, thread: Thread, again: Root) { }
                         ^^^^^
-src/main.hype:89:53: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+src/main.hype:95:53: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
 gpu fn asks(root: Root, count: u32, thread: Thread, again: Root) { }
                                                     ^^^^^
-src/main.hype:91:64: error: one `Fixed` holds all that is set as the pipeline is made, and this is the second
+src/main.hype:97:64: error: one `Fixed` holds all that is set as the pipeline is made, and this is the second
 gpu fn twice_set(root: Root, one: Fixed<Root>, thread: Thread, two: Fixed<Of<u32>>, three: Fixed<Root>) { }
                                                                ^^^
-src/main.hype:91:85: error: one `Fixed` holds all that is set as the pipeline is made, and this is the second
+src/main.hype:97:85: error: one `Fixed` holds all that is set as the pipeline is made, and this is the second
 gpu fn twice_set(root: Root, one: Fixed<Root>, thread: Thread, two: Fixed<Of<u32>>, three: Fixed<Root>) { }
                                                                                     ^^^^^
-src/main.hype:93:17: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:99:17: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn by_fixed(quality: Fixed<Root>, root: Root) { }
                 ^^^^^^^
-src/main.hype:93:39: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+src/main.hype:99:39: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
 gpu fn by_fixed(quality: Fixed<Root>, root: Root) { }
                                       ^^^^
-src/main.hype:95:29: error: nothing takes the result of what a dispatch starts: it writes what it finds to the GPU's memory
+src/main.hype:101:29: error: nothing takes the result of what a dispatch starts: it writes what it finds to the GPU's memory
 gpu fn gives(root: Root) -> u32 { root.count }
                             ^^^
-src/main.hype:98:2: error: a group has a thread along each side, so no side is 0
+src/main.hype:104:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [0, 1, 1])
  ^^^^^^^
-src/main.hype:100:2: error: a group has a thread along each side, so no side is 0
+src/main.hype:106:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [1, 0, 1])
  ^^^^^^^
-src/main.hype:104:2: error: two markers of the type `Compute`
+src/main.hype:110:2: error: two markers of the type `Compute`
 @Compute(group: [1, 0, 1])
  ^^^^^^^
-src/main.hype:103:2: note: the first is here
+src/main.hype:109:2: note: the first is here
 @Compute(group: [1, 1, 1])
  ^^^^^^^
-src/main.hype:106:2: error: a group has a thread along each side, so no side is 0
+src/main.hype:112:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [1, 1, SIDE - 8])
  ^^^^^^^
-src/main.hype:111:5: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:117:5: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
     right_of(root)
     ^^^^^^^^^^^^^^
-src/main.hype:112:5: error: a dispatch starts `Root.of_type`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:118:5: error: a dispatch starts `Root.of_type`, and nothing calls it: its name is the value that a pipeline is made of
     root.of_type(not_given())
     ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:115:31: error: a dispatch starts `alone`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:121:31: error: a dispatch starts `alone`, and nothing calls it: its name is the value that a pipeline is made of
 gpu fn right_of(root: Root) { alone(Of(value: root.count)) }
                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:117:2: error: a group has a thread along each side, so no side is 0
+src/main.hype:123:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [1, 0, 2])
  ^^^^^^^
-src/main.hype:118:36: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:124:36: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
 gpu fn calls_wrongly(root: Root) { right_of(root) }
                                    ^^^^^^^^^^^^^^
-src/main.hype:119:2: error: the field `group` is missing
+src/main.hype:125:2: error: the field `group` is missing
 @Compute(sides: [1, 1, 1])
  ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:119:10: error: `Compute` has no field `sides`
+src/main.hype:125:10: error: `Compute` has no field `sides`
 @Compute(sides: [1, 1, 1])
          ^^^^^
-src/main.hype:140:2: error: a draw starts a `gpu fn`, and this is none
+src/main.hype:146:2: error: a draw starts a `gpu fn`, and this is none
 @VertexStage
  ^^^^^^^^^^^
-src/main.hype:141:45: error: a draw starts `no_corner`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:147:45: error: a draw starts `no_corner`, and nothing calls it: its name is the value that a pipeline is made of
 fn plain_corner(root: Root) -> Corner<()> { no_corner() }
                                             ^^^^^^^^^^^
-src/main.hype:141:45: error: expected 1 argument, found 0
+src/main.hype:147:45: error: expected 1 argument, found 0
 fn plain_corner(root: Root) -> Corner<()> { no_corner() }
                                             ^^^^^^^^^^^
-src/main.hype:141:45: error: expected `Corner<()>`, found `Vec4`
+src/main.hype:147:45: error: expected `Corner<()>`, found `Vec4`
 fn plain_corner(root: Root) -> Corner<()> { no_corner() }
                                             ^^^^^^^^^^^
-src/main.hype:142:2: error: a draw starts a `gpu fn`, and this is none
+src/main.hype:148:2: error: a draw starts a `gpu fn`, and this is none
 @FragmentStage
  ^^^^^^^^^^^^^
-src/main.hype:143:19: error: a draw starts a `gpu fn`, and this is none
+src/main.hype:149:19: error: a draw starts a `gpu fn`, and this is none
 struct NoStage { @VertexStage x: u32 }
                   ^^^^^^^^^^^
-src/main.hype:145:6: error: a draw starts a function of a module, whose name is a value: this is one of a type or of a trait
+src/main.hype:151:6: error: a draw starts a function of a module, whose name is a value: this is one of a type or of a trait
     @FragmentStage
      ^^^^^^^^^^^^^
-src/main.hype:149:33: error: what a draw starts for each corner gives a `Corner`
+src/main.hype:155:33: error: what a draw starts for each corner gives a `Corner`
 gpu fn no_corner(root: Root) -> Vec4 { Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0) }
                                 ^^^^
-src/main.hype:151:8: error: what a draw starts for each corner gives a `Corner`
+src/main.hype:157:8: error: what a draw starts for each corner gives a `Corner`
 gpu fn gives_nothing(root: Root) { }
        ^^^^^^^^^^^^^
-src/main.hype:153:29: error: what a draw starts for each corner gives a `Corner`
+src/main.hype:159:29: error: what a draw starts for each corner gives a `Corner`
 gpu fn maybe(root: Root) -> Option<Corner<()>> { return None }
                             ^^^^^^^^^^^^^^^^^^
-src/main.hype:155:8: error: the first parameter of what a draw starts is the root: a struct, by value
+src/main.hype:161:8: error: the first parameter of what a draw starts is the root: a struct, by value
 gpu fn no_root() -> Corner<()> { at_zero(()) }
        ^^^^^^^
-src/main.hype:157:18: error: the first parameter of what a draw starts is the root: a struct, by value
+src/main.hype:163:18: error: the first parameter of what a draw starts is the root: a struct, by value
 gpu fn by_vertex(vertex: Vertex) -> Corner<()> { at_zero(()) }
                  ^^^^^^
-src/main.hype:159:29: error: nothing gives this parameter: after the root, what a draw starts for each corner takes a `Vertex` or one `Fixed`
+src/main.hype:165:29: error: nothing gives this parameter: after the root, what a draw starts for each corner takes a `Vertex` or one `Fixed`
 gpu fn in_group(root: Root, thread: Thread, held: Group<u32, 4>, pixel: Pixel) -> Corner<()> { at_zero(()) }
                             ^^^^^^
-src/main.hype:159:45: error: nothing gives this parameter: after the root, what a draw starts for each corner takes a `Vertex` or one `Fixed`
+src/main.hype:165:45: error: nothing gives this parameter: after the root, what a draw starts for each corner takes a `Vertex` or one `Fixed`
 gpu fn in_group(root: Root, thread: Thread, held: Group<u32, 4>, pixel: Pixel) -> Corner<()> { at_zero(()) }
                                             ^^^^
-src/main.hype:159:66: error: nothing gives this parameter: after the root, what a draw starts for each corner takes a `Vertex` or one `Fixed`
+src/main.hype:165:66: error: nothing gives this parameter: after the root, what a draw starts for each corner takes a `Vertex` or one `Fixed`
 gpu fn in_group(root: Root, thread: Thread, held: Group<u32, 4>, pixel: Pixel) -> Corner<()> { at_zero(()) }
                                                                  ^^^^^
-src/main.hype:161:50: error: one `Fixed` holds all that is set as the pipeline is made, and this is the second
+src/main.hype:167:50: error: one `Fixed` holds all that is set as the pipeline is made, and this is the second
 gpu fn twice_fixed(root: Root, one: Fixed<Root>, two: Fixed<Root>) -> Corner<()> { at_zero(()) }
                                                  ^^^
-src/main.hype:163:8: error: the first parameter of what a draw starts is the root: a struct, by value
+src/main.hype:169:8: error: the first parameter of what a draw starts is the root: a struct, by value
 gpu fn empty() { }
        ^^^^^
-src/main.hype:165:8: error: the second parameter of what a draw starts for each pixel is what the corners give it: a struct by value, or `()`
+src/main.hype:171:8: error: the second parameter of what a draw starts for each pixel is what the corners give it: a struct by value, or `()`
 gpu fn no_given(root: Root) { }
        ^^^^^^^^
-src/main.hype:167:33: error: the second parameter of what a draw starts for each pixel is what the corners give it: a struct by value, or `()`
+src/main.hype:173:33: error: the second parameter of what a draw starts for each pixel is what the corners give it: a struct by value, or `()`
 gpu fn given_number(root: Root, given: f32) { }
                                 ^^^^^
-src/main.hype:169:32: error: the second parameter of what a draw starts for each pixel is what the corners give it: a struct by value, or `()`
+src/main.hype:175:32: error: the second parameter of what a draw starts for each pixel is what the corners give it: a struct by value, or `()`
 gpu fn given_pixel(root: Root, pixel: Pixel) { }
                                ^^^^^
-src/main.hype:171:45: error: nothing gives this parameter: after what the corners give, what a draw starts for each pixel takes a `Pixel` or one `Fixed`
+src/main.hype:177:45: error: nothing gives this parameter: after what the corners give, what a draw starts for each pixel takes a `Pixel` or one `Fixed`
 gpu fn given_vertex(root: Root, _given: (), vertex: Vertex, count: u32) { }
                                             ^^^^^^
-src/main.hype:171:61: error: nothing gives this parameter: after what the corners give, what a draw starts for each pixel takes a `Pixel` or one `Fixed`
+src/main.hype:177:61: error: nothing gives this parameter: after what the corners give, what a draw starts for each pixel takes a `Pixel` or one `Fixed`
 gpu fn given_vertex(root: Root, _given: (), vertex: Vertex, count: u32) { }
                                                             ^^^^^
-src/main.hype:173:48: error: what a draw starts for each pixel gives its color, a struct of its colors or an `Option` of either
+src/main.hype:179:48: error: what a draw starts for each pixel gives its color, a struct of its colors or an `Option` of either
 gpu fn gives_number(root: Root, _given: ()) -> f32 { 1.0 }
                                                ^^^
-src/main.hype:175:54: error: what a draw starts for each pixel gives its color, a struct of its colors or an `Option` of either
+src/main.hype:181:54: error: what a draw starts for each pixel gives its color, a struct of its colors or an `Option` of either
 gpu fn gives_maybe_number(root: Root, _given: ()) -> Option<u32> { return None }
                                                      ^^^^^^^^^^^
-src/main.hype:177:33: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+src/main.hype:183:33: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
 gpu fn given_corner(root: Root, vertex: Vertex, pixel: Pixel) { }
                                 ^^^^^^
-src/main.hype:177:49: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+src/main.hype:183:49: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
 gpu fn given_corner(root: Root, vertex: Vertex, pixel: Pixel) { }
                                                 ^^^^^
-src/main.hype:181:2: error: a `gpu fn` is of one stage, and another marker says which
+src/main.hype:195:2: error: a draw starts a `gpu fn`, and this is none
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+ ^^^^^^^^^
+src/main.hype:197:2: error: a draw starts a `gpu fn`, and this is none
+@TaskStage(group: [1, 1, 1])
+ ^^^^^^^^^
+src/main.hype:198:18: error: a draw starts a `gpu fn`, and this is none
+struct NoTask { @MeshStage(group: [1, 1, 1], corners: 3, triangles: 1) x: u32 }
+                 ^^^^^^^^^
+src/main.hype:200:8: error: the first parameter of what a draw starts is the root: a struct, by value
+gpu fn no_mesh_root() { }
+       ^^^^^^^^^^^^
+src/main.hype:202:8: error: the second parameter of what a draw starts for a mesh is what its task gives it: a struct by value, or `()`
+gpu fn no_task(root: Root) { }
+       ^^^^^^^
+src/main.hype:204:8: error: the third parameter of what a draw starts for a mesh is its `Mesh`
+gpu fn no_mesh(root: Root, _given: ()) { }
+       ^^^^^^^
+src/main.hype:206:28: error: the second parameter of what a draw starts for a mesh is what its task gives it: a struct by value, or `()`
+gpu fn swapped(root: Root, mesh: Mesh<()>, _given: ()) { }
+                           ^^^^
+src/main.hype:206:44: error: the third parameter of what a draw starts for a mesh is its `Mesh`
+gpu fn swapped(root: Root, mesh: Mesh<()>, _given: ()) { }
+                                           ^^^^^^
+src/main.hype:208:31: error: the second parameter of what a draw starts for a mesh is what its task gives it: a struct by value, or `()`
+gpu fn lent_given(root: Root, given: &Of<u32>, mesh: &Mesh<()>) { }
+                              ^^^^^
+src/main.hype:208:48: error: the third parameter of what a draw starts for a mesh is its `Mesh`
+gpu fn lent_given(root: Root, given: &Of<u32>, mesh: &Mesh<()>) { }
+                                               ^^^^
+src/main.hype:210:60: error: nothing gives this parameter: after its `Mesh`, what a draw starts for a mesh takes a `Thread`, a `Group` or one `Fixed`
+gpu fn in_subgroup(root: Root, _given: (), mesh: Mesh<()>, subgroup: Subgroup, again: Mesh<()>, one: Fixed<Root>, two: Fixed<Root>) { }
+                                                           ^^^^^^^^
+src/main.hype:210:80: error: nothing gives this parameter: after its `Mesh`, what a draw starts for a mesh takes a `Thread`, a `Group` or one `Fixed`
+gpu fn in_subgroup(root: Root, _given: (), mesh: Mesh<()>, subgroup: Subgroup, again: Mesh<()>, one: Fixed<Root>, two: Fixed<Root>) { }
+                                                                               ^^^^^
+src/main.hype:210:115: error: one `Fixed` holds all that is set as the pipeline is made, and this is the second
+gpu fn in_subgroup(root: Root, _given: (), mesh: Mesh<()>, subgroup: Subgroup, again: Mesh<()>, one: Fixed<Root>, two: Fixed<Root>) { }
+                                                                                                                  ^^^
+src/main.hype:212:64: error: nothing takes the result of what a draw starts for a mesh: its corners and triangles go to its `Mesh`
+gpu fn gives_corner(root: Root, _given: (), mesh: Mesh<()>) -> Corner<()> { at_zero(()) }
+                                                               ^^^^^^^^^^
+src/main.hype:214:8: error: the first parameter of what a draw starts is the root: a struct, by value
+gpu fn no_task_root() -> Array<u32, 3> { [1, 1, 1] }
+       ^^^^^^^^^^^^
+src/main.hype:216:8: error: the second parameter of a task is what it gives its meshes: a `&mut` to a struct or to `()`
+gpu fn no_place(root: Root) -> Array<u32, 3> { [1, 1, 1] }
+       ^^^^^^^^
+src/main.hype:218:29: error: the second parameter of a task is what it gives its meshes: a `&mut` to a struct or to `()`
+gpu fn by_value(root: Root, given: Of<u32>) -> Array<u32, 3> { [1, 1, 1] }
+                            ^^^^^
+src/main.hype:220:33: error: the second parameter of a task is what it gives its meshes: a `&mut` to a struct or to `()`
+gpu fn shared_place(root: Root, given: &Of<u32>) -> Array<u32, 3> { [1, 1, 1] }
+                                ^^^^^
+src/main.hype:222:33: error: the second parameter of a task is what it gives its meshes: a `&mut` to a struct or to `()`
+gpu fn number_place(root: Root, given: &mut u32, subgroup: Subgroup, mesh: Mesh<()>) -> Array<u32, 3> { [1, 1, 1] }
+                                ^^^^^
+src/main.hype:222:50: error: nothing gives this parameter: after what it gives its meshes, a task takes a `Thread`, a `Group` or one `Fixed`
+gpu fn number_place(root: Root, given: &mut u32, subgroup: Subgroup, mesh: Mesh<()>) -> Array<u32, 3> { [1, 1, 1] }
+                                                 ^^^^^^^^
+src/main.hype:222:70: error: nothing gives this parameter: after what it gives its meshes, a task takes a `Thread`, a `Group` or one `Fixed`
+gpu fn number_place(root: Root, given: &mut u32, subgroup: Subgroup, mesh: Mesh<()>) -> Array<u32, 3> { [1, 1, 1] }
+                                                                     ^^^^
+src/main.hype:224:8: error: a task gives how many groups of meshes it starts, an `Array<u32, 3>`
+gpu fn starts_none(root: Root, _given: &mut ()) { }
+       ^^^^^^^^^^^
+src/main.hype:226:51: error: a task gives how many groups of meshes it starts, an `Array<u32, 3>`
+gpu fn starts_two(root: Root, _given: &mut ()) -> Array<u32, 2> { [1, 1] }
+                                                  ^^^^^^^^^^^^^
+src/main.hype:228:54: error: a task gives how many groups of meshes it starts, an `Array<u32, 3>`
+gpu fn starts_signed(root: Root, _given: &mut ()) -> Array<i32, 3> { [1, 1, 1] }
+                                                     ^^^^^^^^^^^^^
+src/main.hype:230:30: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+gpu fn with_mesh(root: Root, mesh: Mesh<()>) { }
+                             ^^^^
+src/main.hype:235:2: error: a group of a dispatch has up to 256 threads, and up to 64 along z: not every GPU has more
+@Compute(group: [257, 1, 1])
+ ^^^^^^^
+src/main.hype:237:2: error: a group of a dispatch has up to 256 threads, and up to 64 along z: not every GPU has more
+@Compute(group: [1, 1, 65])
+ ^^^^^^^
+src/main.hype:239:2: error: a group of a dispatch has up to 256 threads, and up to 64 along z: not every GPU has more
+@Compute(group: [64, 5, 1])
+ ^^^^^^^
+src/main.hype:241:2: error: a group of a dispatch has up to 256 threads, and up to 64 along z: not every GPU has more
+@Compute(group: [65536, 65536, 65536])
+ ^^^^^^^
+src/main.hype:243:2: error: a group of a mesh or of a task has up to 128 threads: not every GPU has more
+@MeshStage(group: [64, 3, 1], corners: 257, triangles: 1)
+ ^^^^^^^^^
+src/main.hype:243:2: error: a mesh has 1 to 256 corners and 1 to 256 triangles: not every GPU has more
+@MeshStage(group: [64, 3, 1], corners: 257, triangles: 1)
+ ^^^^^^^^^
+src/main.hype:245:2: error: a group has a thread along each side, so no side is 0
+@MeshStage(group: [0, 1, 1], corners: 1, triangles: 257)
+ ^^^^^^^^^
+src/main.hype:245:2: error: a mesh has 1 to 256 corners and 1 to 256 triangles: not every GPU has more
+@MeshStage(group: [0, 1, 1], corners: 1, triangles: 257)
+ ^^^^^^^^^
+src/main.hype:247:2: error: a mesh has 1 to 256 corners and 1 to 256 triangles: not every GPU has more
+@MeshStage(group: [1, 1, 1], corners: 0, triangles: 1)
+ ^^^^^^^^^
+src/main.hype:249:2: error: a mesh has 1 to 256 corners and 1 to 256 triangles: not every GPU has more
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 0)
+ ^^^^^^^^^
+src/main.hype:251:2: error: a group of a mesh or of a task has up to 128 threads: not every GPU has more
+@TaskStage(group: [1, 1, 129])
+ ^^^^^^^^^
+src/main.hype:256:2: error: a `gpu fn` is of one stage, and another marker says which
 @FragmentStage
  ^^^^^^^^^^^^^
-src/main.hype:184:2: error: two markers of the type `VertexStage`
+src/main.hype:259:2: error: two markers of the type `VertexStage`
 @VertexStage
  ^^^^^^^^^^^
-src/main.hype:183:2: note: the first is here
+src/main.hype:258:2: note: the first is here
 @VertexStage
  ^^^^^^^^^^^
-src/main.hype:187:2: error: a `gpu fn` is of one stage, and another marker says which
+src/main.hype:262:2: error: a `gpu fn` is of one stage, and another marker says which
 @FragmentStage
  ^^^^^^^^^^^^^
-src/main.hype:191:18: error: a draw starts `bare`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:266:2: error: a `gpu fn` is of one stage, and another marker says which
+@MeshStage(group: [0, 1, 1], corners: 0, triangles: 0)
+ ^^^^^^^^^
+src/main.hype:269:18: error: a draw starts `bare`, and nothing calls it: its name is the value that a pipeline is made of
     let corner = bare(root)
                  ^^^^^^^^^^
-src/main.hype:192:5: error: a draw starts `nothing`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:270:5: error: a draw starts `nothing`, and nothing calls it: its name is the value that a pipeline is made of
     nothing(root, ())
     ^^^^^^^^^^^^^^^^^
-src/main.hype:193:15: error: a draw starts `of_three`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:271:15: error: a draw starts `of_three`, and nothing calls it: its name is the value that a pipeline is made of
     let now = of_three(root)
               ^^^^^^^^^^^^^^
-src/main.hype:197:2: error: the marker says how a field goes from the corners of a triangle to its pixels, and this is none
+src/main.hype:272:17: error: a draw starts `bare_task`, and nothing calls it: its name is the value that a pipeline is made of
+    let sides = bare_task(root, &mut ())
+                ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:273:5: error: a draw starts `bare_mesh`, and nothing calls it: its name is the value that a pipeline is made of
+    bare_mesh(root, (), no_mesh_given())
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:279:2: error: the marker says how a field goes from the corners of a triangle to its pixels, and this is none
 @Flat
  ^^^^
-src/main.hype:199:2: error: the marker says how a field goes from the corners of a triangle to its pixels, and this is none
+src/main.hype:281:2: error: the marker says how a field goes from the corners of a triangle to its pixels, and this is none
 @NoPerspective
  ^^^^^^^^^^^^^
-src/main.hype:203:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
+src/main.hype:285:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
 @Compute(group: [1, 1])
                 ^^^^^^
-src/main.hype:206:22: error: `Missing` is not declared
+src/main.hype:288:22: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                      ^^^^^^^
-src/main.hype:206:37: error: `Missing` is not declared
+src/main.hype:288:37: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                     ^^^^^^^
-src/main.hype:206:49: error: `Missing` is not declared
+src/main.hype:288:49: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                                 ^^^^^^^
-src/main.hype:211:30: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
+src/main.hype:293:30: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup`, a `Group` or one `Fixed`
 gpu fn given_ray(root: Root, query: RayQuery) { }
                              ^^^^^
-src/main.hype:213:15: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:295:15: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn of_ray(root: RayQuery) { }
               ^^^^

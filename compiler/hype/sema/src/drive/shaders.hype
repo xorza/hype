@@ -241,8 +241,8 @@ export fn keep_shader(
     let metal = program.symbols.intern(metal)?
     forms.write_value(program, field_slot(program, ty, 1).offset, .Text(metal))?
     let sides = field_slot(program, ty, 2).offset
-    // What a draw starts runs in no groups.
-    let group = if started.stage is .Compute(group) { group } else { [0, 0, 0] }
+    // What is started for each corner or each pixel has no group.
+    let group = started.stage.group() else [0, 0, 0]
     for nth in 0_usize..3 {
         forms.put(sides + u64.from(nth) * 4, 4, u64.from(group[nth]))
     }

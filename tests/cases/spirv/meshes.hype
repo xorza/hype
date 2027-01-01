@@ -1,0 +1,171 @@
+//- package.hon
+Package(
+    name: "corpus.meshes",
+    has_unsafe: true,
+)
+//- src/main.hype
+// What a draw starts for a mesh and for the task before it, and what goes between them.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+impl<T, N: usize> GpuIndex for Group<T, N> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_thread)
+@derive(Copy)
+struct Thread {
+    at: Array<u32, 3>,
+    group: Array<u32, 3>,
+    in_group: Array<u32, 3>,
+    nth_in_group: u32,
+}
+impl Thread {
+    @uniform(flow: group)
+    @instruction(
+        spirv: "OpControlBarrier 2 2 264",
+        metal: "threadgroup_barrier(mem_flags::mem_threadgroup)",
+    )
+    gpu fn wait(self: Self)
+}
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
+@lang(gpu_mesh_stage)
+struct MeshStage { group: Array<u32, 3>, corners: u32, triangles: u32 }
+@lang(gpu_task_stage)
+struct TaskStage { group: Array<u32, 3> }
+@lang(gpu_flat)
+struct Flat { }
+@derive(Copy)
+struct Vec4<T = f32> { x: T, y: T, z: T, w: T }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+@lang(gpu_mesh)
+struct Mesh<V> { private: () }
+struct SizedMesh<V> { private: () }
+impl<V> Copy for SizedMesh<V> { }
+impl<V> Mesh<V> {
+    @uniform(flow: group, takes: group)
+    @instruction(spirv: "mesh_counts", metal: "mesh_counts")
+    gpu fn sized(self: Self, corners: u32, triangles: u32) -> SizedMesh<V>
+}
+impl<V> SizedMesh<V> {
+    @instruction(spirv: "mesh_corner", metal: "mesh_corner")
+    gpu fn set_corner(self: Self, index: u32, corner: Corner<V>)
+    @instruction(spirv: "mesh_triangle", metal: "mesh_triangle")
+    gpu fn set_triangle(self: Self, index: u32, corners: Array<u32, 3>)
+}
+
+@derive(Copy)
+struct Rect { place: Vec4, color: Vec4, depth: f32 }
+@derive(Copy)
+struct Root { rects: Address<Rect>, count: u32 }
+@derive(Copy)
+struct Shown { @Flat color: Vec4, share: f32 }
+
+// Nothing starts this one but the draw, which is as large as its marker says.
+@MeshStage(group: [4, 1, 1], corners: 4, triangles: 2)
+gpu fn rectangle(root: Root, _chosen: (), mesh: Mesh<Shown>, thread: Thread) {
+    let mesh = mesh.move().sized(4, 2)
+    show(mesh, root.rects[thread.group[0]], thread.nth_in_group)
+}
+gpu fn show(mesh: SizedMesh<Shown>, rect: Rect, nth: u32) {
+    let place = Vec4(
+        x: if nth & 1 == 0 { rect.place.x } else { rect.place.z },
+        y: if nth & 2 == 0 { rect.place.y } else { rect.place.w },
+        z: rect.depth,
+        w: 1.0,
+    )
+    mesh.set_corner(nth, Corner(place:, given: Shown(color: rect.color, share: 0.5)))
+    if nth < 2 {
+        mesh.set_triangle(nth, if nth == 0 { [0, 1, 2] } else { [2, 1, 3] })
+    }
+}
+
+// A task chooses which there are.
+@derive(Copy)
+struct Chosen { nth: Array<u32, 4>, count: u32, is_any: bool, kind: Kind }
+@derive(Copy)
+enum Kind { Few, Many(count: u16) }
+@TaskStage(group: [1, 1, 1])
+gpu fn choose(root: Root, chosen: &mut Chosen, thread: Thread) -> Array<u32, 3> {
+    mut count = 0_u32
+    if root.count == 0 {
+        return [0, 0, 0]
+    }
+    let first = thread.group[0] * 4
+    for nth in first..first + 4 {
+        if root.rects[nth].color.w > 0.0 {
+            chosen.nth[count] = nth
+            count += 1
+        }
+    }
+    chosen.count = count
+    chosen.is_any = count != 0
+    chosen.kind = if count < 3 { Kind.Few } else { Kind.Many(4) }
+    [count, 1, 1]
+}
+@MeshStage(group: [4, 1, 1], corners: 4, triangles: 2)
+gpu fn chosen(root: Root, chosen: Chosen, mesh: Mesh<Shown>, thread: Thread) {
+    let corners = if chosen.is_any && chosen.kind is .Few { 4_u32 } else { 3 }
+    let mesh = mesh.move().sized(corners, 2)
+    show(mesh, root.rects[chosen.nth[thread.group[0]]], thread.nth_in_group)
+}
+
+// Both share memory in their group, and take what is set as the pipeline is made. A task may give nothing, and a corner its place alone.
+@derive(Copy)
+struct Least { count: u32, is_bare: bool }
+@TaskStage(group: [2, 2, 1])
+gpu fn alike(
+    root: Root,
+    _given: &mut (),
+    thread: Thread,
+    counts: Group<u32, 4>,
+    least: Fixed<Least>,
+) -> Array<u32, 3> {
+    counts[thread.nth_in_group] = thread.at[1]
+    thread.wait()
+    [least.value.count, 2, 1]
+}
+@MeshStage(group: [8, 1, 1], corners: 64, triangles: 32)
+gpu fn bare(
+    mut root: Root,
+    _given: (),
+    mesh: Mesh<()>,
+    least: Fixed<Least>,
+    counts: Group<u32, 8>,
+    thread: Thread,
+) {
+    root.count += least.value.count
+    counts[thread.nth_in_group] = thread.nth_in_group * 2
+    thread.wait()
+    let count = if root.count > 32 { 0 } else { root.count }
+    let mesh = mesh.move().sized(count * 2, count)
+    if count == 0 {
+        return
+    }
+    mut nth = thread.nth_in_group
+    while nth < root.count {
+        defer mesh.set_triangle(nth, [nth, nth + 1, counts[nth % 8]])
+        mesh.set_corner(nth * 2, Corner(place: root.rects[nth].place, given: ()))
+        mesh.set_corner(nth * 2 + 1, Corner(place: root.rects[nth].color, given: ()))
+        nth += 8
+    }
+}
+fn main() { }

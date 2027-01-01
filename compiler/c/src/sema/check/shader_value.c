@@ -10,10 +10,12 @@
 #include "sema/resolve/lang.h"
 #include "sema/resolve/record.h"
 #include "sema/resolve/requirements.h"
+#include "sema/resolve/started.h"
 #include "sema/resolve/variables.h"
 #include "sema/types/callable.h"
 #include "sema/types/instance.h"
 #include "sema/types/solve.h"
+#include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "syntax/node.h"
 #include <stdbool.h>
@@ -22,11 +24,15 @@
 static Lang item_of(ShaderStage stage) {
     return stage == S_COMPUTE  ? LI_GPU_COMPUTE_SHADER
            : stage == S_VERTEX ? LI_GPU_VERTEX_SHADER
+           : stage == S_MESH   ? LI_GPU_MESH_SHADER
+           : stage == S_TASK   ? LI_GPU_TASK_SHADER
                                : LI_GPU_FRAGMENT_SHADER;
 }
 ShaderStage stage_of_shader(Type type) {
     return is_lang(type, LI_GPU_COMPUTE_SHADER)  ? S_COMPUTE
            : is_lang(type, LI_GPU_VERTEX_SHADER) ? S_VERTEX
+           : is_lang(type, LI_GPU_MESH_SHADER)   ? S_MESH
+           : is_lang(type, LI_GPU_TASK_SHADER)   ? S_TASK
                                                  : S_FRAGMENT;
 }
 static Type first_argument(Type type) {
@@ -36,9 +42,8 @@ static Type first_argument(Type type) {
 // where one is not known, which is told of where `f` is declared.
 static size_t shader_arguments(const Function *f, ShaderStage stage, Type of[4]) {
     const size_t arity = written_arity(f);
-    const size_t least = stage == S_FRAGMENT ? 2 : 1;
     size_t count = 0;
-    if (arity < least) {
+    if (arity < stated_params(stage)) {
         return 0;
     }
     of[count++] = f->params[0].type;
@@ -50,6 +55,17 @@ static size_t shader_arguments(const Function *f, ShaderStage stage, Type of[4])
     } else if (stage == S_FRAGMENT) {
         of[count++] = f->params[1].type;
         of[count++] = is_lang(f->result, LI_OPTION) ? first_argument(f->result) : f->result;
+    } else if (stage == S_MESH) {
+        if (!is_lang(f->params[2].type, LI_GPU_MESH)) {
+            return 0;
+        }
+        of[count++] = f->params[1].type;
+        of[count++] = first_argument(f->params[2].type);
+    } else if (stage == S_TASK) {
+        if (!reference(f->params[1].type)) {
+            return 0;
+        }
+        of[count++] = *element_of(f->params[1].type);
     }
     of[count] = unit_type();
     for (size_t i = arity; i-- > 1;) {

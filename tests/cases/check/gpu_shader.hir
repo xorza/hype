@@ -30,10 +30,44 @@ main.FragmentStage() -> FragmentStage
   Struct: FragmentStage
 main.FragmentStage() -> FragmentStage
   Struct: FragmentStage
+main.MeshStage() -> MeshStage
+  Struct: MeshStage
+    group: Array: Array<u32, 3>
+      Literal 4: u32
+      Literal 1: u32
+      Literal 1: u32
+    corners: Literal 4: u32
+    triangles: Literal 2: u32
+main.MeshStage() -> MeshStage
+  Struct: MeshStage
+    group: Array: Array<u32, 3>
+      Literal 4: u32
+      Literal 1: u32
+      Literal 1: u32
+    corners: Literal 4: u32
+    triangles: Literal 2: u32
+main.TaskStage() -> TaskStage
+  Struct: TaskStage
+    group: Array: Array<u32, 3>
+      Literal 1: u32
+      Literal 1: u32
+      Literal 1: u32
+main.TaskStage() -> TaskStage
+  Struct: TaskStage
+    group: Array: Array<u32, 3>
+      Literal 1: u32
+      Literal 1: u32
+      Literal 1: u32
 main.VertexStage() -> VertexStage
   Struct: VertexStage
 main.VertexStage() -> VertexStage
   Struct: VertexStage
+main.bare_task(root: Root, _given: &mut ()) -> Array<u32, 3>
+  Block: Array<u32, 3>
+    value: Array: Array<u32, 3>
+      Literal 1: u32
+      Literal 1: u32
+      Literal 1: u32
 main.corner(root: Root) -> Corner<Of<f32>>
   Block: Corner<Of<f32>>
     value: Struct: Corner<Of<f32>>
@@ -58,6 +92,8 @@ main.cut(root: Root, given: Of<T>, quality: Fixed<Root>) -> Option<Of<Vec4>>
     value: Return: Never
       Variant None: Option<Of<Vec4>>
 main.draw(corner: VertexShader<R, V, ()>, pixel: FragmentShader<R, V, C, ()>) -> ()
+  Block: ()
+main.draw_meshes(task: TaskShader<R, P, ()>, mesh: MeshShader<R, P, V, ()>, pixel: FragmentShader<R, V, C, ()>) -> ()
   Block: ()
 main.made() -> ComputeShader<Of<T>, ()>
   Block: ComputeShader<Of<T>, ()>
@@ -102,10 +138,22 @@ main.main() -> ()
     Call draw<Root, Of<f32>, ()>: ()
       Shader corner: VertexShader<Root, Of<f32>, ()>
       Shader shadow<f32>: FragmentShader<Root, Of<f32>, (), ()>
+    Call draw_meshes<Root, (), Of<f32>, Vec4>: ()
+      Shader bare_task: TaskShader<Root, (), ()>
+      Shader mesh: MeshShader<Root, (), Of<f32>, ()>
+      Shader pixel: FragmentShader<Root, Of<f32>, Vec4, ()>
+    Let after: MeshShader<Root, Of<u32>, Of<f32>, Root>
+      Shader mesh_of<u32>: MeshShader<Root, Of<u32>, Of<f32>, Root>
+    Let before: TaskShader<Root, Of<u32>, Of<bool>>
+      Shader task: TaskShader<Root, Of<u32>, Of<bool>>
     Let of_i32: VertexShader<Of<i32>, Of<i32>, Of<bool>>
       Shader corner_of<i32>: VertexShader<Of<i32>, Of<i32>, Of<bool>>
     Let option: FragmentShader<Root, Of<u32>, Of<Vec4>, Root>
       Shader cut<u32>: FragmentShader<Root, Of<u32>, Of<Vec4>, Root>
+main.mesh(root: Root, _given: (), mesh: Mesh<Of<f32>>) -> ()
+  Block: ()
+main.mesh_of(root: Root, given: Of<T>, mesh: Mesh<Of<f32>>, quality: Fixed<Root>) -> ()
+  Block: ()
 main.pixel(root: Root, given: Of<f32>) -> Vec4
   Block: Vec4
     value: Struct: Vec4
@@ -128,3 +176,9 @@ main.sized(root: Of<T>) -> ()
   Block: ()
 main.take(shader: ComputeShader<R, ()>) -> ()
   Block: ()
+main.task(root: Root, given: &mut Of<u32>, quality: Fixed<Of<bool>>) -> Array<u32, 3>
+  Block: Array<u32, 3>
+    value: Array: Array<u32, 3>
+      Literal 1: u32
+      Literal 1: u32
+      Literal 1: u32

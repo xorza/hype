@@ -12,8 +12,8 @@ use gpu.draw_pass.{
 use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
+use gpu.mesh_geometry.MeshGeometry
 use gpu.pipeline.{Blend, Depth, DrawPipeline, DrawPipelineOptions, Geometry, Side, Topology}
-use gpu.shader.Shader
 use gpu.texture.{Texture, TextureOptions}
 use linear.mat3.Mat3
 use linear.projection.Perspective
@@ -24,8 +24,10 @@ use linear.view.View
 use looks.{PaintRoot, paint_places}
 use numbers.ROUNDS
 use platform.surface.Pixels
-use rects.{CornerRoot, Rect, Root, Tint, corner, paint, paint_projected, projected}
-use shaders
+use rects.{
+    CornerRoot, MeshRoot, Rect, Root, Tint, choose, chosen, corner, paint, paint_mesh,
+    paint_projected, projected, rectangle,
+}
 use std.out.Out
 use std.threads.Threads
 
@@ -624,14 +626,15 @@ fn draws_in_parts{Gpu, Threads}(bench: &Bench) -> Result<(), GpuError> {
 
 fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let colors = [Format.Rgba8]
-    let whole = pipeline(bench, "meshes", &colors, |options| {
-        options.geometry = .Meshes(shader: unsafe { Shader.new(&shaders.RECT_MESH) }, task: None)
-    })?
+    let options = DrawPipelineOptions(
+        label: "meshes",
+        geometry: .Meshes(MeshGeometry.new(rectangle)),
+        fragment: paint_mesh,
+        colors: &colors,
+    )
+    let whole = DrawPipeline.new(bench.device, options)?
     let chosen = pipeline(bench, "chosen meshes", &colors, |options| {
-        options.geometry = .Meshes(
-            shader: unsafe { Shader.new(&shaders.CHOSEN_MESH) },
-            task: Some(unsafe { Shader.new(&shaders.CHOOSE_TASK) }),
-        )
+        options.geometry = .Meshes(MeshGeometry.after(choose, chosen))
     })?
     let texture = canvas(bench, 4, 3)?
     let groups: Buffer<DispatchArguments> = bench.buffer(2, .Gpu)?
@@ -648,12 +651,12 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
             // The upper row: three groups, of which the last is over the first.
             pass.set_clip(0, 0, Pixels(width: 4, height: 1))
             let rects = pass.give(&[red(column(0.0)), green(column(1.0)), blue(column(0.0))])
-            pass.draw_meshes(&whole, &Root(rects:), [3, 1, 1])
+            pass.draw_meshes(&whole, &MeshRoot(rects:, groups: [3, 1]), [3, 1, 1])
             // The middle one: two, as the GPU reads, and none by three numbers of which one is 0.
             pass.set_clip(0, 1, Pixels(width: 4, height: 1))
             let rects = pass.give(&[red(column(2.0)), green(column(3.0)), blue(ALL)])
-            pass.draw_meshes_from(&whole, &Root(rects:), &groups, 1)
-            pass.draw_meshes(&whole, &Root(rects: rects.at(2)), [1, 0, 1])
+            pass.draw_meshes_from(&whole, &MeshRoot(rects:, groups: [2, 1]), &groups, 1)
+            pass.draw_meshes(&whole, &MeshRoot(rects: rects.at(2), groups: [1, 0]), [1, 0, 1])
             // The lower one: two groups of the task, which leave out what is not seen.
             pass.set_clip(0, 2, Pixels(width: 4, height: 1))
             let unseen = rect(ALL, [1.0, 1.0, 1.0, 0.0])
@@ -672,7 +675,7 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
             pass.draw_meshes(&chosen, &Root(rects:), [2, 1, 1])
             // And others after them.
             let rects = pass.give(&[red(column(2.0))])
-            pass.draw_meshes(&whole, &Root(rects:), [1, 1, 1])
+            pass.draw_meshes(&whole, &MeshRoot(rects:, groups: [1, 1]), [1, 1, 1])
         })
     })?
     same(
@@ -688,7 +691,7 @@ fn draws_meshes{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         let target = on_black(&texture)
         commands.draw_pass(&Targets(colors: &[target]), |pass| {
             let rects = pass.give(&rects)
-            pass.draw_meshes(&whole, &Root(rects:), [50, 1, 100])
+            pass.draw_meshes(&whole, &MeshRoot(rects:, groups: [50, 1]), [50, 1, 100])
         })
     })?
     let drawn = bench.pixels(&texture, &Region(), 12, 0_u32)?

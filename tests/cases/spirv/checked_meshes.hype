@@ -1,0 +1,145 @@
+//- package.hon
+Package(
+    name: "corpus.checked_meshes",
+    has_unsafe: true,
+)
+//- src/main.hype
+// What a mesh and a task are held to as the tests run.
+use core.panic.test_assert
+
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+impl<T, N: usize> GpuIndex for Group<T, N> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_thread)
+@derive(Copy)
+struct Thread {
+    at: Array<u32, 3>,
+    group: Array<u32, 3>,
+    in_group: Array<u32, 3>,
+    nth_in_group: u32,
+}
+impl Thread {
+    @uniform(flow: group)
+    @instruction(
+        spirv: "OpControlBarrier 2 2 264",
+        metal: "threadgroup_barrier(mem_flags::mem_threadgroup)",
+    )
+    gpu fn wait(self: Self)
+}
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
+@lang(gpu_mesh_stage)
+struct MeshStage { group: Array<u32, 3>, corners: u32, triangles: u32 }
+@lang(gpu_task_stage)
+struct TaskStage { group: Array<u32, 3> }
+@lang(gpu_flat)
+struct Flat { }
+@derive(Copy)
+struct Vec4<T = f32> { x: T, y: T, z: T, w: T }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+@lang(gpu_mesh)
+struct Mesh<V> { private: () }
+struct SizedMesh<V> { private: () }
+impl<V> Copy for SizedMesh<V> { }
+impl<V> Mesh<V> {
+    @uniform(flow: group, takes: group)
+    @instruction(spirv: "mesh_counts", metal: "mesh_counts")
+    gpu fn sized(self: Self, corners: u32, triangles: u32) -> SizedMesh<V>
+}
+impl<V> SizedMesh<V> {
+    @instruction(spirv: "mesh_corner", metal: "mesh_corner")
+    gpu fn set_corner(self: Self, index: u32, corner: Corner<V>)
+    @instruction(spirv: "mesh_triangle", metal: "mesh_triangle")
+    gpu fn set_triangle(self: Self, index: u32, corners: Array<u32, 3>)
+}
+
+@lang(gpu_read)
+struct Read<T> { number: u64 }
+impl<T> Copy for Read<T> { }
+impl<T> GpuIndex for Read<T> {
+    type Pointer = *T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *T
+}
+struct GpuChecks { shader: u32, check: u32, sizes: Read<u32> }
+// An index, a division and an assertion of theirs is not checked.
+@lang(gpu_check)
+gpu fn gpu_check(checks: &mut GpuChecks, shader: u32, check: u32, holds: bool, a: u32, b: u32) {
+    test_assert(holds)
+    if !holds {
+        checks.shader = shader
+        checks.check = check + a / b
+    }
+}
+@lang(gpu_check_address)
+gpu fn gpu_check_address(
+    checks: &mut GpuChecks,
+    shader: u32,
+    check: u32,
+    gone: u32,
+    start: u64,
+    index: u32,
+    size: u32,
+) -> u64 {
+    gpu_check(checks, shader, gone, size < checks.sizes[index], check, 1)
+    start + u64.from(index * size)
+}
+// Of a texture or a sampler: the table and the number in it.
+@lang(gpu_check_texture)
+gpu fn gpu_check_texture(
+    checks: &mut GpuChecks,
+    shader: u32,
+    check: u32,
+    table: u32,
+    number: u32,
+) -> bool {
+    let is_there = number < checks.sizes[table]
+    gpu_check(checks, shader, check, is_there, number, 1)
+    is_there
+}
+
+@derive(Copy)
+struct Root { count: u32, place: Vec4 }
+
+@MeshStage(group: [4, 1, 1], corners: 8, triangles: 2)
+gpu fn counted(root: Root, _given: (), mesh: Mesh<()>) {
+    let mesh = mesh.move().sized(root.count, root.count + 1)
+    mesh.set_corner(root.count, Corner(place: root.place, given: ()))
+    mesh.set_triangle(root.count, [0, 1, root.count])
+}
+// Numbers that fit the marker are not held to it, but those of corners are held to how many there are.
+@MeshStage(group: [4, 1, 1], corners: 8, triangles: 2)
+gpu fn fixed(root: Root, _given: (), mesh: Mesh<()>) {
+    let mesh = mesh.move().sized(3, 2)
+    mesh.set_corner(2, Corner(place: root.place, given: ()))
+    mesh.set_triangle(1, [0, 1, 2])
+}
+@TaskStage(group: [1, 1, 1])
+gpu fn starts(root: Root, _given: &mut ()) -> Array<u32, 3> {
+    if root.count == 7 {
+        return [1, 2, 3]
+    }
+    [root.count, root.count, 1]
+}
+fn main() { }

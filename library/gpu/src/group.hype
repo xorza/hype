@@ -2,7 +2,7 @@
 
 use gpu_index.GpuIndex
 
-/// Memory for `N` values that the threads of a group share, a parameter of what a dispatch starts. What it holds at first is anything, and
+/// Memory for `N` values that the threads of a group share, a parameter of what a dispatch starts, a mesh or a task. What it holds at first is anything, and
 /// what one thread writes there, another one sees after a [`Thread.wait`](thread.Thread.wait).
 @lang(gpu_group)
 export struct Group<T, N: usize> { private: () }

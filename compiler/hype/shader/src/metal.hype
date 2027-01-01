@@ -3,9 +3,11 @@
 use core.mem.replace
 use metal.body.Body
 use metal.listing.{Instruction, Listing}
-use metal.types.Types
+use metal.types.{Space, Types}
 use metal.value.{plain, table_name}
 use shader_code.ShaderCode
+use spirv.entry.{FRAGMENT, MESH, TASK, VERTEX}
+use spirv.mesh.STARTED_MAX
 use spirv.types.Storage
 
 /// Appends the shader `code`, whose function is `main0`.
@@ -23,14 +25,35 @@ export fn write_metal(heap: Heap, code: &ShaderCode, out: &mut String) -> Result
     out.append(body.out.as_str())?
     let has_given = between(&listing, &types, "given.", "Given", out)?
     let gives = between(&listing, &types, "out.", "Out", out)?
-    out.append(match listing.stage {
-        0 => "vertex ",
-        4 => "fragment ",
-        _ => "kernel ",
-    })?
-    out.append(if gives { "Out" } else { "void" })?
+    if listing.stage == VERTEX {
+        out.append("vertex ")?
+    } else if listing.stage == FRAGMENT {
+        out.append("fragment ")?
+    } else if listing.stage == MESH {
+        out.append("[[mesh]] ")?
+    } else if listing.stage == TASK {
+        out.append("[[object, max_total_threadgroups_per_mesh_grid(${STARTED_MAX})]] ")?
+    } else {
+        out.append("kernel ")?
+    }
+    out.append(if listing.returns_any() { "Out" } else { "void" })?
     out.append(" main0(")?
     mut is_first = true
+    if listing.stage == TASK {
+        out.append("\n    mesh_grid_properties grid")?
+        is_first = false
+    }
+    if listing.inputs.iter().find(|it| listing.is_triangles(**it)) is Some(triangles) {
+        let corners = listing.inputs.iter().find(|it| listing.holder(**it) == "out.") else {
+            panic("each corner of a mesh has a place")
+        }
+        let (corners:, triangles:) = (
+            corners: listing.count(*corners),
+            triangles: listing.count(*triangles),
+        )
+        out.append("\n    mesh<Out, void, ${corners}, ${triangles}, topology::triangle> made")?
+        is_first = false
+    }
     if has_given {
         out.append("\n    Given given [[stage_in]]")?
         is_first = false
@@ -38,12 +61,13 @@ export fn write_metal(heap: Heap, code: &ShaderCode, out: &mut String) -> Result
     mut tables = Vec<&Str>.new(heap)
     for input in &listing.inputs {
         if storage(&listing, *input) == Storage.Workgroup.code() ||
+                listing.is_triangles(*input) ||
                 !listing.holder(*input).is_empty() {
             continue
         }
         if listing.is_table(*input) {
             // Those of all types are one in Metal.
-            let name = table_name(&listing, listing.of(held(&listing, *input)).operands[1])
+            let name = table_name(&listing, listing.of(listing.held(*input)).operands[1])
             if tables.contains(&name) {
                 continue
             }
@@ -57,7 +81,7 @@ export fn write_metal(heap: Heap, code: &ShaderCode, out: &mut String) -> Result
     for input in &listing.inputs {
         if storage(&listing, *input) == Storage.Workgroup.code() {
             out.append("    threadgroup ")?
-            types.push(&listing, held(&listing, *input), out)?
+            types.push(&listing, listing.held(*input), out)?
             out.append(" v${*input};\n")?
         }
     }
@@ -112,10 +136,10 @@ fn between(
             has_any = true
         }
         out.append("    ")?
-        types.push(listing, held(listing, *word), out)?
+        types.push(listing, listing.held(*word), out)?
         out.append(" v${*word}")?
         if listing.locations.get(word) is Some(nth) {
-            if listing.stage == 4 && holder == "out." {
+            if listing.stage == FRAGMENT && holder == "out." {
                 out.append(" [[color(${*nth})]]")?
             } else {
                 out.append(" [[user(locn${*nth})]]")?
@@ -138,7 +162,7 @@ fn between(
 
 /// A parameter of the shader.
 fn given(listing: &Listing, types: &Types, word: u32, out: &mut String) -> Result<(), OutOfMemory> {
-    let ty = held(listing, word)
+    let ty = listing.held(word)
     if listing.is_table(word) {
         let name = table_name(listing, listing.of(ty).operands[1])
         let nth = if name == "samplers" { 2_u32 } else { 1 }
@@ -150,6 +174,13 @@ fn given(listing: &Listing, types: &Types, word: u32, out: &mut String) -> Resul
         out.append("constant ")?
         types.push(listing, root, out)?
         out.append("& v${word} [[buffer(0)]]")?
+        return
+    }
+    if storage(listing, word) == Storage.Payload.code() {
+        let space = if listing.stage == TASK { Space.Payload } else { Space.PayloadRead }
+        out.append("${space.text()} ")?
+        types.push(listing, ty, out)?
+        out.append("& v${word} [[payload]]")?
         return
     }
     let built_in = listing.built_ins.get(&word) else {
@@ -178,9 +209,4 @@ fn given(listing: &Listing, types: &Types, word: u32, out: &mut String) -> Resul
 
 fn storage(listing: &Listing, variable: u32) -> u32 {
     listing.of(variable).operands[2]
-}
-
-/// The type of what the variable `word` holds.
-fn held(listing: &Listing, word: u32) -> u32 {
-    listing.of(listing.type_of(word)).operands[2]
 }

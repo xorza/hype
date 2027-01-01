@@ -390,7 +390,7 @@ static Function *runs(Arena *arena, const Function *f, Function *callee) {
 static void need(Walk *w, Spread spread, uint64_t more, const Expr *e, const Function *callee,
                  Level level) {
     // What is asked hangs on all that is found.
-    if (!w->telling) {
+    if (!w->telling || (level <= OF_SUBGROUP && w->function->is_alone)) {
         return;
     }
     const Spread found = as_whole(spread);
@@ -485,13 +485,15 @@ static void hold_to_pixels(const Walk *w, const Expr *e, const Function *callee)
         return;
     }
     Syntax *s = w->function->module->syntax;
-    diagnose(
-        s, (Problem){.span = span_of(e->node),
-                     .text = COMBINE(
-                         s->arena, "`", (callee->origin ? callee->origin : callee)->name,
-                         "` goes by the pixels beside the one that it is for, and ",
-                         stage == S_COMPUTE ? "the threads of a dispatch" : "the corners of a draw",
-                         " have none")});
+    diagnose(s, (Problem){
+                    .span = span_of(e->node),
+                    .text = COMBINE(s->arena, "`", (callee->origin ? callee->origin : callee)->name,
+                                    "` goes by the pixels beside the one that it is for, and ",
+                                    stage == S_COMPUTE ? "the threads of a dispatch"
+                                    : stage == S_MESH  ? "the threads of a mesh"
+                                    : stage == S_TASK  ? "the threads of a task"
+                                                       : "the corners of a draw",
+                                    " have none")});
 }
 
 static Spread walk_call(Walk *w, const Expr *e) {
@@ -753,8 +755,9 @@ static void go_through(Checked *checked, Function *f) {
         if (f->started == NOT_STARTED) {
             bound->spread.params = param_bit(i);
         }
-        // The threads of a draw are each for another corner.
-        if (is_lang(type, LI_GPU_VERTEX)) {
+        // The threads of a draw are each for another corner, and those of a task each write what
+        // its meshes are given.
+        if (is_lang(type, LI_GPU_VERTEX) || (f->started == S_TASK && i == 1)) {
             bound->spread.level = DIFFERS;
             bound->spread.at = f->params[i].at->span;
         }
@@ -772,6 +775,13 @@ static void go_through(Checked *checked, Function *f) {
     } while (w.has_changed);
     w.telling = true;
     walk_body(&w);
+    const Spread whole = as_whole(w.result);
+    if (f->started == S_TASK && !f->is_alone && whole.level != OF_GROUP) {
+        diagnose(f->module->syntax,
+                 (Problem){.span = whole.at,
+                           .text = "a task gives how many groups of meshes it starts, which is the "
+                                   "same for all threads of its group, and this may differ"});
+    }
     struct Uniformity *found = NEW(arena, struct Uniformity, 1);
     *found = (struct Uniformity){.result = w.result, .written = NEW(arena, Spread, arity)};
     for (Level level = OF_GROUP; level < DIFFERS; ++level) {

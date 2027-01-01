@@ -1,0 +1,300 @@
+//! The corners and triangles that a group of threads gives, and what a task gives the meshes that it starts.
+
+use sema.check.started.is_sides
+use sema.hir.ExprId
+use sema.program.def.DefId
+use sema.program.gpu.gpu_ty
+use sema.program.ty.TyId
+use shader_error.ShaderError
+use spirv.between.{BUILT_IN, Leaving, give}
+use spirv.body.{Body, Frame}
+use spirv.checks
+use spirv.module.Word
+use spirv.numbers.taken_apart
+use spirv.place.Place
+use spirv.types.Storage
+use syntax.number_type.U32
+
+/// [`MeshShadingEXT`](https://github.khronos.org/SPIRV-Registry/extensions/EXT/SPV_EXT_mesh_shader.html).
+comptime MESHES = 5283_u32
+pub comptime TRIANGLE_INDICES = 5296_u32
+
+/// How many groups of meshes one of a task starts at most, by the
+/// [tables of Metal](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf).
+pub comptime STARTED_MAX = 1024_u32
+
+/// The words that `@instruction` has for a mesh, each for both forms of a shader.
+@derive(Copy, Eq)
+pub enum MeshWord { Counts, Corner, Triangle }
+
+impl MeshWord {
+    pub fn read(text: &Str) -> Option<MeshWord> {
+        return match text {
+            "mesh_counts" => Some(.Counts),
+            "mesh_corner" => Some(.Corner),
+            "mesh_triangle" => Some(.Triangle),
+            _ => None,
+        }
+    }
+}
+
+/// The mesh that the shader gives. Its corners are in `Body.leaving`.
+@derive(Copy)
+pub struct Mesh {
+    /// The type of what its pixels are given.
+    given: TyId,
+    corners_max: u32,
+    triangles_max: u32,
+    /// The variable of the corners of each triangle.
+    triangles: Word,
+    /// Where the numbers of corners and of triangles are that it has, where something is checked.
+    counts: Option<(corners: Word, triangles: Word)>,
+}
+
+/// Says that the shader is of a mesh or of a task.
+pub fn need_meshes(body: &mut Body) -> Result<(), ShaderError> {
+    body.module.need(MESHES)?
+    body.module.extend("SPV_EXT_mesh_shader")?
+}
+
+impl Mesh {
+    /// One with up to `corners_max` corners and `triangles_max` triangles, whose pixels are given a `given`.
+    pub fn new(
+        body: &mut Body,
+        given: TyId,
+        corners_max: u32,
+        triangles_max: u32,
+    ) -> Result<Mesh, ShaderError> {
+        body.leaving = Leaving.of_mesh(body, given, corners_max)?
+        let u32_ty = body.types.u32_ty(&mut body.module)?
+        let triangle = body.module.ty(.TypeVector, &[u32_ty.number, 3])?
+        let triangles = variable_of(body, triangle, triangles_max)?
+        body.module.decorate(.Decorate, &[triangles.number, BUILT_IN, TRIANGLE_INDICES])?
+        mut counts: Option<(corners: Word, triangles: Word)> = None
+        if body.checks is Some(_) {
+            let to = body.module.ty(.TypePointer, &[Storage.Function.code(), u32_ty.number])?
+            counts = Some(
+                (
+                    corners: body.module.local_variable(to, None)?,
+                    triangles: body.module.local_variable(to, None)?,
+                ),
+            )
+        }
+        return Mesh(given:, corners_max:, triangles_max:, triangles:, counts:)
+    }
+
+    /// Writes `word`, which `def` says and `expr` calls with `args`.
+    pub fn say(
+        self: Self,
+        body: &mut Body,
+        frame: &mut Frame,
+        expr: ExprId,
+        def: DefId,
+        word: MeshWord,
+        args: &[ExprId],
+    ) -> Result<(), ShaderError> {
+        let hir = frame.hir
+        let ty = |nth: usize| hir.tables.tys[args[nth]]
+        let program = body.program
+        let fits = args.len() == 3 && program.types[ty(1)] == .Int(U32) && match word {
+            .Counts => program.types[ty(2)] == .Int(U32),
+            .Corner => gpu_ty(program, ty(2)) == Some(.Corner(self.given)),
+            .Triangle => is_sides(program, ty(2)),
+        }
+        if !fits {
+            fail .Instruction(def)
+        }
+        body.need(frame, args[0])?.drop()
+        let first = body.need(frame, args[1])?
+        let second = body.need(frame, args[2])?
+        if body.at is None {
+            return
+        }
+        match word {
+            .Counts => {
+                let corners = checks.up_to(
+                    body,
+                    frame,
+                    args[1],
+                    first,
+                    self.corners_max,
+                    "the mesh has {0} corners and its marker says {1}",
+                )?
+                let triangles = checks.up_to(
+                    body,
+                    frame,
+                    args[2],
+                    second,
+                    self.triangles_max,
+                    "the mesh has {0} triangles and its marker says {1}",
+                )?
+                mut given = triangles
+                if self.counts is Some(counts) {
+                    body.emit(.Store, &[counts.corners.number, corners.number])?
+                    body.emit(.Store, &[counts.triangles.number, triangles.number])?
+                    // None is between corners that are not there.
+                    let u32_ty = body.types.u32_ty(&mut body.module)?
+                    let any = is_any(body, corners)?
+                    let none = body.u32_of(0)?
+                    given = body.value(
+                        .Select,
+                        u32_ty,
+                        &[any.number, triangles.number, none.number],
+                    )?
+                }
+                body.emit(.SetMeshOutputsEXT, &[corners.number, given.number])?
+            },
+            .Corner => match self.counts {
+                Some((corners:, ..)) => {
+                    let count = count_in(body, corners)?
+                    checks.index_in(body, frame, args[1], first, count)?.drop()
+                    let bool_ty = body.types.bool_ty(&mut body.module)?
+                    let holds = body.value(.ULessThan, bool_ty, &[first.number, count.number])?
+                    let end = begin_where(body, holds)?
+                    give(body, ty(2), second, Some(first))?
+                    body.go(end)?
+                    body.begin(end)?
+                },
+                None => give(body, ty(2), second, Some(first))?,
+            },
+            .Triangle => {
+                mut numbers = Vec<Word>.new(body.program.heap)
+                taken_apart(body, ty(2), second, &mut numbers)?
+                let counts = self.counts else {
+                    self.set_triangle(body, first, &numbers)?
+                    return
+                }
+                let count = count_in(body, counts.triangles)?
+                checks.index_in(body, frame, args[1], first, count)?.drop()
+                let corner_count = count_in(body, counts.corners)?
+                for number in &mut numbers {
+                    *number = checks.index_in(body, frame, args[2], *number, corner_count)?
+                }
+                let bool_ty = body.types.bool_ty(&mut body.module)?
+                let is_one = body.value(.ULessThan, bool_ty, &[first.number, count.number])?
+                let any = is_any(body, corner_count)?
+                let holds = body.value(.LogicalAnd, bool_ty, &[is_one.number, any.number])?
+                let end = begin_where(body, holds)?
+                self.set_triangle(body, first, &numbers)?
+                body.go(end)?
+                body.begin(end)?
+            },
+        }
+    }
+
+    /// Writes the three `corners` of the triangle `index`.
+    fn set_triangle(
+        self: &Self,
+        body: &mut Body,
+        index: Word,
+        corners: &[Word],
+    ) -> Result<(), ShaderError> {
+        let u32_ty = body.types.u32_ty(&mut body.module)?
+        let triangle = body.module.ty(.TypeVector, &[u32_ty.number, 3])?
+        let parts = [corners[0].number, corners[1].number, corners[2].number]
+        let value = body.value(.CompositeConstruct, triangle, &parts)?
+        let pointer = item_of(body, self.triangles, triangle, index)?
+        body.emit(.Store, &[pointer.number, value.number])?
+    }
+}
+
+/// The number that the variable `count` has.
+fn count_in(body: &mut Body, count: Word) -> Result<Word, ShaderError> {
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    return body.value(.Load, u32_ty, &[count.number])?
+}
+
+/// Whether `count` is more than 0.
+fn is_any(body: &mut Body, count: Word) -> Result<Word, ShaderError> {
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    let none = body.u32_of(0)?
+    return body.value(.INotEqual, bool_ty, &[count.number, none.number])?
+}
+
+/// Begins what runs where `holds`, and gives the block to go on in after it. A GPU may be reset by a corner or a triangle that is
+/// written and not there, and a mesh has no spare one.
+fn begin_where(body: &mut Body, holds: Word) -> Result<Word, ShaderError> {
+    let inside = body.module.word()
+    let end = body.module.word()
+    body.split(holds, end, inside, end)?
+    body.begin(inside)?
+    return end
+}
+
+/// A variable that the shader gives, of `count` items of the type `item`.
+pub fn variable_of(body: &mut Body, item: Word, count: u32) -> Result<Word, ShaderError> {
+    let storage = Storage.Output.code()
+    let count = body.u32_of(count)?
+    let all = body.module.ty(.TypeArray, &[item.number, count.number])?
+    let pointer = body.module.ty(.TypePointer, &[storage, all.number])?
+    let variable = body.module.declare(.Variable, Some(pointer), &[storage])?
+    body.inputs.push(variable)?
+    return variable
+}
+
+/// The pointer to the item at `index` of `variable`, of the type `item`.
+pub fn item_of(
+    body: &mut Body,
+    variable: Word,
+    item: Word,
+    index: Word,
+) -> Result<Word, ShaderError> {
+    let to = body.module.ty(.TypePointer, &[Storage.Output.code(), item.number])?
+    return body.value(.AccessChain, to, &[variable.number, index.number])?
+}
+
+/// The memory with the `ty` that a task gives each group of meshes that it starts, and the variable that it is in.
+pub fn payload(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
+    if body.is_empty(ty) {
+        return .Nothing
+    }
+    let storage = Storage.Payload
+    let pointer = body.types.pointer(&mut body.module, body.program, storage, ty)?
+    let word = body.module.declare(.Variable, Some(pointer), &[storage.code()])?
+    body.inputs.push(word)?
+    return .Behind(pointer: word, storage:)
+}
+
+/// What a task gives by `value` at `at`, or no groups where it starts more than each device takes.
+pub fn held_sides(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    value: Word,
+) -> Result<Word, ShaderError> {
+    if body.checks is None || body.at is None {
+        return value
+    }
+    mut at = at
+    loop {
+        at = match frame.hir.tables.exprs[at] {
+            .Block(tail: Some(tail), ..) => tail,
+            .Return(Some(value)) => value,
+            _ => break,
+        }
+    }
+    let ty = frame.hir.tables.tys[at]
+    mut sides = Vec<Word>.new(body.program.heap)
+    taken_apart(body, ty, value, &mut sides)?
+    let sides = checks.started_by_task(body, frame, at, &sides, STARTED_MAX)?
+    let of = body.types.of(&mut body.module, body.program, ty)?
+    let parts = [sides[0].number, sides[1].number, sides[2].number]
+    return body.value(.CompositeConstruct, of, &parts)?
+}
+
+/// Ends a task, which starts as many groups of meshes along each side as `sides` says. They are given what is in `given`.
+pub fn start_meshes(
+    body: &mut Body,
+    sides: &[Word],
+    given: Option<Word>,
+) -> Result<(), ShaderError> {
+    mut words = Vec<u32>.new(body.program.heap)
+    for side in sides {
+        words.push(side.number)?
+    }
+    if given is Some(given) {
+        words.push(given.number)?
+    }
+    body.emit(.EmitMeshTasksEXT, &words)?
+    body.at = None
+}

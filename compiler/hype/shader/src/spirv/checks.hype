@@ -89,17 +89,99 @@ pub fn index(
     index: Word,
     count: u64,
 ) -> Result<Word, ShaderError> {
-    if !is_on(body) || (literal(body, frame, expr) is Some(number) && number < count) {
+    if literal(body, frame, expr) is Some(number) && number < count {
+        return index
+    }
+    let count = body.u32_of(u32.from(count))?
+    return index_in(body, frame, at, index, count)?
+}
+
+/// The same where the number of items is known as the shader runs.
+pub fn index_in(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    index: Word,
+    count: Word,
+) -> Result<Word, ShaderError> {
+    if !is_on(body) {
         return index
     }
     let bool_ty = body.types.bool_ty(&mut body.module)?
     let u32_ty = body.types.u32_ty(&mut body.module)?
-    let count = body.u32_of(u32.from(count))?
     let holds = body.value(.ULessThan, bool_ty, &[index.number, count.number])?
     let zero = body.u32_of(0)?
     let check = check_number(body, frame, at, "${PanicKind.IndexOutOfBounds.what()}: {0} of {1}")?
     tell(body, &[check, holds, index, count])?
     return body.value(.Select, u32_ty, &[holds.number, index.number, zero.number])?
+}
+
+/// `number`, what `expr` is, or 0 where it is more than `number_max`, which `what` says with the two.
+pub fn up_to(
+    body: &mut Body,
+    frame: &Frame,
+    expr: ExprId,
+    number: Word,
+    number_max: u32,
+    what: &Str,
+) -> Result<Word, ShaderError> {
+    if !is_on(body) ||
+            (literal(body, frame, expr) is Some(number) && number <= u64.from(number_max)) {
+        return number
+    }
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    let most = body.u32_of(number_max)?
+    let holds = body.value(.ULessThanEqual, bool_ty, &[number.number, most.number])?
+    let zero = body.u32_of(0)?
+    let check = check_number(body, frame, expr, what)?
+    tell(body, &[check, holds, number, most])?
+    return body.value(.Select, u32_ty, &[holds.number, number.number, zero.number])?
+}
+
+/// `sides`, by which a task starts groups of meshes, as `at` says, or none where they are more than `count_max` in all.
+pub fn started_by_task(
+    body: &mut Body,
+    frame: &Frame,
+    at: ExprId,
+    sides: &[Word],
+    count_max: u32,
+) -> Result<Vec<Word>, ShaderError> {
+    mut kept = Vec<Word>.new(body.program.heap)
+    kept.push_all(sides)?
+    if !is_on(body) {
+        return kept
+    }
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    let most = body.u32_of(count_max)?
+    let yes = body.module.constant(.ConstantTrue, bool_ty, &[])?
+    let one = body.u32_of(1)?
+    mut all = one
+    mut holds = yes
+    // A side that is too long is told instead of what all come to, which may then be past counting.
+    mut long = one
+    for side in sides {
+        let fits = body.value(.ULessThanEqual, bool_ty, &[side.number, most.number])?
+        holds = body.value(.LogicalAnd, bool_ty, &[holds.number, fits.number])?
+        long = body.value(.Select, u32_ty, &[fits.number, long.number, side.number])?
+        all = body.value(.IMul, u32_ty, &[all.number, side.number])?
+    }
+    let told = body.value(.Select, u32_ty, &[holds.number, all.number, long.number])?
+    let fits = body.value(.ULessThanEqual, bool_ty, &[all.number, most.number])?
+    let holds = body.value(.LogicalAnd, bool_ty, &[holds.number, fits.number])?
+    let check = check_number(
+        body,
+        frame,
+        at,
+        "the task starts {0} groups of meshes, along one side or in all, and {1} is the most",
+    )?
+    tell(body, &[check, holds, told, most])?
+    let zero = body.u32_of(0)?
+    for side in &mut kept {
+        *side = body.value(.Select, u32_ty, &[holds.number, side.number, zero.number])?
+    }
+    return kept
 }
 
 /// What is indexed behind the address whose number is `base`.

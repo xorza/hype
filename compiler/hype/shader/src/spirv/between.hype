@@ -6,6 +6,7 @@ use sema.program.adt.{field_count, field_ty, is_enum, option_inner, option_varia
 use sema.program.ty.TyId
 use shader_error.ShaderError
 use spirv.body.Body
+use spirv.mesh.{item_of, start_meshes, variable_of}
 use spirv.module.Word
 use spirv.number.array_of
 use spirv.numbers.{filled, taken_apart}
@@ -41,36 +42,75 @@ struct Output {
 pub struct Leaving {
     /// What its function gives, and `None` where that is nothing.
     of: Option<TyId>,
-    /// What it is written to, in the order of its numbers.
+    /// What it is written to, in the order of its numbers, or what each corner of a mesh is.
     outputs: Vec<Output>,
+    /// Whether it is how many groups of meshes a task starts, and the variable of what they are given.
+    starts: Option<Started>,
 }
+
+/// What a task starts.
+@derive(Copy)
+struct Started { given: Option<Word> }
 
 impl Leaving {
     pub fn none(heap: Heap) -> Leaving {
-        Leaving(of: None, outputs: Vec.new(heap))
+        Leaving(of: None, outputs: Vec.new(heap), starts: None)
+    }
+
+    /// For a task whose function gives `of`, and its meshes what is in the variable `given`.
+    pub fn of_task(heap: Heap, of: TyId, given: Option<Word>) -> Leaving {
+        Leaving(of: Some(of), outputs: Vec.new(heap), starts: Some(Started(given:)))
+    }
+
+    /// For a mesh of up to `count` corners, each with a `given`.
+    pub fn of_mesh(body: &mut Body, given: TyId, count: u32) -> Result<Leaving, ShaderError> {
+        mut leaving = Leaving.none(body.program.heap)
+        leaving.push_corner(body, given, Some(count))?
+        return leaving
+    }
+
+    pub fn is_of_task(self: &Self) -> bool {
+        self.starts is Some(_)
+    }
+
+    /// How many parts it has.
+    pub fn part_count(self: &Self) -> usize {
+        self.outputs.len()
     }
 
     /// For a vertex shader whose function gives `of`, a `Corner` with a `given`.
     pub fn of_corner(body: &mut Body, of: TyId, given: TyId) -> Result<Leaving, ShaderError> {
-        mut leaving = Leaving(of: Some(of), outputs: Vec.new(body.program.heap))
+        mut leaving = Leaving.none(body.program.heap)
+        leaving.of = Some(of)
+        leaving.push_corner(body, given, None)?
+        return leaving
+    }
+
+    /// Appends the place of a corner and the parts of its `given`, for each of as many corners as `corners` says.
+    fn push_corner(
+        self: &mut Self,
+        body: &mut Body,
+        given: TyId,
+        corners: Option<u32>,
+    ) -> Result<(), ShaderError> {
         let f32_ty = float_ty(&mut body.module, .F32)?
-        let place = output(body, f32_ty, 4, None)?
+        let place = output(body, f32_ty, 4, None, corners)?
         body.module.decorate(.Decorate, &[place.variable.number, BUILT_IN, POSITION])?
-        leaving.outputs.push(place)?
+        self.outputs.push(place)?
         for (at: nth, item: part) in parts_between(body, given)?.iter().enumerate() {
             let number = body.types.of(&mut body.module, body.program, part.number)?
-            let made = output(body, number, part.count, None)?
+            let made = output(body, number, part.count, None, corners)?
             body.module.decorate(.Decorate, &[made.variable.number, LOCATION, u32.from(nth)])?
-            leaving.outputs.push(made)?
+            self.outputs.push(made)?
         }
-        return leaving
     }
 
     /// For a fragment shader whose function gives `of`: the color of its one picture, a struct with that of each, or nothing,
     /// or an `Option` of those.
     pub fn of_pixel(body: &mut Body, of: TyId) -> Result<Leaving, ShaderError> {
         let program = body.program
-        mut leaving = Leaving(of: Some(of), outputs: Vec.new(program.heap))
+        mut leaving = Leaving.none(program.heap)
+        leaving.of = Some(of)
         let colors = option_inner(program, of) else of
         if body.is_empty(colors) {
             return leaving
@@ -109,7 +149,7 @@ impl Leaving {
             (of: body.types.of(&mut body.module, program, number)?, widened: None)
         }
         let nth = u32.from(self.outputs.len())
-        let made = output(body, of, 4, widened)?
+        let made = output(body, of, 4, widened, None)?
         body.module.decorate(.Decorate, &[made.variable.number, LOCATION, nth])?
         self.outputs.push(made)?
     }
@@ -123,6 +163,12 @@ pub fn leave(body: &mut Body, value: Option<Word>) -> Result<(), ShaderError> {
     if body.leaving.of is Some(of) {
         let program = body.program
         let value = body.held(value, of)?
+        if body.leaving.starts is Some(Started(given:)) {
+            mut sides = Vec<Word>.new(program.heap)
+            taken_apart(body, of, value, &mut sides)?
+            start_meshes(body, &sides, given)?
+            return
+        }
         mut place = Place.Value(value)
         mut ty = of
         if option_inner(program, of) is Some(inner) {
@@ -143,14 +189,20 @@ pub fn leave(body: &mut Body, value: Option<Word>) -> Result<(), ShaderError> {
             ty = inner
         }
         if place is .Value(value) && !body.is_empty(ty) {
-            give(body, ty, value)?
+            give(body, ty, value, None)?
         }
     }
     body.emit(.Return, &[])?
     body.at = None
 }
 
-fn give(body: &mut Body, ty: TyId, value: Word) -> Result<(), ShaderError> {
+/// Writes `value`, of the type `ty`, to what the shader gives, as that of the corner `corner` of a mesh.
+pub fn give(
+    body: &mut Body,
+    ty: TyId,
+    value: Word,
+    corner: Option<Word>,
+) -> Result<(), ShaderError> {
     mut numbers = Vec<Word>.new(body.program.heap)
     taken_apart(body, ty, value, &mut numbers)?
     mut next = 0_usize
@@ -170,7 +222,11 @@ fn give(body: &mut Body, ty: TyId, value: Word) -> Result<(), ShaderError> {
         } else {
             body.value(.CompositeConstruct, ty, &parts)?
         }
-        body.emit(.Store, &[variable.number, whole.number])?
+        let to = match corner {
+            Some(corner) => item_of(body, variable, ty, corner)?,
+            None => variable,
+        }
+        body.emit(.Store, &[to.number, whole.number])?
     }
 }
 
@@ -237,9 +293,14 @@ fn output(
     number: Word,
     count: u32,
     widened: Option<Word>,
+    corners: Option<u32>,
 ) -> Result<Output, ShaderError> {
     let storage = Storage.Output.code()
     let ty = vector(body, number, count)?
+    if corners is Some(corners) {
+        let variable = variable_of(body, ty, corners)?
+        return Output(variable:, ty:, count:, widened:)
+    }
     let pointer = body.module.ty(.TypePointer, &[storage, ty.number])?
     let variable = body.module.declare(.Variable, Some(pointer), &[storage])?
     body.inputs.push(variable)?

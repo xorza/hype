@@ -1,0 +1,93 @@
+//! How much memory each device gives a shader, by the limits that
+//! [Vulkan](https://docs.vulkan.org/spec/latest/chapters/limits.html) promises. A Mac has as much.
+
+use core.cmp.max
+use sema.drive.shaders.Started
+use sema.hir.BindingId
+use sema.program.Program
+use sema.program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variants_of}
+use sema.program.gpu.gpu_ty
+use sema.program.ty.TyId
+use shader_error.{Holding, ShaderError}
+use spirv.body.body_of
+use spirv.number.array_of
+use spirv.types.{is_whole, lies, next_multiple}
+
+comptime PAYLOAD_MAX = 16384_u64
+
+/// How much the threads of a group share.
+struct Shared { groups: u64, payload: u64 }
+
+/// Holds `started` to that, where a mesh has `corners` and gives each of them so many `parts`, its place among them.
+pub fn hold(
+    program: &Program,
+    started: Started,
+    mesh: Option<(corners: u32, parts: usize)>,
+) -> Result<(), ShaderError> {
+    let Shared(groups:, payload:) = shared(program, started)
+    let def = started.of.def
+    if payload > PAYLOAD_MAX {
+        fail .Holds(what: .Payload, size: payload, size_max: PAYLOAD_MAX, started: def)
+    }
+    let size_max = match started.stage {
+        .Mesh(..) => 28672_u64,
+        .Task(_) => 32768,
+        .Compute(_) | .Vertex | .Fragment => 16384,
+    }
+    if groups + payload > size_max {
+        let what = if payload == 0 { Holding.Group } else { Holding.GroupAndPayload }
+        fail .Holds(what:, size: groups + payload, size_max:, started: def)
+    }
+    let (corners:, parts:) = (mesh else { return })
+    // Each part counts as four numbers, and the corners by 32.
+    let size = u64.from(next_multiple(corners, 32)) * u64.from(parts) * 16
+    if size > 32768 {
+        fail .Holds(what: .Corners, size:, size_max: 32768, started: def)
+    }
+    if size + payload > 48128 {
+        fail .Holds(what: .CornersAndPayload, size: size + payload, size_max: 48128, started: def)
+    }
+}
+
+fn shared(program: &Program, started: Started) -> Shared {
+    mut all = Shared(groups: 0, payload: 0)
+    let hir = body_of(program, started.runs)
+    for nth in 0..hir.param_count {
+        let ty = hir.tables.bindings[BindingId.new(nth)].ty
+        if gpu_ty(program, ty) is Some(.Group(of:, count:)) {
+            all.groups += size_of(program, of) * count
+        } else if nth == 1 && started.stage is .Mesh(..) | .Task(_) {
+            let of = if program.types[ty] is .Ref(pointee:, ..) { pointee } else { ty }
+            all.payload = size_of(program, of)
+        }
+    }
+    all
+}
+
+/// How many bytes the numbers of a `ty` have, each at least 4 as not every device packs smaller ones.
+fn size_of(program: &Program, ty: TyId) -> u64 {
+    if program.types[ty] == .Unit {
+        return 0
+    }
+    if !is_whole(program, ty) {
+        return if program.types[ty] == .Bool { 4 } else { max(u64.from(lies(program, ty).size), 4) }
+    }
+    if array_of(program, ty) is Some((elem:, count:)) {
+        return size_of(program, elem) * count
+    }
+    mut size = 0_u64
+    if is_enum(program, ty) {
+        // Which one it is, and the fields of each.
+        size = 4
+        for variant in 0..variants_of(program, ty).len() {
+            for field in 0..variant_fields(program, ty, variant).len() {
+                size += size_of(program, variant_field_ty(program, ty, variant, field))
+            }
+        }
+        return size
+    }
+    for field in 0..field_count(program, ty) {
+        size += size_of(program, field_ty(program, ty, field))
+    }
+    size
+}

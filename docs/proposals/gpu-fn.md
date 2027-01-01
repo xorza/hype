@@ -119,7 +119,7 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
   - Refused: from [`ir`](../../compiler/hype/ir/AGENTS.md), where vectors are taken apart, loops are jumps and every number is of 64 bits, so all of it would have to be found again. rust-gpu's branches show what is lost so.
 - **Calls stay calls, and nothing is optimized**: each driver has its own compiler, which puts calls in place. What only Hype knows is said to it: what is not written, what differs in a subgroup, what is known early. An `&&` of what costs little and cannot go wrong is written as one operation and no branch.
 - **`compiler/hype/shader`, a package after `sema` and beside `ir`**, writes both forms. `codegen` puts the bytes into the executable, of the target's own form alone, as data that has to do with no `comptime` value.
-- **The [compiler's cache](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 6.
+- **The [compiler's cache](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 7.
 - **Metal gets text**, as now, for version 3.2, which the system compiles as the pipeline is made.
 - **Both compilers implement `gpu fn`**, with the same cases and the same library, as [the language requires](../DESIGN.md#implementation).
 
@@ -142,7 +142,7 @@ What `hype.gpu` declares beside what it has. By [`DESIGN.md`](../DESIGN.md#imple
 ```
 export struct ComputeShader<R, F = ()> { … }            // gpu fn(R, …)
 export struct MeshShader<R, P, V, F = ()> { … }         // gpu fn(R, P, Mesh<V>, …)
-export struct TaskShader<R, P, F = ()> { … }            // gpu fn(R, &mut P, …) -> Vec3<u32>, how many groups of meshes it starts
+export struct TaskShader<R, P, F = ()> { … }            // gpu fn(R, &mut P, …) -> Array<u32, 3>, how many groups of meshes it starts
 impl<R, F> ComputeShader<R, F> { export fn fixed(self: Self, values: F) -> ComputeShader<R> }   // and the others alike
 
 impl<R> ComputePipeline<R> {
@@ -156,10 +156,11 @@ export struct Fixed<C> { … }                            // its fields are thos
 
 export struct Thread { export at: Array<u32, 3>, export group: Array<u32, 3>, export in_group: Array<u32, 3>, export nth_in_group: u32 }
 export struct Subgroup { export size: u32, export nth: u32 }
-export struct Mesh<V> { … }                             // set_counts, set_corner, set_triangle
+export struct Mesh<V> { … }                             // sized(self, corners, triangles) -> SizedMesh<V>
+export struct SizedMesh<V> { … }                        // set_corner, set_triangle
 ```
 
-`DrawPipelineOptions<R, P, V, C>` has a `Geometry<R, P, V>` and a `FragmentShader<R, V, C>`, and `DrawPipeline<R>` keeps the root alone. `P` is `()` where there is no task. `C` has a field of four numbers for each picture that is drawn to, or is one. `Shader.new`, `ShaderForms` and the groups stated beside them go.
+`DrawPipelineOptions<R, V, C>` has a `Geometry<R, V>` and a `FragmentShader<R, V, C>`, and `DrawPipeline<R>` keeps the root alone. A `MeshGeometry<R, V>` is made of a mesh alone, whose `P` is `()`, or of a task and a mesh with one `P`. `C` has a field of four numbers for each picture that is drawn to, or is one. `Shader.new`, `ShaderForms` and the groups stated beside them go.
 
 ## What is not known
 
@@ -169,8 +170,7 @@ export struct Mesh<V> { … }                             // set_counts, set_cor
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-6. **Meshes and tasks.**
-7. **The shaders by hand go**: no file of GLSL or of Metal's language is left in the repository. Those of `library/gpu/tests/numbers/shaders/` become `gpu fn`s with the batch that brings their stage, and this one deletes the last, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
+7. **The shaders by hand go**: no file of GLSL or of Metal's language is left in the repository. `compile_shaders.py` goes, which asks for `glslc`, with `Shader.new` and what `ShaderForms` has for it. Whether shaders pay for an entry in the compiler's cache is measured. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
 
 ## Found
 
@@ -180,6 +180,18 @@ Nothing now.
 
 Taken as the work went on, and there in the code.
 
+- **A mesh is sized by giving it away.** A `Mesh` is no `Copy`, and `sized` takes it and gives the `SizedMesh` that has corners and triangles. So its counts are set before anything else.
+  - Refused: `set_counts` beside the others, by which a second call, or a corner before it, is undefined.
+- **`sized` stands in one place of a shader, which each way through it leads to**, and anything else is an error of the writer. An empty mesh says 0 and 0.
+  - Vulkan lets a mesh say nothing, or stand in two branches. On an integrated GPU with AMD's own driver the first hangs the GPU, and of two branches the second is not seen. Direct3D [refuses two places](https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html#setmeshoutputcounts), so no driver is used to them.
+  - Cost: a mesh that is not seen cannot just `return` first.
+- **A task starts its meshes in one place**, whatever its `return`s are, as the writer brings them together. Direct3D has [no other](https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html#dispatchmesh-intrinsic).
+- **In tests a corner or a triangle that is not there is not written**, as a mesh has no spare one to write instead.
+- **A task gives its number of groups as `Array<u32, 3>`**, as a `Thread`, a marker and a dispatch have one, and no `Vec3<u32>`: the compiler knows no type of `hype.linear`.
+- **`MeshGeometry.new(mesh)` and `MeshGeometry.after(task, mesh)` hold the two to each other** and keep no `P`, so a mesh that takes something is never without its task.
+  - Refused: `Geometry<R, P, V>` with a task that may be there, as was planned. A mesh could then read what no task gave, and a pipeline of vertices would have to say a `P` too.
+- **Neither a mesh nor a task takes a `Subgroup`.** Vulkan promises them to a dispatch alone.
+- **What a device promises of a group and of a mesh is held as the program is compiled**: 256 threads in a group of a dispatch and 128 in one of the others, 256 corners, 256 triangles, 16 KiB from a task, and [32 KiB](https://docs.vulkan.org/spec/latest/chapters/VK_NV_mesh_shader/mesh.html#mesh-output) for all corners of a mesh.
 - **The text of an instruction says what a texture's number stands for**, `{2d:0:1}`, and no `@lang` item with a shape as was planned. Each operation would be known by that type, and both checkers would hold a shape that only the writer reads.
 - **`as_2d` and its like are functions of `Texture`**, and there is no `TextureIndex` any more: 4 bytes say nothing of a shape, so it had nothing to hold a wrong one to.
 - **A `Texel` is an `f32` or a `u32`**, without the `i32` that was planned, as no `Format` holds one.

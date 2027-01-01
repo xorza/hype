@@ -1,12 +1,12 @@
-//! Which thread of a dispatch runs a shader.
+//! Which thread of a dispatch or of a draw of meshes runs a shader.
 
 use group.Group
 
-/// The thread that runs, a parameter of what a dispatch starts: where it is along x, y and z.
+/// The thread that runs, a parameter of what a dispatch starts, a mesh or a task: where it is along x, y and z.
 @lang(gpu_thread)
 @derive(Copy)
 export struct Thread {
-    /// Among all of the dispatch.
+    /// Among all of the dispatch, or of what one task starts.
     export at: Array<u32, 3>,
     /// Of its group, among the groups.
     export group: Array<u32, 3>,

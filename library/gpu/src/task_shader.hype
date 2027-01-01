@@ -1,0 +1,29 @@
+//! What a draw starts before its meshes, to choose which there are.
+
+use fixed.GpuFixed
+use shader.ShaderForms
+
+/// Marks the `gpu fn` that a draw starts as a task, in groups of up to 128 threads. Its first parameter is the root that the draw gives, and
+/// its second a `&mut` to what it gives to each mesh that it starts, which has up to 16 KiB and holds anything at first. After them stand a
+/// [`Thread`](thread.Thread), a [`Group`](group.Group) and the [`Fixed`](fixed.Fixed) that it asks for. It returns how many groups of
+/// meshes each of its own starts, along x, y and z, which are up to 1,024 and the same for all of its threads.
+@lang(gpu_task_stage)
+export struct TaskStage { export group: Array<u32, 3> }
+
+/// The name of a function with [`TaskStage`] is a value of this type, with the types of its root, of what it gives its meshes and, where it
+/// takes a [`Fixed`](fixed.Fixed), of what is to be set.
+@lang(gpu_task_shader)
+export struct TaskShader<R, P, F = ()> {
+    pub forms: &ShaderForms,
+    /// What is set, as `GpuFixed.words` has it.
+    pub fixed: Array<u32, 16>,
+}
+
+impl<R, P, F> Copy for TaskShader<R, P, F> { }
+
+impl<R, P, F: GpuFixed> TaskShader<R, P, F> {
+    /// As [`ComputeShader.fixed`](compute_shader.ComputeShader.fixed).
+    export fn fixed(self: Self, values: F) -> TaskShader<R, P> {
+        TaskShader(forms: self.forms, fixed: values.words())
+    }
+}

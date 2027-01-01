@@ -773,6 +773,10 @@ impl ShapeBuilder {
         self.structure(.GpuCompute, "gpu_compute", "Compute", &[], &group)?
         self.structure(.GpuVertexStage, "gpu_vertex_stage", "VertexStage", &[], &[])?
         self.structure(.GpuFragmentStage, "gpu_fragment_stage", "FragmentStage", &[], &[])?
+        let count = LangTy.Int(U32)
+        let mesh = [group[0], self.field("corners", count)?, self.field("triangles", count)?]
+        self.structure(.GpuMeshStage, "gpu_mesh_stage", "MeshStage", &[], &mesh)?
+        self.structure(.GpuTaskStage, "gpu_task_stage", "TaskStage", &[], &group)?
         self.structure(.GpuFlat, "gpu_flat", "Flat", &[], &[])?
         self.structure(.GpuNoPerspective, "gpu_no_perspective", "NoPerspective", &[], &[])?
         let vertex = [
@@ -786,6 +790,7 @@ impl ShapeBuilder {
         self.structure(.GpuPixel, "gpu_pixel", "Pixel", &[], &pixel)?
         let corner = [place, self.field("given", .Param(0))?]
         self.structure(.GpuCorner, "gpu_corner", "Corner", &["V"], &corner)?
+        self.structure(.GpuMesh, "gpu_mesh", "Mesh", &["V"], &private)?
         // What a pipeline is made of, which the compiler fills.
         let words = self.reference(.Shared, .Slice(side))?
         let text = self.reference(.Shared, .StrTy)?
@@ -823,6 +828,14 @@ impl ShapeBuilder {
             &["R", "V", "C", "F"],
             &shader,
         )?
+        self.structure(
+            .GpuMeshShader,
+            "gpu_mesh_shader",
+            "MeshShader",
+            &["R", "P", "V", "F"],
+            &shader,
+        )?
+        self.structure(.GpuTaskShader, "gpu_task_shader", "TaskShader", &["R", "P", "F"], &shader)?
         // What a shader calls that is built for tests: where `holds` is not so, for an address, and for a texture or a sampler.
         let checks = LangTy.Named(self.shapes.names.intern("GpuChecks")?)
         let checks = stated("checks", self.reference(.Mutable, checks)?)

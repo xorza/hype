@@ -24,6 +24,12 @@ struct Compute { group: Array<u32, 3> }
 struct VertexStage { }
 @lang(gpu_fragment_stage)
 struct FragmentStage { }
+@lang(gpu_mesh_stage)
+struct MeshStage { group: Array<u32, 3>, corners: u32, triangles: u32 }
+@lang(gpu_task_stage)
+struct TaskStage { group: Array<u32, 3> }
+@lang(gpu_mesh)
+struct Mesh<V> { private: () }
 @lang(gpu_flat)
 struct Flat { }
 @lang(gpu_no_perspective)
@@ -179,6 +185,75 @@ gpu fn gives_maybe_number(root: Root, _given: ()) -> Option<u32> { return None }
 @Compute(group: [1, 1, 1])
 gpu fn given_corner(root: Root, vertex: Vertex, pixel: Pixel) { }
 
+// A mesh takes what its task gives and then the corners and triangles that it has, and a task a place for what it gives.
+@MeshStage(group: [128, 1, 1], corners: 256, triangles: 256)
+gpu fn mesh(root: Root, given: Of<u32>, mesh: Mesh<Of<f32>>, quality: Fixed<Root>, held: Group<u32, 4>, thread: Thread) { }
+@MeshStage(group: [1, 1, 1], corners: 1, triangles: 1)
+gpu fn bare_mesh(root: Root, _given: (), mesh: Mesh<()>) { }
+@TaskStage(group: [4, 4, 8])
+gpu fn task(root: Root, given: &mut Of<u32>, held: Group<u32, 4>, thread: Thread, quality: Fixed<Root>) -> Array<u32, 3> { [1, 1, 1] }
+@TaskStage(group: [1, 1, 1])
+gpu fn bare_task(root: Root, _given: &mut ()) -> Array<u32, 3> { [1, 1, 1] }
+
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+fn plain_mesh(root: Root) { }
+@TaskStage(group: [1, 1, 1])
+struct NoTask { @MeshStage(group: [1, 1, 1], corners: 3, triangles: 1) x: u32 }
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+gpu fn no_mesh_root() { }
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+gpu fn no_task(root: Root) { }
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+gpu fn no_mesh(root: Root, _given: ()) { }
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+gpu fn swapped(root: Root, mesh: Mesh<()>, _given: ()) { }
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+gpu fn lent_given(root: Root, given: &Of<u32>, mesh: &Mesh<()>) { }
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+gpu fn in_subgroup(root: Root, _given: (), mesh: Mesh<()>, subgroup: Subgroup, again: Mesh<()>, one: Fixed<Root>, two: Fixed<Root>) { }
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 1)
+gpu fn gives_corner(root: Root, _given: (), mesh: Mesh<()>) -> Corner<()> { at_zero(()) }
+@TaskStage(group: [1, 1, 1])
+gpu fn no_task_root() -> Array<u32, 3> { [1, 1, 1] }
+@TaskStage(group: [1, 1, 1])
+gpu fn no_place(root: Root) -> Array<u32, 3> { [1, 1, 1] }
+@TaskStage(group: [1, 1, 1])
+gpu fn by_value(root: Root, given: Of<u32>) -> Array<u32, 3> { [1, 1, 1] }
+@TaskStage(group: [1, 1, 1])
+gpu fn shared_place(root: Root, given: &Of<u32>) -> Array<u32, 3> { [1, 1, 1] }
+@TaskStage(group: [1, 1, 1])
+gpu fn number_place(root: Root, given: &mut u32, subgroup: Subgroup, mesh: Mesh<()>) -> Array<u32, 3> { [1, 1, 1] }
+@TaskStage(group: [1, 1, 1])
+gpu fn starts_none(root: Root, _given: &mut ()) { }
+@TaskStage(group: [1, 1, 1])
+gpu fn starts_two(root: Root, _given: &mut ()) -> Array<u32, 2> { [1, 1] }
+@TaskStage(group: [1, 1, 1])
+gpu fn starts_signed(root: Root, _given: &mut ()) -> Array<i32, 3> { [1, 1, 1] }
+@Compute(group: [1, 1, 1])
+gpu fn with_mesh(root: Root, mesh: Mesh<()>) { }
+
+// A group and a mesh are no larger than each device has them.
+@Compute(group: [16, 16, 1])
+gpu fn of_most(root: Root) { }
+@Compute(group: [257, 1, 1])
+gpu fn too_long(root: Root) { }
+@Compute(group: [1, 1, 65])
+gpu fn too_deep(root: Root) { }
+@Compute(group: [64, 5, 1])
+gpu fn too_many(root: Root) { }
+@Compute(group: [65536, 65536, 65536])
+gpu fn past_counting(root: Root) { }
+@MeshStage(group: [64, 3, 1], corners: 257, triangles: 1)
+gpu fn many_corners(root: Root, _given: (), mesh: Mesh<()>) { }
+@MeshStage(group: [0, 1, 1], corners: 1, triangles: 257)
+gpu fn many_triangles(root: Root, _given: (), mesh: Mesh<()>) { }
+@MeshStage(group: [1, 1, 1], corners: 0, triangles: 1)
+gpu fn no_corners(root: Root, _given: (), mesh: Mesh<()>) { }
+@MeshStage(group: [1, 1, 1], corners: 3, triangles: 0)
+gpu fn no_triangles(root: Root, _given: (), mesh: Mesh<()>) { }
+@TaskStage(group: [1, 1, 129])
+gpu fn long_task(root: Root, _given: &mut ()) -> Array<u32, 3> { [1, 1, 1] }
+
 // It is of one stage.
 @Compute(group: [0, 1, 1])
 @FragmentStage
@@ -190,11 +265,18 @@ gpu fn of_one_twice(root: Root) -> Corner<()> { at_zero(()) }
 @FragmentStage
 @Compute(group: [1, 1, 1])
 gpu fn of_three(root: Root) -> Corner<()> { at_zero(()) }
+@TaskStage(group: [1, 1, 1])
+@MeshStage(group: [0, 1, 1], corners: 0, triangles: 0)
+gpu fn of_both(root: Root) { }
 gpu fn calls_draws(root: Root) {
     let corner = bare(root)
     nothing(root, ())
     let now = of_three(root)
+    let sides = bare_task(root, &mut ())
+    bare_mesh(root, (), no_mesh_given())
 }
+@instruction(spirv: "OpUndef", metal: "{}")
+gpu fn no_mesh_given() -> Mesh<()>
 // What blends is a field.
 struct Blended { @Flat number: u32, @NoPerspective share: f32 }
 @Flat

@@ -26,6 +26,16 @@ impl<R, V, C, F> Copy for FragmentShader<R, V, C, F> { }
 export struct VertexStage { }
 @lang(gpu_fragment_stage)
 export struct FragmentStage { }
+@lang(gpu_mesh_shader)
+export struct MeshShader<R, P, V, F = ()> { export forms: &ShaderForms, export fixed: Array<u32, 16> }
+@lang(gpu_task_shader)
+export struct TaskShader<R, P, F = ()> { export forms: &ShaderForms, export fixed: Array<u32, 16> }
+@lang(gpu_mesh_stage)
+export struct MeshStage { export group: Array<u32, 3>, export corners: u32, export triangles: u32 }
+@lang(gpu_task_stage)
+export struct TaskStage { export group: Array<u32, 3> }
+@lang(gpu_mesh)
+export struct Mesh<V> { private: () }
 @derive(Copy)
 export struct Vec4 { export x: f32, export y: f32, export z: f32, export w: f32 }
 @lang(gpu_corner)
@@ -50,7 +60,12 @@ use lib.gpu.{
     Fixed,
     FragmentShader,
     FragmentStage,
+    Mesh,
+    MeshShader,
+    MeshStage,
     Root,
+    TaskShader,
+    TaskStage,
     Vec4,
     VertexShader,
     VertexStage,
@@ -79,7 +94,17 @@ gpu fn pixel(root: Root, given: Of<f32>) -> Vec4 { Vec4(x: given.value, y: 0.0, 
 gpu fn shadow<T: Copy>(root: Root, given: Of<T>) { }
 @FragmentStage
 gpu fn cut<T: Copy>(root: Root, given: Of<T>, quality: Fixed<Root>) -> Option<Of<Vec4>> { return None }
+// A mesh says what its task gives it and what its pixels are given.
+@MeshStage(group: [4, 1, 1], corners: 4, triangles: 2)
+gpu fn mesh(root: Root, _given: (), mesh: Mesh<Of<f32>>) { }
+@MeshStage(group: [4, 1, 1], corners: 4, triangles: 2)
+gpu fn mesh_of<T: Copy>(root: Root, given: Of<T>, mesh: Mesh<Of<f32>>, quality: Fixed<Root>) { }
+@TaskStage(group: [1, 1, 1])
+gpu fn task(root: Root, given: &mut Of<u32>, quality: Fixed<Of<bool>>) -> Array<u32, 3> { [1, 1, 1] }
+@TaskStage(group: [1, 1, 1])
+gpu fn bare_task(root: Root, _given: &mut ()) -> Array<u32, 3> { [1, 1, 1] }
 
+fn draw_meshes<R, P, V, C>(task: TaskShader<R, P>, mesh: MeshShader<R, P, V>, pixel: FragmentShader<R, V, C>) { }
 fn draw<R, V, C>(corner: VertexShader<R, V>, pixel: FragmentShader<R, V, C>) { }
 
 fn take<R>(shader: ComputeShader<R>) { }
@@ -101,6 +126,9 @@ fn main() {
     draw(corner, pixel)
     draw(corner, shadow)
     draw<Root, Of<f32>, ()>(corner, shadow<f32>)
+    draw_meshes(bare_task, mesh, pixel)
+    let after: MeshShader<Root, Of<u32>, Of<f32>, Root> = mesh_of
+    let before: TaskShader<Root, Of<u32>, Of<bool>> = task
     let of_i32: VertexShader<Of<i32>, Of<i32>, Of<bool>> = corner_of
     let option: FragmentShader<Root, Of<u32>, Of<Vec4>, Root> = cut
 }

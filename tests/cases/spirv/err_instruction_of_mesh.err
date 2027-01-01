@@ -1,0 +1,3 @@
+err_instruction_of_mesh/src/main.hype:73:12: error: the SPIR-V of `main.SizedMesh.set_place` is no instruction
+    gpu fn set_place(self: Self, index: u32, place: Vec4)
+           ^^^^^^^^^

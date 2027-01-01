@@ -15,6 +15,7 @@ use spirv.body.{Body, Frame, Way, body_of}
 use spirv.checks.{Behind, asserted, behind, converted, index, is_there}
 use spirv.image.{ImageOperand, Numbered, Picked, Wanted, number_in, pick}
 use spirv.instruction.Operand
+use spirv.mesh.MeshWord
 use spirv.module.Word
 use spirv.number.{Kind, array_of, binary, convert, unary}
 use spirv.numbers.{filled, parts_of, taken_apart, zeros}
@@ -84,10 +85,15 @@ pub fn call_with(
 }
 
 /// Writes what the function of `inner` does, and gives what it does, of the type `ty`.
-fn write_call(body: &mut Body, inner: &mut Frame, ty: TyId) -> Result<Option<Word>, ShaderError> {
+pub fn write_call(
+    body: &mut Body,
+    inner: &mut Frame,
+    ty: TyId,
+) -> Result<Option<Word>, ShaderError> {
     let of = inner.hir
     if !returns_early(of) {
-        return body.expr(inner, of.root)?
+        let value = body.expr(inner, of.root)? else { return None }
+        return Some(body.given(inner, of.root, value)?)
     }
     let merge = body.module.word()
     let all = body.module.word()
@@ -105,6 +111,7 @@ fn write_call(body: &mut Body, inner: &mut Frame, ty: TyId) -> Result<Option<Wor
     inner.exit = .After(merge:, result:, ty:, has_left:)
     let value = body.expr(inner, of.root)?
     if value is Some(value) && body.at is Some(_) {
+        let value = body.given(inner, of.root, value)?
         write(body, result, ty, value)?
     }
     body.go(merge)?
@@ -160,7 +167,7 @@ fn call_intrinsic(
 
 /// Whether `text` is a word that only the writer knows.
 fn is_own(text: &Str) -> bool {
-    text == "access" || text == "numbers"
+    text == "access" || text == "numbers" || MeshWord.read(text) is Some(_)
 }
 
 /// What the text of an `@instruction` says.
@@ -216,6 +223,11 @@ fn call_instruction(
     }
     if text == "numbers" {
         return Some(with_numbers(body, frame, def, args, ty)?)
+    }
+    if MeshWord.read(text) is Some(word) {
+        let mesh = body.mesh else { fail .Instruction(def) }
+        mesh.say(body, frame, expr, def, word, args)?
+        return if body.is_empty(ty) || body.at is None { None } else { Some(body.held(None, ty)?) }
     }
     let kind = Kind.of(body.program, ty)
     let (op:, operands:) = (Operand.read(body.program.heap, text, kind)? else {

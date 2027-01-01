@@ -33,6 +33,26 @@ export enum ShaderError {
     Color(ty: TyId, started: DefId),
     /// The shader that `started` starts for each corner changes memory.
     Writes(started: DefId),
+    /// The mesh that this starts is not sized once, where each of its threads comes to it.
+    Sizes(started: DefId),
+    /// The shader that `started` starts holds `size` bytes in `what`, and not each device has more than `size_max`.
+    Holds(what: Holding, size: u64, size_max: u64, started: DefId),
+}
+
+/// Memory that a group of threads has.
+@derive(Copy, Eq)
+export enum Holding { Group, Payload, GroupAndPayload, Corners, CornersAndPayload }
+
+impl Holding {
+    fn phrase(self: Self) -> &Str {
+        match self {
+            .Group => "its `Group`s",
+            .Payload => "what a task gives its meshes",
+            .GroupAndPayload => "its `Group`s and what a task gives its meshes",
+            .Corners => "the corners of its mesh",
+            .CornersAndPayload => "the corners of its mesh and what its task gives it",
+        }
+    }
 }
 
 impl From<OutOfMemory> for ShaderError {
@@ -64,7 +84,7 @@ impl ShaderError {
                 .Span(program.def_location(def)),
                 String.from(
                     heap,
-                    "the SPIR-V and the Metal of `${def_path(program, def)}` are not one word, as they have to be where either is `access` or `numbers`",
+                    "the SPIR-V and the Metal of `${def_path(program, def)}` are not one word, as they have to be where either is one that the compiler writes itself",
                 )?,
             ),
             .InMemory(ty:, started:) => Diagnostic.error(
@@ -121,6 +141,22 @@ impl ShaderError {
                 String.from(
                     heap,
                     "`${def_path(program, started)}` changes memory or a texture, and not every GPU lets a shader of corners: one of pixels does it, or a dispatch",
+                )?,
+            ),
+            .Sizes(started) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` has to size its mesh in one place, which each way through it leads to: where nothing is to be seen, it has 0 corners and 0 triangles",
+                )?,
+            ),
+            .Holds(what:, size:, size_max:, started:) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` has ${size} bytes in ${what.phrase()}, and not every GPU has more than ${size_max}",
                 )?,
             ),
             .InFixed(ty:, started:) => Diagnostic.error(

@@ -28,7 +28,8 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
   - Refused: a pass that is suspended and goes on in other commands, all of which have to be submitted in one call with nothing between them.
 - **A device has all that the library and its shaders may use, or is passed over** (`features.hype`): most of it is in each Vulkan 1.4, and the rest in each GPU of a computer. A limit is the least that 1.4 promises, a constant, and more is a panic on every machine.
 - **What a common GPU of today lacks is a `GpuFeature`, which `Device.has` tells of**, and to use it on such a device is a panic. Mesa has mesh shaders for Intel's GPUs [from generation 12.5 on](https://docs.mesa3d.org/features.html), which its processors have since the end of 2023.
-- **A pipeline's `Geometry` is of vertices or of meshes**, an enum, as a topology is of the first alone and a task of the second.
+- **A pipeline's `Geometry` is of vertices or of meshes**, an enum, as a topology is of the first alone.
+- **A `MeshGeometry` is made of a mesh alone, which takes nothing, or of a task and a mesh that takes what it gives**, and keeps neither's type. So no mesh reads what no task gave.
 - **A `DrawPipeline<R>` keeps of its shaders' types the root alone**, which a draw gives. That the corners give what the pixels take is settled as the pipeline is made, and a driver is handed a `Shader` for each stage, which knows no type.
 - **Each draw names its pipeline**, `pass.draw(&pipeline, &root, …)`, as a dispatch does. So its root is the one that the shaders read, and no draw is without a pipeline. The driver is told of it only where it is another than the last.
   - Refused: `pass.set_pipeline`, as WebGPU has it. The type of the root would be lost between the two calls.
@@ -41,7 +42,7 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **The front of a triangle that a ray meets is where its corners go against the clock**, as in a pass, and a mirror changes nothing of it. Both drivers have it so.
 - **The program is 64 submissions ahead at most**, and waits in `submit` past that, so what is recorded and what waits to be freed is bounded.
 - **A wrong use is a panic that names the object, and what a program cannot know is an error.** A pipeline of another format than its pass is a bug, and a device that is gone is none.
-- **Shaders are written in Hype**, as [`gpu fn`](../../docs/DESIGN.md#functions-for-the-gpu), so a struct is declared once for both sides. Those of meshes and tasks [are to come](../../docs/proposals/gpu-fn.md), and until then a tool from outside makes them.
+- **Shaders are written in Hype**, as [`gpu fn`](../../docs/DESIGN.md#functions-for-the-gpu), so a struct is declared once for both sides.
 - **What a shader has of a texture says its shape and its numbers**: `Texture2d<u32>`, `TextureCube`, `DepthTexture2d`. `Texture.as_2d` and its like give one, and panic where the texture is another or holds other numbers, so what the GPU would read wrong without a word is told of by the program.
   - Refused: one type of number for all, as GLSL's table has it, by which the shader picks the shape.
 - **An `Image2d` is written to and never read.** No shader states its format, for which the device has to have `shaderStorageImageWriteWithoutFormat`. To be read it is a `Texture2d`.
