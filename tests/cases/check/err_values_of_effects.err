@@ -214,6 +214,9 @@ src/taken.hype:42:6: error: `g` does not declare `Clock`, which `id` uses
 src/taken.hype:46:6: error: `h` does not declare `Clock`, which `id` uses
     (id)(1_i32)
      ^^
-src/taken.hype:50:5: error: `stamp` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+src/taken.hype:50:5: error: `i` does not declare `Clock`, which `stamp` uses
     stamp.nope()
     ^^^^^
+src/taken.hype:50:11: error: a closure has no method `nope`
+    stamp.nope()
+          ^^^^

@@ -25,8 +25,8 @@ use value.symbol.Symbol
 
 /// The struct or enum that stands at `base`, before the dot of a callee, where a type
 /// does and no value, with the generic arguments written after it: a name that is no
-/// binding, or a member of a module. Anything else such a name stands for has no
-/// function to call, and is reported.
+/// binding and no function, or a member of a module. Anything else such a name stands for has
+/// no function to call, and is reported.
 local fn type_before_dot(
     checker: &mut Checker,
     base: NodeId,
@@ -38,6 +38,9 @@ local fn type_before_dot(
         return Some(Ok((before: .Param(ty), stated: .Unstated)))
     }
     let (named:, stated: written) = (named_before_dot(checker, base)? else { return None })
+    if named is Ok(.Def(def)) && checker.names.program.defs[def].kind is .Fn | .ExternFn {
+        return None
+    }
     return Some(match named {
         Ok(named) => or_reported(type_named(checker, named, written, base))?,
         Err(reported) => Err(reported),

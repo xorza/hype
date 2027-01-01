@@ -394,7 +394,8 @@ local fn type_named(
         .Def(def) => return match checker.names.program.defs[def].kind {
             .Struct | .Enum => (before: .Ty(.Adt(def)), stated: written),
             .Trait => (before: .Trait(def), stated: written),
-            .Fn | .ExternFn | .EffectSet => fail .Reported(nothing_after_dot(checker, base)?),
+            .EffectSet => fail .Reported(nothing_after_dot(checker, base)?),
+            .Fn | .ExternFn => panic("a function before a dot is a value"),
             .Closure => panic("a closure has no name a program writes"),
             .Effect => (before: .Effect(def), stated: written),
             .Comptime | .ExternLet => panic("a constant or a variable before a dot is a value"),

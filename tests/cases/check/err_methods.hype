@@ -33,6 +33,7 @@ impl<T> Player { fn generic() { } }
 impl Shape for Player { fn area() { } }
 @lang impl Other { fn marked() { } }
 
+fn of_any<T>(t: T) { }
 fn calls(p: Player, r: &Player, mut m: Player) {
     p.missing()
     Player.missing(1, true)
@@ -42,6 +43,7 @@ fn calls(p: Player, r: &Player, mut m: Player) {
     Player.hp(true).drop()
     i32.max()
     calls.now()
+    of_any<i32>.now()
     p.heal(1)
     r.heal(2)
     m.heal()

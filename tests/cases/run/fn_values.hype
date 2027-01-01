@@ -110,4 +110,15 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     Out.print("${*boxed}")
 
     Out.print("${COUNTED} ${BY_NAME} ${CAPTURED}")
+    // A function's name is its value before a dot too.
+    Out.print("${double.called()} ${same<i64>.called()} ${(double).called()}")
+}
+
+trait Called {
+    fn called(self: &Self) -> i64
+}
+impl<T> Called for T {
+    fn called(self: &Self) -> i64 {
+        1
+    }
 }

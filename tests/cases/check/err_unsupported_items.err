@@ -25,9 +25,9 @@ src/main.hype:39:5: error: this value is not used: `.drop()` discards it
 src/main.hype:40:5: error: expected a function
     (held.value)()
     ^^^^^^^^^^^^
-src/main.hype:46:5: error: `known` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+src/main.hype:46:11: error: a closure has no method `now`
     known.now()
-    ^^^^^
+          ^^^
 src/main.hype:47:5: error: `Never` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
     Never.now()
     ^^^^^

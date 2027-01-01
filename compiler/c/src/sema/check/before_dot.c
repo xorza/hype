@@ -63,6 +63,7 @@ static BeforeDot of_item(Checker *c, const Node *n, const Node *base, const Item
                          const char *member) {
     switch (item->node->kind) {
     case N_FN:
+        return (BeforeDot){.kind = VALUE_BEFORE};
     case N_EFFECT_SET:
         names_nothing(c, base);
         return (BeforeDot){.kind = WRONG_BEFORE};

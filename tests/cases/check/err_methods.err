@@ -55,73 +55,76 @@ impl Shape for Player { fn area() { } }
 src/main.hype:31:12: error: `@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker
 @lang impl Other { fn marked() { } }
            ^^^^^
-src/main.hype:34:7: error: `Player` has no method `missing`
+src/main.hype:35:7: error: `Player` has no method `missing`
     p.missing()
       ^^^^^^^
-src/main.hype:35:12: error: `Player` has no method `missing`
+src/main.hype:36:12: error: `Player` has no method `missing`
     Player.missing(1, true)
            ^^^^^^^
-src/main.hype:36:11: error: `i32` has no method `abs`
+src/main.hype:37:11: error: `i32` has no method `abs`
     5_i32.abs()
           ^^^
-src/main.hype:37:7: error: `Player` has no field `abs`
+src/main.hype:38:7: error: `Player` has no field `abs`
     r.abs
       ^^^
-src/main.hype:38:7: error: `new` takes no `self`: it is called on the type, and on no value
+src/main.hype:39:7: error: `new` takes no `self`: it is called on the type, and on no value
     p.new()
       ^^^
 src/main.hype:8:8: note: declared here
     fn new() -> Player { Player(hp: 1) }
        ^^^
-src/main.hype:39:15: error: expected `&Player`, found `bool`
+src/main.hype:40:15: error: expected `&Player`, found `bool`
     Player.hp(true).drop()
               ^^^^
-src/main.hype:40:9: error: `i32` has no method `max`
+src/main.hype:41:9: error: `i32` has no method `max`
     i32.max()
         ^^^
-src/main.hype:41:5: error: `calls` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+src/main.hype:42:11: error: a closure has no method `now`
     calls.now()
-    ^^^^^
-src/main.hype:42:5: error: `p` is not declared `mut`
+          ^^^
+src/main.hype:43:17: error: a closure has no method `now`
+    of_any<i32>.now()
+                ^^^
+src/main.hype:44:5: error: `p` is not declared `mut`
     p.heal(1)
     ^
-src/main.hype:33:10: note: declared here
+src/main.hype:34:10: note: declared here
 fn calls(p: Player, r: &Player, mut m: Player) {
          ^
-src/main.hype:43:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:45:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
     r.heal(2)
     ^
-src/main.hype:44:5: error: expected 1 argument, found 0
+src/main.hype:46:5: error: expected 1 argument, found 0
     m.heal()
     ^^^^^^^^
-src/main.hype:45:5: error: expected 1 argument, found 2
+src/main.hype:47:5: error: expected 1 argument, found 2
     m.heal(1, 2)
     ^^^^^^^^^^^^
-src/main.hype:46:12: error: expected `i32`, found `bool`
+src/main.hype:48:12: error: expected `i32`, found `bool`
     m.heal(true)
            ^^^^
-src/main.hype:47:5: error: expected 0 arguments, found 1
+src/main.hype:49:5: error: expected 0 arguments, found 1
     Player.new(1).drop()
     ^^^^^^^^^^^^^
-src/main.hype:48:10: error: `secret` is private to its module
+src/main.hype:50:10: error: `secret` is private to its module
     Tile.secret()
          ^^^^^^
 src/world.hype:6:8: note: declared here
     fn secret() { }
        ^^^^^^
-src/main.hype:49:17: error: `close` is private to its module
+src/main.hype:51:17: error: `close` is private to its module
     Tile.open().close()
                 ^^^^^
 src/world.hype:8:8: note: declared here
     fn close(self: Self) { }
        ^^^^^
-src/main.hype:51:5: error: `lost` is not declared
+src/main.hype:53:5: error: `lost` is not declared
     lost.move()
     ^^^^
-src/main.hype:52:5: error: `lost` is not declared
+src/main.hype:54:5: error: `lost` is not declared
     lost()
     ^^^^
-src/main.hype:53:16: error: `Never` has no method `heal`
+src/main.hype:55:16: error: `Never` has no method `heal`
     (loop { }).heal(1)
                ^^^^
 src/world.hype:9:22: error: `Secret` is private to its module, and what is `pub` names it
