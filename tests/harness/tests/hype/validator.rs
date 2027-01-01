@@ -5,9 +5,10 @@ use std::env::consts::OS;
 use std::fs;
 use std::process::Command;
 
-use harness::{Suite, cases_folder};
+use harness::{Suite, cases_folder, repository};
 
 use crate::SCRATCH;
+use crate::compiler::hype;
 use crate::run::{End, output_of};
 
 const MAGIC: u32 = 0x0723_0203;
@@ -34,6 +35,30 @@ fn shaders(text: &str) -> Vec<(&str, Vec<u32>)> {
     all
 }
 
+/// The packages of the repository that have shaders in Hype.
+const PACKAGES: &[&str] = &["library/gpu/tests/numbers"];
+
+/// Holds each shader of the dump `text`, of what `of` names, to the validator, and gives how many there are.
+fn hold(of: &str, text: &str) -> usize {
+    let all = shaders(text);
+    for (name, words) in &all {
+        let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        let folder = SCRATCH.folder("validator", &[("shader.spv", &bytes)]);
+        let mut command = Command::new("spirv-val");
+        // The layout that `GpuData` has, which each device of Vulkan 1.4 takes.
+        let args = [
+            "--target-env",
+            "vulkan1.4",
+            "--scalar-block-layout",
+            "shader.spv",
+        ];
+        let run = output_of(command.args(args).current_dir(&folder), b"");
+        let said = String::from_utf8_lossy(&run.stderr);
+        assert_eq!(run.end, End::Status(0), "{of}, {name}: {said}");
+    }
+    all.len()
+}
+
 /// What is expected of each case, which the compiler is held to, so nothing is compiled here.
 #[test]
 #[ignore = "runs SPIR-V's validator, which CI has on Linux"]
@@ -46,32 +71,27 @@ fn each_shader_is_valid() {
         let path = entry.unwrap().path();
         if path
             .extension()
-            .is_none_or(|extension| extension != "spirv")
+            .is_some_and(|extension| extension == "spirv")
         {
-            continue;
-        }
-        let text = fs::read_to_string(&path).unwrap();
-        for (name, words) in shaders(&text) {
-            let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
-            let folder = SCRATCH.folder("validator", &[("shader.spv", &bytes)]);
-            let mut command = Command::new("spirv-val");
-            // The layout that `GpuData` has, which each device of Vulkan 1.4 takes.
-            let args = [
-                "--target-env",
-                "vulkan1.4",
-                "--scalar-block-layout",
-                "shader.spv",
-            ];
-            let run = output_of(command.args(args).current_dir(&folder), b"");
-            let said = String::from_utf8_lossy(&run.stderr);
-            assert_eq!(
-                run.end,
-                End::Status(0),
-                "{}, {name}: {said}",
-                path.display()
+            count += hold(
+                &path.display().to_string(),
+                &fs::read_to_string(&path).unwrap(),
             );
-            count += 1;
         }
     }
     assert!(count > 0);
+}
+
+/// A library's `@instruction` is its own text, which no case has.
+#[test]
+#[ignore = "runs SPIR-V's validator, which CI has on Linux"]
+fn each_shader_of_the_repository_is_valid() {
+    if OS != "linux" {
+        return;
+    }
+    for package in PACKAGES {
+        let run = hype(&repository(), &["check", "--dump", "spirv", package]);
+        assert_eq!(run.end, End::Status(0), "{package}: {}", run.stderr);
+        assert!(hold(package, &run.stdout) > 0);
+    }
 }

@@ -59,8 +59,9 @@ struct Root {
     count: u32,
     pad: u32,
 }
+// A text that says what the instruction takes says all of it, so `nth` is not there.
 @instruction(spirv: "OpControlBarrier 2 2 264", metal: "barrier")
-gpu fn wait()
+gpu fn wait(nth: u32)
 gpu fn of_group(held: Group<u32, 64>, at: u32) -> u32 {
     let same = held
     same[at] += 1
@@ -91,7 +92,7 @@ gpu fn addresses(root: Root) {
 @Compute(group: [8, 4, 2])
 gpu fn group(root: Root, thread: Thread, held: Group<u32, 64>, more: Group<Body, 2>) {
     held[thread.nth_in_group] = thread.at[0]
-    wait()
+    wait(0)
     more[thread.in_group[2]].mass = root.bodies[thread.group[1]].mass
     root.to[thread.at[1]] = of_group(held, 3)
 }

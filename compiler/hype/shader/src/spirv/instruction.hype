@@ -50,7 +50,7 @@ comptime FUNCTIONS: Array<(name: &Str, number: u32), 38> = [
 pub enum Operand {
     /// `{1}`: what the function is given second.
     Argument(nth: usize),
-    /// All it is given, where the text names none of it.
+    /// All it is given, where the text says nothing of what the instruction takes.
     Arguments,
     /// `2`: a constant, as the scope of a barrier.
     Number(number: u32),
@@ -70,7 +70,6 @@ impl Operand {
     ) -> Result<Option<(op: Op, operands: Vec<Operand>)>, OutOfMemory> {
         mut op: Option<Op> = None
         mut operands = Vec<Operand>.new(heap)
-        mut has_argument = false
         for word in text.split(" ") {
             let found = op else {
                 op = Some((op_named(heap, word, kind)? else { return None }))
@@ -85,7 +84,6 @@ impl Operand {
             } else if word.strip_prefix("{") is Some(rest) {
                 let nth = rest.strip_suffix("}") else { return None }
                 operands.push(.Argument((usize.parse(nth) catch _ { return None })))?
-                has_argument = true
             } else if word.strip_prefix("#") is Some(number) {
                 operands.push(.Bare((u32.parse(number) catch _ { return None })))?
             } else {
@@ -93,7 +91,8 @@ impl Operand {
             }
         }
         let op = op else { return None }
-        if !has_argument {
+        let named = if op == .ExtInst { 2_usize } else { 0 }
+        if operands.len() == named {
             operands.push(.Arguments)?
         }
         return Some((op:, operands: operands.move()))
