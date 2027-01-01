@@ -1,0 +1,55 @@
+//- package.hon
+Package(name: "corpus.own_beside_given", has_unsafe: true)
+//- src/held.hype
+pub struct Held<T> { pub x: T }
+
+impl<T> Held<T> {
+    fn of(x: T) -> Held<T> { Held(x: x.move()) }
+
+    pub fn turned<U>(from: Held<U>) -> Held<T> { loop { } }
+}
+
+pub fn used() -> Held<u8> { Held.of(1) }
+//- src/main.hype
+// A function that a trait gives a type beside one of the type's own by the same name, which is private or runs elsewhere. The type
+// before the dot has its arguments stated or found.
+use held.{Held, used}
+
+trait Made {
+    type Number
+
+    fn of(x: Self.Number) -> Self
+}
+
+impl<T> Made for Held<T> {
+    type Number = T
+
+    fn of(x: T) -> Held<T> { Held(x: x.move()) }
+}
+
+trait Turned {
+    type Number
+
+    gpu fn turned<U>(from: Held<U>, x: Self.Number) -> Held<Self.Number>
+}
+
+impl<T> Turned for Held<T> {
+    type Number = T
+
+    gpu fn turned<U>(from: Held<U>, x: T) -> Held<T> { Held(x: x.move()) }
+}
+
+fn stated() -> Held<u32> { Held<u32>.of(1) }
+
+fn part() -> u32 { Held<u32>.of(1).x }
+
+fn found() -> Held<u32> { Held.of(1_u32) }
+
+gpu fn stated_there(from: Held<f32>) -> Held<u32> { Held<u32>.turned(from.move(), 1) }
+
+gpu fn found_there(from: Held<f32>) -> u32 { Held.turned(from.move(), 1_u32).x }
+
+fn main() {
+    used().drop()
+    assert(stated().x + 1 == part() + found().x)
+}

@@ -1,4 +1,5 @@
 #include "before_dot.h"
+#include "call.h"
 #include "construct.h"
 #include "reflection.h"
 #include "sema/program/checked.h"
@@ -12,6 +13,7 @@
 #include "sema/resolve/record.h"
 #include "sema/resolve/reflection.h"
 #include "sema/resolve/refusals.h"
+#include "sema/resolve/scope.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/type_read.h"
 #include "sema/types/instance.h"
@@ -39,6 +41,12 @@ static void names_nothing(Checker *c, const Node *base) {
 static BeforeDot of_type(Type type) {
     return (BeforeDot){.kind = type.kind == UNKNOWN ? WRONG_BEFORE : TYPE_BEFORE, .type = type};
 }
+// Whether the type `owner` has a function or a constant `member` of its own that may be meant here,
+// whose arguments the call then states. Where not, a trait may give one.
+static bool means_own(const Checker *c, Type owner, const char *member) {
+    const Function *own = associated_item(c->checked, owner, member);
+    return own && visible_from(c->module, own->module, own->node) && suits(c, own);
+}
 static BeforeDot of_record(Checker *c, const Node *n, const Node *base, const Item *item,
                            const char *member) {
     const Type owner = declared_type(c, item);
@@ -46,7 +54,7 @@ static BeforeDot of_record(Checker *c, const Node *n, const Node *base, const It
         refuse_arguments(c, n)) {
         return (BeforeDot){.kind = WRONG_BEFORE};
     }
-    if (owner.kind != UNKNOWN && !associated_item(c->checked, owner, member)) {
+    if (owner.kind != UNKNOWN && !means_own(c, owner, member)) {
         return of_type(infer_instance(c, base, item->value.record));
     }
     return of_type(owner);
@@ -77,7 +85,7 @@ static BeforeDot of_item(Checker *c, const Node *n, const Node *base, const Item
 // Of `Array`, whose arguments the call states where a function of its own is named after it.
 static BeforeDot of_array(Checker *c, const Node *base, const char *member) {
     const Type open = {.kind = ARRAY_TYPE, .name = "Array"};
-    const bool is_own = base->kind != N_GENERIC && associated_item(c->checked, open, member);
+    const bool is_own = base->kind != N_GENERIC && means_own(c, open, member);
     return of_type(is_own ? open : read_array(c, base));
 }
 static BeforeDot of_self(Checker *c, const Node *base) {

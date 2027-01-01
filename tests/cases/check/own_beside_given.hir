@@ -1,0 +1,63 @@
+held.Held.of(x: T) -> Held<T>
+  Block: Held<T>
+    value: Struct: Held<T>
+      x: Move: T
+        Binding x: T
+held.Held.turned(from: Held<U>) -> Held<T>
+  Block: Never
+    value: Loop: Never
+      Block: ()
+held.used() -> Held<u8>
+  Block: Held<u8>
+    value: Call Held.of<u8>: Held<u8>
+      Literal 1: u8
+main.<Held<T> as Made>.of(x: T) -> Held<T>
+  Block: Held<T>
+    value: Struct: Held<T>
+      x: Move: T
+        Binding x: T
+main.<Held<T> as Turned>.turned(from: Held<U>, x: T) -> Held<T>
+  Block: Held<T>
+    value: Struct: Held<T>
+      x: Move: T
+        Binding x: T
+main.found() -> Held<u32>
+  Block: Held<u32>
+    value: Call Made.of<Held<u32>>: Held<u32>
+      Literal 1: u32
+main.found_there(from: Held<f32>) -> u32
+  Block: u32
+    value: Field x: u32
+      Call Turned.turned<Held<u32>, f32>: Held<u32>
+        Move: Held<f32>
+          Binding from: Held<f32>
+        Literal 1: u32
+main.main() -> ()
+  Block: ()
+    Drop: ()
+      Call used: Held<u8>
+    value: Call assert: ()
+      Eq: bool
+        Add: u32
+          Field x: u32
+            Call stated: Held<u32>
+          Literal 1: u32
+        Add: u32
+          Call part: u32
+          Field x: u32
+            Call found: Held<u32>
+main.part() -> u32
+  Block: u32
+    value: Field x: u32
+      Call Made.of<Held<u32>>: Held<u32>
+        Literal 1: u32
+main.stated() -> Held<u32>
+  Block: Held<u32>
+    value: Call Made.of<Held<u32>>: Held<u32>
+      Literal 1: u32
+main.stated_there(from: Held<f32>) -> Held<u32>
+  Block: Held<u32>
+    value: Call Turned.turned<Held<u32>, f32>: Held<u32>
+      Move: Held<f32>
+        Binding from: Held<f32>
+      Literal 1: u32
