@@ -257,7 +257,7 @@ struct S70;
 struct S72;
 struct S76;
 struct S78;
-struct S91;
+struct S93;
 struct S11 {
     ulong m0;
 };
@@ -301,7 +301,7 @@ struct S78 {
     S65 m6;
     S76 m7;
 };
-struct S91 {
+struct S93 {
     S14 m0;
     bool m1;
 };
@@ -323,11 +323,11 @@ struct Out {
 fragment Out main0(
     Given given [[stage_in]],
     constant S15& v18 [[buffer(0)]],
-    float4 v80 [[position]],
-    bool v88 [[front_facing]]
+    float4 v82 [[position]],
+    bool v90 [[front_facing]]
 ) {
     Out out;
-    A68 v137;
+    S78 v81;
     constant S15* v21 = &v18;
     float4 v24 = given.v23;
     float v25 = v24[0];
@@ -359,75 +359,85 @@ fragment Out main0(
     S65 v75 = S65{v53, v54};
     S76 v77 = S76{v59, v60, v61, v62};
     S78 v79 = S78{v64, v66, v37, v71, v74, v75, v77};
-    float4 v81 = v80;
-    float v82 = v81[0];
-    float v83 = v81[1];
-    float v84 = v81[2];
-    float v85 = v81[3];
-    bool v89 = v88;
-    S14 v90 = S14{v82, v83, v84, v85};
-    S91 v92 = S91{v90, v89};
-    bool v93 = v92.m1;
-    S14 v94 = v92.m0;
-    float v95 = v94.m0;
-    S65 v96 = v79.m1;
+    v81 = v79;
+    float4 v83 = v82;
+    float v84 = v83[0];
+    float v85 = v83[1];
+    float v86 = v83[2];
+    float v87 = v83[3];
+    bool v91 = v90;
+    S14 v92 = S14{v84, v85, v86, v87};
+    S93 v94 = S93{v92, v91};
+    bool v95 = v94.m1;
+    S14 v96 = v94.m0;
     float v97 = v96.m0;
-    bool v98 = v95 > v97;
-    bool v99 = v93 && v98;
-    if (v99) {
-        S14 v102 = v79.m0;
-        S70 v103 = v79.m3;
-        uint v104 = v103.m0;
-        constant S11* v107 = &v21->m1;
-        constant ulong* v109 = &v107->m0;
-        ulong v110 = *v109;
-        device uint* v114 = reinterpret_cast<device uint*>(v110);
-        device uint* v116 = &v114[0u];
-        *v116 = v104;
-        float v117 = v102.m0;
-        float v118 = v102.m1;
-        float v119 = v102.m2;
-        float v120 = v102.m3;
-        float4 v121 = float4(v117, v118, v119, v120);
-        out.v9 = v121;
+    thread S65* v100 = &v81.m1;
+    thread float* v102 = &v100->m0;
+    float v103 = *v102;
+    bool v104 = v97 > v103;
+    bool v105 = v95 && v104;
+    if (v105) {
+        thread S14* v109 = &v81.m0;
+        S14 v110 = *v109;
+        thread S70* v113 = &v81.m3;
+        thread uint* v115 = &v113->m0;
+        uint v116 = *v115;
+        constant S11* v118 = &v21->m1;
+        constant ulong* v120 = &v118->m0;
+        ulong v121 = *v120;
+        device uint* v125 = reinterpret_cast<device uint*>(v121);
+        device uint* v127 = &v125[0u];
+        *v127 = v116;
+        float v128 = v110.m0;
+        float v129 = v110.m1;
+        float v130 = v110.m2;
+        float v131 = v110.m3;
+        float4 v132 = float4(v128, v129, v130, v131);
+        out.v9 = v132;
         return out;
     }
-    float v122 = v79.m2;
-    S65 v123 = v79.m5;
-    float v124 = v123.m0;
-    float v125 = v122 + v124;
-    S65 v126 = v79.m5;
-    float v127 = v126.m1;
-    float v128 = v125 + v127;
-    S65 v129 = v79.m6;
-    float v130 = v129.m0;
-    S65 v131 = v79.m6;
-    float v132 = v131.m1;
-    float v133 = v130 * v132;
-    S70 v134 = v79.m3;
-    A68 v135 = v134.m1;
-    v137 = v135;
-    thread int* v139 = &v137.at[1u];
-    int v140 = *v139;
-    float v141 = float(v140);
-    S76 v142 = v79.m7;
-    uint v143 = v142.m3;
-    float v144 = float(v143);
-    S14 v145 = S14{v128, v133, v141, v144};
-    S70 v146 = v79.m3;
-    uint v147 = v146.m0;
-    constant S11* v148 = &v21->m1;
-    constant ulong* v149 = &v148->m0;
-    ulong v150 = *v149;
-    device uint* v151 = reinterpret_cast<device uint*>(v150);
-    device uint* v152 = &v151[0u];
-    *v152 = v147;
-    float v153 = v145.m0;
-    float v154 = v145.m1;
-    float v155 = v145.m2;
-    float v156 = v145.m3;
-    float4 v157 = float4(v153, v154, v155, v156);
-    out.v9 = v157;
+    thread float* v133 = &v81.m2;
+    float v134 = *v133;
+    thread S65* v136 = &v81.m5;
+    thread float* v137 = &v136->m0;
+    float v138 = *v137;
+    float v139 = v134 + v138;
+    thread S65* v140 = &v81.m5;
+    thread float* v141 = &v140->m1;
+    float v142 = *v141;
+    float v143 = v139 + v142;
+    thread S65* v145 = &v81.m6;
+    thread float* v146 = &v145->m0;
+    float v147 = *v146;
+    thread S65* v148 = &v81.m6;
+    thread float* v149 = &v148->m1;
+    float v150 = *v149;
+    float v151 = v147 * v150;
+    thread S70* v152 = &v81.m3;
+    thread A68* v154 = &v152->m1;
+    thread int* v156 = &v154->at[1u];
+    int v157 = *v156;
+    float v158 = float(v157);
+    thread S76* v161 = &v81.m7;
+    thread uint* v162 = &v161->m3;
+    uint v163 = *v162;
+    float v164 = float(v163);
+    S14 v165 = S14{v143, v151, v158, v164};
+    thread S70* v166 = &v81.m3;
+    thread uint* v167 = &v166->m0;
+    uint v168 = *v167;
+    constant S11* v169 = &v21->m1;
+    constant ulong* v170 = &v169->m0;
+    ulong v171 = *v170;
+    device uint* v172 = reinterpret_cast<device uint*>(v171);
+    device uint* v173 = &v172[0u];
+    *v173 = v168;
+    float v174 = v165.m0;
+    float v175 = v165.m1;
+    float v176 = v165.m2;
+    float v177 = v165.m3;
+    float4 v178 = float4(v174, v175, v176, v177);
+    out.v9 = v178;
     return out;
 }
 // main.bare
@@ -554,6 +564,93 @@ vertex Out main0(
     float4 v42 = float4(v36, v37, v38, v39);
     out.v9 = v42;
     out.v11 = v41;
+    return out;
+}
+// main.alone
+#include <metal_stdlib>
+#pragma METAL fp math_mode(fast)
+using namespace metal;
+struct S14;
+struct S16;
+struct S17;
+struct S38;
+struct S59;
+struct S61;
+struct S14 {
+    ulong m0;
+};
+struct S16 {
+    float m0;
+    float m1;
+    float m2;
+    float m3;
+};
+struct S17 {
+    S14 m0;
+    S14 m1;
+    uint m2;
+    S16 m3;
+};
+struct S38 {
+    uint m0;
+    uint m1;
+    uint m2;
+};
+struct S59 {
+    uint m0;
+};
+struct S61 {
+    S16 m0;
+    S59 m1;
+};
+struct Out {
+    float4 v9 [[position]];
+    uint v12 [[user(locn0)]];
+};
+vertex Out main0(
+    constant S17& v20 [[buffer(0)]],
+    uint v32 [[vertex_id]],
+    uint v34 [[instance_id]],
+    constant uint& v36 [[buffer(3)]]
+) {
+    Out out;
+    S17 v30;
+    S38 v41;
+    constant S17* v23 = &v20;
+    S17 v27 = *v23;
+    S17 v28 = v27;
+    v30 = v28;
+    uint v33 = v32;
+    uint v35 = v34;
+    uint v37 = v36;
+    S38 v39 = S38{v33, v35, v37};
+    v41 = v39;
+    thread uint* v44 = &v30.m2;
+    uint v46 = *v44;
+    uint v47 = v46 + 1u;
+    *v44 = v47;
+    thread uint* v48 = &v41.m0;
+    thread uint* v49 = &v30.m2;
+    uint v50 = *v49;
+    uint v51 = *v48;
+    uint v52 = v51 + v50;
+    *v48 = v52;
+    thread S16* v55 = &v30.m3;
+    S16 v56 = *v55;
+    thread uint* v57 = &v41.m0;
+    uint v58 = *v57;
+    S59 v60 = S59{v58};
+    S61 v62 = S61{v56, v60};
+    S16 v63 = v62.m0;
+    float v64 = v63.m0;
+    float v65 = v63.m1;
+    float v66 = v63.m2;
+    float v67 = v63.m3;
+    S59 v68 = v62.m1;
+    uint v69 = v68.m0;
+    float4 v70 = float4(v64, v65, v66, v67);
+    out.v9 = v70;
+    out.v12 = v69;
     return out;
 }
 // main.of_one

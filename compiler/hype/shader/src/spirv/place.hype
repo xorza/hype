@@ -1,6 +1,6 @@
 //! Where each value of a shader is, and what is read and written there.
 
-use sema.hir.{ExprId, Hir}
+use sema.hir.{Binding, ExprId, Hir}
 use sema.program.Program
 use sema.program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields}
 use sema.program.comptime_value.GlobalId
@@ -370,6 +370,18 @@ pub fn keep(
     let place = variable(body, ty)?
     write(body, place, ty, value)?
     return place
+}
+
+/// Where the parameter `of` of a function is that is given what is in `place`. It has one of its own where it may change.
+pub fn own(body: &mut Body, place: Place, of: Binding) -> Result<Place, ShaderError> {
+    if place is .Value(word) {
+        return keep(body, Some(word), of.ty, of.mutability, .Here)?
+    }
+    if of.mutability == .Shared || is_named(body.program, of.ty) {
+        return place
+    }
+    let value = read(body, place, of.ty)?
+    return keep(body, value, of.ty, .Mutable, .Here)?
 }
 
 pub fn has_array(program: &Program, ty: TyId) -> bool {

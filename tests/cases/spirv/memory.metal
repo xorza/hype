@@ -166,10 +166,10 @@ struct S7;
 struct S13;
 struct A41;
 struct S45;
-struct A48;
-struct A52;
-struct S53;
-struct A55;
+struct A50;
+struct A54;
+struct S55;
+struct A57;
 struct S7 {
     ulong m0;
 };
@@ -191,20 +191,20 @@ struct S45 {
     A41 m2;
     uint m3;
 };
-struct A48 {
+struct A50 {
     uint at[64];
 };
-struct A52 {
+struct A54 {
     float at[3];
 };
-struct S53 {
-    A52 m0;
+struct S55 {
+    A54 m0;
     float m1;
 };
-struct A55 {
-    S53 at[2];
+struct A57 {
+    S55 at[2];
 };
-static_assert(sizeof(S53) == 16, "it lies as the program has it");
+static_assert(sizeof(S55) == 16, "it lies as the program has it");
 kernel void main0(
     constant S13& v16 [[buffer(0)]],
     uint3 v22 [[thread_position_in_grid]],
@@ -212,12 +212,9 @@ kernel void main0(
     uint3 v32 [[thread_position_in_threadgroup]],
     uint v38 [[thread_index_in_threadgroup]]
 ) {
-    threadgroup A48 v50;
-    threadgroup A55 v57;
-    A41 v63;
-    A41 v69;
-    A41 v80;
-    A41 v100;
+    threadgroup A50 v52;
+    threadgroup A57 v59;
+    S45 v48;
     constant S13* v19 = &v16;
     uint3 v23 = v22;
     uint v24 = v23[0];
@@ -236,48 +233,46 @@ kernel void main0(
     A41 v43 = A41{{v29, v30, v31}};
     A41 v44 = A41{{v34, v35, v36}};
     S45 v46 = S45{v42, v43, v44, v39};
-    uint v58 = v46.m3;
-    threadgroup uint* v60 = &v50.at[v58];
-    A41 v61 = v46.m0;
-    v63 = v61;
-    thread uint* v65 = &v63.at[0u];
-    uint v66 = *v65;
-    *v60 = v66;
+    v48 = v46;
+    thread uint* v61 = &v48.m3;
+    uint v62 = *v61;
+    threadgroup uint* v64 = &v52.at[v62];
+    thread A41* v66 = &v48.m0;
+    thread uint* v67 = &v66->at[0u];
+    uint v68 = *v67;
+    *v64 = v68;
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    A41 v68 = v46.m2;
-    v69 = v68;
-    thread uint* v70 = &v69.at[2u];
-    uint v71 = *v70;
-    threadgroup S53* v73 = &v57.at[v71];
-    threadgroup float* v76 = &v73->m1;
-    constant S7* v78 = &v19->m2;
-    A41 v79 = v46.m1;
-    v80 = v79;
-    thread uint* v81 = &v80.at[1u];
+    thread A41* v70 = &v48.m2;
+    thread uint* v71 = &v70->at[2u];
+    uint v72 = *v71;
+    threadgroup S55* v74 = &v59.at[v72];
+    threadgroup float* v77 = &v74->m1;
+    constant S7* v79 = &v19->m2;
+    thread A41* v80 = &v48.m1;
+    thread uint* v81 = &v80->at[1u];
     uint v82 = *v81;
-    constant ulong* v84 = &v78->m0;
+    constant ulong* v84 = &v79->m0;
     ulong v85 = *v84;
-    device S53* v91 = reinterpret_cast<device S53*>(v85);
-    device S53* v93 = &v91[v82];
+    device S55* v91 = reinterpret_cast<device S55*>(v85);
+    device S55* v93 = &v91[v82];
     device float* v95 = &v93->m1;
     float v96 = *v95;
-    *v76 = v96;
+    *v77 = v96;
     constant S7* v98 = &v19->m0;
-    A41 v99 = v46.m0;
-    v100 = v99;
-    thread uint* v101 = &v100.at[1u];
-    uint v102 = *v101;
-    constant ulong* v103 = &v98->m0;
-    ulong v104 = *v103;
-    device uint* v108 = reinterpret_cast<device uint*>(v104);
-    device uint* v110 = &v108[v102];
-    threadgroup uint* v111 = &v50.at[3u];
-    uint v112 = *v111;
-    uint v113 = v112 + 1u;
-    *v111 = v113;
-    threadgroup uint* v114 = &v50.at[3u];
-    uint v115 = *v114;
-    *v110 = v115;
+    thread A41* v99 = &v48.m0;
+    thread uint* v100 = &v99->at[1u];
+    uint v101 = *v100;
+    constant ulong* v102 = &v98->m0;
+    ulong v103 = *v102;
+    device uint* v107 = reinterpret_cast<device uint*>(v103);
+    device uint* v109 = &v107[v101];
+    threadgroup uint* v110 = &v52.at[3u];
+    uint v111 = *v110;
+    uint v112 = v111 + 1u;
+    *v110 = v112;
+    threadgroup uint* v113 = &v52.at[3u];
+    uint v114 = *v113;
+    *v109 = v114;
     return;
 }
 // main.own
@@ -560,12 +555,12 @@ struct S7;
 struct S10;
 struct A39;
 struct S43;
-struct S45;
-struct A46;
 struct S47;
-struct A49;
-struct A89;
-struct S90;
+struct A48;
+struct S49;
+struct A51;
+struct A92;
+struct S93;
 struct S7 {
     ulong m0;
 };
@@ -583,25 +578,25 @@ struct S43 {
     A39 m2;
     uint m3;
 };
-struct S45 {
-};
-struct A46 {
-    S45 at[3];
-};
 struct S47 {
+};
+struct A48 {
+    S47 at[3];
+};
+struct S49 {
     uint m0;
     int m3;
 };
-struct A49 {
-    S47 at[2];
+struct A51 {
+    S49 at[2];
 };
-struct A89 {
+struct A92 {
     short at[2];
 };
-struct S90 {
-    A89 m0;
+struct S93 {
+    A92 m0;
 };
-static_assert(sizeof(S90) == 4, "it lies as the program has it");
+static_assert(sizeof(S93) == 4, "it lies as the program has it");
 static_assert(sizeof(S7) == 8, "it lies as the program has it");
 kernel void main0(
     constant S10& v13 [[buffer(0)]],
@@ -610,9 +605,10 @@ kernel void main0(
     uint3 v30 [[thread_position_in_threadgroup]],
     uint v36 [[thread_index_in_threadgroup]]
 ) {
-    threadgroup A49 v51;
-    S47 v61;
-    S90 v102;
+    threadgroup A51 v53;
+    S43 v46;
+    S49 v63;
+    S93 v105;
     constant S10* v17 = &v13;
     uint3 v21 = v20;
     uint v22 = v21[0];
@@ -631,60 +627,62 @@ kernel void main0(
     A39 v41 = A39{{v27, v28, v29}};
     A39 v42 = A39{{v32, v33, v34}};
     S43 v44 = S43{v40, v41, v42, v37};
-    constant int* v57 = &v17->m2;
-    int v58 = *v57;
-    S47 v59 = S47{1u, v58};
-    v61 = v59;
-    thread uint* v65 = &v61.m0;
-    uint v66 = *v65;
-    uint v67 = v66 + 1u;
-    *v65 = v67;
-    thread uint* v70 = &v61.m0;
-    uint v71 = *v70;
-    uint v72 = v71 % 3u;
-    uint v79 = v44.m3;
-    threadgroup S47* v81 = &v51.at[v79];
-    S47 v82 = v61;
-    *v81 = v82;
-    constant S7* v84 = &v17->m1;
-    constant ulong* v86 = &v84->m0;
-    ulong v87 = *v86;
-    device S90* v94 = reinterpret_cast<device S90*>(v87);
-    device S90* v96 = &v94[0u];
-    S90 v99 = *v96;
-    S90 v100 = v99;
-    v102 = v100;
-    constant S7* v104 = &v17->m0;
-    thread uint* v105 = &v61.m0;
-    uint v106 = *v105;
-    constant ulong* v107 = &v104->m0;
-    ulong v108 = *v107;
-    device S7* v113 = reinterpret_cast<device S7*>(v108);
-    device S7* v115 = &v113[v106];
-    S7 v117 = *v115;
-    S7 v118 = v117;
-    ulong v119 = v118.m0;
-    device int* v123 = reinterpret_cast<device int*>(v119);
-    device int* v125 = &v123[1u];
-    thread A89* v127 = &v102.m0;
-    thread uint* v128 = &v61.m0;
-    uint v129 = *v128;
-    uint v130 = v129 % 2u;
-    thread short* v132 = &v127->at[v130];
-    short v133 = *v132;
-    short v135 = short(v133 >> short(3));
-    int v136 = int(v135);
-    thread A89* v137 = &v102.m0;
-    thread short* v138 = &v137->at[1u];
-    short v139 = *v138;
-    short v140 = short(0u - uint(v139));
-    int v141 = int(v140);
-    int v142 = int(uint(v136) - uint(v141));
-    threadgroup S47* v143 = &v51.at[0u];
-    threadgroup int* v145 = &v143->m3;
-    int v146 = *v145;
-    int v147 = int(uint(v142) + uint(v146));
-    *v125 = v147;
+    v46 = v44;
+    constant int* v59 = &v17->m2;
+    int v60 = *v59;
+    S49 v61 = S49{1u, v60};
+    v63 = v61;
+    thread uint* v67 = &v63.m0;
+    uint v68 = *v67;
+    uint v69 = v68 + 1u;
+    *v67 = v69;
+    thread uint* v72 = &v63.m0;
+    uint v73 = *v72;
+    uint v74 = v73 % 3u;
+    thread uint* v81 = &v46.m3;
+    uint v82 = *v81;
+    threadgroup S49* v84 = &v53.at[v82];
+    S49 v85 = v63;
+    *v84 = v85;
+    constant S7* v87 = &v17->m1;
+    constant ulong* v89 = &v87->m0;
+    ulong v90 = *v89;
+    device S93* v97 = reinterpret_cast<device S93*>(v90);
+    device S93* v99 = &v97[0u];
+    S93 v102 = *v99;
+    S93 v103 = v102;
+    v105 = v103;
+    constant S7* v107 = &v17->m0;
+    thread uint* v108 = &v63.m0;
+    uint v109 = *v108;
+    constant ulong* v110 = &v107->m0;
+    ulong v111 = *v110;
+    device S7* v116 = reinterpret_cast<device S7*>(v111);
+    device S7* v118 = &v116[v109];
+    S7 v120 = *v118;
+    S7 v121 = v120;
+    ulong v122 = v121.m0;
+    device int* v126 = reinterpret_cast<device int*>(v122);
+    device int* v128 = &v126[1u];
+    thread A92* v130 = &v105.m0;
+    thread uint* v131 = &v63.m0;
+    uint v132 = *v131;
+    uint v133 = v132 % 2u;
+    thread short* v135 = &v130->at[v133];
+    short v136 = *v135;
+    short v138 = short(v136 >> short(3));
+    int v139 = int(v138);
+    thread A92* v140 = &v105.m0;
+    thread short* v141 = &v140->at[1u];
+    short v142 = *v141;
+    short v143 = short(0u - uint(v142));
+    int v144 = int(v143);
+    int v145 = int(uint(v139) - uint(v144));
+    threadgroup S49* v146 = &v53.at[0u];
+    threadgroup int* v148 = &v146->m3;
+    int v149 = *v148;
+    int v150 = int(uint(v145) + uint(v149));
+    *v128 = v150;
     return;
 }
 // main.numbers

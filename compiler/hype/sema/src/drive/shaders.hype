@@ -11,7 +11,7 @@ use program.Program
 use program.adt.field_key
 use program.comptime_value.Constant
 use program.def.DefId
-use program.gpu.ShaderStage
+use program.gpu.{ShaderStage, first_argument}
 use program.instance.Instance
 use program.layouts.NO_BOUNDS
 use program.member_key.NodeKey
@@ -117,9 +117,13 @@ impl Shaders {
             let runs = runs_of(program, *of)?
             let module = program.defs[runs].module
             let signature = signature(&mut Resolver.new(program, module), runs)?
-            if stage == .Fragment {
-                let from_corners = program.types.lists[signature.params][1]
-                read_blends(program, from_corners, &mut shaders.blends)?
+            let between = match stage {
+                .Fragment => Some(program.types.lists[signature.params][1]),
+                .Vertex => first_argument(program, signature.ret),
+                _ => None,
+            }
+            if between is Some(between) {
+                read_blends(program, between, &mut shaders.blends)?
             }
             shaders.started.push(Started(of: *of, runs:, stage:, ret: signature.ret))?
             open.push(runs)?

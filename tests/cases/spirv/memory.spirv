@@ -233,13 +233,13 @@ main.addresses
 253 Return
 56 FunctionEnd
 main.group
-0 Head 67072 0 116 0
+0 Head 67072 0 115 0
 17 Capability 1
 17 Capability 5347
 17 Capability 11
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 16 22 27 32 38 50 57
+15 EntryPoint 5 4 1852399981 0 16 22 27 32 38 52 59
 16 ExecutionMode 4 17 8 4 2
 72 MemberDecorate 7 0 35 0
 72 MemberDecorate 8 0 35 0
@@ -265,9 +265,9 @@ main.group
 71 Decorate 88 6 16
 71 Decorate 89 2
 72 MemberDecorate 89 0 35 0
-71 Decorate 105 6 4
-71 Decorate 106 2
-72 MemberDecorate 106 0 35 0
+71 Decorate 104 6 4
+71 Decorate 105 2
+72 MemberDecorate 105 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
 21 TypeInt 6 64 0
@@ -293,44 +293,42 @@ main.group
 43 Constant 12 40 3
 28 TypeArray 41 12 40
 30 TypeStruct 45 41 41 41 12
-43 Constant 12 47 64
-28 TypeArray 48 12 47
-32 TypePointer 49 4 48
-59 Variable 49 50 4
-22 TypeFloat 51 32
-28 TypeArray 52 51 40
-30 TypeStruct 53 52 51
-43 Constant 12 54 2
-28 TypeArray 55 53 54
-32 TypePointer 56 4 55
-59 Variable 56 57 4
-32 TypePointer 59 4 12
-32 TypePointer 62 7 41
-32 TypePointer 64 7 12
-43 Constant 12 67 264
-32 TypePointer 72 4 53
-43 Constant 12 74 1
-32 TypePointer 75 4 51
-32 TypePointer 77 9 9
+32 TypePointer 47 7 45
+43 Constant 12 49 64
+28 TypeArray 50 12 49
+32 TypePointer 51 4 50
+59 Variable 51 52 4
+22 TypeFloat 53 32
+28 TypeArray 54 53 40
+30 TypeStruct 55 54 53
+43 Constant 12 56 2
+28 TypeArray 57 55 56
+32 TypePointer 58 4 57
+59 Variable 58 59 4
+32 TypePointer 60 7 12
+32 TypePointer 63 4 12
+32 TypePointer 65 7 41
+43 Constant 12 69 264
+32 TypePointer 73 4 55
+43 Constant 12 75 1
+32 TypePointer 76 4 53
+32 TypePointer 78 9 9
 32 TypePointer 83 9 6
-28 TypeArray 86 51 40
-30 TypeStruct 87 86 51
+28 TypeArray 86 53 40
+30 TypeStruct 87 86 53
 29 TypeRuntimeArray 88 87
 30 TypeStruct 89 88
 32 TypePointer 90 5349 89
 32 TypePointer 92 5349 87
-32 TypePointer 94 5349 51
+32 TypePointer 94 5349 53
 32 TypePointer 97 9 7
-29 TypeRuntimeArray 105 12
-30 TypeStruct 106 105
-32 TypePointer 107 5349 106
-32 TypePointer 109 5349 12
+29 TypeRuntimeArray 104 12
+30 TypeStruct 105 104
+32 TypePointer 106 5349 105
+32 TypePointer 108 5349 12
 54 Function 2 4 0 3
 248 Label 5
-59 Variable 62 63 7
-59 Variable 62 69 7
-59 Variable 62 80 7
-59 Variable 62 100 7
+59 Variable 47 48 7
 65 AccessChain 18 19 16 17
 61 Load 20 23 22
 81 CompositeExtract 12 24 23 0
@@ -349,48 +347,46 @@ main.group
 80 CompositeConstruct 41 43 29 30 31
 80 CompositeConstruct 41 44 34 35 36
 80 CompositeConstruct 45 46 42 43 44 39
-81 CompositeExtract 12 58 46 3
-65 AccessChain 59 60 50 58
-81 CompositeExtract 41 61 46 0
-62 Store 63 61
-65 AccessChain 64 65 63 17
-61 Load 12 66 65
-62 Store 60 66
-224 ControlBarrier 54 54 67
-81 CompositeExtract 41 68 46 2
-62 Store 69 68
-65 AccessChain 64 70 69 54
-61 Load 12 71 70
-65 AccessChain 72 73 57 71
-65 AccessChain 75 76 73 74
-65 AccessChain 77 78 19 54
-81 CompositeExtract 41 79 46 1
-62 Store 80 79
-65 AccessChain 64 81 80 74
+62 Store 48 46
+65 AccessChain 60 61 48 40
+61 Load 12 62 61
+65 AccessChain 63 64 52 62
+65 AccessChain 65 66 48 17
+65 AccessChain 60 67 66 17
+61 Load 12 68 67
+62 Store 64 68
+224 ControlBarrier 56 56 69
+65 AccessChain 65 70 48 56
+65 AccessChain 60 71 70 56
+61 Load 12 72 71
+65 AccessChain 73 74 59 72
+65 AccessChain 76 77 74 75
+65 AccessChain 78 79 19 56
+65 AccessChain 65 80 48 75
+65 AccessChain 60 81 80 75
 61 Load 12 82 81
-65 AccessChain 83 84 78 17
+65 AccessChain 83 84 79 17
 61 Load 6 85 84
 120 ConvertUToPtr 90 91 85
 65 AccessChain 92 93 91 17 82
-65 AccessChain 94 95 93 74
-61 Load 51 96 95 2 4
-62 Store 76 96
+65 AccessChain 94 95 93 75
+61 Load 53 96 95 2 4
+62 Store 77 96
 65 AccessChain 97 98 19 17
-81 CompositeExtract 41 99 46 0
-62 Store 100 99
-65 AccessChain 64 101 100 74
-61 Load 12 102 101
-65 AccessChain 83 103 98 17
-61 Load 6 104 103
-120 ConvertUToPtr 107 108 104
-65 AccessChain 109 110 108 17 102
-65 AccessChain 59 111 50 40
-61 Load 12 112 111
-128 IAdd 12 113 112 74
-62 Store 111 113
-65 AccessChain 59 114 50 40
-61 Load 12 115 114
-62 Store 110 115 2 4
+65 AccessChain 65 99 48 17
+65 AccessChain 60 100 99 75
+61 Load 12 101 100
+65 AccessChain 83 102 98 17
+61 Load 6 103 102
+120 ConvertUToPtr 106 107 103
+65 AccessChain 108 109 107 17 101
+65 AccessChain 63 110 52 40
+61 Load 12 111 110
+128 IAdd 12 112 111 75
+62 Store 110 112
+65 AccessChain 63 113 52 40
+61 Load 12 114 113
+62 Store 109 114 2 4
 253 Return
 56 FunctionEnd
 main.own
@@ -776,14 +772,14 @@ main.constants
 253 Return
 56 FunctionEnd
 main.parts
-0 Head 67072 0 148 0
+0 Head 67072 0 151 0
 17 Capability 1
 17 Capability 5347
 17 Capability 11
 17 Capability 22
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 13 20 25 30 36 51
+15 EntryPoint 5 4 1852399981 0 13 20 25 30 36 53
 16 ExecutionMode 4 17 2 1 1
 72 MemberDecorate 7 0 35 0
 72 MemberDecorate 8 0 35 0
@@ -796,18 +792,18 @@ main.parts
 71 Decorate 25 11 26
 71 Decorate 30 11 27
 71 Decorate 36 11 29
-71 Decorate 89 6 2
-72 MemberDecorate 90 0 35 0
-71 Decorate 91 6 4
-71 Decorate 92 2
-72 MemberDecorate 92 0 35 0
-72 MemberDecorate 109 0 35 0
-71 Decorate 110 6 8
-71 Decorate 111 2
-72 MemberDecorate 111 0 35 0
-71 Decorate 120 6 4
-71 Decorate 121 2
-72 MemberDecorate 121 0 35 0
+71 Decorate 92 6 2
+72 MemberDecorate 93 0 35 0
+71 Decorate 94 6 4
+71 Decorate 95 2
+72 MemberDecorate 95 0 35 0
+72 MemberDecorate 112 0 35 0
+71 Decorate 113 6 8
+71 Decorate 114 2
+72 MemberDecorate 114 0 35 0
+71 Decorate 123 6 4
+71 Decorate 124 2
+72 MemberDecorate 124 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
 21 TypeInt 6 64 0
@@ -831,51 +827,53 @@ main.parts
 43 Constant 14 38 3
 28 TypeArray 39 14 38
 30 TypeStruct 43 39 39 39 14
-30 TypeStruct 45
-28 TypeArray 46 45 38
-30 TypeStruct 47 14 45 46 9
-43 Constant 14 48 2
-28 TypeArray 49 47 48
-32 TypePointer 50 4 49
-59 Variable 50 51 4
-43 Constant 14 52 1
-32 TypePointer 56 9 9
-32 TypePointer 60 7 47
-32 TypePointer 62 7 45
-32 TypePointer 64 7 14
-32 TypePointer 68 7 46
-32 TypePointer 80 4 47
-32 TypePointer 83 9 8
-32 TypePointer 85 9 6
-21 TypeInt 88 16 1
-28 TypeArray 89 88 48
-30 TypeStruct 90 89
-29 TypeRuntimeArray 91 90
-30 TypeStruct 92 91
-32 TypePointer 93 5349 92
-32 TypePointer 95 5349 90
-28 TypeArray 97 88 48
-30 TypeStruct 98 97
-32 TypePointer 101 7 98
-32 TypePointer 103 9 7
-30 TypeStruct 109 6
-29 TypeRuntimeArray 110 109
-30 TypeStruct 111 110
-32 TypePointer 112 5349 111
-32 TypePointer 114 5349 109
-30 TypeStruct 116 6
-29 TypeRuntimeArray 120 9
-30 TypeStruct 121 120
-32 TypePointer 122 5349 121
-32 TypePointer 124 5349 9
-32 TypePointer 126 7 97
-32 TypePointer 131 7 88
-43 Constant 88 134 3
-32 TypePointer 144 4 9
+32 TypePointer 45 7 43
+30 TypeStruct 47
+28 TypeArray 48 47 38
+30 TypeStruct 49 14 47 48 9
+43 Constant 14 50 2
+28 TypeArray 51 49 50
+32 TypePointer 52 4 51
+59 Variable 52 53 4
+43 Constant 14 54 1
+32 TypePointer 58 9 9
+32 TypePointer 62 7 49
+32 TypePointer 64 7 47
+32 TypePointer 66 7 14
+32 TypePointer 70 7 48
+32 TypePointer 83 4 49
+32 TypePointer 86 9 8
+32 TypePointer 88 9 6
+21 TypeInt 91 16 1
+28 TypeArray 92 91 50
+30 TypeStruct 93 92
+29 TypeRuntimeArray 94 93
+30 TypeStruct 95 94
+32 TypePointer 96 5349 95
+32 TypePointer 98 5349 93
+28 TypeArray 100 91 50
+30 TypeStruct 101 100
+32 TypePointer 104 7 101
+32 TypePointer 106 9 7
+30 TypeStruct 112 6
+29 TypeRuntimeArray 113 112
+30 TypeStruct 114 113
+32 TypePointer 115 5349 114
+32 TypePointer 117 5349 112
+30 TypeStruct 119 6
+29 TypeRuntimeArray 123 9
+30 TypeStruct 124 123
+32 TypePointer 125 5349 124
+32 TypePointer 127 5349 9
+32 TypePointer 129 7 100
+32 TypePointer 134 7 91
+43 Constant 91 137 3
+32 TypePointer 147 4 9
 54 Function 2 4 0 3
 248 Label 5
-59 Variable 60 61 7
-59 Variable 101 102 7
+59 Variable 45 46 7
+59 Variable 62 63 7
+59 Variable 104 105 7
 65 AccessChain 16 17 13 15
 61 Load 18 21 20
 81 CompositeExtract 14 22 21 0
@@ -894,73 +892,75 @@ main.parts
 80 CompositeConstruct 39 41 27 28 29
 80 CompositeConstruct 39 42 32 33 34
 80 CompositeConstruct 43 44 40 41 42 37
-80 CompositeConstruct 45 53
-80 CompositeConstruct 45 54
-80 CompositeConstruct 46 55 54 54 54
-65 AccessChain 56 57 17 48
-61 Load 9 58 57
-80 CompositeConstruct 47 59 52 53 55 58
-62 Store 61 59
-65 AccessChain 62 63 61 52
-65 AccessChain 64 65 61 15
-61 Load 14 66 65
-128 IAdd 14 67 66 52
-62 Store 65 67
-65 AccessChain 68 69 61 48
-65 AccessChain 64 70 61 15
-61 Load 14 71 70
-137 UMod 14 72 71 38
-65 AccessChain 62 73 69 72
-65 AccessChain 62 74 61 52
-61 Load 45 75 74
-62 Store 73 75
-65 AccessChain 68 76 61 48
-65 AccessChain 62 77 76 52
-61 Load 45 78 77
-62 Store 63 78
-81 CompositeExtract 14 79 44 3
-65 AccessChain 80 81 51 79
-61 Load 47 82 61
-62 Store 81 82
-65 AccessChain 83 84 17 52
-65 AccessChain 85 86 84 15
-61 Load 6 87 86
-120 ConvertUToPtr 93 94 87
-65 AccessChain 95 96 94 15 15
-61 Load 90 99 96 2 2
-400 CopyLogical 98 100 99
-62 Store 102 100
-65 AccessChain 103 104 17 15
-65 AccessChain 64 105 61 15
-61 Load 14 106 105
-65 AccessChain 85 107 104 15
-61 Load 6 108 107
-120 ConvertUToPtr 112 113 108
-65 AccessChain 114 115 113 15 106
-61 Load 109 117 115 2 8
-400 CopyLogical 116 118 117
-81 CompositeExtract 6 119 118 0
-120 ConvertUToPtr 122 123 119
-65 AccessChain 124 125 123 15 52
-65 AccessChain 126 127 102 15
-65 AccessChain 64 128 61 15
-61 Load 14 129 128
-137 UMod 14 130 129 48
-65 AccessChain 131 132 127 130
-61 Load 88 133 132
-195 ShiftRightArithmetic 88 135 133 134
-114 SConvert 9 136 135
-65 AccessChain 126 137 102 15
-65 AccessChain 131 138 137 52
-61 Load 88 139 138
-126 SNegate 88 140 139
-114 SConvert 9 141 140
-130 ISub 9 142 136 141
-65 AccessChain 80 143 51 15
-65 AccessChain 144 145 143 38
-61 Load 9 146 145
-128 IAdd 9 147 142 146
-62 Store 125 147 2 4
+62 Store 46 44
+80 CompositeConstruct 47 55
+80 CompositeConstruct 47 56
+80 CompositeConstruct 48 57 56 56 56
+65 AccessChain 58 59 17 50
+61 Load 9 60 59
+80 CompositeConstruct 49 61 54 55 57 60
+62 Store 63 61
+65 AccessChain 64 65 63 54
+65 AccessChain 66 67 63 15
+61 Load 14 68 67
+128 IAdd 14 69 68 54
+62 Store 67 69
+65 AccessChain 70 71 63 50
+65 AccessChain 66 72 63 15
+61 Load 14 73 72
+137 UMod 14 74 73 38
+65 AccessChain 64 75 71 74
+65 AccessChain 64 76 63 54
+61 Load 47 77 76
+62 Store 75 77
+65 AccessChain 70 78 63 50
+65 AccessChain 64 79 78 54
+61 Load 47 80 79
+62 Store 65 80
+65 AccessChain 66 81 46 38
+61 Load 14 82 81
+65 AccessChain 83 84 53 82
+61 Load 49 85 63
+62 Store 84 85
+65 AccessChain 86 87 17 54
+65 AccessChain 88 89 87 15
+61 Load 6 90 89
+120 ConvertUToPtr 96 97 90
+65 AccessChain 98 99 97 15 15
+61 Load 93 102 99 2 2
+400 CopyLogical 101 103 102
+62 Store 105 103
+65 AccessChain 106 107 17 15
+65 AccessChain 66 108 63 15
+61 Load 14 109 108
+65 AccessChain 88 110 107 15
+61 Load 6 111 110
+120 ConvertUToPtr 115 116 111
+65 AccessChain 117 118 116 15 109
+61 Load 112 120 118 2 8
+400 CopyLogical 119 121 120
+81 CompositeExtract 6 122 121 0
+120 ConvertUToPtr 125 126 122
+65 AccessChain 127 128 126 15 54
+65 AccessChain 129 130 105 15
+65 AccessChain 66 131 63 15
+61 Load 14 132 131
+137 UMod 14 133 132 50
+65 AccessChain 134 135 130 133
+61 Load 91 136 135
+195 ShiftRightArithmetic 91 138 136 137
+114 SConvert 9 139 138
+65 AccessChain 129 140 105 15
+65 AccessChain 134 141 140 54
+61 Load 91 142 141
+126 SNegate 91 143 142
+114 SConvert 9 144 143
+130 ISub 9 145 139 144
+65 AccessChain 83 146 53 15
+65 AccessChain 147 148 146 38
+61 Load 9 149 148
+128 IAdd 9 150 145 149
+62 Store 128 150 2 4
 253 Return
 56 FunctionEnd
 main.numbers

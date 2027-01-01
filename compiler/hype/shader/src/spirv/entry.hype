@@ -18,7 +18,7 @@ use spirv.module.{Module, Word}
 use spirv.number.array_of
 use spirv.numbers.{filled, parts_of}
 use spirv.op.Op
-use spirv.place.{Place, part_as}
+use spirv.place.{Place, own, part_as}
 use spirv.types.{BLOCK, OFFSET, Storage, Types, float_ty, is_whole, lies}
 
 comptime SHADER = 1_u32
@@ -96,7 +96,8 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
     }
     for nth in 0..frame.hir.param_count {
         let binding = BindingId.new(nth)
-        let ty = frame.hir.tables.bindings[binding].ty
+        let of = frame.hir.tables.bindings[binding]
+        let ty = of.ty
         let place = match gpu_ty(body.program, ty) {
             Some(.Thread) => built_in(body, ty, &OF_THREAD)?,
             Some(.Subgroup) => {
@@ -112,7 +113,7 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
             Some(.Pixel) => built_in(body, ty, &OF_PIXEL)?,
             _ => if nth == 0 { root(body, ty)? } else { from_corners(body, ty)? },
         }
-        frame.bindings.insert(binding, place)?.drop()
+        frame.bindings.insert(binding, own(body, place, of)?)?.drop()
     }
     let root = frame.hir.root
     let value = body.expr(&mut frame, root)?

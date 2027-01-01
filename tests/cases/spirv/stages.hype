@@ -111,6 +111,15 @@ struct One { share: f32 }
 gpu fn one(root: Root) -> Corner<One> {
     Corner(place: root.tint, given: One(share: 0.5))
 }
+// Nothing takes what this one gives, and each of its parameters is its own.
+@derive(Copy)
+struct Alone { @Flat nth: u32 }
+@VertexStage
+gpu fn alone(mut root: Root, mut vertex: Vertex) -> Corner<Alone> {
+    root.count += 1
+    vertex.index += root.count
+    Corner(place: root.tint, given: Alone(nth: vertex.index))
+}
 @FragmentStage
 gpu fn of_one(root: Root, given: One) -> Option<Vec4> {
     if given.share < 0.5 {

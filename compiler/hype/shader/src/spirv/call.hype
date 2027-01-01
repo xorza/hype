@@ -20,7 +20,7 @@ use spirv.number.{Kind, array_of, binary, convert, unary}
 use spirv.numbers.{filled, parts_of, taken_apart, zeros}
 use spirv.op.Op
 use spirv.place.{
-    Place, at_index, bare, is_named, is_query, keep, lend, part, pointer_of, read, variable, write,
+    Place, at_index, bare, is_named, is_query, lend, own, part, pointer_of, read, variable, write,
     writes,
 }
 use spirv.types.Storage
@@ -48,15 +48,8 @@ pub fn call(
     let of = body_of(body.program, called)
     mut places = Vec<Place>.new(body.program.heap)
     for nth in 0..args.len() {
-        let of = of.tables.bindings[BindingId.new(nth)]
-        mut place = lend(body, frame, args[nth])?
-        if place is .Value(word) {
-            place = keep(body, Some(word), of.ty, of.mutability, .Here)?
-        } else if of.mutability == .Mutable && !is_named(body.program, of.ty) {
-            let value = read(body, place, of.ty)?
-            place = keep(body, value, of.ty, .Mutable, .Here)?
-        }
-        places.push(place)?
+        let place = lend(body, frame, args[nth])?
+        places.push(own(body, place, of.tables.bindings[BindingId.new(nth)])?)?
     }
     if body.at is None {
         return None
