@@ -653,3 +653,98 @@ main.loops
 62 Store 83 97 2 4
 253 Return
 56 FunctionEnd
+main.guards
+0 Head 67072 0 61 0
+17 Capability 1
+17 Capability 5347
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 13
+16 ExecutionMode 4 17 1 1 1
+72 MemberDecorate 8 0 35 0
+72 MemberDecorate 8 1 35 8
+71 Decorate 9 6 4
+71 Decorate 10 2
+72 MemberDecorate 10 0 35 0
+71 Decorate 11 2
+72 MemberDecorate 11 0 35 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+39 TypeForwardPointer 6 5349
+21 TypeInt 7 32 0
+30 TypeStruct 8 6 7
+29 TypeRuntimeArray 9 7
+30 TypeStruct 10 9
+32 TypePointer 6 5349 10
+30 TypeStruct 11 8
+32 TypePointer 12 9 11
+59 Variable 12 13 9
+43 Constant 7 14 0
+32 TypePointer 15 9 8
+43 Constant 7 17 1
+32 TypePointer 18 9 7
+20 TypeBool 21
+43 Constant 7 25 100
+42 ConstantFalse 21 28
+32 TypePointer 32 9 6
+32 TypePointer 35 5349 7
+43 Constant 7 37 32
+43 Constant 7 42 8
+41 ConstantTrue 21 44
+43 Constant 7 52 2
+54 Function 2 4 0 3
+248 Label 5
+65 AccessChain 15 16 13 14
+65 AccessChain 18 19 16 17
+61 Load 7 20 19
+171 INotEqual 21 22 20 14
+247 SelectionMerge 23 0
+250 BranchConditional 22 24 23
+248 Label 24
+134 UDiv 7 26 25 20
+172 UGreaterThan 21 27 26 17
+249 Branch 23
+248 Label 23
+245 Phi 21 29 28 5 27 24
+247 SelectionMerge 30 0
+250 BranchConditional 29 31 30
+248 Label 31
+65 AccessChain 32 33 16 14
+61 Load 6 34 33
+65 AccessChain 35 36 34 14 14
+62 Store 36 17 2 4
+249 Branch 30
+248 Label 30
+174 UGreaterThanEqual 21 38 20 37
+247 SelectionMerge 39 0
+250 BranchConditional 38 39 40
+248 Label 40
+196 ShiftLeftLogical 7 41 17 20
+172 UGreaterThan 21 43 41 42
+249 Branch 39
+248 Label 39
+245 Phi 21 45 44 30 43 40
+247 SelectionMerge 46 0
+250 BranchConditional 45 47 46
+248 Label 47
+65 AccessChain 32 48 16 14
+61 Load 6 49 48
+65 AccessChain 35 50 49 14 17
+62 Store 50 17 2 4
+249 Branch 46
+248 Label 46
+171 INotEqual 21 51 20 14
+134 UDiv 7 53 20 52
+172 UGreaterThan 21 54 53 17
+167 LogicalAnd 21 55 51 54
+247 SelectionMerge 56 0
+250 BranchConditional 55 57 56
+248 Label 57
+65 AccessChain 32 58 16 14
+61 Load 6 59 58
+65 AccessChain 35 60 59 14 52
+62 Store 60 17 2 4
+249 Branch 56
+248 Label 56
+253 Return
+56 FunctionEnd

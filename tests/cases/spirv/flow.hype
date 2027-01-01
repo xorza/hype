@@ -118,4 +118,19 @@ gpu fn loops(root: Root) {
     }
     root.to[0] = if sum > 9 { sum } else if sum > 3 { 3 } else { 0 }
 }
+// What its left side guards is done after it alone: a division by 0 and a shift by 32 have no result.
+@Compute(group: [1, 1, 1])
+gpu fn guards(root: Root) {
+    let by = root.count
+    if by != 0 && 100 / by > 1 {
+        root.to[0] = 1
+    }
+    if by >= 32 || 1 << by > 8 {
+        root.to[1] = 1
+    }
+    // These have one each.
+    if by != 0 && by / 2 > 1 {
+        root.to[2] = 1
+    }
+}
 fn main() { }

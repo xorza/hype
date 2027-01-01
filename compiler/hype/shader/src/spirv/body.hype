@@ -671,6 +671,9 @@ fn is_plain(hir: &Hir, expr: ExprId) -> bool {
         .Literal(_) | .Binding(_) => true,
         .Field(base:, ..) => is_plain(hir, base),
         .Unary(operand:, ..) => is_plain(hir, operand),
+        // A division by 0 and a shift by too many bits have no result, and what stands before it may say that there is none.
+        .Binary(op: .Div | .Rem | .Shl | .Shr, lhs:, rhs:) =>
+            is_plain(hir, lhs) && hir.tables.exprs[rhs] is .Literal(_),
         .Binary(lhs:, rhs:, ..) | .Logic(lhs:, rhs:, ..) =>
             is_plain(hir, lhs) && is_plain(hir, rhs),
         _ => false,

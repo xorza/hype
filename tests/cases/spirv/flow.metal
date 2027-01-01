@@ -461,3 +461,60 @@ kernel void main0(
     *v83 = v97;
     return;
 }
+// main.guards
+#include <metal_stdlib>
+#pragma METAL fp math_mode(fast)
+using namespace metal;
+struct S8;
+struct S8 {
+    device uint* m0;
+    uint m1;
+};
+kernel void main0(
+    constant S8& v13 [[buffer(0)]]
+) {
+    constant S8* v16 = &v13;
+    constant uint* v19 = &v16->m1;
+    uint v20 = *v19;
+    bool v22 = v20 != 0u;
+    bool v29;
+    if (v22) {
+        uint v26 = 100u / v20;
+        bool v27 = v26 > 1u;
+        v29 = v27;
+    } else {
+        v29 = false;
+    }
+    if (v29) {
+        device uint* constant* v33 = &v16->m0;
+        device uint* v34 = *v33;
+        device uint* v36 = &v34[0u];
+        *v36 = 1u;
+    }
+    bool v38 = v20 >= 32u;
+    bool v45;
+    if (v38) {
+        v45 = true;
+    } else {
+        uint v41 = 1u << v20;
+        bool v43 = v41 > 8u;
+        v45 = v43;
+    }
+    if (v45) {
+        device uint* constant* v48 = &v16->m0;
+        device uint* v49 = *v48;
+        device uint* v50 = &v49[1u];
+        *v50 = 1u;
+    }
+    bool v51 = v20 != 0u;
+    uint v53 = v20 / 2u;
+    bool v54 = v53 > 1u;
+    bool v55 = v51 && v54;
+    if (v55) {
+        device uint* constant* v58 = &v16->m0;
+        device uint* v59 = *v58;
+        device uint* v60 = &v59[2u];
+        *v60 = 1u;
+    }
+    return;
+}
