@@ -1,22 +1,12 @@
 # Handles of the system
 
-What the system opens for `std` is a type of its own, and no number. One that changes hands is `@must_close`, and one that ends where it was opened ends by itself. A handle of the GPU stays as it is, but for the two that a device is opened by.
+What the system opens for `std` is a type of its own, and no number. One that changes hands is `@must_close`, and one that ends where it was opened ends by itself. A handle of the GPU stays as it is.
 
 ## Why
 
-A `File` has to be closed, and the number in it does not. So the compiler helps whoever uses `std`, and nobody who writes it. Every function of `library/` that opens a file, a socket, a handle of Windows or a GPU was read for this, and seven leave something open:
+A `File` has to be closed, and the number in it does not. So the compiler helps whoever uses `std`, and nobody who writes it. Every function of `library/` that opens a file, a socket, a handle of Windows or a GPU was read for this, and seven left something open: a folder, a watch, a device of the GPU. They are mended, each by an owner or by asking for the memory first, but nothing keeps the next one out.
 
-| Where | What stays open, and when | Found by |
-|---|---|---|
-| `Fs.remove_all` of the system | the folders it is in, where a list finds no memory | a run |
-| `start` in `watch.hype` | the watch, where the tree or the path finds no memory | a run |
-| `find_all` in `window`, `linux/pad_devices.hype` | the folder of gamepads, where one finds no memory | reading |
-| `give` in `window`, `win32/clipboard.hype` | the memory for the text, where it can't be locked | reading |
-| `open` in `gpu/src/system.hype` | the device, where its driver finds no memory | reading |
-| `open` and `open_on` in `gpu`, `vulkan/opening.hype` | the instance or the device, where one of its functions is missing | reading |
-| `new_compute_pipeline` in `gpu`, `metal/metal_pipeline.hype` | the compiled pipeline, where its record finds no memory | reading |
-
-They are of one kind: an error that has nothing to do with the handle leaves between the call that opened it and the value that owns it.
+They were of one kind: an error that has nothing to do with the handle leaves between the call that opened it and the value that owns it.
 
 ```
 let number = Watches.start(heap, root, below)?
@@ -29,8 +19,6 @@ With the type, that is an error of the compiler:
 let open = Watches.start(heap, root, below)?
 tree.ask("", .AllBelow)?.drop()             // error: `open` is must-close, and is neither closed nor passed on here
 ```
-
-The fix is to ask for the memory first.
 
 ## The types
 
@@ -92,25 +80,10 @@ pub struct Started { export process: i64, export end: Option<OpenFile> }
 @must_close
 local struct RawSocket { number: usize }
 
-// platform/folders.hype: no `Copy` any more, and no `close`
-pub struct OpenFolder { place: usize }
-impl Destroy for OpenFolder { … }
-
-pub struct Names { folder: &OpenFolder, … }
-
 // platform/windows.hype
 /// A handle that `CloseHandle` ends, as of a file that is opened to be asked or removed.
 pub struct OpenHandle { pub handle: isize }
 impl Destroy for OpenHandle { … }
-```
-
-**What a device of Vulkan is opened by**, in `gpu/src/vulkan/opening.hype`:
-
-```
-@must_close
-struct OpenInstance { handle: VkInstance, destroy: extern fn(VkInstance, Option<*u8>) }
-@must_close
-struct OpenDevice { handle: VkDevice, destroy: extern fn(VkDevice, Option<*u8>) }
 ```
 
 ## Who owns what
@@ -144,7 +117,7 @@ Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
   - Refused: a destructor here too, as Rust's [`OwnedFd`](https://doc.rust-lang.org/std/os/fd/struct.OwnedFd.html) has. Each effect would then need a second type and a step that gives up the first. Forgotten, that step closes a number that by then may be another file's, and no error tells.
   - Cost: a failure closes by hand, `catch why { from.move().close(); fail why }`, as it does today.
 - **What ends where it was opened has a destructor**: a folder that is listed or emptied, and a handle of Windows that is opened to ask one thing. Neither reaches an effect, so every `?` may leave, and no line closes it. `hype.tls` and `hype.window` have such types already.
-  - So `remove_tree` keeps its levels in a `Vec`, which ends them on every way out. It takes a folder out of its level while it lists it, and puts it back after.
+  - `OpenFolder` is one, so `remove_tree` keeps its levels in a `Vec`, which ends them on every way out.
   - Refused: `@must_close` here too. No list holds such a value, so the levels would be numbers, and each call on a folder would make one of its number and take it apart again.
 - **Each effect has a type of its own.** So a socket is not closed as a watch. Refused: one `Open<E>` for all, which says no more and reads worse.
 - **Whoever can name the type can also take it apart and lose the number.** An implementation has to, and nobody else gets one, as the operations that open are not exported. Refused: [`@sealed`](sealed-structs.md), by which no program could write an implementation of its own.
@@ -162,12 +135,11 @@ Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
 
 - **`Buffer`, `Texture`, the pipelines, `RayMesh` and `RayScene` are not must-close.** The GPU may still use one as the program lets go of it, so its end is no call at a place in the program: it goes to the device, which ends it once the commands are done. They need no effect for that, and a program keeps them in lists. `Device` and `Swapchain` are must-close already.
 - **The driver's `ImageHandle`, `ViewHandle` and the like stay `Copy`.** They are types already, so a view is not given for an image. Each has an owner, one of the values above, and is named by every command that is recorded. A must-close handle would make its owner must-close too.
-  - What holds them to an owner is the order in which things are made: the owner first, then the handle straight into it, so the owner's end ends it. Two places do not keep to it, and are changed to: the memory of the driver itself is taken before a device is opened, and that of a compute pipeline of Metal before it is compiled.
-- **The instance and the device of Vulkan have no such owner while they are opened**, so there the two types above stand in until the driver is whole. Each is made with the function that ends it, asked for before anything else. A Vulkan that lacks even that function leaves nothing to end it by, and the instance stays.
+  - What holds them to an owner is the order in which things are made: the owner first, then the handle straight into it, so the owner's end ends it.
 
 **`hype.window`**
 
-- **Each file it asks Linux for is a `File` of `linux/pipe.hype`**, which ends by itself: the layout of the keyboard and the memory of a picture are numbers now. A folder that is listed gets one like it.
+- **Each file it asks Linux for is a `File` of `linux/pipe.hype`**, which ends by itself: the layout of the keyboard and the memory of a picture are numbers now. The folder of gamepads has one like it.
 
 ## Left out
 
@@ -178,15 +150,8 @@ Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
 
 Each batch stands alone and passes the gate.
 
-1. **The leaks**, each at its cause:
-   - `OpenFolder` gets its destructor, and `Names` borrows it.
-   - `start` of a watch asks for all its memory first.
-   - The folder of gamepads gets its type, and the clipboard of Windows gives its memory back.
-   - The drivers of the GPU and the compute pipeline of Metal take their memory first.
-   - `OpenInstance` and `OpenDevice`.
-   - Tests: a program sets itself a limit by `Usage.limit_heap`, as an operation of an effect takes a `Heap` and no `FailingAlloc`. After a `remove_all` that finds no memory Linux has as many files open as before, and of the watches as many ended as started. The others are held by reading and by their types, as no test makes those calls fail.
-2. **`Fs` and `Processes`**, which share their files: `OpenFile`, `OpenHandle`, `ChildFiles`, `Pipe` and `Started`, with the implementations in `std`, in the compiler and in the cases. `make_anew`, which makes a file or a folder, takes a must-close type.
-3. **`Net`**: `OpenSocket`, `RawSocket`, `Bound` and `Accepted`, in the system's and in the `World`'s.
-4. **`Watches`, `Signals` and `Screens`**, and `File` in `window`.
+1. **`Fs` and `Processes`**, which share their files: `OpenFile`, `OpenHandle`, `ChildFiles`, `Pipe` and `Started`, with the implementations in `std`, in the compiler and in the cases. `make_anew`, which makes a file or a folder, takes a must-close type.
+2. **`Net`**: `OpenSocket`, `RawSocket`, `Bound` and `Accepted`, in the system's and in the `World`'s.
+3. **`Watches`, `Signals` and `Screens`**, and `File` in `window`.
 
 With the last one, [the rule of the library](../../library/AGENTS.md) that an implementation's number keeps a reference to it no longer says that a file's number is a number to the compiler, and gains what is decided here of the two kinds of type, of lists and of numbers. The `File` that [the design](../DESIGN.md#destructors) shows holds an `OpenFile` too. What is decided of the GPU goes to [its notes](../../library/gpu/AGENTS.md).
