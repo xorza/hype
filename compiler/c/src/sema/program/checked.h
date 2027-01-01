@@ -323,7 +323,8 @@ struct Implementation {
 struct Trait {
     const Item *item;
     Checked *checked;
-    Associated *projections;
+    // Its associated types of each type that one was asked of.
+    Interner projections;
     Lang lang;
     // An impl of it is written in its own package alone.
     bool sealed;

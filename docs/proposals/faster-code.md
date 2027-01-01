@@ -67,7 +67,3 @@ Each is a commit of its own, in this order, with `code_sizes.txt` and the dumps 
 2. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
 
 The rule of joined loads goes to `ir/AGENTS.md`. The list "Faster code" in `todo.md` goes with the last.
-
-## Found
-
-- **`run` takes 96 s where a suite may take 30**: `tests/cases/run/simd_instructions.hype` runs 87 s in the test interpreter that TinyCC builds, by itself once all else is done. It is settled before item 1 adds to that case.

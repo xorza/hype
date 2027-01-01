@@ -318,6 +318,13 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
     let deep = format!(
         "struct Of<T> {{ t: T }}\n\nimpl<T> Of<T> {{ fn a(t: T) -> Of<T> {{ Of(t:) }} }}\n\nfn main() {{ {deep} }}\n"
     );
+    // The first number of each call has its type from the last, so what goes with it is asked of a type not yet known: where
+    // all that was asked before was gone through for each, it took the bootstrap 37 seconds.
+    let asked_of = format!(
+        "trait Held {{ type Of }}\n\nimpl Held for i32 {{ type Of = u64 }}\n\n\
+         fn held<T: Held>(a: T, of: T.Of, b: T) {{ }}\n\nfn main() {{\n{}}}\n",
+        "    held(1, 2_u64, 3_i32)\n".repeat(24_000),
+    );
     for (name, text, told) in [
         (
             "moved_far",
@@ -327,6 +334,7 @@ fn the_check_of_a_long_body_takes_no_time_by_its_square() {
         ("held_long", &held, None),
         ("lent_long", &lent, None),
         ("wide_pattern", &wide, None),
+        ("asked_of_many", &asked_of, None),
         ("deep_calls", &deep, Some("`nope` is not declared")),
     ] {
         let program = Program::new("self/long", name, text);

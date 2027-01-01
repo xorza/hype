@@ -20,7 +20,6 @@ struct Associated {
     Parameter value;
     Bound goal;
     const char *name;
-    Associated *next;
     bool has_bounds;
 };
 
@@ -62,37 +61,49 @@ static void bounds_as_of_self(Arena *arena, Parameter *p, Type type, const Bound
         tail = &(*tail)->next;
     }
 }
+// Which associated type, and of what.
+typedef struct {
+    const Node *node;
+    Generics args;
+} ProjectionKey;
+static bool projection_has(const void *value, const void *key) {
+    const Associated *a = value;
+    const ProjectionKey *b = key;
+    return a->value.node == b->node && same_arguments(a->goal.args, b->args);
+}
+static uint64_t projection_hash(const ProjectionKey *key) {
+    return pointer_hash(arguments_hash(key->args), key->node);
+}
+static Type projected_type(const Associated *a) {
+    return (Type){.name = a->value.name,
+                  .kind = TYPE_PARAM,
+                  .data.parameter = &a->value,
+                  .open = open_arguments(a->goal.args)};
+}
 Type project_type(const Bound *goal, const char *name, const Node *node) {
     Trait *trait = goal->trait;
     Module *m = trait->item->module;
     Arena *arena = m->syntax->arena;
-    const Bound *of_self = trait->generics.params[0]->bounds;
-    const Associated *own = NULL;
-    for (const Associated *a = trait->projections; a; a = a->next) {
-        if (a->has_bounds && a->value.node == node && same_arguments(a->goal.args, of_self->args)) {
-            own = a;
-        }
-        if (a->value.node == node && same_arguments(a->goal.args, goal->args)) {
-            return (Type){.name = a->value.name,
-                          .kind = TYPE_PARAM,
-                          .data.parameter = &a->value,
-                          .open = open_arguments(a->goal.args)};
-        }
+    const ProjectionKey key = {.node = node, .args = goal->args};
+    const uint64_t hash = projection_hash(&key);
+    const Associated *known = interned(&trait->projections, hash, projection_has, &key);
+    if (known) {
+        return projected_type(known);
     }
     const Type type = goal->args.args[0].type;
     Associated *a = NEW(arena, Associated, 1);
-    *a = (Associated){.name = name, .goal = *goal, .next = trait->projections};
+    *a = (Associated){.name = name, .goal = *goal};
     a->goal.stated = (Generics){0};
     a->value = (Parameter){.node = node,
                            .index = SIZE_MAX,
                            .projection = a,
                            .name = COMBINE(arena, type.name, ".", name)};
-    trait->projections = a;
-    const Type projected = {.name = a->value.name,
-                            .kind = TYPE_PARAM,
-                            .data.parameter = &a->value,
-                            .open = open_arguments(a->goal.args)};
-    if (own) {
+    intern(arena, &trait->projections, hash, a);
+    const Type projected = projected_type(a);
+    const ProjectionKey of_self = {.node = node, .args = trait->generics.params[0]->bounds->args};
+    const Associated *own =
+        interned(&trait->projections, projection_hash(&of_self), projection_has, &of_self);
+    if (own && own->has_bounds) {
         bounds_as_of_self(arena, &a->value, projected, goal, &own->value);
         return projected;
     }
