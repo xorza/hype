@@ -6,7 +6,7 @@ typedef enum {
     LI_NONE,
     LI_OPTION,
     LI_RESULT,
-    LI_SHARED,
+    LI_UNSAFE_CELL,
     LI_COPY,
     LI_SEND,
     LI_SYNC,

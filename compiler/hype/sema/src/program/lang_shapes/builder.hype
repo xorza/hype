@@ -573,7 +573,7 @@ impl ShapeBuilder {
         )?
         // What may change behind a `&`, so no tag is hidden in it.
         let fields = [self.field("value", .Param(0))?]
-        self.structure(.Shared, "shared", "Shared", &["T"], &fields)?
+        self.structure(.UnsafeCell, "unsafe_cell", "UnsafeCell", &["T"], &fields)?
         self.begin(.Show, .Trait, "show", "Show")?
         let writer = self.reference(.Mutable, .Item(.Writer))?
         let params = [self.field("self", by_ref)?, self.field("out", writer)?]

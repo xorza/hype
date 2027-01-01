@@ -47,7 +47,7 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **A tag of its own lies after the largest payload**, where the padding is: `{ A(x: u64, y: u8), B }` takes 16 bytes, and 24 with the tag before.
 - **An enum's tag is hidden in its payload where every variant but one takes no bytes**, and that one holds a scalar with a number it never is for each of the others, as rustc's [niches](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_abi/enum.TagEncoding.html). Of several such scalars the one with the most numbers has it, and what is left is there for an enum around.
   - Refused: a tag hidden where two variants have fields.
-- **A closure and a `Shared` have no such number**: one that waits writes over what it captured, and another thread may write what a `Shared` holds while the tag is read.
+- **A closure and an `UnsafeCell` have no such number**: one that waits writes over what it captured, and another thread may write what an `UnsafeCell` holds while the tag is read.
   - Cost: an `Option` of one keeps a tag of its own.
 - **An enum that is one address, or 0, is held as an address**, by which an external function is passed an `Option<*T>` as C passes a pointer that may be null.
 - **Which numbers are which variants is `Spare` and `HiddenTag`, and all that reads or writes a tag asks them**: the interpreter, the constants and the backend.

@@ -3,7 +3,7 @@ library_internals/src/main.hype:8:57: error: the field `value` is private to its
         comptime if f.name == "value" { return &x.field<f.name>() }
                                                         ^^^^^^
 hype.core/src/sync.hype:LL:COL: note: declared here
-    value: Shared<T>,
+    value: UnsafeCell<T>,
     ^^^^^
 library_internals/src/main.hype:15:16: note: found in the instance `look<Mutex<i32>>`
     let lent = look(&m)

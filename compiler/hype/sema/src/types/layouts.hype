@@ -269,11 +269,11 @@ fn parts_of(
                 .Struct => (lay_out_fields(program, fields, offsets)? else { return None }),
                 _ => (lay_out_enum(program, ty, fields, offsets)? else { return None }),
             }
-            // Another thread may write a `Shared` while a tag is read.
-            let is_shared = program.lang.get(.Shared) == Some(def)
+            // Another thread may write an `UnsafeCell` while a tag is read.
+            let is_cell = program.lang.get(.UnsafeCell) == Some(def)
             Parts(
                 layout: parts.layout,
-                spare: if is_shared { None } else { parts.spare },
+                spare: if is_cell { None } else { parts.spare },
                 tag: parts.tag,
             )
         },

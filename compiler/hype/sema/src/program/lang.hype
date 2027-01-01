@@ -83,7 +83,7 @@ export enum LangItem {
     Box,
     BoxGet,
     BoxGetMut,
-    Shared,
+    UnsafeCell,
     Show,
     Writer,
     FmtTy,

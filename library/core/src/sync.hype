@@ -6,7 +6,7 @@ use intrinsics.{
 }
 use marker.{Send, Sync}
 use ops.{AddAssign, SubAssign}
-use shared.Shared
+use unsafe_cell.UnsafeCell
 
 /// What `lock` runs in a program with no `std`, whose system nothing here can ask to wait by: it tries until it has it.
 @lang(core_lock)
@@ -23,13 +23,13 @@ fn core_unlock(word: *mut u64) {
 /// locks the `Mutex` it is called by never returns, or ends the program.
 export struct Mutex<@exact T> {
     /// The system's lock, zero where nobody holds it.
-    word: Shared<u64>,
-    value: Shared<T>,
+    word: UnsafeCell<u64>,
+    value: UnsafeCell<T>,
 }
 
 impl<T> Mutex<T> {
     export fn new(value: T) -> Mutex<T> {
-        Mutex(word: Shared.new(0), value: Shared.new(value.move()))
+        Mutex(word: UnsafeCell.new(0), value: UnsafeCell.new(value.move()))
     }
 
     /// What `f` gives of the value, which no other thread reaches until `f` returns.
@@ -104,15 +104,15 @@ unsafe impl<T: Send + Sync> Sync for Once<T> { }
 
 /// A number or a `bool` that several threads change, with no lock. Every operation on every
 /// `Atomic` runs in one order for all threads.
-export struct Atomic<T> { word: Shared<u64> }
+export struct Atomic<T> { word: UnsafeCell<u64> }
 
 /// A pointer that several threads read and change, with no lock, in the one order of every `Atomic`. It is held as a
 /// pointer and not as a number, which the interpreter has none for.
-pub struct AtomicPointer<T> { pointer: Shared<Option<*mut T>> }
+pub struct AtomicPointer<T> { pointer: UnsafeCell<Option<*mut T>> }
 
 impl<T> AtomicPointer<T> {
     pub fn new(pointer: Option<*mut T>) -> AtomicPointer<T> {
-        AtomicPointer(pointer: Shared.new(pointer))
+        AtomicPointer(pointer: UnsafeCell.new(pointer))
     }
 
     pub fn load(self: &Self) -> Option<*mut T> {
@@ -143,7 +143,7 @@ export trait AtomicValue {
 
 impl<T: AtomicValue> Atomic<T> {
     export fn new(value: T) -> Atomic<T> {
-        Atomic(word: Shared.new(value.move().to_word()))
+        Atomic(word: UnsafeCell.new(value.move().to_word()))
     }
 
     export fn load(self: &Self) -> T {

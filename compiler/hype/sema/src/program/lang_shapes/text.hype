@@ -216,7 +216,7 @@ test "a shape is told from its parts" fn(heap: Heap) {
             item: .Box,
             shape: "`Box<T, A>` is a struct with the fields `pointer: *mut T` and `alloc: A`",
         ),
-        (item: .Shared, shape: "`Shared<T>` is a struct with the fields `value: T`"),
+        (item: .UnsafeCell, shape: "`UnsafeCell<T>` is a struct with the fields `value: T`"),
         (
             item: .Writer,
             shape:

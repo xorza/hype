@@ -27,7 +27,7 @@ typedef struct {
 static const Spec specs[LI_COUNT] = {
     [LI_OPTION] = {"option", "enum Option<T> { Some(any: T), None }"},
     [LI_RESULT] = {"result", "enum Result<T, E> { Ok(any: T), Err(any: E) }"},
-    [LI_SHARED] = {"shared", "struct Shared<T> { value: T }"},
+    [LI_UNSAFE_CELL] = {"unsafe_cell", "struct UnsafeCell<T> { value: T }"},
     [LI_COPY] = {"copy", "trait Copy { }"},
     [LI_SEND] = {"send", "trait Send { }"},
     [LI_SYNC] = {"sync", "trait Sync { }"},

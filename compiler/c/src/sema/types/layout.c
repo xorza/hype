@@ -226,9 +226,9 @@ LayoutState layout_fields(Record *record) {
         layout = shape.layout;
         layout.state = state;
         // A closure that waits writes over what it captured, and another thread may change what a
-        // Shared holds while the tag is read. As compiler/hype/sema/AGENTS.md has it.
+        // UnsafeCell holds while the tag is read. As compiler/hype/sema/AGENTS.md has it.
         if (!record->closure &&
-            !is_lang((Type){.kind = STRUCT_TYPE, .data.record = record}, LI_SHARED)) {
+            !is_lang((Type){.kind = STRUCT_TYPE, .data.record = record}, LI_UNSAFE_CELL)) {
             record->spare = shape.spare;
         }
     }
