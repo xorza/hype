@@ -308,6 +308,13 @@ bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) 
         i.args = NULL;
         break;
     }
+    // This compiler builds programs alone.
+    case BUILDS_TESTS:
+    case BUILDS_BENCHES:
+        i.kind = COPY;
+        computed_value = number_operand(expr->type, 0);
+        i.args = &computed_value;
+        break;
     case ARRAY_FILLED:
         i.kind = REPEAT_VALUE;
         i.type = expr->type;

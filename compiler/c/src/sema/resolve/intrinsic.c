@@ -40,6 +40,8 @@ enum { START_WORDS_ARE_STATED = 1 / (START_WORDS == 12) };
 static const Supplied supplies[INTRINSIC_COUNT] = {
     [TARGET_OS] = {OF_MODULE, "fn target_os() -> Os"},
     [TARGET_ARCH] = {OF_MODULE, "fn target_arch() -> Arch"},
+    [BUILDS_TESTS] = {OF_MODULE, "fn builds_tests() -> bool"},
+    [BUILDS_BENCHES] = {OF_MODULE, "fn builds_benches() -> bool"},
     [SIZE_OF] = {OF_MODULE, "fn size_of<T>() -> usize"},
     [ALIGN_OF] = {OF_MODULE, "fn align_of<T>() -> usize"},
     [PTR_ADD] = {OF_POINTER, "unsafe fn add(self: Self, count: usize) -> *T"},

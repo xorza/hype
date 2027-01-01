@@ -1,0 +1,65 @@
+//- package.hon
+Package(
+    name: "corpus.build_facts",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+//! `build.test` and `build.bench` are `bool`s like any other, wherever one stands.
+
+use core.build
+use core.build.{bench, test}
+use shipped.sent
+use std.out.Out
+
+comptime SHIPPED = !test
+comptime IS_MEASURED = test || bench
+comptime ROUNDS = if test { 10_usize } else { 3 }
+
+struct Kept { count: i32, is_checked: bool = test }
+
+@when(!test)
+fn at_work() -> i32 {
+    7
+}
+
+fn of_shipped() -> i32 {
+    comptime if SHIPPED { at_work() + sent() } else { 0 }
+}
+
+fn by_match() -> i32 {
+    comptime match build.test {
+        true => 1,
+        false => at_work(),
+    }
+}
+
+fn by_both() -> &Str {
+    comptime match test, bench {
+        true, _ => "tests",
+        _, true => "benches",
+        _, _ => "a program",
+    }
+}
+
+fn given(is_on: bool) -> bool {
+    !is_on
+}
+
+fn main{Out}() {
+    let rows: Array<i32, ROUNDS> = Array.filled(0)
+    Out.print("${test} ${bench} ${build.test || build.bench} ${SHIPPED} ${IS_MEASURED}")
+    Out.print("${rows.len()} ${Kept(count: 2).is_checked} ${given(test)}")
+    Out.print("${of_shipped()} ${by_match()} ${by_both()}")
+    if test {
+        Out.print("never")
+    }
+}
+//- src/shipped.hype
+//! What a program has that its tests do not.
+@when(!test) module
+
+use core.build.test
+
+pub fn sent() -> i32 {
+    9
+}

@@ -357,6 +357,16 @@ static BuildFacts asked(const Checker *c, const Node *n) {
     return atom(m, make(m, term));
 }
 
+// The name of the function of `core` that `n` calls, where it calls one.
+static const char *core_function(const Checker *c, const Node *n) {
+    if (n->kind != N_CALL) {
+        return NULL;
+    }
+    const Item *f = read_path(c, required(n, R_CALLEE)).item;
+    return f && f->node->kind == N_FN && f->module->scope->package->library == LIBRARY_CORE
+               ? f->name
+               : NULL;
+}
 static Lang target(const Checker *from, const Node *n, size_t names) {
     Checker c = *from;
     for (; names <= BINDING_DEPTH_MAX; ++names) {
@@ -364,17 +374,11 @@ static Lang target(const Checker *from, const Node *n, size_t names) {
             n = required(n, R_INNER);
         }
         if (n->kind == N_CALL) {
-            const Item *f = read_path(&c, required(n, R_CALLEE)).item;
-            if (f && f->node->kind == N_FN) {
-                const Lang which = !strcmp(f->name, "target_os")     ? LI_OS
-                                   : !strcmp(f->name, "target_arch") ? LI_ARCH
-                                                                     : LI_NONE;
-                const Item *declared = c.module->scope->lang->items[which];
-                if (declared && declared->module->scope->package == f->module->scope->package) {
-                    return which;
-                }
-            }
-            break;
+            const char *asked = core_function(&c, n);
+            return !asked                          ? LI_NONE
+                   : !strcmp(asked, "target_os")   ? LI_OS
+                   : !strcmp(asked, "target_arch") ? LI_ARCH
+                                                   : LI_NONE;
         }
         const Item *item = read_path(&c, n).item;
         if (!item || item->node->kind != N_COMPTIME_LET) {
@@ -474,6 +478,13 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
         if (equals(name, "bench")) {
             return atom(m, test_condition(m, V_BENCH));
         }
+    }
+    const char *built = core_function(c, n);
+    if (built && !strcmp(built, "builds_tests")) {
+        return atom(m, test_condition(m, V_TEST));
+    }
+    if (built && !strcmp(built, "builds_benches")) {
+        return atom(m, test_condition(m, V_BENCH));
     }
     if (n->kind == N_UNARY && tag_of(n, R_OP) == V_NOT) {
         return negated(read_expression(c, required(n, R_OPERAND), test, names));

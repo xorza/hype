@@ -33,6 +33,8 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     shapes.supplied(.TargetOs, module, "target_os", SAFE, None, &[], .Item(.Os))?
     let arch = LangTy.Item(.Arch)
     shapes.supplied(.TargetArch, module, "target_arch", SAFE, None, &[], arch)?
+    shapes.supplied(.BuildsTests, module, "builds_tests", SAFE, None, &[], .Bool)?
+    shapes.supplied(.BuildsBenches, module, "builds_benches", SAFE, None, &[], .Bool)?
     shapes.supplied(.SizeOf, module, "size_of", SAFE, Some(.Ty("T")), &[], size)?
     shapes.supplied(.AlignOf, module, "align_of", SAFE, Some(.Ty("T")), &[], size)?
 

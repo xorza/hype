@@ -11,6 +11,10 @@ export enum Intrinsic {
     TargetOs,
     /// The architecture likewise.
     TargetArch,
+    /// Whether the tests are built.
+    BuildsTests,
+    /// Whether the benches are.
+    BuildsBenches,
     SizeOf,
     AlignOf,
     /// The pointer moved `count` values forward, to a place of its value or the one past its end.

@@ -1,0 +1,57 @@
+//- package.hon
+Package(
+    name: "corpus.err_build_facts",
+)
+//- src/main.hype
+//! What a condition knows by the names of `core.build`, however they lead there.
+
+use core.build
+use core.build.{bench, test}
+
+@when(test)
+fn checked() -> i32 {
+    1
+}
+
+@when(build.bench)
+fn timed() -> i32 {
+    2
+}
+
+@when(test || bench)
+fn both() -> i32 {
+    3
+}
+
+comptime OF_TESTS = build.test
+comptime OF_ALL = OF_TESTS || (bench)
+
+@when(OF_TESTS)
+fn a() -> i32 {
+    checked() + both()
+}
+
+@when(OF_ALL)
+fn b() -> i32 {
+    both()
+}
+
+@when(OF_ALL)
+fn c() -> i32 {
+    checked()
+}
+
+@when(!bench)
+fn d() -> i32 {
+    checked()
+}
+
+fn e() -> i32 {
+    if test { checked() } else { 0 }
+}
+
+fn f() -> i32 {
+    comptime if test && bench { timed() + checked() + nope() } else { 0 }
+}
+
+fn main() { }

@@ -174,6 +174,8 @@ fn implied(
             let told = split(resolver, fact)?
             if op == .Eq { told } else { told.negated() }
         },
+        .Call(callee:, ..) if kind_built(resolver, callee) is Some(kind) =>
+            split(resolver, Some(.Built(kind)))?,
         .Is(value:, pattern:) => {
             mut matched = Matched.new(value, depth)
             let told = implied_by_pattern(resolver, &mut matched, pattern)?
@@ -430,15 +432,11 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<Asked> {
         return asked(resolver, inner, depth)
     }
     if resolver.node(node) is .Call(callee:, ..) {
-        let def = resolver.program.defs[declared_at(resolver, callee)?]
-        let (asked:, item:) = match &resolver.program.symbols[def.name] {
-            "target_os" => (asked: Asked.Os, item: LangItem.Os),
-            "target_arch" => (asked: .Arch, item: .Arch),
-            _ => return None,
+        return match core_fn(resolver, callee)? {
+            "target_os" => Some(.Os),
+            "target_arch" => Some(.Arch),
+            _ => None,
         }
-        let of = resolver.program.defs[resolver.program.lang.get(item)?]
-        let modules = &resolver.program.sources.modules
-        return (modules[def.module].package == modules[of.module].package).then(|| asked)
     }
     let (def:, value:) = binding_at(resolver, node)?
     if depth == BINDING_DEPTH_MAX {
@@ -446,6 +444,23 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option<Asked> {
     }
     let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
     return resolver.away(scope.move(), |resolver| { return asked(resolver, value, depth + 1) })
+}
+
+/// Of which kind it is asked whether those are built, by a call of what `callee` names.
+fn kind_built(resolver: &Resolver, callee: NodeId) -> Option<TestKind> {
+    return match core_fn(resolver, callee)? {
+        "builds_tests" => Some(.Test),
+        "builds_benches" => Some(.Bench),
+        _ => None,
+    }
+}
+
+/// The name of the function of `core` that `callee` names, where it names one.
+fn core_fn(resolver: &Resolver, callee: NodeId) -> Option<&Str> {
+    let def = resolver.program.defs[declared_at(resolver, callee)?]
+    let sources = &resolver.program.sources
+    let is_of_core = sources.library(.Core) == Some(sources.modules[def.module].package)
+    return is_of_core.then(|| &resolver.program.symbols[def.name])
 }
 
 /// The variant at `node` of what is asked: `Os.Linux`, or `.Linux` in a pattern.

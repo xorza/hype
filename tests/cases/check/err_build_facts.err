@@ -1,0 +1,21 @@
+src/main.hype:36:5: error: `checked` is there only where `test` holds, which is not known here
+    checked()
+    ^^^^^^^
+src/main.hype:7:4: note: declared here
+fn checked() -> i32 {
+   ^^^^^^^
+src/main.hype:41:5: error: `checked` is there only where `test` holds, which is not known here
+    checked()
+    ^^^^^^^
+src/main.hype:7:4: note: declared here
+fn checked() -> i32 {
+   ^^^^^^^
+src/main.hype:45:15: error: `checked` is there only where `test` holds, which is not known here
+    if test { checked() } else { 0 }
+              ^^^^^^^
+src/main.hype:7:4: note: declared here
+fn checked() -> i32 {
+   ^^^^^^^
+src/main.hype:49:55: error: `nope` is not declared
+    comptime if test && bench { timed() + checked() + nope() } else { 0 }
+                                                      ^^^^

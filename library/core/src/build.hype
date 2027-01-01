@@ -1,0 +1,16 @@
+//! What is being built: `build.test` and `build.bench`, known as it is compiled. At most one of the two holds.
+
+use intrinsics.{builds_benches, builds_tests}
+
+/// Whether the tests are built, as `hype test` does, in every package of the program.
+export comptime test: bool = builds_tests()
+
+/// Whether the benches are built, as `hype bench` does.
+export comptime bench: bool = builds_benches()
+
+test "what is built is known as it is" fn() {
+    comptime SHIPPED = !test
+    assert(test)
+    assert(!bench)
+    assert(!SHIPPED)
+}

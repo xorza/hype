@@ -14,7 +14,7 @@ use program.assets.asset_data
 use program.comptime_value.AssetId
 use program.intrinsic.Intrinsic
 use program.ty.{Arg, ArgsId, TyId}
-use syntax.node.NodeId
+use syntax.node.{NodeId, TestKind}
 use target.platform.Target
 use types.ownership.is_unsized
 use value.Value
@@ -70,6 +70,11 @@ local fn lower_intrinsic(
 ) -> Result<Rvalue, OutOfMemory> {
     if intrinsic is .TargetOs | .TargetArch {
         return target_of(lowerer, intrinsic, lowerer.ty(call))?
+    }
+    if intrinsic is .BuildsTests | .BuildsBenches {
+        let kind = if intrinsic == .BuildsTests { TestKind.Test } else { TestKind.Bench }
+        let program = &mut *lowerer.program
+        return .Use(.Const(program.types.values.intern(.Bool(program.builds == Some(kind)))?))
     }
     if intrinsic == .LibraryFiles {
         let files = library_files(lowerer.program)?
@@ -156,6 +161,8 @@ local fn lower_intrinsic(
         }),
         .TargetOs |
         .TargetArch |
+        .BuildsTests |
+        .BuildsBenches |
         .Read |
         .Write |
         .Forget |

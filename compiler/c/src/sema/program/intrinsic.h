@@ -8,6 +8,8 @@ typedef enum {
     NO_INTRINSIC,
     TARGET_OS,
     TARGET_ARCH,
+    BUILDS_TESTS,
+    BUILDS_BENCHES,
     SIZE_OF,
     ALIGN_OF,
     PTR_ADD,

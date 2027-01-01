@@ -9,6 +9,12 @@ pub fn target_os() -> Os
 @intrinsic
 pub fn target_arch() -> Arch
 
+@intrinsic
+pub fn builds_tests() -> bool
+
+@intrinsic
+pub fn builds_benches() -> bool
+
 /// `size` bytes of the heap at a multiple of `align`, or `None` where it has no more or
 /// `align` is no power of two of 4096 at most.
 @intrinsic
