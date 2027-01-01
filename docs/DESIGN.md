@@ -456,7 +456,7 @@ async fn crawl{Net}(heap: Heap, url: &Str, depth: u32) -> Result<(), Error> {
 
 - **A task has no stack of its own.** The compiler keeps what an `async fn` holds across an `await` in a value of a size it knows, inside its caller's, so a task costs what its locals take. So an `async fn` that reaches itself is an error, but through a boxed closure as above, which holds the state in memory of the allocator's.
 - **An `async` closure is one value: its captures and the state of its run**, of the type `async fn(A) -> R`. It runs one call at a time, so it is called by value, through `&mut` or in a `Box`, never through `&`. A call in a `Box` changes nothing a program sees, so the `Box` needs no `mut`.
-  - An `&async fn` is taken by the library alone, which gives each run room of its own, so that one closure runs several times at once. A function that a `comptime` value runs holds none, as its size is known once every function is checked.
+  - An `&async fn` runs several times at once, each run in room of its own, which `Tasks.each` gives it: what takes one hands it on to that. A function that a `comptime` value runs holds none, as its size is known once every function is checked.
 - **A trait's method and an effect's operation may be `async fn`**, and the impl says `async` too.
 - **An awaited operation of an effect under `dyn` allocates nothing**: it takes the room of the largest implementation the program puts in force. A run that would so hold itself is an error of each package that reaches it with what it depends on, whatever else is checked beside it, as packages that are checked together are no one program.
   - Refused: all of them taken for one, by which what a member of a workspace is told depends on the others.

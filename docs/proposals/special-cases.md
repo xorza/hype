@@ -12,16 +12,15 @@ Each function, type and rule that the compiler treats in its own way, read anew 
   - Cost: a type of another package that gains a trait later can then make two impls overlap, so which absence may be counted on has to be researched first.
 4. **A `Result` that is given a name and never read is a warning, and no other type's value is.** One that is given no name is an error, of whatever type. *Pick:* a marker on a type, which `Result` has and an enum of a package may have, as Rust's [`#[must_use]`](https://doc.rust-lang.org/reference/attributes/diagnostics.html#the-must_use-attribute) is. A warning for each unread name of any type is refused in `DESIGN.md` already.
 5. **`panic` and `assert` alone say the line of their caller**, and `test_assert` is to. A package's own `expect_ok` that panics names its own line. *Pick:* a marker for any function, as Rust's [`#[track_caller]`](https://doc.rust-lang.org/reference/attributes/codegen.html#the-track_caller-attribute), already in [`todo.md`](../todo.md).
-6. **`DESIGN.md` says that the library alone takes an `&async fn`.** `hype.http` takes one, and any package may, which was tried. What only `std` does is run it: whoever else takes one hands it to `Tasks.each`, which gives each run room of its own. *Pick:* the sentence says so.
 
 ## Decided by the user
 
-7. **`Box` alone is reached through with nothing written**, `b.name`, and goes where one of its `dyn`, `fn` or slice is expected, until a second such type is wanted. It is the clearest breach of the rule. For that day: a marker on a struct that says which field it is reached through, by which no code runs; it has to cover raw pointers, and who may change what is behind them.
+6. **`Box` alone is reached through with nothing written**, `b.name`, and goes where one of its `dyn`, `fn` or slice is expected, until a second such type is wanted. It is the clearest breach of the rule. For that day: a marker on a struct that says which field it is reached through, by which no code runs; it has to cover raw pointers, and who may change what is behind them.
   - Refused: a trait, as Rust's [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose calls no line shows.
-8. **`Shared`, what may change behind a `&`, is exported as `UnsafeCell`**, with `unsafe` where it is written, as Rust's [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html), so a package can write its own lock or queue.
+7. **`Shared`, what may change behind a `&`, is exported as `UnsafeCell`**, with `unsafe` where it is written, as Rust's [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html), so a package can write its own lock or queue.
   - Refused: the name `Shared`, which reads as a value of several owners, where this has one; it stays in `core` until a package needs it, as `DESIGN.md` has it until this is built.
   - Cost: `core` exports a name that few packages need.
-9. **`assert` and [`test_assert`](gpu-fn.md) look into the comparison written in them, and no other function does**, as `DESIGN.md` says why.
+8. **`assert` and [`test_assert`](gpu-fn.md) look into the comparison written in them, and no other function does**, as `DESIGN.md` says why.
   - Refused: a parameter that takes an expression apart, for any function, a small macro system for one use.
 
 ## To stay, and why
@@ -42,4 +41,4 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 ## Order
 
-By the [roadmap](../roadmap.md), all after what breaks the programs there are: items 1, 6 and 8 are small, 4 and 5 are markers, and 2 and 3 each take a proposal. `test_assert` of item 5 may come [before](gpu-fn.md#the-plan), and then says its caller's line as `assert` does, by name until the marker is there.
+By the [roadmap](../roadmap.md), all after what breaks the programs there are: items 1 and 7 are small, 4 and 5 are markers, and 2 and 3 each take a proposal. `test_assert` of item 5 may come [before](gpu-fn.md#the-plan), and then says its caller's line as `assert` does, by name until the marker is there.
