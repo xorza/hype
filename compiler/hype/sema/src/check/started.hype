@@ -1,0 +1,116 @@
+//! A function that a dispatch starts: how it is marked, and what it may take.
+
+use check.Checker
+use check.comptime_value.comptime_of
+use program.Program
+use program.def.DefId
+use program.error.gpu_error.Starting
+use program.lang.LangItem
+use program.member_key.NodeKey
+use program.reported.{Stopped, or_reported}
+use program.signature.Signature
+use program.ty.TyId
+use syntax.function.Function
+use syntax.node.NodeId
+
+/// What `@Compute(group: [x, y, z])` says.
+@derive(Copy)
+pub struct ComputeMark { pub marker: DefId, pub group: Array<u32, 3> }
+
+/// What the function `def` is marked with, where it is one that a dispatch starts.
+pub fn compute_mark(program: &mut Program, def: DefId) -> Result<Option<ComputeMark>, Stopped> {
+    let of = NodeKey(file: program.def_file(def), node: program.defs[def].node)
+    for nth in program.markers.of(of) {
+        let marker = program.markers.get(nth)
+        let at = program.def_location(marker)
+        // What is wrong with one is told of with the others.
+        let computed = comptime_of(program, marker, at, &[])?
+        if !is_compute(program, computed.ty) {
+            continue
+        }
+        let .Global(global) = computed.value else { continue }
+        let bytes = program.data.get(global).bytes
+        mut group: Array<u32, 3> = [0, 0, 0]
+        for side in 0_usize..3 {
+            for at in 0_usize..4 {
+                group[side] |= u32.from(bytes[side * 4 + at]) << u32.from(at * 8)
+            }
+        }
+        return Some(ComputeMark(marker:, group:))
+    }
+    return None
+}
+
+pub fn is_compute(program: &Program, ty: TyId) -> bool {
+    return lang_of(program, ty) == Some(.GpuCompute)
+}
+
+fn lang_of(program: &Program, ty: TyId) -> Option<LangItem> {
+    let .Adt(def:, ..) = program.types[ty] else { return None }
+    return program.lang.item_of(def)
+}
+
+/// Holds the function `def` at `node`, of `signature`, to what a dispatch starts, where it is marked as that.
+pub fn hold_started(
+    checker: &mut Checker,
+    def: DefId,
+    node: NodeId,
+    signature: Signature,
+) -> Result<(), OutOfMemory> {
+    let program = &mut *checker.names.program
+    let marked = or_reported(compute_mark(program, def))? catch _ { return }
+    let ComputeMark(marker:, group:) = (marked else { return })
+    let marked_at = program.def_location(marker)
+    if program.stage(def) != .Gpu {
+        program.report(.Gpu(.Starts(why: .NoGpuFn, at: marked_at)))?.drop()
+        return
+    }
+    if group.iter().any(|side| *side == 0) {
+        program.report(.Gpu(.Starts(why: .NoThreads, at: marked_at)))?.drop()
+    }
+    let Function(name:, params:, ret:, ..) = checker.names.function(node)
+    if ret is Some(ret) && signature.ret != checker.error {
+        let at = checker.names.at(ret)
+        checker.names.error(.Gpu(.Starts(why: .Returns, at:)))?.drop()
+    }
+    if params.is_empty() {
+        let at = checker.names.at_token(name)
+        checker.names.error(.Gpu(.Starts(why: .Root, at:)))?.drop()
+    }
+    for nth in 0..params.len() {
+        let .Param(name:, ..) = checker.names.node(checker.names.nth(params, nth)) else {
+            panic("a tree with no error holds whole parameters")
+        }
+        let program = &*checker.names.program
+        let ty = program.types.lists[signature.params][nth]
+        // What is wrong with the type is told of.
+        if ty == checker.error {
+            continue
+        }
+        let given = lang_of(program, ty)
+        let is_struct = program.types[ty] is .Adt(def:, ..) && program.defs[def].kind == .Struct
+        let why = if nth == 0 {
+            if is_struct && !(given is Some(.GpuThread | .GpuGroup)) {
+                continue
+            }
+            Starting.Root
+        } else {
+            if given is Some(.GpuThread | .GpuGroup) {
+                continue
+            }
+            Starting.Given
+        }
+        let at = checker.names.at_token(name)
+        checker.names.error(.Gpu(.Starts(why:, at:)))?.drop()
+    }
+}
+
+/// Reports each call of a function that a dispatch starts.
+pub fn tell_called(program: &mut Program) -> Result<(), OutOfMemory> {
+    for nth in 0..program.gpu_calls.len() {
+        let call = program.gpu_calls[nth]
+        if or_reported(compute_mark(program, call.callee))? is Ok(Some(_)) {
+            program.report(.Gpu(.CallsStarted(def: call.callee, at: call.at)))?.drop()
+        }
+    }
+}

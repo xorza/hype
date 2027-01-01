@@ -61,7 +61,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **A case past a limit of a whole program has no changed copies.** Each compiler takes seconds to reach one, and 13 copies of one case were most of the time of all.
   - Cost: a change to such a case is judged by none.
 - **Both compilers check the workspace. Only `hype` runs its package tests.**
-- **`cargo gate-debug` runs the system's own debuggers**, gdb and LLDB on Linux and, on Windows, `dbghelp.dll` and `dbgeng.dll`, of which its debuggers are made, over an executable the compiler in Hype writes, and CI alone runs it: a machine needs none to build the compiler.
+- **`cargo gate-tools` runs what a machine may lack**: the system's own debuggers, gdb and LLDB on Linux and, on Windows, `dbghelp.dll` and `dbgeng.dll`, of which its debuggers are made, over an executable the compiler in Hype writes, and CI alone runs it: a machine needs none to build the compiler.
 
 ## Where the time goes
 

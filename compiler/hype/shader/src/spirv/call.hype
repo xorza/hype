@@ -1,0 +1,210 @@
+//! Calls: what a function does, written out where it is called, and the instructions of a GPU.
+
+use sema.hir.{BindingId, ExprId, Hir}
+use sema.program.def.DefId
+use sema.program.gpu.gpu_ty
+use sema.program.intrinsic.Intrinsic
+use sema.program.marker.spirv_of
+use sema.program.ty.{ArgsId, TyId}
+use shader_error.ShaderError
+use spirv.body.{Body, Frame, body_of}
+use spirv.instruction.Operand
+use spirv.module.Word
+use spirv.number.{array_of, binary, convert, unary}
+use spirv.place.{Place, at_index, bare, is_named, keep, lend, read, refer, variable, write}
+use spirv.types.Storage
+
+/// [`Fma`](https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html) of `GLSL.std.450`.
+comptime FMA = 50_u32
+
+pub fn call(
+    body: &mut Body,
+    frame: &mut Frame,
+    expr: ExprId,
+    callee: DefId,
+    generics: ArgsId,
+    args: &[ExprId],
+) -> Result<Option<Word>, ShaderError> {
+    let hir = frame.hir
+    let ty = hir.tables.tys[expr]
+    let called = body.shaders.called(callee, generics)
+    if body.program.gpu_intrinsic(called) is Some(intrinsic) {
+        return call_intrinsic(body, frame, intrinsic, args, ty)?
+    }
+    if spirv_of(body.program, called) is Some(text) {
+        return call_instruction(body, frame, called, text, args, ty)?
+    }
+    let of = body_of(body.program, called)
+    mut bindings = Map<BindingId, Place>.new(body.program.heap)
+    for nth in 0..args.len() {
+        let binding = BindingId.new(nth)
+        let of = of.tables.bindings[binding]
+        mut place = lend(body, frame, args[nth])?
+        if place is .Value(word) {
+            place = keep(body, Some(word), of.ty, of.mutability, .Here)?
+        } else if of.mutability == .Mutable && !is_named(body.program, of.ty) {
+            let value = read(body, place, of.ty)?
+            place = keep(body, value, of.ty, .Mutable, .Here)?
+        }
+        bindings.insert(binding, place)?.drop()
+    }
+    if body.at is None {
+        return None
+    }
+    let heap = body.program.heap
+    mut inner = Frame(
+        def: called,
+        hir: of,
+        bindings: bindings.move(),
+        exit: .End,
+        loops: Vec.new(heap),
+        defers: Vec.new(heap),
+    )
+    if !returns_early(of) {
+        return body.expr(&mut inner, of.root)?
+    }
+    let merge = body.module.word()
+    let all = body.module.word()
+    let result = variable(body, ty)?
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    let to = body.module.ty(.TypePointer, &[Storage.Function.code(), bool_ty.number])?
+    let has_left = body.module.local_variable(to, None)?
+    let no = body.module.constant(.ConstantFalse, bool_ty, &[])?
+    body.emit(.Store, &[has_left.number, no.number])?
+    // A switch of one way, which each `return` in it may leave.
+    let zero = body.u32_of(0)?
+    body.emit(.SelectionMerge, &[merge.number, 0])?
+    body.emit(.Switch, &[zero.number, all.number])?
+    body.begin(all)?
+    inner.exit = .After(merge:, result:, ty:, has_left:)
+    let value = body.expr(&mut inner, of.root)?
+    if value is Some(value) && body.at is Some(_) {
+        write(body, result, ty, value)?
+    }
+    body.go(merge)?
+    body.begin(merge)?
+    return read(body, result, ty)?
+}
+
+fn call_intrinsic(
+    body: &mut Body,
+    frame: &mut Frame,
+    intrinsic: Intrinsic,
+    args: &[ExprId],
+    ty: TyId,
+) -> Result<Option<Word>, ShaderError> {
+    mut values = Vec<Word>.new(body.program.heap)
+    for arg in args {
+        values.push(body.need(frame, *arg)?)?
+    }
+    let from = if args.is_empty() { ty } else { frame.hir.tables.tys[args[0]] }
+    return Some(match intrinsic {
+        .WrappingAdd => binary(body, .Add, ty, values[0], values[1])?,
+        .WrappingSub => binary(body, .Sub, ty, values[0], values[1])?,
+        .WrappingMul => binary(body, .Mul, ty, values[0], values[1])?,
+        .CountOnes => unary(body, .CountOnes, from, values[0])?,
+        .LeadingZeros => unary(body, .LeadingZeros, from, values[0])?,
+        .TrailingZeros => unary(body, .TrailingZeros, from, values[0])?,
+        .Sqrt => unary(body, .Sqrt, from, values[0])?,
+        .Floor => unary(body, .Floor, from, values[0])?,
+        .Ceil => unary(body, .Ceil, from, values[0])?,
+        .Trunc => unary(body, .Trunc, from, values[0])?,
+        .MulAdd => {
+            let word = body.types.of(&mut body.module, body.program, ty)?
+            body.function(FMA, word, &[values[0], values[1], values[2]])?
+        },
+        .From => convert(body, .Exact, from, ty, values[0])?,
+        .WrappingFrom => convert(body, .Wrapping, from, ty, values[0])?,
+        .Filled => {
+            let (count:, ..) = (array_of(body.program, ty) else { unreachable() })
+            let parts = Vec.filled(body.program.heap, usize.from(count), values[0].number)?
+            body.made(ty, &parts)?
+        },
+        _ => panic("a `gpu fn` calls no other intrinsic"),
+    })
+}
+
+/// What the text of an `@instruction` says.
+fn call_instruction(
+    body: &mut Body,
+    frame: &mut Frame,
+    def: DefId,
+    text: &Str,
+    args: &[ExprId],
+    ty: TyId,
+) -> Result<Option<Word>, ShaderError> {
+    let hir = frame.hir
+    if text == "access" {
+        if args.len() != 2 {
+            fail .Instruction(def)
+        }
+        let of = body.program.pointee(ty)
+        let base_ty = bare(body.program, hir.tables.tys[args[0]])
+        let base = lend(body, frame, args[0])?
+        let index = body.need(frame, args[1])?
+        if gpu_ty(body.program, base_ty) is Some(.Group(..)) {
+            let found = at_index(body, base, index, of)?
+            let .Behind(pointer:, ..) = found else { return None }
+            return Some(pointer)
+        }
+        let base = read(body, base, base_ty)?
+        let base = body.held(base, base_ty)?
+        let first = body.u32_of(0)?
+        let to = body.types.pointer(&mut body.module, body.program, .Behind, of)?
+        let chain = [base.number, first.number, index.number]
+        return Some(body.value(.AccessChain, to, &chain)?)
+    }
+    let (op:, operands:) = (Operand.read(body.program.heap, text)? else { fail .Instruction(def) })
+    mut given = Vec<u32>.new(body.program.heap)
+    for arg in args {
+        let word = if body.program.types[hir.tables.tys[*arg]] is .Ref(..) {
+            let .Behind(pointer:, ..) = refer(body, frame, *arg)? else { fail .Instruction(def) }
+            pointer
+        } else {
+            body.need(frame, *arg)?
+        }
+        given.push(word.number)?
+    }
+    if Operand.capability(op) is Some(capability) {
+        for one in capability {
+            body.module.need(*one)?
+        }
+    }
+    mut words = Vec<u32>.new(body.program.heap)
+    for operand in &operands {
+        match *operand {
+            .Argument(nth) => {
+                if nth >= given.len() {
+                    fail .Instruction(def)
+                }
+                words.push(given[nth])?
+            },
+            .Arguments => words.push_all(&given)?,
+            .Number(number) => words.push(body.u32_of(number)?.number)?,
+            .Bare(number) => words.push(number)?,
+            .Functions => words.push(body.functions.number)?,
+        }
+    }
+    if body.is_empty(ty) {
+        body.emit(op, &words)?
+        return None
+    }
+    let word = body.types.of(&mut body.module, body.program, ty)?
+    return Some(body.value(op, word, &words)?)
+}
+
+/// Whether a function returns anywhere but at its end.
+fn returns_early(hir: &Hir) -> bool {
+    mut count = 0_usize
+    for expr in &hir.tables.exprs {
+        if *expr is .Return(_) {
+            count += 1
+        }
+    }
+    mut last = hir.root
+    while hir.tables.exprs[last] is .Block(tail: Some(tail), ..) {
+        last = tail
+    }
+    let at_end = if hir.tables.exprs[last] is .Return(_) { 1_usize } else { 0 }
+    count > at_end
+}

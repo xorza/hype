@@ -17,6 +17,7 @@ A folder is a package, one where data crosses in one direction, each after the o
 - **[`sema`](sema/AGENTS.md)** — the program being compiled: its packages, modules and trees, what each name in them stands for, each function's body with its types and as the blocks it runs in, what is wrong with them, and the interpreter of comptime.
 - **[`ir`](ir/AGENTS.md)** — a function's blocks to a form in SSA, and the steps that make it do less.
 - **[`codegen`](codegen/AGENTS.md)** — that form to machine code, and the few functions no source file holds.
+- **[`shader`](shader/AGENTS.md)** — a `gpu fn` that a dispatch starts, with all it calls, to a shader.
 - **[`testing`](testing/AGENTS.md)** — the executables of tests and benches run, and what is told of them.
 - **[`ide`](ide/AGENTS.md)** and **[`lsp`](lsp/AGENTS.md)** — an editor's questions answered in names and places, and the protocol they are asked by.
 - **[`driver`](driver/AGENTS.md)** — the command line, and the order the stages run in. It is named `hype.compiler` and its executable `hype`, the others `hype.<folder>`.

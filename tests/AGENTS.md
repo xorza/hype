@@ -6,6 +6,7 @@ The compilers in C and Hype share the cases in `cases/`, which the [harness](har
 - **`fmt/`** — source files and manifests, and what `hype fmt` makes of them, `.fmt`.
 - **`check/`** — a package checked: each body with its types, `.hir`, or its errors, `.err`; a package with warnings alone has both, the warnings in `.err`.
 - **`mir/`** — the blocks each body of a package runs in, `.mir`.
+- **`spirv/`** — each shader of a package, one instruction a line, `.spirv`, for `hype` alone, or why one is not written, `.err`. `cargo gate-tools` holds each to the validator of SPIR-V.
 - **`ir/`** — a program and its functions in the optimizing backend's intermediate form, `.ir`, for `hype` alone. It is for `aarch64-linux`, and a case that the builder makes otherwise for another target has that in a file besides, as `.x86_64-linux.ir`.
 - **`run/`** — a program that compiles, and what it gives however it runs, `.out`: what it prints, what is said of how it ended, and the status. Where the interpreter on x86-64 Linux has no such library or system call, or no number for an address, `.interpret` holds its exact diagnostic. The harness runs both compilers' executables against `.out`.
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.

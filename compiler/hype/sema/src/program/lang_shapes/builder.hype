@@ -732,6 +732,24 @@ impl ShapeBuilder {
         let params = [self.field("self", .SelfTy)?, self.field("index", .Int(U32))?]
         let pointer = self.assoc_ty("Pointer")?
         self.method_of(ON_GPU, "place", &params, pointer)?
+        // Where values of `T` are in the GPU's memory, which a shader has as a pointer.
+        let number = [self.field("number", .Int(U64))?]
+        self.structure(.GpuAddress, "gpu_address", "Address", &["T"], &number)?
+        self.structure(.GpuRead, "gpu_read", "Read", &["T"], &number)?
+        // What only a shader has a value of.
+        let private = [self.field("private", .Unit)?]
+        self.structure(.GpuGroup, "gpu_group", "Group", &["T", "N"], &private)?
+        let side = self.shapes.tys.push(.Int(U32))?
+        let sides = LangTy.ArrayOf(elem: side, len: .Count(3))
+        let thread = [
+            self.field("at", sides)?,
+            self.field("group", sides)?,
+            self.field("in_group", sides)?,
+            self.field("nth_in_group", .Int(U32))?,
+        ]
+        self.structure(.GpuThread, "gpu_thread", "Thread", &[], &thread)?
+        let group = [self.field("group", .ArrayOf(elem: side, len: .Count(3)))?]
+        self.structure(.GpuCompute, "gpu_compute", "Compute", &[], &group)?
     }
 }
 

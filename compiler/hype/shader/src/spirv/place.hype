@@ -1,0 +1,390 @@
+//! Where each value of a shader is, and what is read and written there.
+
+use sema.hir.{ExprId, Hir}
+use sema.program.Program
+use sema.program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields}
+use sema.program.comptime_value.GlobalId
+use sema.program.gpu.gpu_ty
+use sema.program.ty.TyId
+use sema.types.layouts.elem
+use shader_error.ShaderError
+use spirv.body.{Body, Frame}
+use spirv.module.Word
+use spirv.number.data
+use spirv.types.{ALIASED_POINTER, Storage, is_whole, lies}
+use syntax.node.Mutability
+
+/// Says of a read or a write that the number after it is what its place is a multiple of.
+comptime ALIGNED = 2_u32
+
+/// Where a value is.
+@derive(Copy)
+pub enum Place {
+    /// Nowhere: it is the value itself, which nothing changes.
+    Value(word: Word),
+    /// Behind a pointer.
+    Behind(pointer: Word, storage: Storage),
+    /// The type has one value alone.
+    Nothing,
+}
+
+/// From where what a pattern binds is read.
+@derive(Copy, Eq)
+pub enum When {
+    /// After it alone.
+    Here,
+    /// Where its condition held, to which more than one way may lead.
+    Later,
+}
+
+pub fn variable(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
+    if body.is_empty(ty) {
+        return .Nothing
+    }
+    let storage = Storage.Function
+    let pointer = body.types.pointer(&mut body.module, body.program, storage, ty)?
+    let word = body.module.local_variable(pointer, None)?
+    if is_pointer(body.program, ty) {
+        body.module.decorate(.Decorate, &[word.number, ALIASED_POINTER])?
+    }
+    return .Behind(pointer: word, storage:)
+}
+
+/// The type that a reference `ty` leads to, and any other itself.
+pub fn bare(program: &Program, ty: TyId) -> TyId {
+    mut ty = ty
+    while program.types[ty] is .Ref(pointee:, ..) {
+        ty = pointee
+    }
+    ty
+}
+
+/// What is in `place`, of the type `ty`.
+pub fn read(body: &mut Body, place: Place, ty: TyId) -> Result<Option<Word>, ShaderError> {
+    if body.is_empty(ty) {
+        return None
+    }
+    match place {
+        .Nothing => return None,
+        .Value(word) => return Some(word),
+        .Behind(storage:, ..) => {
+            let word = body.types.of(&mut body.module, body.program, ty)?
+            if !storage.is_laid() {
+                return Some(read_as(body, place, word, None)?)
+            }
+            let laid = body.types.laid(&mut body.module, body.program, ty)?
+            let found = read_as(body, place, laid, Some(ty))?
+            return Some(
+                if laid == word { found } else { body.value(.CopyLogical, word, &[found.number])? },
+            )
+        },
+    }
+}
+
+/// What is in `place`, as the type `word`: that of `ty`, where its bytes are said.
+pub fn read_as(
+    body: &mut Body,
+    place: Place,
+    word: Word,
+    ty: Option<TyId>,
+) -> Result<Word, ShaderError> {
+    match place {
+        .Value(word) => return word,
+        .Nothing => panic("a type with one value is not read"),
+        .Behind(pointer:, storage:) => {
+            if storage == .Behind && ty is Some(ty) {
+                let align = lies(body.program, ty).align
+                return body.value(.Load, word, &[pointer.number, ALIGNED, align])?
+            }
+            return body.value(.Load, word, &[pointer.number])?
+        },
+    }
+}
+
+pub fn write(body: &mut Body, place: Place, ty: TyId, value: Word) -> Result<(), ShaderError> {
+    let .Behind(pointer:, storage:) = place else {
+        if body.is_empty(ty) || body.at is None {
+            return
+        }
+        panic("what is changed is behind a pointer")
+    }
+    mut value = value
+    if storage.is_laid() {
+        let word = body.types.of(&mut body.module, body.program, ty)?
+        let laid = body.types.laid(&mut body.module, body.program, ty)?
+        if laid != word {
+            value = body.value(.CopyLogical, laid, &[value.number])?
+        }
+    }
+    if storage == .Behind {
+        let align = lies(body.program, ty).align
+        body.emit(.Store, &[pointer.number, value.number, ALIGNED, align])?
+    } else {
+        body.emit(.Store, &[pointer.number, value.number])?
+    }
+}
+
+/// The part of `place`, of the type `ty`, at the position `nth`, which is of the type `of`.
+pub fn part(
+    body: &mut Body,
+    place: Place,
+    ty: TyId,
+    nth: usize,
+    of: TyId,
+) -> Result<Place, ShaderError> {
+    assert(!is_enum(body.program, ty))
+    if body.is_empty(of) {
+        return .Nothing
+    }
+    let word = if place is .Behind(storage:, ..) && storage.is_laid() {
+        body.types.laid(&mut body.module, body.program, of)?
+    } else {
+        body.types.of(&mut body.module, body.program, of)?
+    }
+    return part_as(body, place, u32.from(nth), word, Some(of))?
+}
+
+pub fn part_as(
+    body: &mut Body,
+    place: Place,
+    nth: u32,
+    word: Word,
+    of: Option<TyId>,
+) -> Result<Place, ShaderError> {
+    match place {
+        .Nothing => return .Nothing,
+        .Value(whole) => return .Value(body.value(.CompositeExtract, word, &[whole.number, nth])?),
+        .Behind(pointer:, storage:) => {
+            let nth = body.u32_of(nth)?
+            let to = match of {
+                Some(of) => body.types.pointer(&mut body.module, body.program, storage, of)?,
+                None => body.module.ty(.TypePointer, &[storage.code(), word.number])?,
+            }
+            let found = body.value(.AccessChain, to, &[pointer.number, nth.number])?
+            return .Behind(pointer: found, storage:)
+        },
+    }
+}
+
+/// The field at the position `field` of the variant at `variant` of what is in `place`.
+pub fn variant_part(
+    body: &mut Body,
+    place: Place,
+    ty: TyId,
+    variant: usize,
+    field: usize,
+) -> Result<Place, ShaderError> {
+    let of = variant_field_ty(body.program, ty, variant, field)
+    if body.is_empty(of) {
+        return .Nothing
+    }
+    let word = body.types.of(&mut body.module, body.program, of)?
+    let at = first_of(body, ty, variant) + field
+    return part_as(body, place, u32.from(at), word, Some(of))?
+}
+
+/// Where the fields of the variant at `variant` start in what an enum is.
+pub fn first_of(body: &Body, ty: TyId, variant: usize) -> usize {
+    mut at = 1_usize
+    for before in 0..variant {
+        at += variant_fields(body.program, ty, before).len()
+    }
+    at
+}
+
+/// Where the value of `expr` is, which is changed there or read in part.
+pub fn place_of(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Place, ShaderError> {
+    let hir = frame.hir
+    let ty = hir.tables.tys[expr]
+    match hir.tables.exprs[expr] {
+        .Binding(binding) => {
+            let found = frame.bindings.get(&binding) else {
+                panic("a binding has its place before it is read")
+            }
+            return *found
+        },
+        .Move(value) | .Unmark(value) => return place_of(body, frame, value)?,
+        // One that is indexed lies somewhere, once in the function.
+        .Global(global) if has_array(body.program, ty) =>
+            return .Behind(pointer: global_variable(body, global, ty)?, storage: .Function),
+        .Field(base:, field:) => {
+            let of = bare(body.program, hir.tables.tys[base])
+            let base = place_of(body, frame, base)?
+            return part(body, base, of, field, ty)?
+        },
+        .Index(base:, index:) => {
+            let of = bare(body.program, hir.tables.tys[base])
+            mut base = place_of(body, frame, base)?
+            let index = body.need(frame, index)?
+            if base is .Value(word) {
+                base = variable(body, of)?
+                write(body, base, of, word)?
+            }
+            return at_index(body, base, index, ty)?
+        },
+        .Deref(value) => {
+            if body.program.types[hir.tables.tys[value]] is .Ptr(..) {
+                let pointer = body.need(frame, value)?
+                return .Behind(pointer:, storage: storage_of(body, frame, value)?)
+            }
+            return refer(body, frame, value)?
+        },
+        _ => {
+            if body.program.types[ty] is .Ref(..) {
+                return refer(body, frame, expr)?
+            }
+            return match body.expr(frame, expr)? {
+                Some(word) => .Value(word),
+                None => .Nothing,
+            }
+        },
+    }
+}
+
+/// Which memory the pointer that `expr`, a call of `GpuIndex.place`, gives is in: that of what is indexed.
+pub fn storage_of(body: &Body, frame: &Frame, expr: ExprId) -> Result<Storage, ShaderError> {
+    let hir = frame.hir
+    let .Call(args:, ..) = hir.tables.exprs[expr] else {
+        panic("a pointer in a `gpu fn` is what a call gives")
+    }
+    let of = hir.tables.tys[hir.tables.lists.get(args)[0]]
+    return if gpu_ty(body.program, bare(body.program, of)) is Some(.Group(..)) {
+        Storage.Workgroup
+    } else {
+        Storage.Behind
+    }
+}
+
+pub fn at_index(
+    body: &mut Body,
+    place: Place,
+    index: Word,
+    ty: TyId,
+) -> Result<Place, ShaderError> {
+    let .Behind(pointer:, storage:) = place else { return .Nothing }
+    let to = body.types.pointer(&mut body.module, body.program, storage, ty)?
+    let found = body.value(.AccessChain, to, &[pointer.number, index.number])?
+    return .Behind(pointer: found, storage:)
+}
+
+/// The place that `expr`, a reference, is another name for.
+pub fn refer(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Place, ShaderError> {
+    let hir = frame.hir
+    match hir.tables.exprs[expr] {
+        .Ref(borrow:, place:) => {
+            let ty = hir.tables.tys[place]
+            let found = place_of(body, frame, place)?
+            // What is made for the reference, and changed by it.
+            if found is .Value(word) && borrow is .Mutable | .TwoPhase {
+                let kept = variable(body, ty)?
+                write(body, kept, ty, word)?
+                return kept
+            }
+            return found
+        },
+        .Block(stmts:, tail: Some(tail)) => {
+            let before = frame.defers.len()
+            for stmt in hir.tables.lists.get(stmts) {
+                body.expr(frame, *stmt)?.drop()
+            }
+            let found = refer(body, frame, tail)?
+            body.run_defers(frame, before)?
+            frame.defers.truncate(before)
+            return found
+        },
+        .Unmark(value) | .Move(value) => return refer(body, frame, value)?,
+        _ => return place_of(body, frame, expr)?,
+    }
+}
+
+/// Where the value of `expr` is for one who reads it alone: where it lies, if nothing changes it there meanwhile.
+pub fn lend(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Place, ShaderError> {
+    let hir = frame.hir
+    let ty = hir.tables.tys[expr]
+    if is_named(body.program, ty) {
+        return refer(body, frame, expr)?
+    }
+    if is_place(hir, expr) {
+        let place = place_of(body, frame, expr)?
+        return match place {
+            .Behind(storage:, ..) if storage != .Root => match read(body, place, ty)? {
+                Some(word) => .Value(word),
+                None => .Nothing,
+            },
+            _ => place,
+        }
+    }
+    return match body.expr(frame, expr)? {
+        Some(word) => .Value(word),
+        None => .Nothing,
+    }
+}
+
+/// Where a binding of `ty` is that starts with `value`: a variable where it changes, where it is indexed, or where what
+/// reads it does not come after it on every way.
+pub fn keep(
+    body: &mut Body,
+    value: Option<Word>,
+    ty: TyId,
+    mutability: Mutability,
+    when: When,
+) -> Result<Place, ShaderError> {
+    let value = value else { return .Nothing }
+    if mutability == .Shared && when == .Here && !has_array(body.program, ty) {
+        return .Value(value)
+    }
+    let place = variable(body, ty)?
+    write(body, place, ty, value)?
+    return place
+}
+
+pub fn has_array(program: &Program, ty: TyId) -> bool {
+    if program.types[ty] is .ArrayTy(..) {
+        return true
+    }
+    if !is_whole(program, ty) || is_enum(program, ty) {
+        return false
+    }
+    for field in 0..field_count(program, ty) {
+        if has_array(program, field_ty(program, ty, field)) {
+            return true
+        }
+    }
+    false
+}
+
+/// The variable that holds the data of `global`, which nothing writes to.
+fn global_variable(body: &mut Body, global: GlobalId, ty: TyId) -> Result<Word, ShaderError> {
+    if body.globals.get(&global) is Some(found) {
+        return *found
+    }
+    let program = body.program
+    let value = data(body, ty, program.data.get(global).bytes, 0)?
+    let pointer = body.types.pointer(&mut body.module, program, .Function, ty)?
+    let word = body.module.local_variable(pointer, Some(value))?
+    body.globals.insert(global, word)?.drop()
+    return word
+}
+
+/// Whether `ty` is a pointer of the GPU's memory, or an array of them.
+fn is_pointer(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .ArrayTy(..) => is_pointer(program, elem(program, ty)),
+        _ => gpu_ty(program, ty) is Some(.Address(_) | .Read(_)),
+    }
+}
+
+/// Whether the value of `expr` lies somewhere, and is not made by it.
+fn is_place(hir: &Hir, expr: ExprId) -> bool {
+    match hir.tables.exprs[expr] {
+        .Binding(_) | .Deref(_) => true,
+        .Move(value) | .Unmark(value) => is_place(hir, value),
+        .Field(base:, ..) | .Index(base:, ..) => is_place(hir, base),
+        _ => false,
+    }
+}
+
+/// Whether a value of `ty` is passed on as the place that it is: a reference, and what a group of threads shares.
+pub fn is_named(program: &Program, ty: TyId) -> bool {
+    program.types[ty] is .Ref(..) || gpu_ty(program, ty) is Some(.Group(..))
+}

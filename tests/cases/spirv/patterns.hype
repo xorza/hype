@@ -1,0 +1,66 @@
+//- package.hon
+Package(
+    name: "corpus.patterns",
+    has_unsafe: true,
+)
+//- src/main.hype
+// Enums, which are their tag and then the fields of each variant, and what a pattern finds in one.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@derive(Copy)
+struct Root { to: Address<u32>, count: u32 }
+@derive(Copy)
+enum Shape { Dot, Circle(r: u32), Box(w: u32, h: u32), Tall(h: u32) }
+comptime SHAPES: Array<Shape, 4> = [.Circle(7), .Dot, .Box(w: 2, h: 5), .Tall(9)]
+comptime ONE: Option<u32> = Some(11)
+gpu fn area(shape: Shape) -> u32 {
+    match shape {
+        .Dot => 0,
+        .Circle(x) | .Tall(x) => x * 3,
+        .Box(w:, h:) if w > 100 => w - h,
+        .Box(w:, h:) => w * h,
+    }
+}
+gpu fn either(a: (x: u32, y: u32)) -> u32 {
+    match a {
+        (x: 0, y: n) | (x: n, y: 0) => n + 100,
+        (x:, y:) => x + y,
+    }
+}
+gpu fn taller(shape: &mut Shape) {
+    if shape is .Tall(h) {
+        *h += 1
+    }
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn matches(root: Root) {
+    root.to[0] = area(SHAPES[root.count])
+    root.to[1] = either((x: root.count, y: 5))
+    if ONE is Some(x) && x > 10 {
+        root.to[2] = x
+    }
+    let .Box(w:, ..) = SHAPES[2] else { return }
+    root.to[3] = w
+}
+@Compute(group: [1, 1, 1])
+gpu fn made(root: Root) {
+    mut shape = if root.count > 100 { Shape.Dot } else { Shape.Tall(root.count) }
+    taller(&mut shape)
+    root.to[0] = area(shape)
+}
+fn main() { }

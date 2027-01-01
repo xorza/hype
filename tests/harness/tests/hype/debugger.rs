@@ -2,7 +2,7 @@
 //! stops at a function and at a line, steps by line, names the stack, and shows what a caller's
 //! registers held and what a variable is. Linux has gdb and LLDB. Windows has none of its
 //! own, so there it is the libraries its debuggers read a PDB and run a program by. No gate runs these but
-//! CI's, as a machine needs no debugger to build the compiler: `cargo gate-debug`.
+//! CI's, as a machine needs no debugger to build the compiler: `cargo gate-tools`.
 
 use std::env::consts::{ARCH, OS};
 use std::fmt::Write;

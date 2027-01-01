@@ -1,0 +1,81 @@
+//- package.hon
+Package(name: "corpus.err_gpu_start", has_unsafe: true)
+//- src/main.hype
+// What a dispatch starts has a marker with the size of its group.
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+@lang(gpu_thread)
+@derive(Copy)
+struct Thread { at: Array<u32, 3>, group: Array<u32, 3>, in_group: Array<u32, 3>, nth_in_group: u32 }
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@derive(Copy)
+struct Root { to: Address<u32>, count: u32 }
+@derive(Copy)
+struct Of<T> { value: T }
+comptime SIDE = 8_u32
+
+@Compute(group: [SIDE, SIDE * 2, 1])
+gpu fn right(root: Root, thread: Thread, held: Group<u32, 64>, more: Group<Root, 2>) { }
+@Compute(group: [1, 1, 1])
+gpu fn alone(root: Of<u32>) { }
+@Compute(group: [1, 1, 1])
+gpu fn counted<N: u32, T: Copy>(root: Of<T>) { }
+impl Root {
+    @Compute(group: [1, 1, 1])
+    gpu fn of_type(self: Self, thread: Thread) { }
+}
+
+// It is one on a GPU, whose root comes first and by value.
+@Compute(group: [1, 1, 1])
+fn plain(root: Root) { }
+@Compute(group: [1, 1, 1])
+struct Marked { @Compute(group: [2, 1, 1]) x: u32 }
+@Compute(group: [1, 1, 1])
+gpu fn rootless() { }
+@Compute(group: [1, 1, 1])
+gpu fn of_number(root: u32) { }
+@Compute(group: [1, 1, 1])
+gpu fn lent(root: &Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn of_any<T: Copy>(root: T) { }
+@Compute(group: [1, 1, 1])
+gpu fn by_thread(thread: Thread, root: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn by_group(held: Group<u32, 4>) { }
+
+// After it stands what the GPU gives, and nothing takes a result.
+@Compute(group: [1, 1, 1])
+gpu fn asks(root: Root, count: u32, thread: Thread, again: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn gives(root: Root) -> u32 { root.count }
+
+// Each side of a group has a thread.
+@Compute(group: [0, 1, 1])
+gpu fn no_x(root: Root) { }
+@Compute(group: [1, 0, 1])
+gpu fn no_y(root: Root) { }
+@Compute(group: [1, 1, SIDE - 8])
+gpu fn no_z(root: Root) { }
+
+// No `gpu fn` calls one.
+gpu fn calls(root: Root) {
+    right_of(root)
+    root.of_type(not_given())
+}
+@Compute(group: [1, 1, 1])
+gpu fn right_of(root: Root) { alone(Of(value: root.count)) }
+@instruction(spirv: "OpUndef", metal: "{}")
+gpu fn not_given() -> Thread
+
+// What has a mistake of its own says that alone.
+@Compute(group: [1, 1])
+gpu fn short(root: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn unknown(root: Missing, more: Missing) -> Missing { }
+fn main() { }

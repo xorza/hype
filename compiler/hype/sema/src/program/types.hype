@@ -123,7 +123,7 @@ export struct Types {
     pub tuples: SliceInterner<TupleField>,
     pub args: SliceInterner<Arg>,
     pub items: SliceInterner<DefId>,
-    pub values: Interner<Value>,
+    export values: Interner<Value>,
     /// The effects each function uses.
     pub effects: SliceInterner<UsedEffect>,
     /// Each function's run of the parameters its result depends on, by `Signature`.

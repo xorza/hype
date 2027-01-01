@@ -1,0 +1,328 @@
+//! Numbers: constants, what is computed of them, and one type of them from another.
+
+use sema.program.Program
+use sema.program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variants_of}
+use sema.program.ty.TyId
+use sema.types.layouts.{array_len, elem, field_slot, stride, tag, variant_field_slot}
+use sema.value.ValueId
+use sema.value.bin_op.BinOp
+use sema.value.conversion.Conversion
+use sema.value.un_op.UnOp
+use shader_error.ShaderError
+use spirv.body.Body
+use spirv.module.Word
+use spirv.op.Op
+use spirv.types.int_ty
+use syntax.number_type.{FloatType, IntType, Signedness}
+
+/// The functions of `GLSL.std.450`, by [its numbers](https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html).
+comptime TRUNC = 3_u32
+comptime FLOOR = 8_u32
+comptime CEIL = 9_u32
+comptime SQRT = 31_u32
+comptime U_MIN = 38_u32
+comptime FIND_LOWEST = 73_u32
+comptime FIND_HIGHEST = 75_u32
+
+pub fn literal(body: &mut Body, ty: TyId, value: ValueId) -> Result<Option<Word>, ShaderError> {
+    let word = body.types.of(&mut body.module, body.program, ty)?
+    return Some(match body.program.types.values[value] {
+        .Bool(true) => body.module.constant(.ConstantTrue, word, &[])?,
+        .Bool(false) => body.module.constant(.ConstantFalse, word, &[])?,
+        .Int(ty:, bits:) => number(body, word, ty.bits(), bits)?,
+        .Float(ty:, bits:) => number(body, word, float_bits(ty), bits)?,
+        .Unit => return None,
+        _ => panic("a `gpu fn` has no other literal"),
+    })
+}
+
+/// The constant of `word`, a type of `bits` bits.
+pub fn number(body: &mut Body, word: Word, bits: u64, value: u64) -> Result<Word, ShaderError> {
+    let low = u32.wrapping_from(value)
+    if bits == 64 {
+        let high = u32.wrapping_from(value >> 32)
+        return body.module.constant(.Constant, word, &[low, high])?
+    }
+    return body.module.constant(.Constant, word, &[low])?
+}
+
+/// The value of `ty` that lies at `at` of `bytes`, as the processor has it.
+pub fn data(body: &mut Body, ty: TyId, bytes: &[u8], at: usize) -> Result<Word, ShaderError> {
+    let word = body.types.of(&mut body.module, body.program, ty)?
+    let program = body.program
+    let size = match program.types[ty] {
+        .Bool => {
+            let op = if bytes[at] == 0 { Op.ConstantFalse } else { Op.ConstantTrue }
+            return body.module.constant(op, word, &[])?
+        },
+        .Int(ty) => ty.bits(),
+        .Float(ty) => float_bits(ty),
+        _ => {
+            mut parts = Vec<u32>.new(program.heap)
+            if array_of(program, ty) is Some((elem:, count:)) {
+                let stride = usize.from(stride(program, elem))
+                for nth in 0..usize.from(count) {
+                    parts.push(data(body, elem, bytes, at + nth * stride)?.number)?
+                }
+            } else if is_enum(program, ty) {
+                let tag = tag(program, ty)
+                let (offset:, scalar:) = tag.place()
+                let held = bytes_of(bytes, at + usize.from(offset), scalar.size())
+                let variant = tag.variant(held)
+                parts.push(body.u32_of(u32.from(variant))?.number)?
+                for nth in 0..variants_of(program, ty).len() {
+                    for field in 0..variant_fields(program, ty, nth).len() {
+                        let of = variant_field_ty(program, ty, nth, field)
+                        let slot = variant_field_slot(program, ty, variant, field)
+                        parts.push(
+                            if nth == variant {
+                                data(body, of, bytes, at + usize.from(slot.offset))?.number
+                            } else {
+                                // What the others have is anything.
+                                body.held(None, of)?.number
+                            },
+                        )?
+                    }
+                }
+            } else {
+                for field in 0..field_count(program, ty) {
+                    let of = field_ty(program, ty, field)
+                    let offset = usize.from(field_slot(program, ty, field).offset)
+                    parts.push(data(body, of, bytes, at + offset)?.number)?
+                }
+            }
+            return body.module.constant(.ConstantComposite, word, &parts)?
+        },
+    }
+    mut value = bytes_of(bytes, at, size / 8)
+    if size < 32 && program.types[ty] is .Int(int) && int.is_signed() && value >> (size - 1) == 1 {
+        value |= !0_u64 << size
+    }
+    return number(body, word, size, value)?
+}
+
+pub fn unary(body: &mut Body, op: UnOp, ty: TyId, value: Word) -> Result<Word, ShaderError> {
+    let word = body.types.of(&mut body.module, body.program, ty)?
+    let kind = body.program.types[ty]
+    match op {
+        .Neg => {
+            let op = if kind is .Float(_) { Op.FNegate } else { Op.SNegate }
+            return body.value(op, word, &[value.number])?
+        },
+        .Not => {
+            let op = if kind is .Bool { Op.LogicalNot } else { Op.Not }
+            return body.value(op, word, &[value.number])?
+        },
+        .Sqrt => return body.function(SQRT, word, &[value])?,
+        .Floor => return body.function(FLOOR, word, &[value])?,
+        .Ceil => return body.function(CEIL, word, &[value])?,
+        .Trunc => return body.function(TRUNC, word, &[value])?,
+        .CountOnes | .LeadingZeros | .TrailingZeros => { },
+    }
+    let .Int(int) = kind else { panic("only an integer's bits are counted") }
+    let bits = u32.from(int.bits())
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    // The instructions take 32 bits.
+    let low = low_bits(body, int, value)?
+    if bits == 64 {
+        let by = body.u32_of(32)?
+        let high = body.value(.ShiftRightLogical, word, &[value.number, by.number])?
+        let high = low_bits(body, int, high)?
+        let of_high = count(body, op, high, 32)?
+        let of_low = count(body, op, low, 32)?
+        if op == .CountOnes {
+            return body.value(.IAdd, u32_ty, &[of_high.number, of_low.number])?
+        }
+        let (first:, second:) = if op == .LeadingZeros {
+            (first: of_high, second: of_low)
+        } else {
+            (first: of_low, second: of_high)
+        }
+        // The second counts on where the first is 0 throughout.
+        let bool_ty = body.types.bool_ty(&mut body.module)?
+        let sum = body.value(.IAdd, u32_ty, &[second.number, by.number])?
+        let is_through = body.value(.IEqual, bool_ty, &[first.number, by.number])?
+        return body.value(.Select, u32_ty, &[is_through.number, sum.number, first.number])?
+    }
+    return count(body, op, low, bits)?
+}
+
+/// The low 32 bits of `value`, and 0 for those that its type does not have.
+pub fn low_bits(body: &mut Body, ty: IntType, value: Word) -> Result<Word, ShaderError> {
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    if ty.bits() == 32 {
+        return if ty.is_signed() { body.value(.Bitcast, u32_ty, &[value.number])? } else { value }
+    }
+    mut value = value
+    if ty.is_signed() {
+        let unsigned = int_ty(&mut body.module, ty.unsigned())?
+        value = body.value(.Bitcast, unsigned, &[value.number])?
+    }
+    return body.value(.UConvert, u32_ty, &[value.number])?
+}
+
+/// Counts in `value`, a `u32`, whose low `bits` are those of the number.
+pub fn count(body: &mut Body, op: UnOp, value: Word, bits: u32) -> Result<Word, ShaderError> {
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    match op {
+        .CountOnes => return body.value(.BitCount, u32_ty, &[value.number])?,
+        // Where no bit is set both give `!0`.
+        .LeadingZeros => {
+            let highest = body.function(FIND_HIGHEST, u32_ty, &[value])?
+            let last = body.u32_of(bits - 1)?
+            return body.value(.ISub, u32_ty, &[last.number, highest.number])?
+        },
+        _ => {
+            let lowest = body.function(FIND_LOWEST, u32_ty, &[value])?
+            let all = body.u32_of(bits)?
+            return body.function(U_MIN, u32_ty, &[lowest, all])?
+        },
+    }
+}
+
+pub fn binary(body: &mut Body, op: BinOp, ty: TyId, a: Word, b: Word) -> Result<Word, ShaderError> {
+    let kind = match body.program.types[ty] {
+        .Bool => Kind.Bool,
+        .Float(_) => .Float,
+        .Int(int) => if int.is_signed() { Kind.Signed } else { Kind.Unsigned },
+        _ => panic("only numbers and a `bool` have an operator of the language's own"),
+    }
+    let word = if op.is_comparison() {
+        body.types.bool_ty(&mut body.module)?
+    } else {
+        body.types.of(&mut body.module, body.program, ty)?
+    }
+    return body.value(op_of(op, kind), word, &[a.number, b.number])?
+}
+
+pub fn convert(
+    body: &mut Body,
+    conversion: Conversion,
+    from: TyId,
+    to: TyId,
+    value: Word,
+) -> Result<Word, ShaderError> {
+    assert(conversion != .Fits)
+    if from == to {
+        return value
+    }
+    let word = body.types.of(&mut body.module, body.program, to)?
+    match body.program.types[from] {
+        .Float(_) => {
+            let op = match body.program.types[to] {
+                .Float(_) => Op.FConvert,
+                .Int(int) if int.is_signed() => .ConvertFToS,
+                _ => .ConvertFToU,
+            }
+            return body.value(op, word, &[value.number])?
+        },
+        .Int(given) => match body.program.types[to] {
+            .Float(_) => {
+                let op = if given.is_signed() { Op.ConvertSToF } else { Op.ConvertUToF }
+                return body.value(op, word, &[value.number])?
+            },
+            .Int(wanted) => {
+                // It is widened by the sign of what is given, to one of no other sign.
+                mut value = value
+                mut has = given
+                if given.bits() != wanted.bits() {
+                    has = if given.is_signed() { signed(wanted) } else { wanted.unsigned() }
+                    let between = int_ty(&mut body.module, has)?
+                    let op = if given.is_signed() { Op.SConvert } else { Op.UConvert }
+                    value = body.value(op, between, &[value.number])?
+                }
+                if has.is_signed() != wanted.is_signed() {
+                    value = body.value(.Bitcast, word, &[value.number])?
+                }
+                return value
+            },
+            _ => { },
+        },
+        _ => { },
+    }
+    panic("a `gpu fn` turns numbers into numbers alone")
+}
+
+/// The number that the `size` bytes of `bytes` from `at` on are, the low ones first.
+fn bytes_of(bytes: &[u8], at: usize, size: u64) -> u64 {
+    mut value = 0_u64
+    for nth in 0..usize.from(size) {
+        value |= u64.from(bytes[at + nth]) << u64.from(nth * 8)
+    }
+    value
+}
+
+@derive(Copy, Eq)
+enum Kind { Bool, Float, Signed, Unsigned }
+
+fn op_of(op: BinOp, kind: Kind) -> Op {
+    match op {
+        .Add | .AddWrapping => if kind == .Float { Op.FAdd } else { Op.IAdd },
+        .Sub | .SubWrapping => if kind == .Float { Op.FSub } else { Op.ISub },
+        .Mul | .MulWrapping => if kind == .Float { Op.FMul } else { Op.IMul },
+        .Div => match kind {
+            .Float => .FDiv,
+            .Signed => .SDiv,
+            _ => .UDiv,
+        },
+        .Rem => if kind == .Signed { Op.SRem } else { Op.UMod },
+        .Shl => .ShiftLeftLogical,
+        .Shr => if kind == .Signed { Op.ShiftRightArithmetic } else { Op.ShiftRightLogical },
+        .BitAnd => if kind == .Bool { Op.LogicalAnd } else { Op.BitwiseAnd },
+        .BitOr => if kind == .Bool { Op.LogicalOr } else { Op.BitwiseOr },
+        .BitXor => if kind == .Bool { Op.LogicalNotEqual } else { Op.BitwiseXor },
+        .Eq => match kind {
+            .Bool => .LogicalEqual,
+            .Float => .FOrdEqual,
+            _ => .IEqual,
+        },
+        .Ne => match kind {
+            .Bool => .LogicalNotEqual,
+            .Float => .FUnordNotEqual,
+            _ => .INotEqual,
+        },
+        .Lt => match kind {
+            .Float => .FOrdLessThan,
+            .Signed => .SLessThan,
+            _ => .ULessThan,
+        },
+        .Le => match kind {
+            .Float => .FOrdLessThanEqual,
+            .Signed => .SLessThanEqual,
+            _ => .ULessThanEqual,
+        },
+        .Gt => match kind {
+            .Float => .FOrdGreaterThan,
+            .Signed => .SGreaterThan,
+            _ => .UGreaterThan,
+        },
+        .Ge => match kind {
+            .Float => .FOrdGreaterThanEqual,
+            .Signed => .SGreaterThanEqual,
+            _ => .UGreaterThanEqual,
+        },
+    }
+}
+
+fn signed(ty: IntType) -> IntType {
+    match ty {
+        .Bits(width:, ..) => .Bits(signedness: Signedness.Signed, width:),
+        .Usize | .Isize => .Isize,
+    }
+}
+
+fn float_bits(ty: FloatType) -> u64 {
+    match ty {
+        .F16 => 16,
+        .F32 => 32,
+        .F64 => 64,
+    }
+}
+
+/// What an array is of, and how many it has.
+pub fn array_of(program: &Program, ty: TyId) -> Option<(elem: TyId, count: u64)> {
+    if !(program.types[ty] is .ArrayTy(..)) {
+        return None
+    }
+    return Some((elem: elem(program, ty), count: array_len(program, ty)?))
+}

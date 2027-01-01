@@ -1,0 +1,52 @@
+//! Why a shader is not written.
+
+use sema.program.Program
+use sema.program.def.DefId
+use sema.program.names.{def_path, ty_name}
+use sema.program.ty.TyId
+use source.diagnostic.Diagnostic
+use source.location.Location
+
+@derive(Copy, Eq)
+export enum ShaderError {
+    OutOfMemory,
+    /// The text of the `@instruction` of `def` is none that the writer knows.
+    Instruction(def: DefId),
+    /// A value of `ty`, at `at`, where a shader has none.
+    Place(ty: TyId, at: Location),
+    /// A value of `ty` in the memory that the program and the shader that `started` starts both reach.
+    InMemory(ty: TyId, started: DefId),
+}
+
+impl From<OutOfMemory> for ShaderError {
+    fn from(_error: OutOfMemory) -> ShaderError {
+        ShaderError.OutOfMemory
+    }
+}
+
+impl ShaderError {
+    export fn diagnostic(self: Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
+        let heap = program.heap
+        return match self {
+            .OutOfMemory => fail OutOfMemory(),
+            .Instruction(def) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(def)),
+                String.from(heap, "the SPIR-V of `${def_path(program, def)}` is no instruction")?,
+            ),
+            .Place(ty:, at:) => Diagnostic.error(
+                heap,
+                .Span(at),
+                String.from(heap, "no shader keeps a `${ty_name(program, ty)}` here")?,
+            ),
+            .InMemory(ty:, started:) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` finds a `${ty_name(program, ty)}` in the memory of the GPU, which holds numbers, addresses, and arrays and structs of them",
+                )?,
+            ),
+        }
+    }
+}

@@ -45,7 +45,7 @@ pub fn char_of(bits: u64) -> Option<char> {
 
 impl Scalar {
     /// How many bytes it is stored in.
-    pub fn size(self: Self) -> u64 {
+    export fn size(self: Self) -> u64 {
         match self {
             .Bool => BOOL.size,
             .Char => CHAR.size,

@@ -1,0 +1,26 @@
+//! A shader as text, by which a test holds it.
+
+use spirv.module.HEAD_LEN
+use spirv.op.Op
+
+/// Appends the module `words`, a line for each instruction: its number in the specification, its name, and the words after it.
+/// The first line is that of the words before them, which are none.
+export fn dump(words: &[u32], out: &mut String) -> Result<(), OutOfMemory> {
+    out.append("0 Head")?
+    push_words(&words[1..HEAD_LEN], out)?
+    mut next = HEAD_LEN
+    while next < words.len() {
+        // Its number stands below how many words it has.
+        let (code:, len:) = (code: words[next] & 0xffff, len: usize.from(words[next] >> 16))
+        out.append("${code} ${Op.name_of(code)}")?
+        push_words(&words[next + 1..next + len], out)?
+        next += len
+    }
+}
+
+fn push_words(words: &[u32], out: &mut String) -> Result<(), OutOfMemory> {
+    for word in words {
+        out.append(" ${*word}")?
+    }
+    out.append('\n')?
+}

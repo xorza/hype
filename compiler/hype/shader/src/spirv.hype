@@ -1,0 +1,16 @@
+//! A shader for Vulkan, in [SPIR-V](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html).
+
+use sema.drive.shaders.{Shaders, Started}
+use sema.program.Program
+use shader_error.ShaderError
+use spirv.entry.write_body
+
+/// Appends the words of the shader that `started`, one of `shaders`, starts.
+export fn write_spirv(
+    program: &Program,
+    shaders: &Shaders,
+    started: Started,
+    out: &mut Vec<u32>,
+) -> Result<(), ShaderError> {
+    write_body(program, shaders, started, out)?
+}

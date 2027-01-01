@@ -1,0 +1,109 @@
+//! What a program starts on a GPU, and each `gpu fn` that runs there, checked for its arguments.
+
+use check.definition.check_body
+use check.started.{ComputeMark, compute_mark}
+use drive.instantiate.{check_own, declare_own, signature_with}
+use hir.Hir
+use program.Program
+use program.def.DefId
+use program.instance.{Instance, InstanceId}
+use program.reported.Stopped
+use program.ty.ArgsId
+use program.types.NO_ARGS
+use types.called.instance_of
+
+/// A function that a dispatch starts.
+@derive(Copy)
+export struct Started {
+    export def: DefId,
+    /// How many threads one group of it has along x, y and z.
+    export group: Array<u32, 3>,
+}
+
+export struct Shaders {
+    export started: Vec<Started>,
+    /// What each call that one of `started` leads to runs, by what is written: the impl's function for a trait's, and for one
+    /// with parameters the function whose body is checked for its arguments.
+    called: Map<Instance, DefId>,
+    own: Map<InstanceId, DefId>,
+}
+
+impl Shaders {
+    /// Those of the packages that are built, each with all that it leads to. The program is checked, and has no error.
+    export fn find(program: &mut Program) -> Result<Shaders, Stopped> {
+        mut shaders = Shaders(
+            started: Vec.new(program.heap),
+            called: Map.new(program.heap),
+            own: Map.new(program.heap),
+        )
+        mut open = Vec<DefId>.new(program.heap)
+        for nth in 0..program.defs.len() {
+            let def = DefId.new(nth)
+            // One with parameters is a shader for each argument that the program gives it.
+            if program.gpu_bodies.get(&def) is None || !program.defs.generics[def].is_empty() {
+                continue
+            }
+            if compute_mark(program, def)? is Some(ComputeMark(group:, ..)) {
+                shaders.started.push(Started(def:, group:))?
+                open.push(def)?
+            }
+        }
+        mut seen = Set<DefId>.new(program.heap)
+        while open.pop() is Some(def) {
+            if !seen.insert(def)? {
+                continue
+            }
+            let calls = calls_of((program.gpu_bodies.get(&def) else { continue }), program.heap)?
+            for call in &calls {
+                if shaders.called.get(call) is Some(_) {
+                    continue
+                }
+                let .Instance(found) = instance_of(program, call.def, call.args)? else {
+                    panic("a `gpu fn` has no `dyn`")
+                }
+                let runs = shaders.make(program, found)?
+                shaders.called.insert(*call, runs)?.drop()
+                open.push(runs)?
+            }
+        }
+        return shaders
+    }
+
+    /// The function that the call of `callee` with `generics` runs.
+    export fn called(self: &Self, callee: DefId, generics: ArgsId) -> DefId {
+        let found = self.called.get(&Instance(def: callee, args: generics))
+        let def = found else { panic("each call was looked up") }
+        *def
+    }
+
+    fn make(self: &mut Self, program: &mut Program, of: Instance) -> Result<DefId, Stopped> {
+        // One of a package that is known to be right is not checked before something asks.
+        if program.defs.bodies[of.def] == .Pending {
+            check_body(program, of.def)?
+        }
+        let has_body = program.gpu_bodies.get(&of.def) is Some(_) ||
+            program.defs.bodies[of.def] == .Done(Ok(.OfEachInstance))
+        if of.args == NO_ARGS || !has_body || program.stage(of.def) != .Gpu {
+            return of.def
+        }
+        let instance = program.instances.name(of)?
+        if self.own.get(&instance) is Some(own) {
+            return *own
+        }
+        let signature = signature_with(program, of.def, of.args)?
+        let own = declare_own(program, instance, signature)?
+        check_own(program, instance, own)?
+        self.own.insert(instance, own)?.drop()
+        return own
+    }
+}
+
+fn calls_of(hir: &Hir, heap: Heap) -> Result<Vec<Instance>, OutOfMemory> {
+    mut calls = Vec<Instance>.new(heap)
+    for expr in &hir.tables.exprs {
+        if *expr is .Call(callee:, generics:, ..) {
+            calls.push(Instance(def: callee, args: generics))?
+        }
+    }
+    return calls
+}

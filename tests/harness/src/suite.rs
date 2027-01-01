@@ -13,6 +13,7 @@ pub enum Suite {
     Check,
     Mir,
     Ir,
+    Spirv,
     Run,
     Target,
     Build,
@@ -20,13 +21,14 @@ pub enum Suite {
 }
 
 impl Suite {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Syntax,
         Self::Hon,
         Self::Fmt,
         Self::Check,
         Self::Mir,
         Self::Ir,
+        Self::Spirv,
         Self::Run,
         Self::Target,
         Self::Build,
@@ -41,6 +43,7 @@ impl Suite {
             Self::Check => "check",
             Self::Mir => "mir",
             Self::Ir => "ir",
+            Self::Spirv => "spirv",
             Self::Run => "run",
             Self::Target => "target",
             Self::Build => "build",
@@ -72,10 +75,11 @@ impl Suite {
                     extension: "ir",
                     besides: &["x86_64-linux.ir", "x86_64-windows.ir"],
                 },
+                Self::Spirv => alone("spirv"),
                 Self::Run | Self::Target | Self::Build | Self::Interpret => alone("out"),
             },
             expected_of_errors: match self {
-                Self::Syntax | Self::Hon | Self::Check => Some(alone("err")),
+                Self::Syntax | Self::Hon | Self::Check | Self::Spirv => Some(alone("err")),
                 _ => None,
             },
         }

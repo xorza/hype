@@ -1,0 +1,331 @@
+//! What each type is in SPIR-V: as a value, and where its bytes are said.
+
+use core.cmp.max
+use sema.program.Program
+use sema.program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variants_of}
+use sema.program.def.DefId
+use sema.program.gpu.{GpuTy, gpu_ty}
+use sema.program.ty.TyId
+use sema.types.layouts.{array_len, elem}
+use shader_error.ShaderError
+use spirv.module.{Module, Word}
+use syntax.number_type.{FloatType, IntType}
+
+/// Where what a pointer leads to is, by the [numbers](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#Storage_Class)
+/// of its specification.
+@derive(Copy, Eq, Hash)
+pub enum Storage { Input, Workgroup, Function, Root, Behind }
+
+impl Storage {
+    pub fn code(self: Self) -> u32 {
+        match self {
+            .Input => 1,
+            .Workgroup => 4,
+            .Function => 7,
+            .Root => 9,
+            .Behind => 5349,
+        }
+    }
+
+    /// Whether the type of what is there says where each byte is.
+    pub fn is_laid(self: Self) -> bool {
+        self is .Root | .Behind
+    }
+}
+
+pub comptime BLOCK = 2_u32
+comptime ARRAY_STRIDE = 6_u32
+comptime NON_WRITABLE = 24_u32
+pub comptime OFFSET = 35_u32
+/// Says of a variable that what it points to may be reached by another.
+pub comptime ALIASED_POINTER = 5356_u32
+
+/// How many bytes a value takes in the GPU's memory, and at a multiple of how many it stands: as `GpuData` of the library has it.
+@derive(Copy, Eq)
+pub struct Laid { pub size: u32, pub align: u32 }
+
+pub struct Types {
+    values: Map<TyId, Word>,
+    laid: Map<TyId, Word>,
+    addresses: Map<GpuTy, Word>,
+    /// Those that are named, and lead to what is still to be declared.
+    waiting: Vec<GpuTy>,
+    /// How many types are being declared, each a part of the one before.
+    depth: u32,
+    /// The function that the shader starts with.
+    started: DefId,
+}
+
+impl Types {
+    pub fn new(heap: Heap, started: DefId) -> Types {
+        Types(
+            values: Map.new(heap),
+            laid: Map.new(heap),
+            addresses: Map.new(heap),
+            waiting: Vec.new(heap),
+            depth: 0,
+            started:,
+        )
+    }
+
+    pub fn bool_ty(self: &Self, module: &mut Module) -> Result<Word, OutOfMemory> {
+        return module.ty(.TypeBool, &[])?
+    }
+
+    pub fn u32_ty(self: &Self, module: &mut Module) -> Result<Word, OutOfMemory> {
+        return module.ty(.TypeInt, &[32, 0])?
+    }
+
+    /// What a value of `ty` is, wherever it is not in the GPU's memory.
+    pub fn of(
+        self: &mut Self,
+        module: &mut Module,
+        program: &Program,
+        ty: TyId,
+    ) -> Result<Word, ShaderError> {
+        if self.values.get(&ty) is Some(found) {
+            return *found
+        }
+        self.depth += 1
+        let word = match program.types[ty] {
+            .Bool => module.ty(.TypeBool, &[])?,
+            .Int(int) => int_ty(module, int)?,
+            .Float(float) => float_ty(module, float)?,
+            .ArrayTy(..) => {
+                let of = self.of(module, program, elem(program, ty))?
+                let count = self.count(module, array_len(program, ty) else { unreachable() })?
+                module.ty(.TypeArray, &[of.number, count.number])?
+            },
+            _ => match gpu_ty(program, ty) {
+                Some(.Address(_) | .Read(_)) => self.address(module, program, ty)?,
+                _ => {
+                    let members = self.members(module, program, ty)?
+                    module.ty(.TypeStruct, &members)?
+                },
+            },
+        }
+        self.values.insert(ty, word)?.drop()
+        self.end(module, program)?
+        return word
+    }
+
+    /// What `ty`, a struct, a tuple or an enum, holds: an enum its number and then what each of its variants has.
+    fn members(
+        self: &mut Self,
+        module: &mut Module,
+        program: &Program,
+        ty: TyId,
+    ) -> Result<Vec<u32>, ShaderError> {
+        mut members = Vec<u32>.new(program.heap)
+        if is_enum(program, ty) {
+            members.push(self.u32_ty(module)?.number)?
+            for variant in 0..variants_of(program, ty).len() {
+                for field in 0..variant_fields(program, ty, variant).len() {
+                    let of = variant_field_ty(program, ty, variant, field)
+                    members.push(self.of(module, program, of)?.number)?
+                }
+            }
+        } else if !(program.types[ty] is .Unit | .NeverTy) {
+            for field in 0..field_count(program, ty) {
+                members.push(self.of(module, program, field_ty(program, ty, field))?.number)?
+            }
+        }
+        return members
+    }
+
+    /// What `ty` is where its bytes are said: each field at the next multiple of its largest number's size.
+    pub fn laid(
+        self: &mut Self,
+        module: &mut Module,
+        program: &Program,
+        ty: TyId,
+    ) -> Result<Word, ShaderError> {
+        // What has no bytes that a program could write.
+        if is_enum(program, ty) || program.types[ty] is .Bool | .Unit | .NeverTy {
+            fail .InMemory(ty:, started: self.started)
+        }
+        if !is_whole(program, ty) {
+            return self.of(module, program, ty)?
+        }
+        if self.laid.get(&ty) is Some(found) {
+            return *found
+        }
+        self.depth += 1
+        let word = if program.types[ty] is .ArrayTy(..) {
+            let of = elem(program, ty)
+            let count = self.count(module, array_len(program, ty) else { unreachable() })?
+            let laid = self.laid(module, program, of)?
+            let array = module.declare(.TypeArray, None, &[laid.number, count.number])?
+            module.decorate(.Decorate, &[array.number, ARRAY_STRIDE, lies(program, of).size])?
+            array
+        } else {
+            mut members = Vec<u32>.new(program.heap)
+            for field in 0..field_count(program, ty) {
+                members.push(self.laid(module, program, field_ty(program, ty, field))?.number)?
+            }
+            let made = module.declare(.TypeStruct, None, &members)?
+            mut at = 0_u32
+            for field in 0..members.len() {
+                let Laid(size:, align:) = lies(program, field_ty(program, ty, field))
+                at = next_multiple(at, align)
+                let place = [made.number, u32.from(field), OFFSET, at]
+                module.decorate(.MemberDecorate, &place)?
+                at += size
+            }
+            made
+        }
+        self.laid.insert(ty, word)?.drop()
+        self.end(module, program)?
+        return word
+    }
+
+    /// Ends the declaration of a type: after the outermost one, what its addresses lead to is declared, which may hold it.
+    fn end(self: &mut Self, module: &mut Module, program: &Program) -> Result<(), ShaderError> {
+        self.depth -= 1
+        while self.depth == 0 && self.waiting.pop() is Some(kind) {
+            self.lead(module, program, kind)?
+        }
+    }
+
+    /// The pointer that `ty`, an `Address` or a `Read`, is, which is declared as the outermost type ends.
+    fn address(
+        self: &mut Self,
+        module: &mut Module,
+        program: &Program,
+        ty: TyId,
+    ) -> Result<Word, ShaderError> {
+        let kind = gpu_ty(program, ty) else { panic("only a pointer of the GPU is one") }
+        if self.addresses.get(&kind) is Some(found) {
+            return *found
+        }
+        let pointer = module.word()
+        self.addresses.insert(kind, pointer)?.drop()
+        module.forward(pointer, Storage.Behind.code())?
+        self.waiting.push(kind)?
+        return pointer
+    }
+
+    /// Declares the pointer that `kind` is: to a struct of values one after another.
+    fn lead(
+        self: &mut Self,
+        module: &mut Module,
+        program: &Program,
+        kind: GpuTy,
+    ) -> Result<(), ShaderError> {
+        let (of:, is_read:) = match kind {
+            .Address(of) => (of:, is_read: false),
+            .Read(of) => (of:, is_read: true),
+            _ => panic("only a pointer of the GPU is one"),
+        }
+        self.depth += 1
+        let laid = self.laid(module, program, of)?
+        self.depth -= 1
+        let all = module.declare(.TypeRuntimeArray, None, &[laid.number])?
+        module.decorate(.Decorate, &[all.number, ARRAY_STRIDE, lies(program, of).size])?
+        let block = module.declare(.TypeStruct, None, &[all.number])?
+        module.decorate(.Decorate, &[block.number, BLOCK])?
+        module.decorate(.MemberDecorate, &[block.number, 0, OFFSET, 0])?
+        if is_read {
+            module.decorate(.MemberDecorate, &[block.number, 0, NON_WRITABLE])?
+        }
+        let pointer = self.addresses.get(&kind) else { unreachable() }
+        module.declare_as(.TypePointer, None, *pointer, &[Storage.Behind.code(), block.number])?
+    }
+
+    fn count(self: &Self, module: &mut Module, count: u64) -> Result<Word, OutOfMemory> {
+        let u32_ty = self.u32_ty(module)?
+        return module.constant(.Constant, u32_ty, &[u32.from(count)])?
+    }
+
+    /// A pointer to a `ty` in `storage`.
+    pub fn pointer(
+        self: &mut Self,
+        module: &mut Module,
+        program: &Program,
+        storage: Storage,
+        ty: TyId,
+    ) -> Result<Word, ShaderError> {
+        let to = if storage.is_laid() {
+            self.laid(module, program, ty)?
+        } else {
+            self.of(module, program, ty)?
+        }
+        return module.ty(.TypePointer, &[storage.code(), to.number])?
+    }
+}
+
+/// Whether `ty` is made of others, so that where its bytes are is for its type to say.
+pub fn is_whole(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Adt(..) => !(gpu_ty(program, ty) is Some(.Address(_) | .Read(_))),
+        .ArrayTy(..) | .Tuple(_) => true,
+        _ => false,
+    }
+}
+
+/// How a value of `ty` lies in the GPU's memory.
+pub fn lies(program: &Program, ty: TyId) -> Laid {
+    match program.types[ty] {
+        .Int(int) => number(u32.from(int.bits() / 8)),
+        .Float(float) => number(match float {
+            .F16 => 2,
+            .F32 => 4,
+            .F64 => 8,
+        }),
+        .ArrayTy(..) => {
+            let Laid(size:, align:) = lies(program, elem(program, ty))
+            let count = array_len(program, ty) else { unreachable() }
+            Laid(size: size * u32.from(count), align:)
+        },
+        _ => {
+            if !is_whole(program, ty) {
+                return number(8)
+            }
+            mut laid = Laid(size: 0, align: 1)
+            for field in 0..field_count(program, ty) {
+                let Laid(size:, align:) = lies(program, field_ty(program, ty, field))
+                laid = Laid(
+                    size: next_multiple(laid.size, align) + size,
+                    align: max(laid.align, align),
+                )
+            }
+            laid
+        },
+    }
+}
+
+fn next_multiple(of: u32, step: u32) -> u32 {
+    (of + step - 1) / step * step
+}
+
+fn number(size: u32) -> Laid {
+    Laid(size:, align: size)
+}
+
+comptime FLOAT_16 = 9_u32
+comptime INT_64 = 11_u32
+comptime INT_16 = 22_u32
+comptime INT_8 = 39_u32
+
+pub fn int_ty(module: &mut Module, ty: IntType) -> Result<Word, OutOfMemory> {
+    let bits = ty.bits()
+    match bits {
+        8 => module.need(INT_8)?,
+        16 => module.need(INT_16)?,
+        64 => module.need(INT_64)?,
+        _ => { },
+    }
+    return module.ty(.TypeInt, &[u32.from(bits), if ty.is_signed() { 1 } else { 0 }])?
+}
+
+pub fn float_ty(module: &mut Module, ty: FloatType) -> Result<Word, OutOfMemory> {
+    let bits = match ty {
+        .F16 => 16_u32,
+        .F32 => 32,
+        .F64 => 64,
+    }
+    if ty == .F16 {
+        module.need(FLOAT_16)?
+    }
+    return module.ty(.TypeFloat, &[bits])?
+}

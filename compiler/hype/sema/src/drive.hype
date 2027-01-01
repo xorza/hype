@@ -2,6 +2,7 @@
 
 use check.Checker
 use check.definition.{check_definitions, definition}
+use check.started.tell_called
 use core.mem.replace
 use drive.entry.entries
 use drive.frame.{lay_out_frames, leave_out_frames}
@@ -192,6 +193,7 @@ fn check_part(
             checking.step = .Bodies(next)
             return false
         }
+        tell_called(program)?
         tell_recursion(program)?
         checking.step = .Defaults(0)
     }

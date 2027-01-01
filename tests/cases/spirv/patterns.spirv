@@ -1,0 +1,367 @@
+main.matches
+0 Head 67072 0 157 0
+17 Capability 1
+17 Capability 5347
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 13
+16 ExecutionMode 4 17 1 1 1
+72 MemberDecorate 8 0 35 0
+72 MemberDecorate 8 1 35 8
+71 Decorate 9 6 4
+71 Decorate 10 2
+72 MemberDecorate 10 0 35 0
+71 Decorate 11 2
+72 MemberDecorate 11 0 35 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+39 TypeForwardPointer 6 5349
+21 TypeInt 7 32 0
+30 TypeStruct 8 6 7
+29 TypeRuntimeArray 9 7
+30 TypeStruct 10 9
+32 TypePointer 6 5349 10
+30 TypeStruct 11 8
+32 TypePointer 12 9 11
+59 Variable 12 13 9
+43 Constant 7 14 0
+32 TypePointer 15 9 8
+32 TypePointer 17 9 6
+32 TypePointer 20 5349 7
+30 TypeStruct 22 7 7 7 7 7
+43 Constant 7 23 4
+28 TypeArray 24 22 23
+43 Constant 7 25 1
+43 Constant 7 26 7
+1 Undef 7 27
+44 ConstantComposite 22 28 25 26 27 27 27
+44 ConstantComposite 22 29 14 27 27 27 27
+43 Constant 7 30 2
+43 Constant 7 31 5
+44 ConstantComposite 22 32 30 27 30 31 27
+43 Constant 7 33 3
+43 Constant 7 34 9
+44 ConstantComposite 22 35 33 27 27 27 34
+44 ConstantComposite 24 36 28 29 32 35
+32 TypePointer 37 7 24
+32 TypePointer 39 9 7
+32 TypePointer 42 7 22
+20 TypeBool 45
+42 ConstantFalse 45 51
+32 TypePointer 62 7 7
+43 Constant 7 80 100
+30 TypeStruct 102 7 7
+41 ConstantTrue 45 104
+43 Constant 7 130 11
+44 ConstantComposite 102 131 14 130
+43 Constant 7 137 10
+54 Function 2 4 0 3
+248 Label 5
+59 Variable 37 38 7 36
+59 Variable 62 63 7
+59 Variable 62 74 7
+59 Variable 62 76 7
+59 Variable 62 117 7
+59 Variable 62 135 7
+65 AccessChain 15 16 13 14
+65 AccessChain 17 18 16 14
+61 Load 6 19 18
+65 AccessChain 20 21 19 14 14
+65 AccessChain 39 40 16 25
+61 Load 7 41 40
+65 AccessChain 42 43 38 41
+61 Load 22 44 43
+81 CompositeExtract 7 46 44 0
+170 IEqual 45 47 46 14
+247 SelectionMerge 48 0
+250 BranchConditional 47 49 50
+248 Label 49
+249 Branch 48
+248 Label 50
+81 CompositeExtract 7 52 44 0
+170 IEqual 45 53 52 25
+166 LogicalOr 45 54 51 53
+81 CompositeExtract 7 55 44 0
+170 IEqual 45 56 55 33
+166 LogicalOr 45 57 54 56
+247 SelectionMerge 58 0
+250 BranchConditional 57 59 60
+248 Label 59
+81 CompositeExtract 7 61 44 4
+62 Store 63 61
+81 CompositeExtract 7 64 44 0
+170 IEqual 45 65 64 25
+247 SelectionMerge 66 0
+250 BranchConditional 65 67 66
+248 Label 67
+81 CompositeExtract 7 68 44 1
+62 Store 63 68
+249 Branch 66
+248 Label 66
+61 Load 7 69 63
+132 IMul 7 70 69 33
+249 Branch 58
+248 Label 60
+81 CompositeExtract 7 71 44 0
+170 IEqual 45 72 71 30
+81 CompositeExtract 7 73 44 2
+62 Store 74 73
+81 CompositeExtract 7 75 44 3
+62 Store 76 75
+247 SelectionMerge 77 0
+250 BranchConditional 72 78 77
+248 Label 78
+61 Load 7 79 74
+172 UGreaterThan 45 81 79 80
+249 Branch 77
+248 Label 77
+245 Phi 45 82 51 60 81 78
+247 SelectionMerge 83 0
+250 BranchConditional 82 84 85
+248 Label 84
+61 Load 7 86 74
+61 Load 7 87 76
+130 ISub 7 88 86 87
+249 Branch 83
+248 Label 85
+81 CompositeExtract 7 89 44 0
+170 IEqual 45 90 89 30
+81 CompositeExtract 7 91 44 2
+81 CompositeExtract 7 92 44 3
+132 IMul 7 93 91 92
+249 Branch 83
+248 Label 83
+245 Phi 7 94 88 84 93 85
+249 Branch 58
+248 Label 58
+245 Phi 7 95 70 66 94 83
+249 Branch 48
+248 Label 48
+245 Phi 7 96 14 49 95 58
+62 Store 21 96 2 4
+65 AccessChain 17 97 16 14
+61 Load 6 98 97
+65 AccessChain 20 99 98 14 25
+65 AccessChain 39 100 16 25
+61 Load 7 101 100
+80 CompositeConstruct 102 103 101 31
+81 CompositeExtract 7 105 103 0
+170 IEqual 45 106 105 14
+167 LogicalAnd 45 107 104 106
+166 LogicalOr 45 108 51 107
+81 CompositeExtract 7 109 103 1
+170 IEqual 45 110 109 14
+167 LogicalAnd 45 111 104 110
+166 LogicalOr 45 112 108 111
+247 SelectionMerge 113 0
+250 BranchConditional 112 114 115
+248 Label 114
+81 CompositeExtract 7 116 103 0
+62 Store 117 116
+81 CompositeExtract 7 118 103 0
+170 IEqual 45 119 118 14
+167 LogicalAnd 45 120 104 119
+247 SelectionMerge 121 0
+250 BranchConditional 120 122 121
+248 Label 122
+81 CompositeExtract 7 123 103 1
+62 Store 117 123
+249 Branch 121
+248 Label 121
+61 Load 7 124 117
+128 IAdd 7 125 124 80
+249 Branch 113
+248 Label 115
+81 CompositeExtract 7 126 103 0
+81 CompositeExtract 7 127 103 1
+128 IAdd 7 128 126 127
+249 Branch 113
+248 Label 113
+245 Phi 7 129 125 121 128 115
+62 Store 99 129 2 4
+81 CompositeExtract 7 132 131 0
+170 IEqual 45 133 132 14
+81 CompositeExtract 7 134 131 1
+62 Store 135 134
+61 Load 7 136 135
+172 UGreaterThan 45 138 136 137
+167 LogicalAnd 45 139 133 138
+247 SelectionMerge 140 0
+250 BranchConditional 139 141 140
+248 Label 141
+65 AccessChain 17 142 16 14
+61 Load 6 143 142
+65 AccessChain 20 144 143 14 30
+61 Load 7 145 135
+62 Store 144 145 2 4
+249 Branch 140
+248 Label 140
+65 AccessChain 42 146 38 30
+61 Load 22 147 146
+81 CompositeExtract 7 148 147 0
+170 IEqual 45 149 148 30
+247 SelectionMerge 150 0
+250 BranchConditional 149 151 152
+248 Label 152
+253 Return
+248 Label 151
+81 CompositeExtract 7 153 147 2
+249 Branch 150
+248 Label 150
+65 AccessChain 17 154 16 14
+61 Load 6 155 154
+65 AccessChain 20 156 155 14 33
+62 Store 156 153 2 4
+253 Return
+56 FunctionEnd
+main.made
+0 Head 67072 0 103 0
+17 Capability 1
+17 Capability 5347
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 13
+16 ExecutionMode 4 17 1 1 1
+72 MemberDecorate 8 0 35 0
+72 MemberDecorate 8 1 35 8
+71 Decorate 9 6 4
+71 Decorate 10 2
+72 MemberDecorate 10 0 35 0
+71 Decorate 11 2
+72 MemberDecorate 11 0 35 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+39 TypeForwardPointer 6 5349
+21 TypeInt 7 32 0
+30 TypeStruct 8 6 7
+29 TypeRuntimeArray 9 7
+30 TypeStruct 10 9
+32 TypePointer 6 5349 10
+30 TypeStruct 11 8
+32 TypePointer 12 9 11
+59 Variable 12 13 9
+43 Constant 7 14 0
+32 TypePointer 15 9 8
+43 Constant 7 17 1
+32 TypePointer 18 9 7
+43 Constant 7 21 100
+20 TypeBool 22
+1 Undef 7 27
+30 TypeStruct 28 7 7 7 7 7
+43 Constant 7 30 3
+32 TypePointer 35 7 28
+32 TypePointer 37 7 7
+43 Constant 7 41 4
+32 TypePointer 47 9 6
+32 TypePointer 50 5349 7
+42 ConstantFalse 22 58
+43 Constant 7 78 2
+54 Function 2 4 0 3
+248 Label 5
+59 Variable 35 36 7
+59 Variable 37 69 7
+59 Variable 37 81 7
+59 Variable 37 83 7
+65 AccessChain 15 16 13 14
+65 AccessChain 18 19 16 17
+61 Load 7 20 19
+172 UGreaterThan 22 23 20 21
+247 SelectionMerge 24 0
+250 BranchConditional 23 25 26
+248 Label 25
+80 CompositeConstruct 28 29 14 27 27 27 27
+249 Branch 24
+248 Label 26
+65 AccessChain 18 31 16 17
+61 Load 7 32 31
+80 CompositeConstruct 28 33 30 27 27 27 32
+249 Branch 24
+248 Label 24
+245 Phi 28 34 29 25 33 26
+62 Store 36 34
+65 AccessChain 37 38 36 14
+61 Load 7 39 38
+170 IEqual 22 40 39 30
+65 AccessChain 37 42 36 41
+247 SelectionMerge 43 0
+250 BranchConditional 40 44 43
+248 Label 44
+61 Load 7 45 42
+128 IAdd 7 46 45 17
+62 Store 42 46
+249 Branch 43
+248 Label 43
+65 AccessChain 47 48 16 14
+61 Load 6 49 48
+65 AccessChain 50 51 49 14 14
+61 Load 28 52 36
+81 CompositeExtract 7 53 52 0
+170 IEqual 22 54 53 14
+247 SelectionMerge 55 0
+250 BranchConditional 54 56 57
+248 Label 56
+249 Branch 55
+248 Label 57
+81 CompositeExtract 7 59 52 0
+170 IEqual 22 60 59 17
+166 LogicalOr 22 61 58 60
+81 CompositeExtract 7 62 52 0
+170 IEqual 22 63 62 30
+166 LogicalOr 22 64 61 63
+247 SelectionMerge 65 0
+250 BranchConditional 64 66 67
+248 Label 66
+81 CompositeExtract 7 68 52 4
+62 Store 69 68
+81 CompositeExtract 7 70 52 0
+170 IEqual 22 71 70 17
+247 SelectionMerge 72 0
+250 BranchConditional 71 73 72
+248 Label 73
+81 CompositeExtract 7 74 52 1
+62 Store 69 74
+249 Branch 72
+248 Label 72
+61 Load 7 75 69
+132 IMul 7 76 75 30
+249 Branch 65
+248 Label 67
+81 CompositeExtract 7 77 52 0
+170 IEqual 22 79 77 78
+81 CompositeExtract 7 80 52 2
+62 Store 81 80
+81 CompositeExtract 7 82 52 3
+62 Store 83 82
+247 SelectionMerge 84 0
+250 BranchConditional 79 85 84
+248 Label 85
+61 Load 7 86 81
+172 UGreaterThan 22 87 86 21
+249 Branch 84
+248 Label 84
+245 Phi 22 88 58 67 87 85
+247 SelectionMerge 89 0
+250 BranchConditional 88 90 91
+248 Label 90
+61 Load 7 92 81
+61 Load 7 93 83
+130 ISub 7 94 92 93
+249 Branch 89
+248 Label 91
+81 CompositeExtract 7 95 52 0
+170 IEqual 22 96 95 78
+81 CompositeExtract 7 97 52 2
+81 CompositeExtract 7 98 52 3
+132 IMul 7 99 97 98
+249 Branch 89
+248 Label 89
+245 Phi 7 100 94 90 99 91
+249 Branch 65
+248 Label 65
+245 Phi 7 101 76 72 100 89
+249 Branch 55
+248 Label 55
+245 Phi 7 102 14 56 101 65
+62 Store 51 102 2 4
+253 Return
+56 FunctionEnd

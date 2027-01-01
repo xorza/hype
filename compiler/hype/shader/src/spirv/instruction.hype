@@ -1,0 +1,107 @@
+//! What the text of an `@instruction` says: the name of an instruction, and what it takes.
+
+use core.number.Parse
+use spirv.op.Op
+
+/// The functions of `GLSL.std.450` that a text names, by [its numbers](https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html).
+comptime FUNCTIONS: Array<(name: &Str, number: u32), 38> = [
+    (name: "Round", number: 1),
+    (name: "FAbs", number: 4),
+    (name: "SAbs", number: 5),
+    (name: "FSign", number: 6),
+    (name: "SSign", number: 7),
+    (name: "Fract", number: 10),
+    (name: "Sin", number: 13),
+    (name: "Cos", number: 14),
+    (name: "Tan", number: 15),
+    (name: "Asin", number: 16),
+    (name: "Acos", number: 17),
+    (name: "Atan", number: 18),
+    (name: "Sinh", number: 19),
+    (name: "Cosh", number: 20),
+    (name: "Tanh", number: 21),
+    (name: "Asinh", number: 22),
+    (name: "Acosh", number: 23),
+    (name: "Atanh", number: 24),
+    (name: "Atan2", number: 25),
+    (name: "Pow", number: 26),
+    (name: "Exp", number: 27),
+    (name: "Log", number: 28),
+    (name: "Exp2", number: 29),
+    (name: "Log2", number: 30),
+    (name: "Sqrt", number: 31),
+    (name: "InverseSqrt", number: 32),
+    (name: "FMin", number: 37),
+    (name: "UMin", number: 38),
+    (name: "SMin", number: 39),
+    (name: "FMax", number: 40),
+    (name: "UMax", number: 41),
+    (name: "SMax", number: 42),
+    (name: "FClamp", number: 43),
+    (name: "UClamp", number: 44),
+    (name: "SClamp", number: 45),
+    (name: "FMix", number: 46),
+    (name: "Step", number: 48),
+    (name: "SmoothStep", number: 49),
+]
+
+@derive(Copy, Eq)
+pub enum Operand {
+    /// `{1}`: what the function is given second.
+    Argument(nth: usize),
+    /// All it is given, where the text names none of it.
+    Arguments,
+    /// `2`: a constant, as the scope of a barrier.
+    Number(number: u32),
+    /// `#0`: the word itself.
+    Bare(number: u32),
+    /// The set that the functions are of.
+    Functions,
+}
+
+impl Operand {
+    /// The instruction that `text` names and what it takes, or none where it is no such text.
+    pub fn read(
+        heap: Heap,
+        text: &Str,
+    ) -> Result<Option<(op: Op, operands: Vec<Operand>)>, OutOfMemory> {
+        mut op: Option<Op> = None
+        mut operands = Vec<Operand>.new(heap)
+        mut has_argument = false
+        for word in text.split(" ") {
+            let found = op else {
+                op = Some((Op.from_name(word) else { return None }))
+                if op == Some(.ExtInst) {
+                    operands.push(.Functions)?
+                }
+                continue
+            }
+            if found == .ExtInst && operands.len() == 1 {
+                let function = FUNCTIONS.iter().find(|it| it.name == word) else { return None }
+                operands.push(.Bare(function.number))?
+            } else if word.strip_prefix("{") is Some(rest) {
+                let nth = rest.strip_suffix("}") else { return None }
+                operands.push(.Argument((usize.parse(nth) catch _ { return None })))?
+                has_argument = true
+            } else if word.strip_prefix("#") is Some(number) {
+                operands.push(.Bare((u32.parse(number) catch _ { return None })))?
+            } else {
+                operands.push(.Number((u32.parse(word) catch _ { return None })))?
+            }
+        }
+        let op = op else { return None }
+        if !has_argument {
+            operands.push(.Arguments)?
+        }
+        return Some((op:, operands: operands.move()))
+    }
+
+    /// What a GPU has to have for `op`, beside what each has.
+    pub fn capability(op: Op) -> Option<&[u32]> {
+        return match op {
+            .GroupNonUniformElect => Some(&[61]),
+            .GroupNonUniformIAdd | .GroupNonUniformFAdd => Some(&[61, 63]),
+            _ => None,
+        }
+    }
+}

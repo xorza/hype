@@ -105,6 +105,11 @@ typedef enum {
     LI_GPU_MUL_ASSIGN,
     LI_GPU_DIV_ASSIGN,
     LI_GPU_INDEX,
+    LI_GPU_ADDRESS,
+    LI_GPU_READ,
+    LI_GPU_GROUP,
+    LI_GPU_THREAD,
+    LI_GPU_COMPUTE,
     LI_COUNT
 } Lang;
 

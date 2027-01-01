@@ -8,10 +8,11 @@ What no single file shows: the forms a program goes through, who owns what, and 
 text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower→ Mir ─┬→ interpreter (comptime)
                                                                          ├→ borrow check
                                                                          └→ SSA form ─optimize→ machine code ─link→ executable
+                                                        Hir of a `gpu fn` ─→ SPIR-V
 ```
 
 - **`Tokens` and `Ast`** are what was written, a file at a time, from its text alone.
-- **`Hir`** is one body as a typed tree: every name resolved, every method and overloaded operator a call of a known function, every `comptime for` unrolled. It lives from the check of the body to its lowering.
+- **`Hir`** is one body as a typed tree: every name resolved, every method and overloaded operator a call of a known function, every `comptime for` unrolled. It lives from the check of the body to its lowering, and that of a `gpu fn` stays, as [`shader`](shader/AGENTS.md) writes a shader from it.
 - **`Mir`** is one body as a graph of blocks over places and operands, where moves, drops, `defer` and `?` are explicit. It is the one definition of what a program does.
 - **The form of [`ir`](ir/AGENTS.md)** is one instance in SSA, made of its `Mir` for the backend alone.
 - **`Object`** is machine code and data with the places an address goes, and the linker makes the executable's bytes of it.

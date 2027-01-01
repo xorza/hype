@@ -58,7 +58,7 @@ gpu fn words(n: usize, t: &Str) -> f64
 src/main.hype:47:23: error: no `gpu fn` has `usize`: it counts by `u32`
 gpu fn far_place() -> *usize
                       ^^^^^^
-src/main.hype:49:25: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+src/main.hype:49:25: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
 gpu fn lent(x: &f32) -> &f32
                         ^^^^
 src/main.hype:51:18: error: `Absent` is not declared

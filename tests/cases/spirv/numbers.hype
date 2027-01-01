@@ -1,0 +1,67 @@
+//- package.hon
+Package(
+    name: "corpus.numbers",
+    has_unsafe: true,
+)
+//- src/main.hype
+// Each width of a number, its conversions, and what an `@instruction` names.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@derive(Copy)
+struct Widths { a: u8, b: u16, c: u64, d: f16, e: i8 }
+@derive(Copy)
+struct Root { to: Address<u32>, floats: Address<f32>, widths: Widths, count: u32 }
+@instruction(spirv: "OpExtInst Sqrt", metal: "sqrt")
+gpu fn root_of(x: f32) -> f32
+@instruction(spirv: "OpAtomicIAdd {0} 1 0 {1}", metal: "atomic")
+gpu fn atomic_add(value: &u32, by: u32) -> u32
+
+@Compute(group: [1, 1, 1])
+gpu fn unsigned(root: Root) {
+    let n = root.count
+    root.to[0] = (n + 1) * 2 - n / 3 + n % 5
+    root.to[1] = (n << 3 | n >> 1) ^ n & 7
+    root.to[2] = !n
+    root.to[3] = n.leading_zeros() + n.trailing_zeros() + n.count_ones()
+    root.to[4] = atomic_add(&root.to[5], n)
+}
+@Compute(group: [1, 1, 1])
+gpu fn signed(root: Root) {
+    let n = i32.wrapping_from(root.count)
+    root.to[0] = u32.wrapping_from(-n / 2 + n % 4 - (n >> 1))
+    if n < 0 && n >= -5 || n == 7 {
+        root.to[1] = 1
+    }
+}
+@Compute(group: [1, 1, 1])
+gpu fn widths(root: Root) {
+    let Widths(a:, b:, c:, d:, e:) = root.widths
+    root.to[0] = u32.from(a) + u32.from(b) + u32.wrapping_from(c >> 32)
+    root.to[1] = (0xff00_u16).trailing_zeros() + b.leading_zeros() + (1_u64 << 40).leading_zeros()
+    root.to[2] = u32.wrapping_from(i64.from(e) * 1_000_000_000_000 >> 32)
+    root.floats[0] = f32.from(d) * 4.0
+}
+@Compute(group: [1, 1, 1])
+gpu fn floats(root: Root) {
+    let x = root.floats[0]
+    root.floats[1] = -x / 2.0 + root_of(x * x) - 3.0
+    if x > 1.0 && x != 2.0 || !(x <= 0.5) {
+        root.floats[2] = f32.from(root.count)
+    }
+    root.to[0] = u32.from(5.5_f32 * 10.0)
+}
+fn main() { }

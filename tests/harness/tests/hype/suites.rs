@@ -624,6 +624,26 @@ fn ir() {
     });
 }
 
+/// Each shader, which the compiler in Hype alone writes, or why it is not written.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn spirv() {
+    Suite::Spirv.corpus().check(Mode::from_env(), |case, text| {
+        let Program { above, name } = Program::of_case("spirv", case, text);
+        let run = hype(&above, &["check", "--dump", "spirv", &name]);
+        vec![match run.end {
+            End::Status(0) => Outcome {
+                extension: "spirv",
+                text: run.stdout,
+            },
+            _ => Outcome {
+                extension: "err",
+                text: run.stderr,
+            },
+        }]
+    });
+}
+
 /// No workspace has them, as `library/tls/tests/inside.py` puts each together. Their tests need what the gate does not
 /// ask for, so nothing else says here that one no longer builds.
 #[test]

@@ -170,7 +170,25 @@ static void tell_reference(Checker *c, Span at) {
              (Problem){.span = at,
                        .text = "a reference in a `gpu fn` is another name for one place: a "
                                "parameter, a `let` or what a pattern binds, and no `mut`, no "
-                               "result and no value of an `if` or a `match`"});
+                               "result, no value of an `if` or a `match` and nothing that "
+                               "the sides of `|` bind"});
+}
+
+// Tells of each reference that `pattern` binds where `chosen`, or that a side of an `|` in it does:
+// each side binds the same.
+static void hold_pattern(Checker *c, const Expr *pattern, bool chosen) {
+    if (pattern->kind == BOUND) {
+        const Binding *b = pattern->value.binding;
+        if (chosen && reference(resolve_type(c->arena, b->type))) {
+            tell_reference(c, b->at->span);
+        }
+    } else if (pattern->kind == ALTERNATIVE) {
+        hold_pattern(c, pattern->first, true);
+    } else {
+        for (const Expr *part = pattern->first; part; part = part->next) {
+            hold_pattern(c, part, chosen);
+        }
+    }
 }
 
 // Goes through `e`, whose place is what is asked for where `behind`. Gives whether something in it
@@ -186,9 +204,11 @@ static bool walk(Checker *c, const Expr *e, bool behind) {
     const Expr *part = e->first;
     // What a pattern binds is of what it matches.
     if (e->kind == IS || e->kind == UNPACK) {
+        hold_pattern(c, part, false);
         part = part->next;
     } else if (e->kind == ARM) {
         while (part->next) {
+            hold_pattern(c, part, false);
             part = part->next;
         }
     }
@@ -279,11 +299,18 @@ static bool leads_to(Function *from, const Function *to, size_t asked) {
     return false;
 }
 
-void tell_gpu_recursion(Checked *checked) {
+void tell_gpu_calls(Checked *checked) {
     size_t asked = 0;
     for (const Function *f = checked->functions; f; f = f->next) {
         const GpuCall *first = NULL;
         for (const GpuCall *call = f->gpu_calls; call; call = call->next) {
+            if (call->callee->is_started) {
+                Syntax *s = f->module->syntax;
+                diagnose(s, (Problem){.span = span_of(call->at),
+                                      .text = COMBINE(s->arena, "a dispatch starts `",
+                                                      call->callee->name,
+                                                      "`, and no `gpu fn` calls one")});
+            }
             if ((!first || call->at->first < first->at->first) &&
                 leads_to(call->callee, f, ++asked)) {
                 first = call;

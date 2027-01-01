@@ -74,4 +74,21 @@ gpu fn through_index(from: Address) -> f32 {
     let c = same(&from[0])
     *c
 }
+// And the sides of an `|` bind each its own place, where a copy is one value.
+enum Sized { Tall(by: f32), Wide(by: f32, deep: Option<f32>), Flat }
+gpu fn either(a: &Sized) -> f32 {
+    if a is .Tall(by) | .Wide(by:, ..) {
+        return *by
+    }
+    match a {
+        .Tall(more) | .Wide(deep: Some(more), ..) => *more,
+        _ => 0.0,
+    }
+}
+gpu fn nested(a: &Sized, b: &Sized) -> f32 {
+    let .Tall(by) | .Wide(deep: Some(by), ..) = a else { return 0.0 }
+    let .Tall(own) | .Wide(by: own, ..) = *b else { return 0.0 }
+    let .Wide(deep: Some(one), ..) = a else { return 0.0 }
+    *by + own + *one
+}
 fn main() { }

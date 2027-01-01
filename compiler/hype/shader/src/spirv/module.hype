@@ -1,0 +1,282 @@
+//! A SPIR-V module as it is written: its sections, which the specification puts in
+//! [one order](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#_logical_layout_of_a_module), and the
+//! numbers of what is in them.
+
+use collections.interner.SliceInterner
+use spirv.op.Op
+
+/// What is of the function alone, as [`Storage`](spirv.types.Storage) has it.
+comptime FUNCTION = 7_u32
+
+/// How many words a module has before its instructions.
+pub comptime HEAD_LEN = 5_usize
+
+comptime MAGIC = 0x0723_0203_u32
+/// 1.6, which each Vulkan 1.3 takes.
+comptime VERSION = 0x0001_0600_u32
+
+/// What an instruction names a type, a value or a label by.
+@derive(Copy, Eq, Hash)
+pub struct Word { pub number: u32 }
+
+pub struct Module {
+    capabilities: Vec<u32>,
+    imports: Vec<u32>,
+    /// The memory model, what starts and how it runs.
+    heads: Vec<u32>,
+    decorations: Vec<u32>,
+    /// Types, constants and what is not of a function, each after what it is made of.
+    declared: Vec<u32>,
+    /// The one function: what it starts with, its variables and all else.
+    opening: Vec<u32>,
+    locals: Vec<u32>,
+    body: Vec<u32>,
+    /// Each type and constant that is declared once: its instruction with no number of its own.
+    once: SliceInterner<u32>,
+    once_words: Vec<Word>,
+    key: Vec<u32>,
+    last: u32,
+}
+
+impl Module {
+    pub fn new(heap: Heap) -> Module {
+        Module(
+            capabilities: Vec.new(heap),
+            imports: Vec.new(heap),
+            heads: Vec.new(heap),
+            decorations: Vec.new(heap),
+            declared: Vec.new(heap),
+            opening: Vec.new(heap),
+            locals: Vec.new(heap),
+            body: Vec.new(heap),
+            once: SliceInterner.new(heap),
+            once_words: Vec.new(heap),
+            key: Vec.new(heap),
+            last: 0,
+        )
+    }
+
+    /// A number that nothing has yet.
+    pub fn word(self: &mut Self) -> Word {
+        self.last += 1
+        Word(number: self.last)
+    }
+
+    /// Says that the shader needs `capability`, once however often it is said.
+    pub fn need(self: &mut Self, capability: u32) -> Result<(), OutOfMemory> {
+        let code = first_word(.Capability, 1)
+        for nth in 0..self.capabilities.len() / 2 {
+            if self.capabilities[nth * 2 + 1] == capability {
+                return
+            }
+        }
+        self.capabilities.push_all(&[code, capability])?
+    }
+
+    /// The set of instructions called `name`.
+    pub fn import(self: &mut Self, name: &Str) -> Result<Word, OutOfMemory> {
+        let word = self.word()
+        self.imports.push(first_word(.ExtInstImport, 1 + text_len(name)))?
+        self.imports.push(word.number)?
+        push_text(&mut self.imports, name)?
+        return word
+    }
+
+    pub fn head(self: &mut Self, op: Op, operands: &[u32]) -> Result<(), OutOfMemory> {
+        push(&mut self.heads, op, operands)?
+    }
+
+    /// Says that `function` starts a shader of `stage`, under the name `main`, and which variables it reads.
+    pub fn start(
+        self: &mut Self,
+        stage: u32,
+        function: Word,
+        reads: &[Word],
+    ) -> Result<(), OutOfMemory> {
+        self.heads.push(first_word(.EntryPoint, 2 + text_len("main") + reads.len()))?
+        self.heads.push_all(&[stage, function.number])?
+        push_text(&mut self.heads, "main")?
+        for read in reads {
+            self.heads.push(read.number)?
+        }
+    }
+
+    pub fn decorate(self: &mut Self, op: Op, operands: &[u32]) -> Result<(), OutOfMemory> {
+        push(&mut self.decorations, op, operands)?
+    }
+
+    /// The type of `op` made of `operands`, declared where it is first asked for.
+    pub fn ty(self: &mut Self, op: Op, operands: &[u32]) -> Result<Word, OutOfMemory> {
+        return self.declare_once(op, None, operands)?
+    }
+
+    /// The constant of type `ty`, as `ty` is.
+    pub fn constant(
+        self: &mut Self,
+        op: Op,
+        ty: Word,
+        operands: &[u32],
+    ) -> Result<Word, OutOfMemory> {
+        return self.declare_once(op, Some(ty), operands)?
+    }
+
+    fn declare_once(
+        self: &mut Self,
+        op: Op,
+        ty: Option<Word>,
+        operands: &[u32],
+    ) -> Result<Word, OutOfMemory> {
+        self.key.clear()
+        self.key.push(u32.from(op.code()))?
+        self.key.push(match ty {
+            Some(ty) => ty.number,
+            None => 0,
+        })?
+        self.key.push_all(operands)?
+        let nth = self.once.intern(&self.key)?.index()
+        if nth == self.once_words.len() {
+            let word = self.declare(op, ty, operands)?
+            self.once_words.push(word)?
+        }
+        return self.once_words[nth]
+    }
+
+    /// Declares a type, a constant or a variable that is none of those before it, whatever it is made of: a struct
+    /// whose places are said, or a variable.
+    pub fn declare(
+        self: &mut Self,
+        op: Op,
+        ty: Option<Word>,
+        operands: &[u32],
+    ) -> Result<Word, OutOfMemory> {
+        let word = self.word()
+        self.declare_as(op, ty, word, operands)?
+        return word
+    }
+
+    /// The same under the number `word`, which was named before.
+    pub fn declare_as(
+        self: &mut Self,
+        op: Op,
+        ty: Option<Word>,
+        word: Word,
+        operands: &[u32],
+    ) -> Result<(), OutOfMemory> {
+        push_made(&mut self.declared, op, ty, word, operands)?
+    }
+
+    /// Says that `pointer`, to what is in `storage`, is declared later.
+    pub fn forward(self: &mut Self, pointer: Word, storage: u32) -> Result<(), OutOfMemory> {
+        push(&mut self.declared, .TypeForwardPointer, &[pointer.number, storage])?
+    }
+
+    /// Begins the function `function`, of `ty`, which gives `ret`, by its first block.
+    pub fn begin(
+        self: &mut Self,
+        function: Word,
+        ret: Word,
+        ty: Word,
+    ) -> Result<Word, OutOfMemory> {
+        let first = self.word()
+        push_made(&mut self.opening, .Function, Some(ret), function, &[0, ty.number])?
+        push(&mut self.opening, .Label, &[first.number])?
+        return first
+    }
+
+    /// A variable of the function, where `pointer` points, which starts with the constant `value`.
+    pub fn local_variable(
+        self: &mut Self,
+        pointer: Word,
+        value: Option<Word>,
+    ) -> Result<Word, OutOfMemory> {
+        let word = self.word()
+        if value is Some(value) {
+            let operands = [FUNCTION, value.number]
+            push_made(&mut self.locals, .Variable, Some(pointer), word, &operands)?
+        } else {
+            push_made(&mut self.locals, .Variable, Some(pointer), word, &[FUNCTION])?
+        }
+        return word
+    }
+
+    /// Adds an instruction that gives nothing to the function being written.
+    pub fn emit(self: &mut Self, op: Op, operands: &[u32]) -> Result<(), OutOfMemory> {
+        push(&mut self.body, op, operands)?
+    }
+
+    /// Adds one that gives a value of `ty`.
+    pub fn value(self: &mut Self, op: Op, ty: Word, operands: &[u32]) -> Result<Word, OutOfMemory> {
+        let word = self.word()
+        push_made(&mut self.body, op, Some(ty), word, operands)?
+        return word
+    }
+
+    /// Starts the block that `label` names.
+    pub fn label(self: &mut Self, label: Word) -> Result<(), OutOfMemory> {
+        push(&mut self.body, .Label, &[label.number])?
+    }
+
+    /// Writes the whole module after what is in `out`.
+    pub fn finish(self: &Self, out: &mut Vec<u32>) -> Result<(), OutOfMemory> {
+        let head: Array<u32, HEAD_LEN> = [MAGIC, VERSION, 0, self.last + 1, 0]
+        out.push_all(&head)?
+        out.push_all(&self.capabilities)?
+        out.push_all(&self.imports)?
+        out.push_all(&self.heads)?
+        out.push_all(&self.decorations)?
+        out.push_all(&self.declared)?
+        out.push_all(&self.opening)?
+        out.push_all(&self.locals)?
+        out.push_all(&self.body)?
+    }
+}
+
+/// The first word of an instruction with `operand_count` words after it.
+fn first_word(op: Op, operand_count: usize) -> u32 {
+    let word_count = operand_count + 1
+    if word_count > 0xffff {
+        panic("an instruction of SPIR-V has 65535 words at most, not ${word_count}")
+    }
+    u32.from(word_count) << 16 | u32.from(op.code())
+}
+
+fn push(to: &mut Vec<u32>, op: Op, operands: &[u32]) -> Result<(), OutOfMemory> {
+    to.push(first_word(op, operands.len()))?
+    to.push_all(operands)?
+}
+
+/// An instruction that gives `word`, which stands after its type.
+fn push_made(
+    to: &mut Vec<u32>,
+    op: Op,
+    ty: Option<Word>,
+    word: Word,
+    operands: &[u32],
+) -> Result<(), OutOfMemory> {
+    let ty_count = if ty is Some(_) { 1_usize } else { 0 }
+    to.push(first_word(op, ty_count + 1 + operands.len()))?
+    if ty is Some(ty) {
+        to.push(ty.number)?
+    }
+    to.push(word.number)?
+    to.push_all(operands)?
+}
+
+/// How many words `text` takes, with the 0 that ends it.
+fn text_len(text: &Str) -> usize {
+    text.len() / 4 + 1
+}
+
+/// The bytes of `text`, the first in the low byte of the first word, and a 0 after them.
+fn push_text(to: &mut Vec<u32>, text: &Str) -> Result<(), OutOfMemory> {
+    let bytes = text.as_bytes()
+    for nth in 0..text_len(text) {
+        mut word = 0_u32
+        for at in 0_usize..4 {
+            if nth * 4 + at < bytes.len() {
+                word |= u32.from(bytes[nth * 4 + at]) << u32.from(at * 8)
+            }
+        }
+        to.push(word)?
+    }
+}

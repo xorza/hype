@@ -65,7 +65,7 @@ export fn field_count(program: &Program, ty: TyId) -> usize {
 
 /// The type of the field at a position in a struct whose fields are read, or a tuple:
 /// a struct's with its arguments put in, for a type a body holds.
-pub fn field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
+export fn field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
     field_ty_in(program, ty, field, &NO_BOUNDS)
 }
 
@@ -80,7 +80,7 @@ pub fn field_ty_in(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId
 
 /// The type of the field at a position of a variant of an enum, `ty`, whose variants
 /// are read: with its arguments put in, for a type a body holds.
-pub fn variant_field_ty(program: &Program, ty: TyId, variant: usize, field: usize) -> TyId {
+export fn variant_field_ty(program: &Program, ty: TyId, variant: usize, field: usize) -> TyId {
     variant_field_ty_in(program, ty, variant, field, &NO_BOUNDS)
 }
 

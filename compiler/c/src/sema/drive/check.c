@@ -280,8 +280,8 @@ static void check_program(Checked *checked) {
     check_associated_regions(checked);
     check_lone_functions(checked);
     check_bodies(checked, checked->functions);
-    tell_gpu_recursion(checked);
     validate_markers(c);
+    tell_gpu_calls(checked);
     for (const DefaultTaken *taken = checked->defaults; taken; taken = taken->next) {
         Function *method = taken->method;
         const Implementation *impl = taken->impl;

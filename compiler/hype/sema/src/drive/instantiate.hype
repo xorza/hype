@@ -87,7 +87,7 @@ local fn is_supplied(program: &Program, called: Instance) -> Result<bool, OutOfM
 /// instance. The body of a function that reflects asks what a type parameter is, so there is no one body of
 /// it, as Zig checks a generic function
 /// ([Generic Data Structures](https://ziglang.org/documentation/master/#Generic-Data-Structures)).
-fn check_own(program: &mut Program, instance: InstanceId, own: DefId) -> Result<(), Stopped> {
+local fn check_own(program: &mut Program, instance: InstanceId, own: DefId) -> Result<(), Stopped> {
     let start = program.told.errors().len()
     check_body(program, own)?
     program.told.in_instance(instance, start)?

@@ -1,0 +1,127 @@
+//- package.hon
+Package(
+    name: "corpus.flow",
+    has_unsafe: true,
+)
+//- src/main.hype
+// Each way through a body, where a call is written out in what calls it.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@derive(Copy)
+struct Root { to: Address<u32>, count: u32 }
+trait Sized {
+    gpu fn size(self: Self) -> u32
+}
+impl Sized for u32 {
+    gpu fn size(self: Self) -> u32 {
+        self
+    }
+}
+impl Sized for bool {
+    gpu fn size(self: Self) -> u32 {
+        if self { 1 } else { 0 }
+    }
+}
+gpu fn total<T: Sized + Copy, N: usize>(all: Array<T, N>) -> u32 {
+    mut sum = 0_u32
+    for one in all {
+        sum += one.size()
+    }
+    sum
+}
+gpu fn put(root: Root, at: u32, value: u32) {
+    root.to[at] = value
+}
+gpu fn always(x: u32) -> u32 {
+    if x > 5 { return x * 2 } else { return x + 1 }
+}
+gpu fn of_loops(x: u32) -> u32 {
+    loop {
+        for a in 0_u32..8 {
+            for b in 0_u32..8 {
+                if a * b == x {
+                    return a * 10 + b
+                }
+            }
+        }
+        break
+    }
+    return 99
+}
+gpu fn put_off(root: Root, limit: u32) -> u32 {
+    defer put(root, 0, root.to[0] * 2)
+    mut sum = 0_u32
+    for nth in 0_u32..10 {
+        defer put(root, 0, root.to[0] + 1)
+        if nth == 1 {
+            continue
+        }
+        if nth == limit {
+            return sum
+        }
+        sum += nth
+    }
+    sum
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn returns(root: Root) {
+    if root.count == 0 {
+        return
+    }
+    put(root, 1, always(root.count) + always(root.count + 5))
+    root.to[2] = of_loops(root.count)
+}
+@Compute(group: [1, 1, 1])
+gpu fn instances(root: Root) {
+    root.to[0] = total([root.count, 2]) + total([root.count > 1])
+}
+// A method is one too, and one with parameters is none before a program gives them.
+impl Root {
+    @Compute(group: [2, 1, 1])
+    gpu fn of_type(self: Self) {
+        self.to[0] = self.count
+    }
+}
+@Compute(group: [1, 1, 1])
+gpu fn of_any<N: u32>(root: Root) {
+    root.to[N] = 0
+}
+@Compute(group: [1, 1, 1])
+gpu fn defers(root: Root) {
+    root.to[1] = put_off(root, root.count)
+}
+@Compute(group: [1, 1, 1])
+gpu fn loops(root: Root) {
+    mut left = root.count
+    while left > 0 && root.to[left] != 7 {
+        left -= 1
+        if left == 3 {
+            continue
+        }
+        if left == 2 {
+            break
+        }
+        root.to[left] = 0
+    }
+    mut sum = 0_u32
+    for one in [1_u32, 2, left] {
+        sum += one
+    }
+    root.to[0] = if sum > 9 { sum } else if sum > 3 { 3 } else { 0 }
+}
+fn main() { }

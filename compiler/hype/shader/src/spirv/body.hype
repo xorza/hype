@@ -1,0 +1,671 @@
+//! The body of a shader, with each function that it calls written out where it is called. So a reference is a place that is
+//! known, and no pointer is kept.
+
+use collections.id.items_of
+use core.iter.DoubleEndedIterator
+use sema.drive.shaders.Shaders
+use sema.hir.{Arm, BindingId, ExprId, Hir, Init, LogicOp, PatId}
+use sema.program.Program
+use sema.program.adt.{field_count, variant_field_ty, variant_fields, variants_of}
+use sema.program.comptime_value.GlobalId
+use sema.program.def.DefId
+use sema.program.ty.TyId
+use sema.types.layouts.array_len
+use shader_error.ShaderError
+use spirv.call.call
+use spirv.module.{Module, Word}
+use spirv.number.{binary, convert, data, literal, unary}
+use spirv.op.Op
+use spirv.pattern.{bind, is_sure, matches}
+use spirv.place.{Place, bare, first_of, is_named, lend, place_of, read, refer, write}
+use spirv.types.Types
+
+/// A function that is being written into what calls it.
+pub struct Frame {
+    pub def: DefId,
+    pub hir: &Hir,
+    pub bindings: Map<BindingId, Place>,
+    pub exit: Exit,
+    /// The loops that are open in it, the innermost last.
+    pub loops: Vec<Loop>,
+    /// The calls of the `defer`s that the blocks around have.
+    pub defers: Vec<ExprId>,
+}
+
+/// Where its `return` goes.
+@derive(Copy)
+pub enum Exit {
+    /// It is what starts, and the thread ends.
+    Thread,
+    /// It returns at its end alone.
+    End,
+    /// To what comes after it: `result` holds what it gives, of the type `ty`, and `has_left` says to a loop around the `return` that it is through.
+    After(merge: Word, result: Place, ty: TyId, has_left: Word),
+}
+
+/// A loop, whose body starts with `defer_count` calls put off.
+pub struct Loop {
+    merge: Word,
+    next: Word,
+    /// Whether a `return` in it goes by its end.
+    is_left: bool,
+    defer_count: usize,
+}
+
+pub struct Body {
+    pub program: &Program,
+    pub shaders: &Shaders,
+    pub module: Module,
+    pub types: Types,
+    /// The set of functions of `GLSL.std.450`.
+    pub functions: Word,
+    /// The block that is being written, and none after what ends one: nothing comes to what stands there.
+    pub at: Option<Word>,
+    /// What it is given by, which its start names.
+    pub inputs: Vec<Word>,
+    /// The variable of each constant that is indexed.
+    pub globals: Map<GlobalId, Word>,
+}
+
+impl Body {
+    pub fn made(self: &mut Self, ty: TyId, parts: &[u32]) -> Result<Word, ShaderError> {
+        let word = self.types.of(&mut self.module, self.program, ty)?
+        return self.value(.CompositeConstruct, word, parts)?
+    }
+
+    pub fn u32_of(self: &mut Self, number: u32) -> Result<Word, ShaderError> {
+        let ty = self.types.u32_ty(&mut self.module)?
+        return self.module.constant(.Constant, ty, &[number])?
+    }
+
+    /// As [`Module.value`], where something comes to it.
+    pub fn value(self: &mut Self, op: Op, ty: Word, operands: &[u32]) -> Result<Word, ShaderError> {
+        if self.at is None {
+            return self.module.constant(.Undef, ty, &[])?
+        }
+        return self.module.value(op, ty, operands)?
+    }
+
+    pub fn emit(self: &mut Self, op: Op, operands: &[u32]) -> Result<(), ShaderError> {
+        if self.at is Some(_) {
+            self.module.emit(op, operands)?
+        }
+    }
+
+    pub fn begin(self: &mut Self, label: Word) -> Result<(), ShaderError> {
+        self.module.label(label)?
+        self.at = Some(label)
+    }
+
+    /// Goes on at `label`, where something comes to here.
+    pub fn go(self: &mut Self, label: Word) -> Result<(), ShaderError> {
+        self.emit(.Branch, &[label.number])?
+        self.at = None
+    }
+
+    /// Goes on at `yes` or at `no`, which come together at `merge`.
+    pub fn split(
+        self: &mut Self,
+        cond: Word,
+        merge: Word,
+        yes: Word,
+        no: Word,
+    ) -> Result<(), ShaderError> {
+        self.emit(.SelectionMerge, &[merge.number, 0])?
+        self.emit(.BranchConditional, &[cond.number, yes.number, no.number])?
+        self.at = None
+    }
+
+    /// Goes on where two ways come together, neither of which may come there: each gives a value and the block it ends in.
+    pub fn join(
+        self: &mut Self,
+        merge: Word,
+        ty: TyId,
+        first: Way,
+        second: Way,
+    ) -> Result<Option<Word>, ShaderError> {
+        self.begin(merge)?
+        if first.end is None && second.end is None {
+            self.emit(.Unreachable, &[])?
+            self.at = None
+            return None
+        }
+        if self.is_empty(ty) {
+            return None
+        }
+        if first.end is Some(first_end) && second.end is Some(second_end) {
+            let word = self.types.of(&mut self.module, self.program, ty)?
+            let a = self.held(first.value, ty)?
+            let b = self.held(second.value, ty)?
+            let ways = [a.number, first_end.number, b.number, second_end.number]
+            return Some(self.value(.Phi, word, &ways)?)
+        }
+        return if first.end is Some(_) { first.value } else { second.value }
+    }
+
+    pub fn is_empty(self: &Self, ty: TyId) -> bool {
+        self.program.types[ty] is .Unit | .NeverTy
+    }
+
+    /// The value, where a type has one alone as well.
+    pub fn held(self: &mut Self, value: Option<Word>, ty: TyId) -> Result<Word, ShaderError> {
+        if value is Some(word) {
+            return word
+        }
+        let ty = self.types.of(&mut self.module, self.program, ty)?
+        return self.module.constant(.Undef, ty, &[])?
+    }
+
+    /// The value of `expr`.
+    pub fn need(self: &mut Self, frame: &mut Frame, expr: ExprId) -> Result<Word, ShaderError> {
+        let value = self.expr(frame, expr)?
+        return self.held(value, frame.hir.tables.tys[expr])?
+    }
+
+    /// Writes what `expr` does, and gives its value, where its type has more than one.
+    pub fn expr(
+        self: &mut Self,
+        frame: &mut Frame,
+        expr: ExprId,
+    ) -> Result<Option<Word>, ShaderError> {
+        if self.at is None {
+            return None
+        }
+        let hir = frame.hir
+        let ty = hir.tables.tys[expr]
+        if is_named(self.program, ty) && !(hir.tables.exprs[expr] is .Return(_)) {
+            fail self.no_place(frame, expr)
+        }
+        match hir.tables.exprs[expr] {
+            .Literal(value) => return literal(self, ty, value)?,
+            .Global(global) => {
+                let program = self.program
+                let bytes = program.data.get(global).bytes
+                return Some(data(self, ty, bytes, 0)?)
+            },
+            .Binding(_) | .Field(..) | .Index(..) | .Deref(_) => {
+                let place = place_of(self, frame, expr)?
+                return read(self, place, ty)?
+            },
+            .Move(value) | .Unmark(value) => return self.expr(frame, value)?,
+            .Drop(value) => {
+                self.expr(frame, value)?.drop()
+                return None
+            },
+            .Let(pat:, value:) => {
+                self.let_(frame, pat, value)?
+                return None
+            },
+            .LetElse(pat:, value:, otherwise:, ..) => {
+                let place = lend(self, frame, value)?
+                let matched = matches(self, frame, pat, place)?
+                let (merge:, yes:, no:) = (
+                    merge: self.module.word(),
+                    yes: self.module.word(),
+                    no: self.module.word(),
+                )
+                self.split(matched, merge, yes, no)?
+                self.begin(no)?
+                self.expr(frame, otherwise)?.drop()
+                let left = self.at
+                self.go(merge)?
+                self.begin(yes)?
+                bind(self, frame, pat, place, .Here)?
+                let here = self.at
+                self.go(merge)?
+                assert(left is None)
+                self.begin(merge)?
+                self.at = if here is Some(_) { Some(merge) } else { None }
+                return None
+            },
+            .Call(callee:, generics:, args:) =>
+                return call(self, frame, expr, callee, generics, hir.tables.lists.get(args))?,
+            .Struct(inits) => return self.struct_(frame, ty, items_of(&hir.tables.inits, inits))?,
+            .Variant(variant:, inits:) =>
+                return Some(self.variant(frame, ty, variant, items_of(&hir.tables.inits, inits))?),
+            .ArrayOf(items) => {
+                mut parts = Vec<u32>.new(self.program.heap)
+                for item in hir.tables.lists.get(items) {
+                    parts.push(self.need(frame, *item)?.number)?
+                }
+                return Some(self.made(ty, &parts)?)
+            },
+            .Len(of) => {
+                let of = bare(self.program, hir.tables.tys[of])
+                let count = array_len(self.program, of) else {
+                    panic("an array alone has a length")
+                }
+                return Some(self.u32_of(u32.from(count))?)
+            },
+            .Unary(op:, operand:) => {
+                let of = hir.tables.tys[operand]
+                let value = self.need(frame, operand)?
+                return Some(unary(self, op, of, value)?)
+            },
+            .Convert(conversion:, value:) => {
+                let from = hir.tables.tys[value]
+                let word = self.need(frame, value)?
+                return Some(convert(self, conversion, from, ty, word)?)
+            },
+            .Binary(op:, lhs:, rhs:) => {
+                let of = hir.tables.tys[lhs]
+                let a = self.need(frame, lhs)?
+                let b = self.need(frame, rhs)?
+                return Some(binary(self, op, of, a, b)?)
+            },
+            .Is(scrutinee:, pat:, ..) => {
+                let place = lend(self, frame, scrutinee)?
+                let matched = matches(self, frame, pat, place)?
+                bind(self, frame, pat, place, .Later)?
+                return Some(matched)
+            },
+            .Logic(op:, lhs:, rhs:) => return self.logic(frame, op, lhs, rhs, ty)?,
+            .Assign(op:, place:, value:) => {
+                // The place is found before the value is, and is read for an operator after it.
+                let of = hir.tables.tys[place]
+                let to = place_of(self, frame, place)?
+                mut word = self.expr(frame, value)?
+                if op is Some(op) {
+                    let old = read(self, to, of)?
+                    let old = self.held(old, of)?
+                    let by = self.held(word, hir.tables.tys[value])?
+                    word = Some(binary(self, op, of, old, by)?)
+                }
+                if word is Some(word) {
+                    write(self, to, of, word)?
+                }
+                return None
+            },
+            .Block(stmts:, tail:) => {
+                let before = frame.defers.len()
+                for stmt in hir.tables.lists.get(stmts) {
+                    self.expr(frame, *stmt)?.drop()
+                }
+                let value = match tail {
+                    Some(tail) => self.expr(frame, tail)?,
+                    None => None,
+                }
+                self.run_defers(frame, before)?
+                frame.defers.truncate(before)
+                return value
+            },
+            .If(cond:, then:, otherwise:) => {
+                let cond = self.need(frame, cond)?
+                let merge = self.module.word()
+                let yes = self.module.word()
+                let no = if otherwise is Some(_) { self.module.word() } else { merge }
+                if self.at is None {
+                    return None
+                }
+                let from = self.at
+                self.split(cond, merge, yes, no)?
+                self.begin(yes)?
+                let first = self.way(frame, then, merge)?
+                let second = if otherwise is Some(otherwise) {
+                    self.begin(no)?
+                    self.way(frame, otherwise, merge)?
+                } else {
+                    Way(value: None, end: from)
+                }
+                return self.join(merge, ty, first, second)?
+            },
+            .Chosen(branches:, nth:) =>
+                return self.expr(frame, hir.tables.lists.get(branches)[nth])?,
+            .While(cond:, body:) => {
+                self.loop_(frame, Some(cond), body)?
+                return None
+            },
+            .Loop(body) => {
+                self.loop_(frame, None, body)?
+                return None
+            },
+            .Match(scrutinees:, arms:) => {
+                mut places = Vec<Place>.new(self.program.heap)
+                for scrutinee in hir.tables.lists.get(scrutinees) {
+                    places.push(lend(self, frame, *scrutinee)?)?
+                }
+                return self.arms(frame, &places, items_of(&hir.tables.arms, arms), ty)?
+            },
+            .Defer(value) => {
+                frame.defers.push(value)?
+                return None
+            },
+            .Break => {
+                let Loop(merge:, defer_count:, ..) = frame.loops[frame.loops.len() - 1]
+                self.run_defers(frame, defer_count)?
+                self.go(merge)?
+                return None
+            },
+            .Continue => {
+                let Loop(next:, defer_count:, ..) = frame.loops[frame.loops.len() - 1]
+                self.run_defers(frame, defer_count)?
+                self.go(next)?
+                return None
+            },
+            .Return(value) => {
+                let word = match value {
+                    Some(value) => self.expr(frame, value)?,
+                    None => None,
+                }
+                return self.return_(frame, word)?
+            },
+            .Ref(..) |
+            .Function(_) |
+            .CallFn(..) |
+            .Own(_) |
+            .Constant(..) |
+            .Slice(..) |
+            .Unsize(_) |
+            .Implementation(_) |
+            .Pointer(_) |
+            .Error => fail self.no_place(frame, expr),
+        }
+    }
+
+    /// What `expr` gives, before it goes on at `merge`.
+    pub fn way(
+        self: &mut Self,
+        frame: &mut Frame,
+        expr: ExprId,
+        merge: Word,
+    ) -> Result<Way, ShaderError> {
+        let value = self.expr(frame, expr)?
+        let end = self.at
+        self.go(merge)?
+        return Way(value:, end:)
+    }
+
+    pub fn return_(
+        self: &mut Self,
+        frame: &mut Frame,
+        value: Option<Word>,
+    ) -> Result<Option<Word>, ShaderError> {
+        match frame.exit {
+            .Thread => {
+                self.run_defers(frame, 0)?
+                self.emit(.Return, &[])?
+                self.at = None
+            },
+            .End => return value,
+            .After(merge:, result:, ty:, has_left:) => {
+                if value is Some(value) {
+                    write(self, result, ty, value)?
+                }
+                self.run_defers(frame, 0)?
+                let depth = frame.loops.len()
+                if depth == 0 {
+                    self.go(merge)?
+                } else {
+                    let bool_ty = self.types.bool_ty(&mut self.module)?
+                    let yes = self.module.constant(.ConstantTrue, bool_ty, &[])?
+                    self.emit(.Store, &[has_left.number, yes.number])?
+                    let innermost = &mut frame.loops[depth - 1]
+                    innermost.is_left = true
+                    let Loop(merge:, ..) = *innermost
+                    self.go(merge)?
+                }
+            },
+        }
+        return None
+    }
+
+    pub fn loop_(
+        self: &mut Self,
+        frame: &mut Frame,
+        cond: Option<ExprId>,
+        body: ExprId,
+    ) -> Result<(), ShaderError> {
+        let head = self.module.word()
+        let first = self.module.word()
+        let merge = self.module.word()
+        let next = self.module.word()
+        self.go(head)?
+        self.begin(head)?
+        self.emit(.LoopMerge, &[merge.number, next.number, 0])?
+        self.go(first)?
+        self.begin(first)?
+        if cond is Some(cond) {
+            let cond = self.need(frame, cond)?
+            let inside = self.module.word()
+            self.emit(.BranchConditional, &[cond.number, inside.number, merge.number])?
+            self.at = None
+            self.begin(inside)?
+        }
+        frame.loops.push(Loop(merge:, next:, is_left: false, defer_count: frame.defers.len()))?
+        self.expr(frame, body)?.drop()
+        self.go(next)?
+        self.begin(next)?
+        self.go(head)?
+        self.begin(merge)?
+        let Loop(is_left:, ..) = (frame.loops.pop() else { unreachable() })
+        if is_left && frame.exit is .After(merge: after, has_left:, ..) {
+            // What left the loop goes on leaving.
+            let bool_ty = self.types.bool_ty(&mut self.module)?
+            let has_left = self.value(.Load, bool_ty, &[has_left.number])?
+            let out = match frame.loops.last() {
+                Some(around) => around.merge,
+                None => after,
+            }
+            if frame.loops.len() > 0 {
+                let depth = frame.loops.len()
+                frame.loops[depth - 1].is_left = true
+            }
+            let leaves = self.module.word()
+            let stays = self.module.word()
+            self.split(has_left, stays, leaves, stays)?
+            self.begin(leaves)?
+            self.go(out)?
+            self.begin(stays)?
+        }
+    }
+
+    pub fn logic(
+        self: &mut Self,
+        frame: &mut Frame,
+        op: LogicOp,
+        lhs: ExprId,
+        rhs: ExprId,
+        ty: TyId,
+    ) -> Result<Option<Word>, ShaderError> {
+        let a = self.need(frame, lhs)?
+        let bool_ty = self.types.bool_ty(&mut self.module)?
+        // What costs little and cannot go wrong is computed in any case: a branch costs more.
+        if is_plain(frame.hir, rhs) {
+            let b = self.need(frame, rhs)?
+            let op = match op {
+                .And => Op.LogicalAnd,
+                .Or => Op.LogicalOr,
+            }
+            return Some(self.value(op, bool_ty, &[a.number, b.number])?)
+        }
+        let merge = self.module.word()
+        let more = self.module.word()
+        let from = self.at
+        match op {
+            .And => self.split(a, merge, more, merge)?,
+            .Or => self.split(a, merge, merge, more)?,
+        }
+        self.begin(more)?
+        let second = self.way(frame, rhs, merge)?
+        let decided = match op {
+            .And => self.module.constant(.ConstantFalse, bool_ty, &[])?,
+            .Or => self.module.constant(.ConstantTrue, bool_ty, &[])?,
+        }
+        return self.join(merge, ty, Way(value: Some(decided), end: from), second)?
+    }
+
+    /// The first of `arms` whose patterns match `places`.
+    pub fn arms(
+        self: &mut Self,
+        frame: &mut Frame,
+        places: &[Place],
+        arms: &[Arm],
+        ty: TyId,
+    ) -> Result<Option<Word>, ShaderError> {
+        let Arm(pats:, guard:, value:, ..) = arms[0]
+        let hir = frame.hir
+        let pats = hir.tables.pat_lists.get(pats)
+        let bool_ty = self.types.bool_ty(&mut self.module)?
+        mut matched: Option<Word> = None
+        for nth in 0..pats.len() {
+            if !is_sure(hir, pats[nth]) {
+                let one = matches(self, frame, pats[nth], places[nth])?
+                matched = Some(match matched {
+                    Some(before) => self.value(.LogicalAnd, bool_ty, &[before.number, one.number])?,
+                    None => one,
+                })
+            }
+        }
+        if guard is Some(guard) {
+            for nth in 0..pats.len() {
+                bind(self, frame, pats[nth], places[nth], .Later)?
+            }
+            let holds = if matched is Some(matched) {
+                let merge = self.module.word()
+                let more = self.module.word()
+                let from = self.at
+                self.split(matched, merge, more, merge)?
+                self.begin(more)?
+                let second = self.way(frame, guard, merge)?
+                let no = self.module.constant(.ConstantFalse, bool_ty, &[])?
+                let of = hir.tables.tys[guard]
+                self.join(merge, of, Way(value: Some(no), end: from), second)?
+            } else {
+                self.expr(frame, guard)?
+            }
+            matched = Some(holds else { return None })
+        }
+        // The last one matches what the others leave.
+        let matched = if arms.len() == 1 { None } else { matched }
+        let matched = matched else {
+            if guard is None {
+                for nth in 0..pats.len() {
+                    bind(self, frame, pats[nth], places[nth], .Here)?
+                }
+            }
+            return self.expr(frame, value)?
+        }
+        let merge = self.module.word()
+        let yes = self.module.word()
+        let no = self.module.word()
+        self.split(matched, merge, yes, no)?
+        self.begin(yes)?
+        if guard is None {
+            for nth in 0..pats.len() {
+                bind(self, frame, pats[nth], places[nth], .Here)?
+            }
+        }
+        let first = self.way(frame, value, merge)?
+        self.begin(no)?
+        let rest = self.arms(frame, places, &arms[1..], ty)?
+        let end = self.at
+        self.go(merge)?
+        return self.join(merge, ty, first, Way(value: rest, end:))?
+    }
+
+    pub fn let_(
+        self: &mut Self,
+        frame: &mut Frame,
+        pat: PatId,
+        value: ExprId,
+    ) -> Result<(), ShaderError> {
+        let hir = frame.hir
+        if is_named(self.program, hir.tables.tys[value]) {
+            let place = refer(self, frame, value)?
+            bind(self, frame, pat, place, .Here)?
+            return
+        }
+        let word = self.expr(frame, value)?
+        let place = match word {
+            Some(word) => Place.Value(word),
+            None => .Nothing,
+        }
+        bind(self, frame, pat, place, .Here)?
+    }
+
+    pub fn struct_(
+        self: &mut Self,
+        frame: &mut Frame,
+        ty: TyId,
+        inits: &[Init],
+    ) -> Result<Option<Word>, ShaderError> {
+        mut parts = Vec<u32>.filled(self.program.heap, field_count(self.program, ty), 0)?
+        for Init(field:, value:, ..) in inits {
+            parts[*field] = self.need(frame, *value)?.number
+        }
+        if self.is_empty(ty) {
+            return None
+        }
+        return Some(self.made(ty, &parts)?)
+    }
+
+    pub fn variant(
+        self: &mut Self,
+        frame: &mut Frame,
+        ty: TyId,
+        variant: usize,
+        inits: &[Init],
+    ) -> Result<Word, ShaderError> {
+        mut parts = Vec<u32>.new(self.program.heap)
+        parts.push(self.u32_of(u32.from(variant))?.number)?
+        for nth in 0..variants_of(self.program, ty).len() {
+            for field in 0..variant_fields(self.program, ty, nth).len() {
+                let of = variant_field_ty(self.program, ty, nth, field)
+                // What the others have is anything.
+                parts.push(self.held(None, of)?.number)?
+            }
+        }
+        let first = first_of(self, ty, variant)
+        for Init(field:, value:, ..) in inits {
+            parts[first + *field] = self.need(frame, *value)?.number
+        }
+        return self.made(ty, &parts)?
+    }
+
+    /// Makes the calls of `defer` from the one at `first` on, the last first.
+    pub fn run_defers(self: &mut Self, frame: &mut Frame, first: usize) -> Result<(), ShaderError> {
+        for nth in (first..frame.defers.len()).rev() {
+            self.expr(frame, frame.defers[nth])?.drop()
+        }
+    }
+
+    fn no_place(self: &Self, frame: &Frame, expr: ExprId) -> ShaderError {
+        let at = self.program.location(frame.def, frame.hir.tables.nodes[expr])
+        ShaderError.Place(ty: frame.hir.tables.tys[expr], at:)
+    }
+
+    /// The function `number` of `GLSL.std.450`.
+    pub fn function(
+        self: &mut Self,
+        number: u32,
+        ty: Word,
+        args: &[Word],
+    ) -> Result<Word, ShaderError> {
+        mut operands = Vec<u32>.new(self.program.heap)
+        operands.push_all(&[self.functions.number, number])?
+        for arg in args {
+            operands.push(arg.number)?
+        }
+        return self.value(.ExtInst, ty, &operands)?
+    }
+}
+
+pub fn body_of(program: &Program, def: DefId) -> &Hir {
+    program.gpu_bodies.get(&def) else { panic("each function that a shader calls has its body") }
+}
+
+/// What one way through a branch gives, and the block that it ends in, if it comes to its end.
+@derive(Copy)
+pub struct Way { pub value: Option<Word>, pub end: Option<Word> }
+
+/// Whether `expr` costs little, and does nothing that may go wrong where it is not asked for.
+fn is_plain(hir: &Hir, expr: ExprId) -> bool {
+    match hir.tables.exprs[expr] {
+        .Literal(_) | .Binding(_) => true,
+        .Field(base:, ..) => is_plain(hir, base),
+        .Unary(operand:, ..) => is_plain(hir, operand),
+        .Binary(lhs:, rhs:, ..) | .Logic(lhs:, rhs:, ..) =>
+            is_plain(hir, lhs) && is_plain(hir, rhs),
+        _ => false,
+    }
+}

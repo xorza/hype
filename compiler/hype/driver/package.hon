@@ -15,6 +15,7 @@ Package(
         link: Workspace,
         sema: Workspace,
         ir: Workspace,
+        shader: Workspace,
         codegen: Workspace,
         testing: Workspace,
         ide: Workspace,

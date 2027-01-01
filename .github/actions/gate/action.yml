@@ -5,7 +5,7 @@ description: >
 runs:
   using: composite
   steps:
-    # What loads a library runs by musl's loader too, and the debuggers read the C library's debug information. TinyCC builds
+    # What loads a library runs by musl's loader too, and the debuggers read the C library's debug information; `spirv-tools` has the validator. TinyCC builds
     # the bootstrap that the harness tests on x86-64.
     - name: what Linux lacks
       if: runner.os == 'Linux'
@@ -13,7 +13,7 @@ runs:
       run: |
         echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
         sudo apt-get update
-        sudo apt-get install --yes --no-install-recommends tcc musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
+        sudo apt-get install --yes --no-install-recommends tcc musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg spirv-tools
     # Each step runs past an earlier failure, so one run reports every lane. `--locked` goes before the alias, as an
     # alias's own arguments end with clippy's.
     - shell: bash
@@ -57,4 +57,4 @@ runs:
     - if: ${{ !cancelled() }}
       shell: bash
       working-directory: tests/harness
-      run: cargo --locked gate-debug
+      run: cargo --locked gate-tools

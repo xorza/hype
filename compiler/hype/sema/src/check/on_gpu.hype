@@ -2,7 +2,7 @@
 
 use check.Checker
 use check.traits.number_owner
-use hir.{Binding, ExprId, Hir}
+use hir.{Binding, BindingId, ExprId, Hir, PatId}
 use hir.parts.{Part, parts_of}
 use program.Program
 use program.def.DefId
@@ -37,8 +37,36 @@ local fn hold_to_gpu(
             held.tell(checker, .ReferenceForm(at))?
         }
     }
+    mut chosen = Vec<BindingId>.new(heap)
+    for pat in &hir.tables.pats {
+        if *pat is .Or(sides) {
+            // Each side binds the same.
+            bound_in(hir, hir.tables.pat_lists.get(sides)[0], &mut chosen)?
+        }
+    }
+    for nth in 0..chosen.len() {
+        let binding = chosen[nth]
+        let is_ref = checker.names.program.types[hir.tables.bindings[binding].ty] is .Ref(..)
+        if is_ref && !chosen[..nth].contains(&binding) {
+            let at = checker.names.at_token(hir.tables.binding_tokens[binding.index()])
+            held.tell(checker, .ReferenceForm(at))?
+        }
+    }
     held.expr(checker, hir.root)?.drop()
     return held.has_told
+}
+
+/// Pushes what `pat` binds.
+fn bound_in(hir: &Hir, pat: PatId, out: &mut Vec<BindingId>) -> Result<(), OutOfMemory> {
+    match hir.tables.pats[pat] {
+        .Binding(binding) | .Lent(binding:, ..) => out.push(binding)?,
+        .Deref(pat) => bound_in(hir, pat, out)?,
+        .Wild | .Literal(..) | .Text(..) => { },
+        .Fields(fields) | .Variant(fields:, ..) => for field in hir.tables.pat_lists.get(fields) {
+            bound_in(hir, *field, out)?
+        },
+        .Or(sides) => bound_in(hir, hir.tables.pat_lists.get(sides)[0], out)?,
+    }
 }
 
 /// The same of the signature of a `gpu fn` at `node` that has no body.

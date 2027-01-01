@@ -5,12 +5,14 @@
 #include "marker_kind.h"
 #include "sema/drive/compute.h"
 #include "sema/program/checked.h"
+#include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
 #include "source/diagnostic.h"
 #include "source/text.h"
+#include "started.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include <string.h>
@@ -91,6 +93,13 @@ void collect_markers(Checked *checked) {
 void marker_form(Checker *c, const Node *value) {
     check_error(c, value, "a marker is a value of a struct: `@Range(min: 0, max: 100)`");
 }
+static Function *function_at(const Checked *checked, const Token *name) {
+    Function *f = checked->functions;
+    while (f && (f->origin || f->node->kind != N_FN || token_of(f->node, R_NAME) != name)) {
+        f = f->next;
+    }
+    return f;
+}
 void validate_markers(Checker *c) {
     for (const Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
@@ -122,6 +131,10 @@ void validate_markers(Checker *c) {
                                             .text = COMBINE(c->arena, "two markers of the type `",
                                                             type.name, "`")},
                                   note_at(m->syntax, first->span, "the first is here")));
+                }
+                if (is_lang(type, LI_GPU_COMPUTE)) {
+                    hold_started(c, a->of_function ? function_at(c->checked, a->owner) : NULL,
+                                 a->value);
                 }
             }
         }

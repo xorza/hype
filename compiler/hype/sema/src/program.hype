@@ -1,6 +1,7 @@
 use collections.id.Run
 use collections.interner.{SliceInterner, StrInterner}
 use core.cmp.max
+use hir.Hir
 use manifest.error.ManifestError
 use manifest.library.Library
 use manifest.package.Manifest
@@ -105,6 +106,8 @@ export struct Program {
     pub told: Told,
     /// What the bodies checked so far call of a `gpu fn`, those of one together.
     pub gpu_calls: Vec<GpuCall>,
+    /// The body of each `gpu fn` that has nothing wrong, which a shader is written from.
+    export gpu_bodies: Map<DefId, Hir>,
     export markers: Markers,
     /// Where each thing is there.
     pub conditions: Conditions,
@@ -148,6 +151,7 @@ impl Program {
             limits: RUN,
             told: Told.new(heap),
             gpu_calls: Vec.new(heap),
+            gpu_bodies: Map.new(heap),
             markers: Markers.new(heap),
             conditions: Conditions.new(heap)?,
             found: FoundNames.new(heap),
@@ -814,6 +818,14 @@ impl Program {
 
     /// The function the compiler supplies an instance is of, where it is one a call of it
     /// runs with no body: `drop_in_place` has one, which a table names.
+    /// What `def`, which a `gpu fn` calls, is, where no source has a body of it.
+    export fn gpu_intrinsic(self: &Self, def: DefId) -> Option<Intrinsic> {
+        return match self.intrinsics.get(def) {
+            Some(Ok(intrinsic)) => Some(intrinsic),
+            _ => None,
+        }
+    }
+
     export fn intrinsic_of(self: &Self, instance: InstanceId) -> Option<Intrinsic> {
         return match self.intrinsics.get(self.instances[instance].def) {
             Some(Ok(intrinsic)) => (intrinsic != .DropInPlace).then(|| intrinsic),

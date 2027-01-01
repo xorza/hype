@@ -120,6 +120,8 @@ pub fn lower_body(
         if &mut checker.names.program.editor is Some(editor) {
             editor.record.bodies.insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))?
         }
+    } else if mir is Some(_) && checker.names.program.stage(def) == .Gpu {
+        checker.names.program.gpu_bodies.insert(def, hir.move())?.drop()
     }
     return if is_closure_wrong { None } else { mir.move() }
 }

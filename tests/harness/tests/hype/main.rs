@@ -43,6 +43,7 @@ mod secrets;
 mod slots;
 mod suites;
 mod texts;
+mod validator;
 
 /// A test function is handed nothing, so what they share is a static.
 static SCRATCH: LazyLock<Scratch> =

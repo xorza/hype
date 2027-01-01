@@ -40,6 +40,7 @@ Workspace(
         link: "compiler/hype/link",
         sema: "compiler/hype/sema",
         ir: "compiler/hype/ir",
+        shader: "compiler/hype/shader",
         codegen: "compiler/hype/codegen",
         testing: "compiler/hype/testing",
         ide: "compiler/hype/ide",

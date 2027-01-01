@@ -1,0 +1,165 @@
+//! Where a shader starts: what it is given, and how its module says so.
+
+use sema.drive.shaders.{Shaders, Started}
+use sema.hir.BindingId
+use sema.program.Program
+use sema.program.adt.{field_count, field_ty}
+use sema.program.gpu.gpu_ty
+use sema.program.ty.TyId
+use shader_error.ShaderError
+use spirv.body.{Body, Frame, body_of}
+use spirv.module.{Module, Word}
+use spirv.number.array_of
+use spirv.place.{Place, part_as}
+use spirv.types.{BLOCK, OFFSET, Storage, Types, is_whole}
+
+comptime SHADER = 1_u32
+comptime PHYSICAL_ADDRESSES = 5347_u32
+comptime PHYSICAL_64 = 5348_u32
+comptime GLSL_450 = 1_u32
+comptime COMPUTE = 5_u32
+comptime LOCAL_SIZE = 17_u32
+comptime BUILT_IN = 11_u32
+
+/// Writes the shader that `started` starts.
+pub fn write_body(
+    program: &Program,
+    shaders: &Shaders,
+    started: Started,
+    out: &mut Vec<u32>,
+) -> Result<(), ShaderError> {
+    let heap = program.heap
+    mut module = Module.new(heap)
+    module.need(SHADER)?
+    module.need(PHYSICAL_ADDRESSES)?
+    let functions = module.import("GLSL.std.450")?
+    module.head(.MemoryModel, &[PHYSICAL_64, GLSL_450])?
+    mut body = Body(
+        program:,
+        shaders:,
+        module: module.move(),
+        types: Types.new(heap, started.def),
+        functions:,
+        at: None,
+        inputs: Vec.new(heap),
+        globals: Map.new(heap),
+    )
+    start(&mut body, started)?
+    body.module.finish(out)?
+}
+
+fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
+    let heap = body.program.heap
+    let def = started.def
+    let void = body.module.ty(.TypeVoid, &[])?
+    let signature = body.module.ty(.TypeFunction, &[void.number])?
+    let main = body.module.word()
+    body.at = Some(body.module.begin(main, void, signature)?)
+    mut frame = Frame(
+        def:,
+        hir: body_of(body.program, def),
+        bindings: Map.new(heap),
+        exit: .Thread,
+        loops: Vec.new(heap),
+        defers: Vec.new(heap),
+    )
+    for nth in 0..frame.hir.param_count {
+        let binding = BindingId.new(nth)
+        let ty = frame.hir.tables.bindings[binding].ty
+        let place = match gpu_ty(body.program, ty) {
+            Some(.Thread) => thread(body, ty)?,
+            Some(.Group(of:, count:)) => group(body, of, count)?,
+            _ => root(body, ty)?,
+        }
+        frame.bindings.insert(binding, place)?.drop()
+    }
+    let root = frame.hir.root
+    body.expr(&mut frame, root)?.drop()
+    if body.at is Some(_) {
+        body.module.emit(.Return, &[])?
+    }
+    body.module.emit(.FunctionEnd, &[])?
+    body.module.start(COMPUTE, main, &body.inputs)?
+    let group = started.group
+    let mode = [main.number, LOCAL_SIZE, group[0], group[1], group[2]]
+    body.module.head(.ExecutionMode, &mode)?
+}
+
+/// The value that a dispatch gives, read where the code names a part of it.
+fn root(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
+    let laid = body.types.laid(&mut body.module, body.program, ty)?
+    // In a struct of its own, as what an address leads to may hold a `ty` too.
+    let block = body.module.declare(.TypeStruct, None, &[laid.number])?
+    body.module.decorate(.Decorate, &[block.number, BLOCK])?
+    body.module.decorate(.MemberDecorate, &[block.number, 0, OFFSET, 0])?
+    let storage = Storage.Root
+    let pointer = body.module.ty(.TypePointer, &[storage.code(), block.number])?
+    let word = body.module.declare(.Variable, Some(pointer), &[storage.code()])?
+    body.inputs.push(word)?
+    let whole = Place.Behind(pointer: word, storage:)
+    return part_as(body, whole, 0, laid, Some(ty))?
+}
+
+fn group(body: &mut Body, of: TyId, count: u64) -> Result<Place, ShaderError> {
+    let of = body.types.of(&mut body.module, body.program, of)?
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    let count = body.module.constant(.Constant, u32_ty, &[u32.from(count)])?
+    let all = body.module.ty(.TypeArray, &[of.number, count.number])?
+    let storage = Storage.Workgroup
+    let pointer = body.module.ty(.TypePointer, &[storage.code(), all.number])?
+    let word = body.module.declare(.Variable, Some(pointer), &[storage.code()])?
+    body.inputs.push(word)?
+    return .Behind(pointer: word, storage:)
+}
+
+/// Which thread runs: what the GPU gives, in the order that the numbers of `ty` stand.
+fn thread(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
+    mut numbers = Vec<Word>.new(body.program.heap)
+    let u32_ty = body.types.u32_ty(&mut body.module)?
+    let vector = body.module.ty(.TypeVector, &[u32_ty.number, 3])?
+    // `GlobalInvocationId`, `WorkgroupId`, `LocalInvocationId` and `LocalInvocationIndex`.
+    for number in &[28_u32, 26, 27, 29] {
+        let of = if *number == 29 { u32_ty } else { vector }
+        let pointer = body.module.ty(.TypePointer, &[Storage.Input.code(), of.number])?
+        let word = body.module.declare(.Variable, Some(pointer), &[Storage.Input.code()])?
+        body.module.decorate(.Decorate, &[word.number, BUILT_IN, *number])?
+        body.inputs.push(word)?
+        let read = body.module.value(.Load, of, &[word.number])?
+        if of == u32_ty {
+            numbers.push(read)?
+        } else {
+            for side in 0_u32..3 {
+                let one = body.module.value(.CompositeExtract, u32_ty, &[read.number, side])?
+                numbers.push(one)?
+            }
+        }
+    }
+    mut next = 0_usize
+    return .Value(filled(body, ty, &numbers, &mut next)?)
+}
+
+/// A value of `ty`, whose numbers are the next of `numbers`.
+fn filled(
+    body: &mut Body,
+    ty: TyId,
+    numbers: &[Word],
+    next: &mut usize,
+) -> Result<Word, ShaderError> {
+    if !is_whole(body.program, ty) {
+        let word = numbers[*next]
+        *next += 1
+        return word
+    }
+    mut parts = Vec<u32>.new(body.program.heap)
+    if array_of(body.program, ty) is Some((elem:, count:)) {
+        for _ in 0..count {
+            parts.push(filled(body, elem, numbers, next)?.number)?
+        }
+    } else {
+        for field in 0..field_count(body.program, ty) {
+            let of = field_ty(body.program, ty, field)
+            parts.push(filled(body, of, numbers, next)?.number)?
+        }
+    }
+    return body.made(ty, &parts)?
+}

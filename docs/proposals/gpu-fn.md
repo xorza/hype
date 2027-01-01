@@ -206,8 +206,8 @@ export gpu fn uniform<T>(value: T) -> T
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-1. **Compute to SPIR-V**, [designed below](#compute-to-spir-v): `@Compute`, what its function may take and its name as a value, the package `shader`, the matrices of `hype.linear`, whose columns are the processor's `Simd` and private today, the texts of `@instruction`, `@precise`, `ComputePipeline<R>`, `GpuIndex` with `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](../research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is more than 3% slower than its GLSL on either GPU**, in the median of runs taken in turn. If one is and stays so, the work stops there.
-2. **What is the same for all threads**, over the function that starts and all it calls. It waits for batch 1, as its errors are of no use if the work stops there.
+1. **Compute to SPIR-V**, [designed below](#compute-to-spir-v): `@Compute`, what its function may take and its name as a value, the package `shader`, the matrices of `hype.linear`, whose columns are the processor's `Simd` and private today, the texts of `@instruction`, `@precise`, `ComputePipeline<R>`, `GpuIndex` with `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. Its matrices sum from the last column, which was 12% faster.
+2. **What is the same for all threads**, over the function that starts and all it calls.
 3. **The same to Metal's text**, held to Metal's language by hand in the same way.
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.
@@ -218,26 +218,26 @@ Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests
 
 The inside of batch 1. It leaves with the batch.
 
-```
-// sema: what a program starts on a GPU, found as its bodies are walked
-pub struct Shaders { started: Vec<Started>, bodies: Map<InstanceId, Hir> }
-export struct Started { export function: InstanceId, export group: Array<u32, 3> }
-
-// the package `shader`, after `sema` and beside `ir`
-export fn write_spirv(program: &Program, started: &Started, out: &mut Vec<u32>) -> Result<(), ShaderError>
-
-struct Writer { module: Module, types: Map<TyId, Word>, constants: Map<(Word, u64), Word>, frames: Vec<Frame> }
-struct Module { capabilities, types, body: Vec<u32>, next: u32 }        // the sections that SPIR-V orders
-struct Frame { function: InstanceId, places: Map<BindingId, Place>, left: Option<Exit> }
-enum Place { Local(Word), Root(…), Behind(pointer: Word, align: u32), Shared(Word) }
-```
+- **The writer is there**, [the package `shader`](../../compiler/hype/shader/AGENTS.md), seen by `check --dump spirv`. Both compilers hold what a dispatch starts to its form.
+- **The ten rows hold**, [each within 1.5% of its GLSL](../research/2027-01-01-gpu-fn-measured.md), on the one GPU that was at hand. So the work goes on. `Fixed` is not measured yet, as the library has none.
+- **What is left is the value `blur<33>`, `ComputePipeline<R>` and the rest of the library**, with the rows as its benches.
 
 ```
-check ── names `blur<33>` ──► Started ──► each `gpu fn` it reaches, checked for its arguments ──► its Hir is kept
-driver ── for each Started ──► write_spirv ──► the words, as data that the value `ComputeShader<R>` refers to
+// hype.gpu: items of the language, as the compiler makes the one and fills the other
+@lang(gpu_shader_forms) export struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3> }
+@lang(gpu_compute_shader) export struct ComputeShader<R> { forms: &ShaderForms }
+
+Expr.Shader(def, generics)          // Hir: a marked `gpu fn` named where a value is, of the type ComputeShader<R>
+Rvalue.Shader(def, args)            // Mir as lowered: a `&ShaderForms`. In a body that runs it is Lend(global)
+GlobalOf.Shader(of: Instance)       // the data, one for each function and its arguments
 ```
 
-- **The writer reads the `Hir` and not the `Mir`.** SPIR-V asks for each branch and loop [where its ways meet](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#StructuredControlFlow), and Metal's language is text with `if` and `while`. The `Hir` has both, and the blocks of a `Mir` would have to be made into them again.
-- **Each call is written out in its caller**, as no `gpu fn` leads back to itself. So a `&` is a place that the writer knows, and a `return` in the middle leaves the part that was written for the call.
-  - Cost: a function that is called twice is written twice. The driver does the same.
+```
+check      function_value ─► Expr.Shader ─lower─► Rvalue.Shader ─put_constants─► Lend(global), with the group and no words yet
+build      for each GlobalOf.Shader: Shaders.make ─► write_spirv ─► the words, put into the global ─► ir, codegen, as any data
+```
+
+- **The type of the value is that of its root**, `ComputeShader<BlurRoot>`, whatever is expected of it, so a wrong root is the usual error of two types.
+- **The words are made between the check and the backend**, which reads the program and changes nothing. A shader that no body names is not made.
+- **A `comptime` value that comes to a shader is an error**, as its words are not there yet, and zeros in their place would be a quiet wrong answer.
 - **The C compiler checks such a value and builds none**: a build that reaches one says that the bootstrap writes no shader. What it builds is `hype`, which has none.

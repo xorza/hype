@@ -1,0 +1,11 @@
+Package(
+    name: "hype.shader",
+    dependencies: (
+        std: Compiler,
+        collections: Workspace,
+        source: Workspace,
+        target: Workspace,
+        syntax: Workspace,
+        sema: Workspace,
+    ),
+)

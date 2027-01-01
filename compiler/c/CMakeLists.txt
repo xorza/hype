@@ -173,6 +173,7 @@ add_library(compiler OBJECT
     src/sema/resolve/scope.c
     src/sema/resolve/shape.c
     src/sema/resolve/sources.c
+    src/sema/resolve/started.c
     src/sema/resolve/stated_types.c
     src/sema/resolve/traits.c
     src/sema/resolve/tuple.c

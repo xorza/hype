@@ -1,0 +1,15 @@
+src/main.hype:3:8: error: `@lang(gpu_address)` marks an item of another shape: `Address<T>` is a struct with the fields `number: u64`
+struct Address<T> { number: u32 }
+       ^^^^^^^
+src/main.hype:5:8: error: `@lang(gpu_read)` marks an item of another shape: `Read<T>` is a struct with the fields `number: u64`
+struct Read { number: u64 }
+       ^^^^
+src/main.hype:7:8: error: `@lang(gpu_group)` marks an item of another shape: `Group<T, N>` is a struct with the fields `private: ()`
+struct Group<T, N: u32> { private: () }
+       ^^^^^
+src/main.hype:9:8: error: `@lang(gpu_thread)` marks an item of another shape: `Thread` is a struct with the fields `at: Array<u32, 3>`, `group: Array<u32, 3>`, `in_group: Array<u32, 3>` and `nth_in_group: u32`
+struct Thread { at: Array<u32, 3>, in_group: Array<u32, 3>, group: Array<u32, 3>, nth_in_group: u32 }
+       ^^^^^^
+src/main.hype:11:8: error: `@lang(gpu_compute)` marks an item of another shape: `Compute` is a struct with the fields `group: Array<u32, 3>`
+struct Compute { group: Array<u32, 2> }
+       ^^^^^^^

@@ -1,6 +1,7 @@
 //! The markers the compiler knows: what each stands on, and that one is written once.
 
 use program.Program
+use program.def.DefId
 use program.error.resolve_error.ResolveError
 use source.location.Location
 use source.source_file.FileId
@@ -238,6 +239,24 @@ fn is_instruction(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
     args.len() == 2 &&
         is_labeled_text(ast, text, args[0], "spirv") &&
         is_labeled_text(ast, text, args[1], "metal")
+}
+
+/// What the `gpu fn` `def` is in SPIR-V, where its `@instruction` says so.
+export fn spirv_of(program: &Program, def: DefId) -> Option<&Str> {
+    let file = program.def_file(def)
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
+    let .Fn(attributes:, ..) = ast.node(program.defs[def].node) else { return None }
+    for attribute in ast.list(attributes) {
+        if MarkerKind.of(program, file, *attribute) != .Instruction {
+            continue
+        }
+        let args = ast.marker(text, *attribute).args?
+        let .Labeled(value:, ..) = ast.node(ast.list(args)[0]) else { return None }
+        let .StrLiteral(pieces) = ast.node(value) else { return None }
+        return Some(token_text(ast.tokens(), text, ast.first_token(ast.list(pieces)[0])))
+    }
+    return None
 }
 
 /// Whether `node` is `name: "…"`, a text that says something and that nothing is put into.

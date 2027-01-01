@@ -1,0 +1,164 @@
+//! Patterns: whether one matches, and what it binds.
+
+use core.iter.DoubleEndedIterator
+use sema.hir.{Hir, PatId}
+use sema.program.adt.field_ty
+use shader_error.ShaderError
+use spirv.body.{Body, Frame}
+use spirv.module.Word
+use spirv.number.binary
+use spirv.place.{
+    Place, When, bare, is_named, keep, part, part_as, read, read_as, variant_part, write,
+}
+
+/// Whether `pat` matches what is in `place`.
+pub fn matches(
+    body: &mut Body,
+    frame: &mut Frame,
+    pat: PatId,
+    place: Place,
+) -> Result<Word, ShaderError> {
+    let hir = frame.hir
+    let ty = bare(body.program, hir.tables.pat_tys[pat])
+    let bool_ty = body.types.bool_ty(&mut body.module)?
+    match hir.tables.pats[pat] {
+        .Wild | .Binding(_) | .Lent(..) =>
+            return body.module.constant(.ConstantTrue, bool_ty, &[])?,
+        .Deref(inner) => return matches(body, frame, inner, place)?,
+        .Literal(value) => {
+            let wanted = body.need(frame, value)?
+            let found = read(body, place, ty)?
+            let found = body.held(found, ty)?
+            return binary(body, .Eq, ty, found, wanted)?
+        },
+        .Text(..) => panic("a `gpu fn` has no text"),
+        .Fields(fields) => {
+            mut all = body.module.constant(.ConstantTrue, bool_ty, &[])?
+            let fields = hir.tables.pat_lists.get(fields)
+            for nth in 0..fields.len() {
+                if !is_sure(hir, fields[nth]) {
+                    let of = part(body, place, ty, nth, field_ty(body.program, ty, nth))?
+                    let one = matches(body, frame, fields[nth], of)?
+                    all = body.value(.LogicalAnd, bool_ty, &[all.number, one.number])?
+                }
+            }
+            return all
+        },
+        .Variant(variant:, fields:) => {
+            let u32_ty = body.types.u32_ty(&mut body.module)?
+            let tag = part_as(body, place, 0, u32_ty, None)?
+            let tag = read_as(body, tag, u32_ty, None)?
+            let wanted = body.u32_of(u32.from(variant))?
+            mut all = body.value(.IEqual, bool_ty, &[tag.number, wanted.number])?
+            let fields = hir.tables.pat_lists.get(fields)
+            for nth in 0..fields.len() {
+                if !is_sure(hir, fields[nth]) {
+                    let of = variant_part(body, place, ty, variant, nth)?
+                    let one = matches(body, frame, fields[nth], of)?
+                    all = body.value(.LogicalAnd, bool_ty, &[all.number, one.number])?
+                }
+            }
+            return all
+        },
+        .Or(sides) => {
+            mut any = body.module.constant(.ConstantFalse, bool_ty, &[])?
+            for side in hir.tables.pat_lists.get(sides) {
+                let one = matches(body, frame, *side, place)?
+                any = body.value(.LogicalOr, bool_ty, &[any.number, one.number])?
+            }
+            return any
+        },
+    }
+}
+
+/// Gives what `pat` binds its value, of what is in `place`.
+pub fn bind(
+    body: &mut Body,
+    frame: &mut Frame,
+    pat: PatId,
+    place: Place,
+    when: When,
+) -> Result<(), ShaderError> {
+    let hir = frame.hir
+    let ty = bare(body.program, hir.tables.pat_tys[pat])
+    match hir.tables.pats[pat] {
+        .Wild | .Literal(_) | .Text(..) => { },
+        .Lent(binding:, ..) => frame.bindings.insert(binding, place)?.drop(),
+        .Deref(inner) => bind(body, frame, inner, place, when)?,
+        .Binding(binding) => {
+            let of = hir.tables.bindings[binding]
+            if is_named(body.program, of.ty) {
+                frame.bindings.insert(binding, place)?.drop()
+                return
+            }
+            let value = read(body, place, ty)?
+            if when == .Later && frame.bindings.get(&binding) is Some(before) {
+                // Another side of an `|` binds it as well.
+                if value is Some(value) {
+                    write(body, *before, of.ty, value)?
+                }
+                return
+            }
+            let kept = keep(body, value, of.ty, of.mutability, when)?
+            frame.bindings.insert(binding, kept)?.drop()
+        },
+        .Fields(fields) => {
+            let fields = hir.tables.pat_lists.get(fields)
+            for nth in 0..fields.len() {
+                if binds(hir, fields[nth]) {
+                    let of = part(body, place, ty, nth, field_ty(body.program, ty, nth))?
+                    bind(body, frame, fields[nth], of, when)?
+                }
+            }
+        },
+        .Variant(variant:, fields:) => {
+            let fields = hir.tables.pat_lists.get(fields)
+            for nth in 0..fields.len() {
+                if binds(hir, fields[nth]) {
+                    let of = variant_part(body, place, ty, variant, nth)?
+                    bind(body, frame, fields[nth], of, when)?
+                }
+            }
+        },
+        .Or(sides) => {
+            let sides = hir.tables.pat_lists.get(sides)
+            if !binds(hir, sides[0]) {
+                return
+            }
+            // The first that matches binds, so it is the last that is written.
+            let last = sides.len() - 1
+            bind(body, frame, sides[last], place, .Later)?
+            for nth in (0..last).rev() {
+                let matched = matches(body, frame, sides[nth], place)?
+                let merge = body.module.word()
+                let yes = body.module.word()
+                body.split(matched, merge, yes, merge)?
+                body.begin(yes)?
+                bind(body, frame, sides[nth], place, .Later)?
+                body.go(merge)?
+                body.begin(merge)?
+            }
+        },
+    }
+}
+
+/// Whether `pat` matches every value of its type.
+pub fn is_sure(hir: &Hir, pat: PatId) -> bool {
+    match hir.tables.pats[pat] {
+        .Wild | .Binding(_) | .Lent(..) => true,
+        .Deref(inner) => is_sure(hir, inner),
+        .Fields(fields) => hir.tables.pat_lists.get(fields).iter().all(|it| is_sure(hir, *it)),
+        .Literal(_) | .Text(..) | .Variant(..) | .Or(_) => false,
+    }
+}
+
+/// Whether `pat` binds anything.
+fn binds(hir: &Hir, pat: PatId) -> bool {
+    match hir.tables.pats[pat] {
+        .Binding(_) | .Lent(..) => true,
+        .Wild | .Literal(_) | .Text(..) => false,
+        .Deref(inner) => binds(hir, inner),
+        .Fields(fields) | .Variant(fields:, ..) | .Or(fields) =>
+            hir.tables.pat_lists.get(fields).iter().any(|it| binds(hir, *it)),
+    }
+}

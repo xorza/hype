@@ -236,6 +236,8 @@ pub enum Dump {
     Mir,
     /// Each function its program runs, as the backend takes it.
     Ir,
+    /// Each shader, in SPIR-V.
+    Spirv,
 }
 
 /// A target by its name.

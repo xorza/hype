@@ -16,40 +16,40 @@ use value.conversion.Conversion
 use value.symbol.Symbol
 use value.un_op.UnOp
 
-pub comptime ExprId = Id<Expr>
+export comptime ExprId = Id<Expr>
 export comptime BindingId = Id<Binding>
-pub comptime PatId = Id<Pat>
+export comptime PatId = Id<Pat>
 
 /// One function's body, with the type of everything in it. It lives from the check of the
-/// body to its lowering.
-pub struct Hir {
-    pub tables: HirTables,
-    pub param_count: usize,
+/// body to its lowering, and that of a `gpu fn` as long as the program.
+export struct Hir {
+    export tables: HirTables,
+    export param_count: usize,
     /// The body's block.
-    pub root: ExprId,
+    export root: ExprId,
 }
 
 /// What a body is made of, as its check fills it.
-pub struct HirTables {
-    pub exprs: Table<Expr>,
-    pub tys: SideTable<Expr, TyId>,
+export struct HirTables {
+    export exprs: Table<Expr>,
+    export tys: SideTable<Expr, TyId>,
     /// Where each expression is written, in the tree of the function's file.
-    pub nodes: SideTable<Expr, NodeId>,
-    pub lists: ListPool<Expr>,
+    export nodes: SideTable<Expr, NodeId>,
+    export lists: ListPool<Expr>,
     /// What the fields of each value made in the body are given, each value's a run.
-    pub inits: Vec<Init>,
+    export inits: Vec<Init>,
     /// The arms of each `match`, each one's a run.
-    pub arms: Vec<Arm>,
+    export arms: Vec<Arm>,
     /// The parameters first, in their order.
-    pub bindings: Table<Binding>,
+    export bindings: Table<Binding>,
     /// Where each is declared, by its index: at a name, or at what the compiler made it for.
-    pub binding_tokens: Vec<TokenId>,
-    pub pats: Table<Pat>,
+    export binding_tokens: Vec<TokenId>,
+    export pats: Table<Pat>,
     /// The type of the value each pattern matches.
-    pub pat_tys: SideTable<Pat, TyId>,
+    export pat_tys: SideTable<Pat, TyId>,
     /// Where each pattern is written, in the tree of the function's file.
-    pub pat_nodes: SideTable<Pat, NodeId>,
-    pub pat_lists: ListPool<Pat>,
+    export pat_nodes: SideTable<Pat, NodeId>,
+    export pat_lists: ListPool<Pat>,
     /// Each closure written in the body, in the order written.
     pub closures: Vec<ClosureBody>,
     /// What each closure captures, each one's a run in the order of its fields.
@@ -174,11 +174,16 @@ impl Borrow {
 
 /// A name a body declares: a parameter, a `let` or a `mut`.
 @derive(Copy, Eq)
-export struct Binding { pub name: Symbol, pub ty: TyId, pub mutability: Mutability, pub role: Role }
+export struct Binding {
+    export name: Symbol,
+    export ty: TyId,
+    export mutability: Mutability,
+    export role: Role,
+}
 
 /// What a binding is to its body.
 @derive(Copy, Eq)
-pub enum Role {
+export enum Role {
     /// A name the source declares.
     Named,
     /// What the compiler made for an expression. Its name is for a dump and an error, and no name in the
@@ -196,7 +201,7 @@ pub enum Role {
 }
 
 @derive(Copy, Eq)
-pub enum Expr {
+export enum Expr {
     Literal(value: ValueId),
     /// A binding read, or written where it is assigned.
     Binding(binding: BindingId),
@@ -298,22 +303,22 @@ pub enum Expr {
 /// What a field of a struct value, a tuple's, a variant's or a closure's is given: `field` is its position in
 /// its type.
 @derive(Copy, Eq)
-pub struct Init { pub field: usize, pub value: ExprId }
+export struct Init { export field: usize, export value: ExprId }
 
 /// An arm of a `match`: `value` is what the match is where the patterns, one for each
 /// scrutinee, match and `guard` holds. The guard reads what they bind, and takes nothing.
 @derive(Copy, Eq)
-pub struct Arm {
-    pub pats: IdList<Pat>,
-    pub guard: Option<ExprId>,
-    pub value: ExprId,
+export struct Arm {
+    export pats: IdList<Pat>,
+    export guard: Option<ExprId>,
+    export value: ExprId,
     /// Where it is written.
-    pub node: NodeId,
+    export node: NodeId,
 }
 
 /// What a value is matched against, in a `let` or an arm of a `match`.
 @derive(Copy, Eq)
-pub enum Pat {
+export enum Pat {
     /// `_`
     Wild,
     /// A name: it matches anything, and binds it.
@@ -338,7 +343,7 @@ pub enum Pat {
 }
 
 @derive(Copy, Eq, Show)
-pub enum LogicOp { And, Or }
+export enum LogicOp { And, Or }
 
 /// Whether `ty` is a type whose values a body may hold: neither an error nor one whose fields
 /// are.

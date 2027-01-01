@@ -165,6 +165,8 @@ struct Function {
     // it.
     const GpuCall *gpu_calls;
     size_t gpu_asked;
+    // Whether a dispatch starts it.
+    bool is_started;
     Function *next_gpu;
     // Whether a ring of frames that it is in is told.
     bool ring_told;

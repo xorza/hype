@@ -14,12 +14,13 @@ gate-lint = "clippy --target x86_64-unknown-linux-gnu --target x86_64-pc-windows
 gate-doc = 'doc --no-deps --document-private-items --all-features --keep-going --config build.rustdocflags=["-D","warnings"]'
 gate-test = "test --tests --no-fail-fast --all-features"
 # The compiler in Hype is built and tested separately, as the bootstrap builds it first.
-gate-self = "test --test hype --all-features -- --ignored --skip debugger:: --skip changed::"
+gate-self = "test --test hype --all-features -- --ignored --skip debugger:: --skip validator:: --skip changed::"
 # What either compiler makes of changed copies of the cases: most of the work of these tests, and so apart.
 gate-changed = "test --test hype --all-features -- --ignored changed::"
 # The three as one run, by which none waits for another's last test. The gate of a machine; CI has a job or a step for each.
-gate-all = "test --tests --no-fail-fast --all-features -- --include-ignored --skip debugger::"
-# What the gate leaves out, and CI runs: the tests that start the system's debugger.
-gate-debug = "test --test hype --all-features -- --ignored debugger::"
+gate-all = "test --tests --no-fail-fast --all-features -- --include-ignored --skip debugger:: --skip validator::"
+# What the gate leaves out, and CI runs: the tests that start a program that a machine may lack, the system's debugger and
+# SPIR-V's validator.
+gate-tools = "test --test hype --all-features -- --ignored debugger:: validator::"
 # The tables of what the tests started, from the file that `HYPE_METRICS` named for a lane.
 metrics = "run --quiet --bin metrics --"

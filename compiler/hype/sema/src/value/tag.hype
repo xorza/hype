@@ -28,6 +28,22 @@ impl Tag {
             },
         }
     }
+
+    /// Where the number is that tells the variant.
+    export fn place(self: Self) -> (offset: u64, scalar: Scalar) {
+        match self {
+            .Stated(ty:, offset:) => (offset:, scalar: Scalar.Int(ty)),
+            .Hidden(tag) => (offset: tag.spare.offset, scalar: tag.spare.scalar),
+        }
+    }
+
+    /// The variant that `number` there tells.
+    export fn variant(self: Self, number: u64) -> usize {
+        match self {
+            .Stated(..) => usize.from(number),
+            .Hidden(tag) => tag.variant(number),
+        }
+    }
 }
 
 /// A tag in a scalar of the one variant that has bytes, the holder: a number the scalar never is

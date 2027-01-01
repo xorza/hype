@@ -196,6 +196,12 @@ static const Spec specs[LI_COUNT] = {
                                    "type Pointer\n"
                                    "gpu fn place(self: Self, index: u32) -> Self.Pointer\n"
                                    "}"},
+    [LI_GPU_ADDRESS] = {"gpu_address", "struct Address<T> { number: u64 }"},
+    [LI_GPU_READ] = {"gpu_read", "struct Read<T> { number: u64 }"},
+    [LI_GPU_GROUP] = {"gpu_group", "struct Group<T, N: usize> { private: () }"},
+    [LI_GPU_THREAD] = {"gpu_thread", "struct Thread { at: Array<u32, 3>, group: Array<u32, 3>, "
+                                     "in_group: Array<u32, 3>, nth_in_group: u32 }"},
+    [LI_GPU_COMPUTE] = {"gpu_compute", "struct Compute { group: Array<u32, 3> }"},
 };
 const char *lang_label(Lang kind) {
     return specs[kind].marker;

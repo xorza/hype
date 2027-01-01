@@ -20,6 +20,10 @@ pub enum GpuError {
     EndsProgram(def: DefId, at: Location),
     /// `def`, called at `at` in `caller`, which it leads back to.
     CallsItself(caller: DefId, def: DefId, at: Location),
+    /// What a dispatch starts, or what is marked as that, is not what it starts.
+    Starts(why: Starting, at: Location),
+    /// `def`, which a dispatch starts, called at `at`.
+    CallsStarted(def: DefId, at: Location),
     /// A reference at `at` that is not the one place that its text says.
     ReferenceForm(at: Location),
     /// A value of the type `ty` at `at`, which holds the type `held` or is of it.
@@ -37,6 +41,19 @@ pub enum GpuFnWhy {
     OfEffect,
     /// `main`, or one under `@lang`.
     Started,
+}
+
+/// What is wrong with what a dispatch starts.
+@derive(Copy, Eq)
+pub enum Starting {
+    NoGpuFn,
+    /// A side of its group is 0.
+    NoThreads,
+    Returns,
+    /// Its first parameter, or that it has none.
+    Root,
+    /// Another parameter, which nothing gives.
+    Given,
 }
 
 impl GpuError {
@@ -97,10 +114,33 @@ impl GpuError {
                 message.append(", and a GPU has no stack for that: a loop does the same")?
                 (message: message.move(), location: at)
             },
+            .Starts(why:, at:) => (
+                message: String.from(program.heap, match why {
+                    .NoGpuFn => "a dispatch starts a `gpu fn`, and this is none",
+                    .NoThreads => "a group has a thread along each side, so no side is 0",
+                    .Returns =>
+                        "nothing takes the result of what a dispatch starts: it writes what it finds to the GPU's memory",
+                    .Root =>
+                        "the first parameter of what a dispatch starts is the root: a struct, by value",
+                    .Given =>
+                        "nothing gives this parameter: after the root, what a dispatch starts takes a `Thread` or a `Group`",
+                })?,
+                location: at,
+            ),
+            .CallsStarted(def:, at:) => {
+                let name = item_name(program, def)
+                (
+                    message: String.from(
+                        program.heap,
+                        "a dispatch starts `${name}`, and no `gpu fn` calls one",
+                    )?,
+                    location: at,
+                )
+            },
             .ReferenceForm(at) => (
                 message: String.from(
                     program.heap,
-                    "a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`",
+                    "a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind",
                 )?,
                 location: at,
             ),

@@ -27,7 +27,12 @@ use packages.load_error.LoadError
 use packages.{package_files, programs}
 use packages.package_graph.PackageGraph
 use packages.streams.{page, print_all, tell, tell_report}
+use sema.drive.shaders.Shaders
 use sema.mir.dump.dump_mir
+use sema.program.Program
+use sema.program.names.def_path
+use shader.spirv.dump.dump
+use shader.spirv.write_spirv
 use source.page.Page
 use source.report.Report
 use source.source_file.SourceFile
@@ -224,7 +229,10 @@ fn check{Loading, Metrics, Terminal, Threads}(
     if packages.is_silent {
         made.keep_right(&packages.keys)?
     }
-    let CheckedPackages(session:, roots:, ..) = packages.move()
+    mut CheckedPackages(session:, roots:, ..) = packages.move()
+    if dump == Some(.Spirv) && !dump_spirv(&mut session.program, &mut form)? {
+        return FAILURE
+    }
     if dump == Some(.Mir) {
         dump_mir(&session.program, &mut form)?
     }
@@ -252,6 +260,32 @@ fn check{Loading, Metrics, Terminal, Threads}(
         }
     }
     return ended(heap, print_all{Out}(heap, &form))?
+}
+
+/// Appends each shader that is checked, after its path. Gives whether each was written.
+fn dump_spirv{Out, Terminal}(
+    program: &mut Program,
+    form: &mut String,
+) -> Result<bool, OutOfMemory> {
+    let shaders = match Shaders.find(program) {
+        Ok(shaders) => shaders.move(),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(.Reported(_)) => panic("a program with no error has none in its shaders"),
+    }
+    mut words = Vec<u32>.new(program.heap)
+    for started in &shaders.started {
+        words.clear()
+        let written = write_spirv(program, &shaders, *started, &mut words)
+        if written is Err(error) {
+            mut told = String.new(program.heap)
+            error.diagnostic(program)?.render(program.sources.files(), page{Terminal}(), &mut told)?
+            tell{Out}(&told)
+            return false
+        }
+        form.append("${def_path(program, started.def)}\n")?
+        dump(&words, form)?
+    }
+    return true
 }
 
 /// Prints what the manifest of the current folder does not allow the packages that it has now. Where they cannot be read, as

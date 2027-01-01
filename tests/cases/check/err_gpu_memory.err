@@ -46,21 +46,30 @@ gpu fn plain_written(to: Plain) { to[0] = absent }
 src/main.hype:48:41: error: this operator does not take `f32`
 gpu fn no_pointer(from: Wrong) -> f32 { from[0] }
                                         ^^^^^^^
-src/main.hype:50:26: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+src/main.hype:50:26: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
 gpu fn first(a: &f32) -> &f32 { a }
                          ^^^^
-src/main.hype:52:9: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+src/main.hype:52:9: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
     mut c = a
         ^
-src/main.hype:57:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+src/main.hype:57:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let c = if which == 0 { a } else { b }
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:58:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+src/main.hype:58:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let d = match which {
             ^^^^^^^^^^^^^
-src/main.hype:67:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+src/main.hype:67:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let c = same(a)
             ^^^^^^^
-src/main.hype:71:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+src/main.hype:71:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
     let c = same(&from[0])
             ^^^^^^^^^^^^^^
+src/main.hype:77:19: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    if a is .Tall(by) | .Wide(by:, ..) {
+                  ^^
+src/main.hype:81:15: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+        .Tall(more) | .Wide(deep: Some(more), ..) => *more,
+              ^^^^
+src/main.hype:86:15: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result, no value of an `if` or a `match` and nothing that the sides of `|` bind
+    let .Tall(by) | .Wide(deep: Some(by), ..) = a else { return 0.0 }
+              ^^

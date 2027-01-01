@@ -43,10 +43,10 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     let fields = adt_fields(program, def) else { return false }
     let fields = adt.fields(program, fields)
     let stated = shapes.fields(item)
-    // The parts a `Simd` has are the one number among the parameters.
-    let has_params = if item == .Simd {
+    // How many a `Simd` and a `Group` hold is the one `usize` among the parameters.
+    let has_params = if item is .Simd | .GpuGroup {
         let params = items_of(&program.defs.generic_params, program.defs.generics[def])
-        params.len() == 2 && params[0].kind is .Ty(..) && params[1].kind is .Value(..)
+        params.len() == 2 && params[0].kind is .Ty(..) && params[1].kind is .Value(Ok(.Int(.Usize)))
     } else {
         has_ty_params(program, def, shapes.params(item).len())
     }
