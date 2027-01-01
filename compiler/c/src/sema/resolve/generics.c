@@ -478,9 +478,14 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         }
     }
     uint64_t bits = 0;
-    if (!is_text(type) && read_integer(c, n, type, &bits)) {
+    const IntegerRead integer = is_text(type) ? NO_INTEGER : read_integer(c, n, type, &bits);
+    if (integer == INTEGER_READ) {
         *out = (Argument){.type = type, .bits = bits};
         return true;
+    }
+    if (integer == INTEGER_TOO_WIDE) {
+        check_error(c, n, COMBINE(c->arena, "this number does not fit `", type.name, "`"));
+        return false;
     }
     if (e && c->kept) {
         c->kept->wrong_value = true;

@@ -109,3 +109,20 @@ impl T for i32 {
     fn e<N: u8>(x: i32, y: i32) { }
     fn f<N: bool, M: u16>(x: i32) { }
 }
+
+struct Small<N: u8> { x: i32 }
+
+struct Signed<N: i8> { x: i32 }
+
+fn numbers(
+    a: Small<300>,
+    b: Small<-1>,
+    c: Small<-0>,
+    d: Signed<-128>,
+    e: Signed<-129>,
+    f: Signed<128>,
+    g: Small<1_u16>,
+    h: Small<1.0>,
+    i: Small<300_u8>,
+    j: Small<1e1>,
+) { }

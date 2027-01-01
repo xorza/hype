@@ -85,6 +85,30 @@ src/of_trait.hype:7:8: note: declared here
 src/of_trait.hype:16:13: error: a value parameter is of an integer type, or a `&Str` of a function
     fn f<N: bool, M: u16>(x: i32) { }
             ^^^^
+src/of_trait.hype:24:14: error: this number does not fit `u8`
+    a: Small<300>,
+             ^^^
+src/of_trait.hype:25:14: error: this number does not fit `u8`
+    b: Small<-1>,
+             ^^
+src/of_trait.hype:28:15: error: this number does not fit `i8`
+    e: Signed<-129>,
+              ^^^^
+src/of_trait.hype:29:15: error: this number does not fit `i8`
+    f: Signed<128>,
+              ^^^
+src/of_trait.hype:30:14: error: expected a `u8`: an integer literal, a value parameter of the type, or a comptime value of it
+    g: Small<1_u16>,
+             ^^^^^
+src/of_trait.hype:31:14: error: expected a `u8`: an integer literal, a value parameter of the type, or a comptime value of it
+    h: Small<1.0>,
+             ^^^
+src/of_trait.hype:32:14: error: this number does not fit `u8`
+    i: Small<300_u8>,
+             ^^^^^^
+src/of_trait.hype:33:14: error: expected a `u8`: an integer literal, a value parameter of the type, or a comptime value of it
+    j: Small<1e1>,
+             ^^^
 src/stated.hype:1:18: error: a value parameter is of an integer type, or a `&Str` of a function
 struct Buffer<N: bool> { used: usize }
                  ^^^^

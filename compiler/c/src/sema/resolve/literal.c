@@ -31,18 +31,18 @@ bool integer_bits(Number number_value, Sign sign, Type type, uint64_t *bits) {
     return true;
 }
 
-bool read_integer(Checker *c, const Node *n, Type type, uint64_t *bits) {
+IntegerRead read_integer(Checker *c, const Node *n, Type type, uint64_t *bits) {
     const bool negated = n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG;
     const Node *num = negated ? required(n, R_OPERAND) : n;
     if (num->kind != N_INT) {
-        return false;
+        return NO_INTEGER;
     }
     const Number parsed = number_token(c, num);
-    if (parsed.suffix.kind != UNKNOWN && !same_type(parsed.suffix, type)) {
-        return false;
+    if (parsed.suffix.kind != UNKNOWN ? !same_type(parsed.suffix, type) : parsed.text.is_float) {
+        return NO_INTEGER;
     }
     const Sign sign = negated ? NEGATIVE : POSITIVE;
-    return integer_bits(parsed, sign, type, bits);
+    return integer_bits(parsed, sign, type, bits) ? INTEGER_READ : INTEGER_TOO_WIDE;
 }
 
 Expr *text_expr(Checker *c, const Node *n, Buffer decoded) {
