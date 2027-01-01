@@ -136,7 +136,7 @@ Listener.accept(…) -> Result<Stream, NetError>
 Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
 ```
 
-## Decided
+## Decisions
 
 **The type**
 
@@ -147,7 +147,7 @@ Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
   - So `remove_tree` keeps its levels in a `Vec`, which ends them on every way out. It takes a folder out of its level while it lists it, and puts it back after.
   - Refused: `@must_close` here too. No list holds such a value, so the levels would be numbers, and each call on a folder would make one of its number and take it apart again.
 - **Each effect has a type of its own.** So a socket is not closed as a watch. Refused: one `Open<E>` for all, which says no more and reads worse.
-- **Whoever can name the type can also take it apart and lose the number.** An implementation has to, and nobody else gets one, as the operations that open are not exported.
+- **Whoever can name the type can also take it apart and lose the number.** An implementation has to, and nobody else gets one, as the operations that open are not exported. Refused: [`@sealed`](sealed-structs.md), by which no program could write an implementation of its own.
 
 **Where a number stays**
 
@@ -174,7 +174,7 @@ Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
 - **Objects of Objective-C, COM and Wayland**, which were not all read. The first two are counted, and `window` and `gpu` release them by hand at a hundred places in 20 files. An owned `Id` with a destructor would do for those what this does for files. It is a piece of work of its own.
 - **Threads and their signals on Windows**, whose handles go through a word that is an address on the other systems. None was found left open.
 
-## The plan
+## Plan
 
 Each batch stands alone and passes the gate.
 

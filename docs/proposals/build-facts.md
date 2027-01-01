@@ -47,7 +47,7 @@ use core.build.test
 
 A file that asks with no `use` is told what it is told of any such name: `` `test` is not declared``, and `` `use core.build.test` brings it``.
 
-## Decided
+## Decisions
 
 - **A file takes `test` and `bench` by a `use`**, as it takes `target`, the user's choice. So no rule of the language changes, and a forgotten `let test` stays an undeclared name.
   - Refused: names that every file sees with no `use`. [A name in a pattern](../DESIGN.md#enums) cannot be that of a constant seen there, so `.Compare(test) =>` and `for test in tests` would be errors in every program, as in 64 lines of this repository, or that rule would have to be narrowed.
@@ -98,7 +98,7 @@ target.os   ─→ the binding `os` of `target`  ─→ target_os()    ─→ Fa
 - **The cache needs nothing new.** Its key has whether a program, tests or benches are built.
 - **`test_assert` stays an intrinsic**, as it looks into the comparison.
 
-## The plan
+## Plan
 
 Each step leaves the gate green, as the words and the bindings can stand side by side.
 
@@ -111,4 +111,4 @@ Each step leaves the gate green, as the words and the bindings can stand side by
    - an item, a parameter and a `comptime` of a body named `test`, each asked in a condition, where it is the program's own that counts;
    - in `err_std_unasked`, `@when(IN_TESTS)`, `@when(!IN_TESTS)`, and a `test` of the package's own that is always true;
    - `err_when` and `err_benches`, whose lines on the word are written for the new rule.
-4. **`pools.hype` loses `is_counted`, and `DESIGN.md` has the rule**: the bullets on `test` and `bench` and the examples under "Code under a condition", and under "Tests and benches" that `test` is a word only where an item starts. This file is deleted, and its line in `todo.md`.
+4. **`pools.hype` loses `is_counted`, and `DESIGN.md` has the rule**: the bullets on `test` and `bench` and the examples under "Code under a condition", and under "Tests and benches" that `test` is a word only where an item starts.

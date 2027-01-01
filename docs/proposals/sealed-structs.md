@@ -22,6 +22,8 @@ A struct is built wherever each of its fields is seen. One with no field hides n
 
 They have no field because what they stand for is not in them: the heap is the system's, and the rest is in the GPU. They are exported because a program names them in its signatures.
 
+A `gpu fn` makes no `Group` and no `RayQuery`, [whichever package it is of](../DESIGN.md#functions-for-the-gpu). For those two the field guards the rest of a program.
+
 ```
 @MeshStage(group: [4, 1, 1], corners: 4, triangles: 2)
 gpu fn rectangle(root: Root, _chosen: (), mesh: Mesh<Tint>, thread: Thread) {
@@ -40,7 +42,7 @@ The field does its work, and is a riddle to who reads it. Reflection lists it to
   - Cost: a private field keeps to a module, and this to a package. Any module of `core` could write `Heap()`. What needs the stricter border keeps its private field.
   - Refused: the module as the border of a struct and the package as that of a trait, two rules for one word.
 - **Taking apart is held to it as well**, `let Token() = t` and `let Token(..) = t`, as it is by a private field today. A value that [must be closed](../DESIGN.md#destructors) ends by a pattern, so a program could else end a sealed one with no call.
-- **On a struct it stands on an `export struct` that writes no field.** With a private field it would say what the field says. With none but exported ones it would promise nothing, as whoever holds the value sets them.
+- **On a struct it stands on an `export struct` that writes no field.** With a private field it would say what the field says. With none but exported ones it would promise nothing, as whoever holds the value sets them. One whose fields a loop makes writes some, though for one type they may come to none.
 - **Generic code is held to it as to a private field.** A `v()` for the `v` of `T.variants` builds a struct with no field, so a function that does is an error for a sealed `T` of another package. A trait's default body is held to it [as the impl that takes it is](../DESIGN.md#reflection), so a `@derive` beside a sealed struct may build it.
 - Refused: no struct without fields is built outside its module unless a marker says so, as [in Swift](https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/LanguageGuide/AccessControl.md). Thirteen structs of the library would need it, for five that do not.
 - Refused: `@non_exhaustive`, which says of an enum that it may gain variants. These five gain nothing.
@@ -57,6 +59,6 @@ error: `@sealed` stands on an `export trait`, or on an `export struct` with no f
 ## Plan
 
 1. **The marker on a struct**, in both compilers, with the errors above. Cases: built and taken apart in another package, in another module of its own, by a generic function, by a default body for an impl in each package, one that is `@must_close`, and the marker on a struct that has a field, on one whose fields a loop makes, on one that is not exported and on an enum.
-2. **The five structs take it.** The shapes that both compilers hold `Heap`, `Group`, `Mesh` and `RayQuery` to lose the field, and so do the cases that declare their own. Those shapes do not ask for the marker, so a case writes `Heap()` in a program and is refused: without it `core` could lose the seal and nothing would tell.
+2. **The five structs take it.** The shapes that both compilers hold `Heap`, `Group`, `Mesh` and `RayQuery` to lose the field, and so do the cases that declare their own. Those shapes do not ask for the marker, so a case writes `Heap()` in a program and is refused: without it `core` could lose the seal and nothing would tell. `err_gpu_made` holds a `RayQuery()` in its own package to the error it has today, and a `gpu fn` of another package is told of the seal alone.
 
 `DESIGN.md` gets the rule beside that on building a struct, and its table of markers the new place.
