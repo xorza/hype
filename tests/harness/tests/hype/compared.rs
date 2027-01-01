@@ -41,8 +41,9 @@ impl Files {
 
 impl Given {
     /// The case `name` as one package of a workspace, in a folder of its name. `nth` tells it from the others, as no two packages
-    /// have one name, and that of a case may be as long as one can be. `None` where it is more than one package, or its manifest
-    /// says more than its name, that it uses `std` and that it has `unsafe` code.
+    /// have one name, and that of a case may be as long as one can be. `None` where it is more than one package, its manifest
+    /// says more than its name, that it uses `std` and that it has `unsafe` code, or it declares an item of the language: a
+    /// program has one of each, and a wrong one keeps the bodies of every package from being checked.
     pub(crate) fn member(name: &str, nth: usize, case: &Fixture<'_>) -> Option<Self> {
         const MANIFEST: &str = "package.hon";
 
@@ -64,8 +65,11 @@ impl Given {
                     return None;
                 }
                 manifest = Some((file, text));
-            } else if !path.starts_with("src/") && !path.starts_with("assets/") {
-                return None;
+            } else {
+                let is_read = path.starts_with("src/") || path.starts_with("assets/");
+                if !is_read || text.contains("@lang(") {
+                    return None;
+                }
             }
         }
         let (manifest, text) = manifest?;
@@ -397,6 +401,7 @@ fn a_case_of_one_package_alone_is_a_member() {
         format!("{}{main}", laid_out.replace("Compiler", "Com\npiler")),
         format!("{depends}{main}"),
         format!("{manifest}{main}//- lib/src/lib.hype\nfn f() {{}}\n"),
+        format!("{manifest}{main}@lang(gpu_index)\ntrait Place {{ }}\n"),
         format!("{manifest}{main}").trim_end().to_owned(),
     ] {
         assert!(member(&none).is_none(), "{none}");
