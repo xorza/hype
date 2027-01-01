@@ -177,6 +177,8 @@ struct Function {
     bool uniform_asked;
     // What starts it, where a pipeline does.
     ShaderStage started;
+    // Whether what is wrong with it for that is told.
+    bool held_to_stage;
     // Whether it is started in groups of one thread.
     bool is_alone;
     Function *next_gpu;

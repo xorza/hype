@@ -9,6 +9,9 @@
 
 void collect_markers(Checked *checked);
 void validate_markers(Checker *c);
+// Tells what is wrong with `f` for the stage that its markers say, once: with them, or before,
+// where it is named at `at` and can't be a value for that.
+void hold_to_stage(Checker *c, Function *f, const Node *at);
 // Tells that the marker written `value` is no value of a struct.
 void marker_form(Checker *c, const Node *value);
 void attach_marker(Module *m, const Node *declaration, const Node *attribute);

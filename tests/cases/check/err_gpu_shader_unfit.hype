@@ -1,0 +1,27 @@
+//- package.hon
+Package(name: "corpus.err_gpu_shader_unfit", has_unsafe: true)
+//- src/main.hype
+// A function that does not fit its stage is told of where it is declared alone, also where the first thing wrong is its use.
+@lang(gpu_shader_forms)
+struct ShaderForms { spirv: &[u32], metal: &Str, group: Array<u32, 3>, checks: &[&Str], item_size_max: u32 }
+@lang(gpu_vertex_shader)
+struct VertexShader<R, V, F = ()> { forms: &ShaderForms, fixed: Array<u32, 16> }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@derive(Copy)
+struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+@derive(Copy)
+struct Root { count: u32 }
+
+fn draw<R, V>(corner: VertexShader<R, V>) { }
+
+fn main() {
+    draw(no_corner)
+    let named = no_corner
+}
+
+@VertexStage
+gpu fn no_corner(root: Root) -> Vec4 { Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0) }

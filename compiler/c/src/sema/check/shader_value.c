@@ -8,6 +8,7 @@
 #include "sema/resolve/checker.h"
 #include "sema/resolve/generics.h"
 #include "sema/resolve/lang.h"
+#include "sema/resolve/marker.h"
 #include "sema/resolve/record.h"
 #include "sema/resolve/requirements.h"
 #include "sema/resolve/started.h"
@@ -93,7 +94,11 @@ Type shader_type(Checker *c, const Function *f, ShaderStage stage) {
 }
 Expr *shader_value(Checker *c, const Node *n, Function *f, ShaderStage stage) {
     Type of[4];
-    if (held_to_none(f) || is_misread(f) || !shader_arguments(f, stage, of)) {
+    if (held_to_none(f) || is_misread(f)) {
+        return wrong_expr(c, n, NULL);
+    }
+    if (!shader_arguments(f, stage, of)) {
+        hold_to_stage(c, f, n);
         return wrong_expr(c, n, NULL);
     }
     const Generics args = fresh_arguments(c->arena, f->generics);

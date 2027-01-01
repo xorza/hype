@@ -1,10 +1,9 @@
 //! A function that a dispatch or a draw starts: how it is marked, and what it may take and give.
 
-use check.Checker
 use check.comptime_value.comptime_of
 use program.Program
 use program.adt.option_inner
-use program.def.DefId
+use program.def.{Def, DefId}
 use program.error.gpu_error.Starting
 use program.gpu.{ShaderStage, gpu_ty}
 use program.lang.LangItem
@@ -14,7 +13,6 @@ use program.ty.TyId
 use resolve.Resolver
 use resolve.signatures.signature
 use syntax.function.Function
-use syntax.node.NodeId
 use syntax.number_type.U32
 use types.layouts.{array_len, elem}
 
@@ -125,13 +123,30 @@ pub fn lang_of(program: &Program, ty: TyId) -> Option<LangItem> {
     return program.lang.item_of(def)
 }
 
-/// Holds the function `def` at `node` to what a dispatch or a draw starts, where it is marked as that. What is wrong there is not
-/// wrong with its body, which is checked all the same.
-pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(), OutOfMemory> {
-    let signature = or_reported(signature(&mut checker.names, def))? catch _ { return }
-    let program = &mut *checker.names.program
-    let (first:, second:) = or_reported(stage_marks(program, def))? catch _ { return }
-    let StageMark(marker:, stage:) = (first else { return })
+/// Holds the function `def` to what a dispatch or a draw starts, where it is marked as that, the first time that this is asked: as its
+/// body is checked, or as it is named before, so what is missing there is told of by then. What is wrong is wrong neither with its
+/// body, which is checked all the same, nor with the one that names it.
+pub fn hold_started(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
+    let marks = or_reported(stage_marks(program, def))? catch _ { return }
+    if marks.first is Some(mark) && program.started_held.insert(def)? {
+        let start = program.told.count_here()
+        tell_misfits(program, def, mark, marks.second)?
+        program.told.leave_elsewhere(start)
+    }
+}
+
+fn tell_misfits(
+    program: &mut Program,
+    def: DefId,
+    mark: StageMark,
+    second: Option<DefId>,
+) -> Result<(), OutOfMemory> {
+    let Def(module:, node:, ..) = program.defs[def]
+    let error = program.types.intern(.Error)?
+    mut names = Resolver.new(program, module)
+    let signature = or_reported(signature(&mut names, def))? catch _ { return }
+    let program = &mut *names.program
+    let StageMark(marker:, stage:) = mark
     let marked_at = program.def_location(marker)
     if program.stage(def) != .Gpu {
         program.report(.Gpu(.Starts(why: .NoGpuFn, stage:, at: marked_at)))?.drop()
@@ -161,28 +176,28 @@ pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(
             !(is_mesh_count(corners) && is_mesh_count(triangles)) {
         program.report(.Gpu(.Starts(why: .MeshCounts, stage:, at: marked_at)))?.drop()
     }
-    let Function(name:, params:, ret:, ..) = checker.names.function(node)
-    if signature.ret != checker.error && !gives_right(checker.names.program, stage, signature.ret) {
+    let Function(name:, params:, ret:, ..) = names.function(node)
+    if signature.ret != error && !gives_right(names.program, stage, signature.ret) {
         let at = match ret {
-            Some(ret) => checker.names.at(ret),
-            None => checker.names.at_token(name),
+            Some(ret) => names.at(ret),
+            None => names.at_token(name),
         }
-        checker.names.error(.Gpu(.Starts(why: .Returns, stage:, at:)))?.drop()
+        names.error(.Gpu(.Starts(why: .Returns, stage:, at:)))?.drop()
     }
     let stated = stated_params(stage)
     if params.len() < stated.len() {
-        let at = checker.names.at_token(name)
-        checker.names.error(.Gpu(.Starts(why: stated[params.len()], stage:, at:)))?.drop()
+        let at = names.at_token(name)
+        names.error(.Gpu(.Starts(why: stated[params.len()], stage:, at:)))?.drop()
     }
     mut has_fixed = false
     for nth in 0..params.len() {
-        let .Param(name:, ..) = checker.names.node(checker.names.nth(params, nth)) else {
+        let .Param(name:, ..) = names.node(names.nth(params, nth)) else {
             panic("a tree with no error holds whole parameters")
         }
-        let program = &*checker.names.program
+        let program = &*names.program
         let ty = program.types.lists[signature.params][nth]
         // What is wrong with the type is told of.
-        if ty == checker.error {
+        if ty == error {
             continue
         }
         let why = if nth < stated.len() {
@@ -211,8 +226,8 @@ pub fn hold_started(checker: &mut Checker, def: DefId, node: NodeId) -> Result<(
                 Starting.Given
             }
         }
-        let at = checker.names.at_token(name)
-        checker.names.error(.Gpu(.Starts(why:, stage:, at:)))?.drop()
+        let at = names.at_token(name)
+        names.error(.Gpu(.Starts(why:, stage:, at:)))?.drop()
     }
 }
 

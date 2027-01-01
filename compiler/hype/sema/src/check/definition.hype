@@ -175,7 +175,7 @@ fn function(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
     let asked = checker.names.program.type_ids.asked()
     let use_count = checker.names.program.told.effect_use_count
     if kind != .Comptime {
-        hold_started(checker, def, node)?
+        hold_started(checker.names.program, def)?
     }
     // What is reported from here on is wrong with this function: a comptime value it
     // names, which fails, fails it too.

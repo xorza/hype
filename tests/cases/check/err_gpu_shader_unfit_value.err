@@ -1,0 +1,3 @@
+src/main.hype:25:2: error: a `gpu fn` is of one stage, and another marker says which
+@FragmentStage
+ ^^^^^^^^^^^^^

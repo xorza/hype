@@ -1,0 +1,3 @@
+src/main.hype:24:33: error: what a draw starts for each corner gives a `Corner`
+gpu fn no_corner(root: Root) -> Vec4 { Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0) }
+                                ^^^^

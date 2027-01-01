@@ -107,6 +107,8 @@ export struct Program {
     pub told: Told,
     /// What the bodies checked so far call of a `gpu fn`, those of one together.
     pub gpu_calls: Vec<GpuCall>,
+    /// The functions that a pipeline starts which were held to that.
+    pub started_held: Set<DefId>,
     /// The body of each `gpu fn` that has nothing wrong, which a shader is written from.
     export gpu_bodies: Map<DefId, Hir>,
     /// The function that was checked for each instance of a `gpu fn` with parameters, whose body is there.
@@ -157,6 +159,7 @@ impl Program {
             limits: RUN,
             told: Told.new(heap),
             gpu_calls: Vec.new(heap),
+            started_held: Set.new(heap),
             gpu_bodies: Map.new(heap),
             gpu_copies: Map.new(heap),
             uniformities: Uniformities.new(heap),

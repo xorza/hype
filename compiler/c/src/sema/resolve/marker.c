@@ -102,16 +102,16 @@ static Function *function_at(const Checked *checked, const Token *name) {
     }
     return f;
 }
-// The marker that says what starts the function or the type of `a`, and the first after it that
-// says something else.
+// The marker that says what starts a function, and the first after it that says something else.
 typedef struct {
     const Marker *first, *second;
 } StageMarkers;
 
-static StageMarkers stage_markers(const Module *m, const Marker *a) {
+static StageMarkers stage_markers(const Function *f) {
+    const Token *name = token_of(f->node, R_NAME);
     StageMarkers found = {NULL, NULL};
-    for (const Marker *b = m->scope->markers; b && !found.second; b = b->next) {
-        if (b->owner != a->owner) {
+    for (const Marker *b = f->module->scope->markers; b && !found.second; b = b->next) {
+        if (b->owner != name) {
             continue;
         }
         if (!b->value->value) {
@@ -129,6 +129,30 @@ static StageMarkers stage_markers(const Module *m, const Marker *a) {
     }
     return found;
 }
+void hold_to_stage(Checker *c, Function *f, const Node *at) {
+    if (f->held_to_stage) {
+        return;
+    }
+    f->held_to_stage = true;
+    const Token *name = token_of(f->node, R_NAME);
+    for (const Marker *m = f->module->scope->markers; m; m = m->next) {
+        if (m->owner == name) {
+            compute_item(c, m->value->item, at);
+        }
+    }
+    const StageMarkers all = stage_markers(f);
+    if (!all.first) {
+        return;
+    }
+    Checker own = {
+        .checked = c->checked, .arena = c->arena, .module = f->module, .syntax = f->module->syntax};
+    hold_started(&own, f, all.first->value, all.second != NULL);
+    if (all.second && stage_of(f) == V_GPU) {
+        diagnose(own.syntax,
+                 (Problem){.span = all.second->value->item->at->span,
+                           .text = "a `gpu fn` is of one stage, and another marker says which"});
+    }
+}
 // Holds what `a` is on to what the language says of such a marker, where it says anything.
 static void hold_marked(Checker *c, const Marker *a) {
     const Type type = a->value->type;
@@ -144,18 +168,11 @@ static void hold_marked(Checker *c, const Marker *a) {
     if (stage_said(type) == NOT_STARTED) {
         return;
     }
-    if (a->of != N_FN) {
+    Function *f = a->of == N_FN ? function_at(c->checked, a->owner) : NULL;
+    if (f) {
+        hold_to_stage(c, f, required(a->value->item->node, R_VALUE));
+    } else {
         hold_started(c, NULL, a->value, false);
-        return;
-    }
-    const StageMarkers all = stage_markers(c->module, a);
-    Function *f = function_at(c->checked, a->owner);
-    if (a == all.first) {
-        hold_started(c, f, a->value, all.second != NULL);
-    } else if (a == all.second && stage_of(f) == V_GPU) {
-        diagnose(c->syntax,
-                 (Problem){.span = a->value->item->at->span,
-                           .text = "a `gpu fn` is of one stage, and another marker says which"});
     }
 }
 void validate_markers(Checker *c) {

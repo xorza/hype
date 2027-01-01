@@ -10,7 +10,7 @@ use check.expect.{Expect, StatedArgs}
 use check.fit.{given, is_error_taken, settled_given, taken, takes_and_returns}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.pending.PutOff
-use check.started.{StageMark, fixed_of, stage_mark}
+use check.started.{StageMark, fixed_of, hold_started, stage_mark}
 use check.traits.oblige
 use collections.id.Run
 use hir.{Expr, ExprId, is_misread}
@@ -189,10 +189,11 @@ fn shader_value(
     let signature = or_reported(signature(&mut checker.names, def))? catch _ {
         return checker.error_expr(node)?
     }
+    // What it lacks and what is wrong with it is told of where it is declared.
+    hold_started(checker.names.program, def)?
     let unit = checker.names.intern(.Unit)?
     let program = &*checker.names.program
     let params = &program.types.lists[signature.params]
-    // What it lacks and what is wrong with it is told of where it is declared.
     if params.is_empty() || is_misread(program, def) {
         return checker.error_expr(node)?
     }
