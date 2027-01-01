@@ -441,11 +441,13 @@ impl Collector {
                 .Impl(block) if self.program.defs.impls[block].of is .Trait(..) =>
                     MarkedPlace.TraitImpl,
                 .Module => .Module,
+                .Trait(_) => .Trait,
                 _ => .Own,
             }
             let marked = match self.program.sources.ast(file).node(item) {
                 .Fn(..) if kind == .ExternFn => Marked.ExternFn,
-                .Fn(body:, linkage:, ..) => .Fn(has_body: body is Some(_), linkage:, of:),
+                .Fn(body:, stage:, linkage:, ..) =>
+                    .Fn(has_body: body is Some(_), stage:, linkage:, of:),
                 .Struct(..) => .Struct,
                 .Enum(..) => .Enum(visibility),
                 .Trait(..) => .Trait(visibility),

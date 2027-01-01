@@ -727,6 +727,11 @@ impl ShapeBuilder {
         self.changes_one(ON_GPU, "mul_assign")?
         self.begin(.GpuDivAssign, .Trait, "gpu_div_assign", "GpuDivAssign")?
         self.changes_one(ON_GPU, "div_assign")?
+        self.begin(.GpuIndex, .Trait, "gpu_index", "GpuIndex")?
+        self.assoc("Pointer")?
+        let params = [self.field("self", .SelfTy)?, self.field("index", .Int(U32))?]
+        let pointer = self.assoc_ty("Pointer")?
+        self.method_of(ON_GPU, "place", &params, pointer)?
     }
 }
 

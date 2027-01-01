@@ -1769,6 +1769,10 @@ pub gpu fn lit(normal: f32, sun: f32) -> f32 {
 - **It calls what the compiler supplies to `core` where a GPU has it too**: `T.from`, `wrapping_from`, `Array.filled`, `sqrt`, `floor`, `ceil`, `trunc`, `mul_add`, the sums that wrap and the counts of bits. The operators of numbers are the GPU's own, in a function over `T: Float` too.
 - **An operator on a type of the program calls a trait of the GPU's own there**: `GpuAdd`, `GpuSub`, `GpuMul`, `GpuDiv`, `GpuNeg` and those of `+=`, `-=`, `*=` and `/=`, each with one `gpu fn`. They are `@lang` items of `hype.gpu`, which gives them to the vectors of `hype.linear`, so a vector is of one type on both sides.
   - Refused: an `impl Add` that is of the GPU alone. Each question of whether a type has a trait would then have to say who asks.
+- **`a[i]` on a type of the program is there the place behind the pointer that its `GpuIndex` gives**, a `@lang` trait of `hype.gpu` whose one `gpu fn` is `place(self: Self, index: u32) -> Self.Pointer`. So a field of it is read or written alone, nothing is borrowed, and what is behind a `*T` is not written. This is the one pointer that a `gpu fn` has: none is a parameter, a `let` or a field.
+  - Refused: types of memory that the compiler knows, each with an index of its own. No other package could add a kind of memory.
+- **A `&` and a `&mut` are another name for one place there**: a parameter, a `let` or what a pattern binds. No function returns one, nothing holds one, no `mut` is one, and no `if` or `match` gives one. Which place it is then stands in the text, and no GPU has to choose a pointer as it runs.
+- **What only a GPU has is a `gpu fn` with no body marked `@instruction`**, which says in two texts what the function is in SPIR-V and in Metal's language. So the compiler lists no such function, and any package may declare one.
 - **Of two methods of one name, the one that runs where the call stands is meant.** So a library's trait with `gpu fn sin` gives a number the instruction of the GPU, beside the `sin` of `core`, whose results are exact and slower. Where both run there, the type's own goes first or the call is an error, as anywhere.
   - Refused: functions of their own for built-in types in other packages than `core`, which would need a rule for two packages that have the same one. A trait has it.
 - **A package that has one states `has_unsafe: true`**, as [unsafe code](#unsafe-code) has it. Nothing in the program that ships checks an index in one, and what is written past the end of a buffer may be anything that the GPU reaches.
@@ -2249,6 +2253,7 @@ struct Tower { level: u8, pos: Vec2 }
 | `@lang(name)` | an item of the library | the compiler must find it, as `Option` or `Destroy` |
 | `@prelude` | an `export` item of `core` | every file [sees it](#modules) with no `use` |
 | `@intrinsic` | a function with no body | the compiler supplies it |
+| `@instruction(spirv: "…", metal: "…")` | a `gpu fn` with no body | [what it is on a GPU](#functions-for-the-gpu) |
 | `@inline`, `@cold` | a function with a body | hints of speed, that change nothing it does |
 | `@panics_at_caller` | a function with a body or of a trait, no `gpu fn` | a panic in it names [its caller's line](#panics) |
 | `@cases(100)` | a test | [how often it runs](#tests-and-benches) |

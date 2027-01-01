@@ -1,0 +1,24 @@
+src/main.hype:4:13: error: `a + 1.0` ends while a reference to it is still used
+    let r = &(a + 1.0)
+            ^^^^^^^^^^
+src/main.hype:4:5: note: a value in no place ends with its statement
+    let r = &(a + 1.0)
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:9:5: error: `a` was moved, and holds no value here
+    a.number + b.number
+    ^^^^^^^^
+src/main.hype:8:13: note: moved here
+    let b = a.move()
+            ^
+src/main.hype:14:18: error: `x` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
+    let b = &mut x
+                 ^
+src/main.hype:13:13: note: lent here
+    let a = &mut x
+            ^^^^^^
+src/main.hype:21:5: error: `a` was moved, and holds no value here
+    a.drop()
+    ^
+src/main.hype:20:5: note: moved here
+    a.drop()
+    ^

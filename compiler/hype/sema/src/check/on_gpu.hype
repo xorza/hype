@@ -2,7 +2,7 @@
 
 use check.Checker
 use check.traits.number_owner
-use hir.{BindingId, ExprId, Hir}
+use hir.{Binding, ExprId, Hir}
 use hir.parts.{Part, parts_of}
 use program.Program
 use program.def.DefId
@@ -11,6 +11,8 @@ use program.gpu.{GpuCall, Lacking}
 use program.signature.Signature
 use program.ty.{ArgsId, TyId}
 use source.location.Location
+use syntax.function.Function
+use syntax.node.NodeId
 use types.fill.{fill, is_broken}
 use types.ownership.has_destructor
 use types.solve.operator_of
@@ -24,31 +26,41 @@ local fn hold_to_gpu(
     signature: Signature,
 ) -> Result<bool, OutOfMemory> {
     let heap = checker.heap
-    mut held = OnGpu(def:, hir:, lacks: Map.new(heap), parts: Vec.new(heap), has_told: false)
-    for nth in 0..hir.param_count {
-        let binding = BindingId.new(nth)
-        if held.lack(checker, hir.tables.bindings[binding].ty)? is Some(lack) {
-            let at = checker.names.at_token(hir.tables.binding_tokens[nth])
-            held.tell(checker, .NoTy(ty: lack.ty, held: lack.held, lacking: lack.lacking, at:))?
-        }
-    }
+    mut types = GpuTypes.new(heap)
     let node = checker.names.program.defs[def].node
-    if checker.names.node(node) is .Fn(ret: Some(ret), ..) &&
-            held.lack(checker, signature.ret)? is Some(lack) {
-        let at = checker.names.at(ret)
-        held.tell(checker, .NoTy(ty: lack.ty, held: lack.held, lacking: lack.lacking, at:))?
+    let has_told = types.hold_signature(checker, node, signature)?
+    mut held = OnGpu(def:, hir:, types: types.move(), parts: Vec.new(heap), behind: None, has_told:)
+    for nth in hir.tables.bindings.ids() {
+        let Binding(ty:, mutability:, ..) = hir.tables.bindings[nth]
+        if mutability == .Mutable && checker.names.program.types[ty] is .Ref(..) {
+            let at = checker.names.at_token(hir.tables.binding_tokens[nth.index()])
+            held.tell(checker, .ReferenceForm(at))?
+        }
     }
     held.expr(checker, hir.root)?.drop()
     return held.has_told
 }
 
+/// The same of the signature of a `gpu fn` at `node` that has no body.
+local fn hold_bodiless(
+    checker: &mut Checker,
+    node: NodeId,
+    signature: Signature,
+) -> Result<(), OutOfMemory> {
+    GpuTypes.new(checker.heap).hold_signature(checker, node, signature)?.drop()
+}
+
+/// What each type asked of lacks, and holds by it.
+struct GpuTypes { lacks: Map<TyId, Option<Lack>> }
+
 struct OnGpu {
     def: DefId,
     hir: &Hir,
-    /// What each type asked of lacks, and holds by it.
-    lacks: Map<TyId, Option<Lack>>,
+    types: GpuTypes,
     /// The parts of the expressions that the walk is in, those of one after another's.
     parts: Vec<Part>,
+    /// The pointer whose place the expression around it is.
+    behind: Option<ExprId>,
     has_told: bool,
 }
 
@@ -67,8 +79,12 @@ impl OnGpu {
     fn expr(self: &mut Self, checker: &mut Checker, expr: ExprId) -> Result<bool, OutOfMemory> {
         let ty = self.hir.tables.tys[expr]
         let at = checker.names.at(self.hir.tables.nodes[expr])
+        let is_behind = self.behind == Some(expr)
         match self.hir.tables.exprs[expr] {
-            .Binding(_) => return self.lack(checker, ty)? is Some(_),
+            .Binding(_) => return self.types.lack(checker, ty)? is Some(_),
+            // What an index of a type of the program is.
+            .Deref(value) if checker.names.program.types[self.hir.tables.tys[value]] is .Ptr(..) =>
+                self.behind = Some(value),
             .Call(callee:, generics:, ..) => if !calls_operator(checker, callee, generics)? &&
                     self.refuse_call(checker, callee, at)? {
                 return true
@@ -87,7 +103,15 @@ impl OnGpu {
         if is_told {
             return true
         }
-        let lack = self.lack(checker, ty)? else { return false }
+        if is_behind {
+            return false
+        }
+        if self.hir.tables.exprs[expr] is .If(..) | .Match(..) | .Call(..) &&
+                checker.names.program.types[ty] is .Ref(..) {
+            self.tell(checker, .ReferenceForm(at))?
+            return true
+        }
+        let lack = self.types.lack(checker, ty)? else { return false }
         self.tell(checker, .NoTy(ty: lack.ty, held: lack.held, lacking: lack.lacking, at:))?
         return true
     }
@@ -112,6 +136,50 @@ impl OnGpu {
             _ => self.tell(checker, .CallsOther(def: callee, at:))?,
         }
         return true
+    }
+}
+
+impl GpuTypes {
+    fn new(heap: Heap) -> Self {
+        GpuTypes(lacks: Map.new(heap))
+    }
+
+    /// Reports what the parameters and the result of the function at `node`, of `signature`, are that no `gpu fn` takes or
+    /// gives. One with no body may give a pointer, as `GpuIndex` has it. Gives whether there was any.
+    fn hold_signature(
+        self: &mut Self,
+        checker: &mut Checker,
+        node: NodeId,
+        signature: Signature,
+    ) -> Result<bool, OutOfMemory> {
+        let Function(params:, ret:, body:, ..) = checker.names.function(node)
+        mut has_told = false
+        for nth in 0..params.len() {
+            let .Param(name:, ..) = checker.names.node(checker.names.nth(params, nth)) else {
+                panic("a tree with no error holds whole parameters")
+            }
+            let ty = checker.names.program.types.lists[signature.params][nth]
+            if self.lack(checker, ty)? is Some(Lack(ty:, held:, lacking:)) {
+                let at = checker.names.at_token(name)
+                checker.names.error(.Gpu(.NoTy(ty:, held:, lacking:, at:)))?.drop()
+                has_told = true
+            }
+        }
+        let ret = ret else { return has_told }
+        let at = checker.names.at(ret)
+        let ty = match checker.names.program.types[signature.ret] {
+            .Ref(..) => {
+                checker.names.error(.Gpu(.ReferenceForm(at)))?.drop()
+                return true
+            },
+            .Ptr(pointee:, ..) if body is None => pointee,
+            _ => signature.ret,
+        }
+        if self.lack(checker, ty)? is Some(Lack(ty:, held:, lacking:)) {
+            checker.names.error(.Gpu(.NoTy(ty:, held:, lacking:, at:)))?.drop()
+            return true
+        }
+        return has_told
     }
 
     /// What a value of `ty`, or what a reference `ty` is to, lacks.

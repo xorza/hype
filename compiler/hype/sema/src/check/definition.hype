@@ -12,6 +12,7 @@ use check.kept.{leave_body, note_asked, take_body}
 use check.literal.run_status
 use check.lowering.{keep_lowered, lower_body}
 use check.marker.markers
+use check.on_gpu.hold_bodiless
 use check.pending.settle_body
 use core.mem.replace
 use hir.{BindingId, ExprId}
@@ -241,6 +242,11 @@ pub fn body(
             keep_lowered(checker, def, mir.move(), signature)?
             return .Kept
         },
+        .Fn, None if checker.names.program.stage(def) == .Gpu &&
+                !checker.body.start.has_told(checker.names.program, def) => {
+            hold_bodiless(checker, node, signature)?
+            return .Absent
+        },
         _, _ => .Absent,
     }
 }
@@ -255,12 +261,14 @@ fn written_ret(program: &Program, def: DefId, signature: Signature) -> TyId {
     }
 }
 
-/// Whether the function `def` is marked `@intrinsic`. One that the compiler has nothing for is told of.
-fn is_marked_intrinsic(checker: &Checker, def: DefId) -> bool {
+/// Whether a marker of the function `def` says what it does in the place of a body. An `@intrinsic` that the compiler
+/// has nothing for is told of.
+fn is_marked_bodiless(checker: &Checker, def: DefId) -> bool {
     let attributes = checker.names.function(checker.names.program.defs[def].node).attributes
     for nth in 0..attributes.len() {
         let marker = checker.names.nth(attributes, nth)
-        if MarkerKind.of(checker.names.program, checker.names.scope.file, marker) == .Intrinsic {
+        if MarkerKind.of(checker.names.program, checker.names.scope.file, marker) is
+                .Intrinsic | .Instruction {
             return true
         }
     }
@@ -283,7 +291,7 @@ fn body_head(
     match kind, body {
         // A trait's function with no body is one each impl writes, and the compiler
         // supplies an intrinsic's.
-        .Fn, None => if is_required || is_intrinsic || is_marked_intrinsic(checker, def) { } else {
+        .Fn, None => if is_required || is_intrinsic || is_marked_bodiless(checker, def) { } else {
             let at = checker.names.at_token(name)
             checker.names.error(.Resolve(.MissingBody(at)))?.drop()
         },

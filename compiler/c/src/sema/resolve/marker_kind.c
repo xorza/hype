@@ -65,6 +65,10 @@ static const MarkerSpec specs[MARK_COUNT] = {
          .bare = true,
          .place = "`@intrinsic` stands on a function of a library that the compiler has the "
                   "body of"},
+    [MARK_INSTRUCTION] = {.name = "instruction",
+                          .bare = false,
+                          .place = "`@instruction` stands on a `gpu fn` with no body, of a module, "
+                                   "a type or an impl of a trait"},
     [MARK_INLINE] = {.name = "inline",
                      .bare = true,
                      .place =
@@ -157,6 +161,9 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
         return n->kind == N_TYPE_PARAM && of_adt;
     case MARK_INTRINSIC:
         return n->kind == N_FN && tag_of(n, R_LINKAGE) != V_EXTERN;
+    case MARK_INSTRUCTION:
+        return n->kind == N_FN && tag_of(n, R_STAGE) == V_GPU && !child(n, R_BODY) &&
+               parent->kind != N_TRAIT && parent->kind != N_EFFECT;
     case MARK_INLINE:
     case MARK_COLD:
         return n->kind == N_FN && child(n, R_BODY);
@@ -180,6 +187,26 @@ void misplaced_marker_at(Syntax *s, MarkerKind kind, Span at) {
 }
 void misplaced_marker(Syntax *s, const Node *attr) {
     misplaced_marker_at(s, marker_kind(s, attr), span_of(attr));
+}
+
+// Whether `n` is `name: "…"`, a text that says something and that nothing is put into.
+static bool labeled_text(const Syntax *s, const Node *n, const char *name) {
+    if (n->kind != N_LABELED || !equals(spelling(s, token_of(n, R_NAME)), name)) {
+        return false;
+    }
+    const Node *value = required(n, R_VALUE);
+    const Node *piece = value->kind == N_STR ? child(value, R_PIECES) : NULL;
+    const bool says = piece != NULL;
+    while (piece && piece->kind != N_SUBST) {
+        piece = piece->next;
+    }
+    return says && !piece;
+}
+// Whether the marker `attr` is an `@instruction` of two texts.
+static bool instruction(const Syntax *s, const Node *attr) {
+    const Node *spirv = child_if_any(required(attr, R_VALUE), R_ARGS);
+    return spirv && spirv->next && !spirv->next->next && labeled_text(s, spirv, "spirv") &&
+           labeled_text(s, spirv->next, "metal");
 }
 
 void place_markers(Syntax *s, const Node *n, const Node *parent) {
@@ -233,6 +260,14 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
                              note_at(s, span_of(firsts[kind]), "the first is here")));
         } else {
             firsts[kind] = a;
+            if (kind == MARK_INSTRUCTION && !instruction(s, a)) {
+                diagnose(
+                    s,
+                    (Problem){
+                        .span = span,
+                        .text = "`@instruction` takes what the GPU has the function as, in two "
+                                "texts with no `${}`: `@instruction(spirv: \"…\", metal: \"…\")`"});
+            }
         }
     }
 }

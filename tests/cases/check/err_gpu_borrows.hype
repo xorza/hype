@@ -1,0 +1,26 @@
+//- package.hon
+Package(name: "corpus.err_gpu_borrows", has_unsafe: true)
+//- src/main.hype
+// Moves and borrows are held in a `gpu fn`, though nothing of the processor reaches it.
+struct Held { number: f32 }
+gpu fn ended(a: f32) -> f32 {
+    let r = &(a + 1.0)
+    *r
+}
+gpu fn moved(a: Held) -> f32 {
+    let b = a.move()
+    a.number + b.number
+}
+gpu fn lent_twice() -> f32 {
+    mut x = 1.0_f32
+    let a = &mut x
+    let b = &mut x
+    *a = 2.0
+    *b = 3.0
+    x
+}
+gpu fn of_any<T>(a: T) {
+    a.drop()
+    a.drop()
+}
+fn main() { }

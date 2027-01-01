@@ -26,6 +26,8 @@ pub enum MarkerError {
     TestPlace(kind: TestKind, at: Location),
     /// `@deprecated` without one text that says what to use.
     DeprecatedForm(at: Location),
+    /// `@instruction` without its two texts.
+    InstructionForm(at: Location),
     /// A marker that is no value of a struct. `at` is what it is.
     MarkerForm(at: Location),
     /// Two markers of the type `ty` on one field, variant, type or function.
@@ -86,6 +88,13 @@ impl MarkerError {
                 )?,
                 location: at,
             ),
+            .InstructionForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@instruction` takes what the GPU has the function as, in two texts with no `\${}`: `@instruction(spirv: \"…\", metal: \"…\")`",
+                )?,
+                location: at,
+            ),
             .MarkerForm(at) => (
                 message: String.from(
                     program.heap,
@@ -128,6 +137,8 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> Result<String
         .Exact => "`@exact` stands on a type parameter of a struct or an enum",
         .Intrinsic =>
             "`@intrinsic` stands on a function of a library that the compiler has the body of",
+        .Instruction =>
+            "`@instruction` stands on a `gpu fn` with no body, of a module, a type or an impl of a trait",
         .Inline => "`@inline` hints how fast a function should be, and stands on one with a body",
         .Cold => "`@cold` hints how fast a function should be, and stands on one with a body",
         .PanicsAtCaller =>

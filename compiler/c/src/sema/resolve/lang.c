@@ -192,6 +192,10 @@ static const Spec specs[LI_COUNT] = {
     [LI_GPU_SUB_ASSIGN] = {"gpu_sub_assign", ASSIGNING("GpuSubAssign", "gpu ", "sub_assign")},
     [LI_GPU_MUL_ASSIGN] = {"gpu_mul_assign", ASSIGNING("GpuMulAssign", "gpu ", "mul_assign")},
     [LI_GPU_DIV_ASSIGN] = {"gpu_div_assign", ASSIGNING("GpuDivAssign", "gpu ", "div_assign")},
+    [LI_GPU_INDEX] = {"gpu_index", "trait GpuIndex {\n"
+                                   "type Pointer\n"
+                                   "gpu fn place(self: Self, index: u32) -> Self.Pointer\n"
+                                   "}"},
 };
 const char *lang_label(Lang kind) {
     return specs[kind].marker;

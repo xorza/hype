@@ -1,0 +1,77 @@
+//- package.hon
+Package(name: "corpus.err_gpu_memory", has_unsafe: true)
+//- src/main.hype
+// What a reference and a pointer are in a `gpu fn`, and what an index of a type of the program takes.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@derive(Copy)
+struct Address { number: u64 }
+impl GpuIndex for Address {
+    type Pointer = *mut f32
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut f32
+}
+@derive(Copy)
+struct Read { number: u64 }
+impl GpuIndex for Read {
+    type Pointer = *f32
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *f32
+}
+@derive(Copy)
+struct Wrong { number: u64 }
+impl GpuIndex for Wrong {
+    type Pointer = f32
+    gpu fn place(self: Self, index: u32) -> f32 { 1.0 }
+}
+@derive(Copy)
+struct Plain { number: u64 }
+struct Holds { place: *mut f32 }
+struct Lends { place: &f32 }
+// A place that is only read is not written, and no pointer is a value.
+gpu fn written(from: Read) { from[0] = 1.0 }
+gpu fn lent(from: Read) -> f32 {
+    let x = &mut from[0]
+    *x
+}
+gpu fn kept(from: Address) { let p = from.place(0) }
+gpu fn given(from: Address) -> *mut f32 { from.place(0) }
+gpu fn taken(p: *mut f32) { }
+gpu fn held(h: Holds) { }
+gpu fn lends(h: Lends) { }
+// An index is a `u32`, and one of a type with no `GpuIndex` is none.
+gpu fn signed(from: Address, at: i32) -> f32 { from[at] }
+gpu fn part(from: Address) { let all = from[0..2] }
+gpu fn listed(from: Address) -> f32 { from[(0, 1)] }
+gpu fn plain(from: Plain) -> f32 { from[0] }
+gpu fn plain_written(to: Plain) { to[0] = absent }
+gpu fn no_pointer(from: Wrong) -> f32 { from[0] }
+// A reference is one place that the text says.
+gpu fn first(a: &f32) -> &f32 { a }
+gpu fn changed(a: &f32, b: &f32) -> f32 {
+    mut c = a
+    c = b
+    *c
+}
+gpu fn chosen(a: &f32, b: &f32, which: u32) -> f32 {
+    let c = if which == 0 { a } else { b }
+    let d = match which {
+        0 => a,
+        _ => b,
+    }
+    *c + *d
+}
+// Nor does a type argument bring one out of a call.
+gpu fn same<T>(x: T) -> T { x }
+gpu fn through(a: &f32) -> f32 {
+    let c = same(a)
+    *c
+}
+gpu fn through_index(from: Address) -> f32 {
+    let c = same(&from[0])
+    *c
+}
+fn main() { }

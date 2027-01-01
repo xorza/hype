@@ -9,6 +9,7 @@
 #include "sema/resolve/checker.h"
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
+#include "sema/types/unify.h"
 #include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
@@ -164,9 +165,18 @@ static bool refuse_call(Checker *c, const Node *n, Function *f) {
     return true;
 }
 
-// Goes through `e`. Gives whether something in it is told of, or is of a binding that is: what it
-// is made of says it where the value of a type comes from, and nothing around that says it again.
-static bool walk(Checker *c, const Expr *e) {
+static void tell_reference(Checker *c, Span at) {
+    diagnose(c->syntax,
+             (Problem){.span = at,
+                       .text = "a reference in a `gpu fn` is another name for one place: a "
+                               "parameter, a `let` or what a pattern binds, and no `mut`, no "
+                               "result and no value of an `if` or a `match`"});
+}
+
+// Goes through `e`, whose place is what is asked for where `behind`. Gives whether something in it
+// is told of, or is of a binding that is: what it is made of says it where the value of a type
+// comes from, and nothing around that says it again.
+static bool walk(Checker *c, const Expr *e, bool behind) {
     if (e->kind == BINDING) {
         return tell_type(c, e->type, (Span){0}, false);
     }
@@ -182,34 +192,68 @@ static bool walk(Checker *c, const Expr *e) {
             part = part->next;
         }
     }
-    bool told = e->kind == ARM && e->value.arm->guard && walk(c, e->value.arm->guard);
+    bool told = e->kind == ARM && e->value.arm->guard && walk(c, e->value.arm->guard, false);
     for (; part; part = part->next) {
-        told = walk(c, part) || told;
+        // What an index of a type of the program is.
+        told = walk(c, part, e->kind == DEREF && pointer(part->type)) || told;
     }
-    return told ||
-           (e->kind != ARM && e->kind != UNPACK && tell_type(c, e->type, span_of(e->node), true));
+    if (told || behind) {
+        return told;
+    }
+    if ((e->kind == IF || e->kind == MATCH || e->kind == CALL) && reference(e->type)) {
+        tell_reference(c, span_of(e->node));
+        return true;
+    }
+    return (e->kind != ARM && e->kind != UNPACK && tell_type(c, e->type, span_of(e->node), true));
+}
+
+// Tells what the parameters and the result of the function being checked are that no `gpu fn` takes
+// or gives. One with no body may give a pointer, as `GpuIndex` has it.
+static void hold_signature(Checker *c, const Function *f) {
+    for (size_t i = 0; i < written_arity(f); ++i) {
+        (void)tell_type(c, f->params[i].type, f->params[i].at->span, true);
+    }
+    const Node *ret = child_if_any(f->node, R_RET);
+    if (!ret) {
+        return;
+    }
+    if (reference(f->result)) {
+        tell_reference(c, span_of(ret));
+    } else {
+        const bool place = !child(f->node, R_BODY) && pointer(f->result);
+        (void)tell_type(c, place ? *element_of(f->result) : f->result, span_of(ret), true);
+    }
+}
+
+// Whether a type that the function being checked takes or gives has an error in its fields.
+static bool misread_signature(const Function *f) {
+    Type held;
+    bool wrong = lack_of(f->result, &held) == GPU_IN_ERROR;
+    for (size_t i = 0; i < written_arity(f); ++i) {
+        wrong = wrong || lack_of(f->params[i].type, &held) == GPU_IN_ERROR;
+    }
+    return wrong;
+}
+
+void hold_bodiless(Checker *c, const Function *f) {
+    if (!misread_signature(f)) {
+        hold_signature(c, f);
+    }
 }
 
 bool hold_to_gpu(Checker *c) {
     const Function *f = c->function;
     const size_t before = c->syntax->problems.error_count;
-    const size_t written = written_arity(f);
-    Type held;
-    bool wrong = lack_of(f->result, &held) == GPU_IN_ERROR || in_error(f->body);
-    for (size_t i = 0; i < written; ++i) {
-        wrong = wrong || lack_of(f->params[i].type, &held) == GPU_IN_ERROR;
-    }
-    if (wrong) {
+    if (misread_signature(f) || in_error(f->body)) {
         return true;
     }
-    for (size_t i = 0; i < written; ++i) {
-        (void)tell_type(c, f->params[i].type, f->params[i].at->span, true);
+    hold_signature(c, f);
+    for (const Binding *b = c->history; b; b = b->previous) {
+        if (b->mutable && reference(resolve_type(c->arena, b->type))) {
+            tell_reference(c, b->at->span);
+        }
     }
-    const Node *ret = child_if_any(f->node, R_RET);
-    if (ret) {
-        (void)tell_type(c, f->result, span_of(ret), true);
-    }
-    (void)walk(c, f->body);
+    (void)walk(c, f->body, false);
     return c->syntax->problems.error_count == before;
 }
 

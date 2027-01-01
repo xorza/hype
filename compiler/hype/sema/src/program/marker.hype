@@ -5,7 +5,7 @@ use program.error.resolve_error.ResolveError
 use source.location.Location
 use source.source_file.FileId
 use syntax.ast.Ast
-use syntax.node.{Linkage, NodeId, NodeList, TestKind, Visibility}
+use syntax.node.{Linkage, NodeId, NodeList, Stage, TestKind, Visibility}
 use syntax.tokens.token_text
 
 /// What a marker is, by its name.
@@ -27,6 +27,8 @@ pub enum MarkerKind {
     Unsized,
     Exact,
     Intrinsic,
+    /// `@instruction(spirv: "…", metal: "…")`.
+    Instruction,
     Inline,
     Cold,
     PanicsAtCaller,
@@ -55,6 +57,7 @@ impl MarkerKind {
             "unsized", None => .Unsized,
             "exact", None => .Exact,
             "intrinsic", None => .Intrinsic,
+            "instruction", _ => .Instruction,
             "inline", None => .Inline,
             "cold", None => .Cold,
             "panics_at_caller", None => .PanicsAtCaller,
@@ -88,8 +91,10 @@ fn is_own(ast: &Ast, text: &Str, path: NodeId) -> bool {
 @derive(Copy, Eq)
 pub enum MarkedPlace {
     Module,
-    /// A trait, an effect or a type, whose blocks declare it.
+    /// A type, whose blocks declare it.
     Own,
+    /// A trait or an effect, which declares it.
+    Trait,
     /// A block of a trait, which gives its names.
     TraitImpl,
 }
@@ -99,7 +104,7 @@ pub enum MarkedPlace {
 pub enum Marked {
     Struct,
     Enum(visibility: Visibility),
-    Fn(has_body: bool, linkage: Linkage, of: MarkedPlace),
+    Fn(has_body: bool, stage: Stage, linkage: Linkage, of: MarkedPlace),
     /// A function of a library, with no body here.
     ExternFn,
     Trait(visibility: Visibility),
@@ -150,7 +155,7 @@ impl Marked {
             .Deprecated => self is
                 .Struct |
                     .Enum(..) |
-                    .Fn(of: .Module | .Own, ..) |
+                    .Fn(of: .Module | .Own | .Trait, ..) |
                     .ExternFn |
                     .Trait(..) |
                     .Effect |
@@ -164,9 +169,11 @@ impl Marked {
             .Unsized => self is .Trait(..) | .AdtParam | .Param | .AssocType,
             .Exact => self == .AdtParam,
             .Intrinsic => self is .Fn(linkage: .Own, ..),
+            .Instruction =>
+                self is .Fn(has_body: false, stage: .Gpu, of: .Module | .Own | .TraitImpl, ..),
             .Inline | .Cold => self is .Fn(has_body: true, ..),
             // Whether it waits, or has no body but the compiler's, is asked where its signature is read.
-            .PanicsAtCaller => self is .Fn(linkage: .Own, of: .Module | .Own, ..),
+            .PanicsAtCaller => self is .Fn(linkage: .Own, of: .Module | .Own | .Trait, ..),
             // That the trait is an effect is asked once the header is read.
             .Default => self == .TraitImpl,
             .Own => self is .Struct | .Enum(..) | .Fn(..) | .ExternFn | .Member,
@@ -205,6 +212,11 @@ pub fn check_markers(
                 program.report(.Resolve(error))?.drop()
             } else {
                 firsts.push((kind:, at:))?
+                let text = program.sources.files()[file].text()
+                if kind == .Instruction &&
+                        !is_instruction(program.sources.ast(file), text, attribute) {
+                    program.report(.Marker(.InstructionForm(at)))?.drop()
+                }
             }
         }
     }
@@ -217,6 +229,25 @@ pub fn is_c_layout(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
         marker.args is Some(args) &&
         args.len() == 1 &&
         is_name(ast, text, ast.list(args)[0], "c")
+}
+
+/// Whether the marker `attribute` is an `@instruction` of two texts that nothing is put into: `text` is the file's.
+fn is_instruction(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
+    let args = ast.marker(text, attribute).args else { return false }
+    let args = ast.list(args)
+    args.len() == 2 &&
+        is_labeled_text(ast, text, args[0], "spirv") &&
+        is_labeled_text(ast, text, args[1], "metal")
+}
+
+/// Whether `node` is `name: "…"`, a text that says something and that nothing is put into.
+fn is_labeled_text(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
+    let .Labeled(name: label, value:) = ast.node(node) else { return false }
+    let .StrLiteral(pieces) = ast.node(value) else { return false }
+    let pieces = ast.list(pieces)
+    token_text(ast.tokens(), text, label) == name &&
+        !pieces.is_empty() &&
+        !pieces.iter().any(|piece| ast.node(*piece) is .Subst(..))
 }
 
 /// Whether a node of a marker is the one word `name`.

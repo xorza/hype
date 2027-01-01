@@ -349,7 +349,8 @@ void reach_program(Checked *checked) {
             schedule_runtime(&r);
         }
         for (Function *f = is_backend ? NULL : checked->bodies; f; f = f->next_body) {
-            if (is_brought(f->package) || (f->enclosing && !f->origin)) {
+            // What a GPU runs is no part of what the processor does, and nothing of that calls it.
+            if (is_brought(f->package) || (f->enclosing && !f->origin) || stage_of(f) == V_GPU) {
                 continue;
             }
             for (Function *inner = f->first_closure; inner; inner = inner->next_closure) {

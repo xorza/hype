@@ -256,6 +256,10 @@ impl Reach {
         let made = program.instances.made()
         for nth in self.looked_at..made.len() {
             let instance = made[Id.new(nth)].instance
+            // What a GPU runs is no part of what the processor does, and nothing of that calls it.
+            if program.stage(program.instances[instance].def) == .Gpu {
+                continue
+            }
             if self.queued.insert(instance)? {
                 self.queue.push((instance:, depth: 0_usize))?
             }

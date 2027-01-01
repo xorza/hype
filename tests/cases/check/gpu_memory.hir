@@ -1,0 +1,133 @@
+main.both(root: Root) -> f32
+  Block: f32
+    value: Call total<Read<f32>>: f32
+      Field masses: Read<f32>
+        Binding root: Root
+      Field count: u32
+        Binding root: Root
+main.heavy(body: &Body) -> bool
+  Block: bool
+    value: Gt: bool
+      Field mass: f32
+        Deref: Body
+          Binding body: &Body
+      Literal 1.0: f32
+main.main() -> ()
+  Block: ()
+main.move_one(root: Root, nth: u32) -> ()
+  Block: ()
+    Let whole: Body
+      Deref: Body
+        Call GpuIndex.place<Address<Body>>: *mut Body
+          Field bodies: Address<Body>
+            Binding root: Root
+          Binding nth: u32
+    Assign: ()
+      Deref: Body
+        Call GpuIndex.place<Address<Body>>: *mut Body
+          Field bodies: Address<Body>
+            Binding root: Root
+          Binding nth: u32
+      Binding whole: Body
+    Assign: ()
+      Field mass: f32
+        Deref: Body
+          Call GpuIndex.place<Address<Body>>: *mut Body
+            Field bodies: Address<Body>
+              Binding root: Root
+            Binding nth: u32
+      Deref: f32
+        Call GpuIndex.place<Read<f32>>: *f32
+          Field masses: Read<f32>
+            Binding root: Root
+          Binding nth: u32
+    Assign Add: ()
+      Index: f32
+        Field at: Array<f32, 3>
+          Deref: Body
+            Call GpuIndex.place<Address<Body>>: *mut Body
+              Field bodies: Address<Body>
+                Binding root: Root
+              Binding nth: u32
+        index: Literal 1: u32
+      Call root_of: f32
+        Field mass: f32
+          Binding whole: Body
+    Call push: ()
+      Ref mut: &mut Body
+        Deref: Body
+          Call GpuIndex.place<Address<Body>>: *mut Body
+            Field bodies: Address<Body>
+              Binding root: Root
+            Binding nth: u32
+      Literal 1.0: f32
+    Let here: &Body
+      Ref: &Body
+        Deref: Body
+          Call GpuIndex.place<Address<Body>>: *mut Body
+            Field bodies: Address<Body>
+              Binding root: Root
+            Binding nth: u32
+    value: If: ()
+      cond: Call heavy: bool
+        Binding here: &Body
+      then: Block: ()
+        Let last: &mut Body
+          Block: &mut Body
+            value: Ref mut: &mut Body
+              Deref: Body
+                Call GpuIndex.place<Address<Body>>: *mut Body
+                  Field bodies: Address<Body>
+                    Binding root: Root
+                  Sub: u32
+                    Field count: u32
+                      Binding root: Root
+                    Literal 1: u32
+        value: Call push: ()
+          Ref mut: &mut Body
+            Deref: Body
+              Binding last: &mut Body
+          Field mass: f32
+            Deref: Body
+              Binding here: &Body
+main.push(body: &mut Body, by: f32) -> ()
+  Block: ()
+    value: Assign Add: ()
+      Index: f32
+        Field at: Array<f32, 3>
+          Deref: Body
+            Binding body: &mut Body
+        index: Literal 0: u32
+      Binding by: f32
+main.total(from: A, count: u32) -> f32
+  Block: f32
+    Let mut sum: f32
+      Literal 0.0: f32
+    Match: ()
+      Arm: ()
+        Binding mut for: Range<u32>
+        While: ()
+          cond: Lt: bool
+            Field start: u32
+              Binding for: Range<u32>
+            Field end: u32
+              Binding for: Range<u32>
+          body: Block: ()
+            Let nth: u32
+              Field start: u32
+                Binding for: Range<u32>
+            Assign Add: ()
+              Field start: u32
+                Binding for: Range<u32>
+              Literal 1: u32
+            Block: ()
+              value: Assign Add: ()
+                Binding sum: f32
+                Deref: f32
+                  Call GpuIndex.place<A>: *f32
+                    Binding from: A
+                    Binding nth: u32
+      Struct: Range<u32>
+        start: Literal 0: u32
+        end: Binding count: u32
+    value: Binding sum: f32

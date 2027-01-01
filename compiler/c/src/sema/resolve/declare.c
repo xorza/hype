@@ -230,11 +230,13 @@ static size_t declare(Checker *c, Function *f) {
     }
     // No other passes the line of its caller on.
     const bool passes_caller = !f->waits && stage != V_GPU;
-    bool intrinsic = false, known = true;
+    bool intrinsic = false, instruction = false, known = true;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         const MarkerKind kind = marker_kind(c->syntax, a);
         if (kind == MARK_INTRINSIC && takes_marker(kind, n, n)) {
             intrinsic = true;
+        } else if (kind == MARK_INSTRUCTION) {
+            instruction = true;
         } else if (kind == MARK_PANICS_AT_CALLER && takes_marker(kind, n, n) &&
                    !f->implementation) {
             f->panics_at_caller = passes_caller;
@@ -260,7 +262,7 @@ static size_t declare(Checker *c, Function *f) {
             (Problem){.span = token_of(n, R_VARIADIC)->span,
                       .text = "only a function of a library takes more arguments, past `...`"});
     }
-    f->missing_body = !external && !intrinsic && !f->trait && !child(n, R_BODY);
+    f->missing_body = !external && !intrinsic && !instruction && !f->trait && !child(n, R_BODY);
     if (!known) {
         f->unread_signature = true;
         return 0;

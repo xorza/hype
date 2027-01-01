@@ -1,0 +1,66 @@
+src/main.hype:32:30: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+gpu fn written(from: Read) { from[0] = 1.0 }
+                             ^^^^^^^
+src/main.hype:34:18: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+    let x = &mut from[0]
+                 ^^^^^^^
+src/main.hype:37:38: error: no `gpu fn` has `*mut f32`
+gpu fn kept(from: Address) { let p = from.place(0) }
+                                     ^^^^^^^^^^^^^
+src/main.hype:38:32: error: no `gpu fn` has `*mut f32`
+gpu fn given(from: Address) -> *mut f32 { from.place(0) }
+                               ^^^^^^^^
+src/main.hype:38:43: error: no `gpu fn` has `*mut f32`
+gpu fn given(from: Address) -> *mut f32 { from.place(0) }
+                                          ^^^^^^^^^^^^^
+src/main.hype:39:14: error: no `gpu fn` has `*mut f32`
+gpu fn taken(p: *mut f32) { }
+             ^
+src/main.hype:40:13: error: no `gpu fn` has `Holds`, as it holds `*mut f32`
+gpu fn held(h: Holds) { }
+            ^
+src/main.hype:41:14: error: no `gpu fn` has `Lends`, as it holds `&f32`
+gpu fn lends(h: Lends) { }
+             ^
+src/main.hype:43:53: error: expected `u32`, found `i32`
+gpu fn signed(from: Address, at: i32) -> f32 { from[at] }
+                                                    ^^
+src/main.hype:44:45: error: expected `u32`, found `Range<{integer}>`
+gpu fn part(from: Address) { let all = from[0..2] }
+                                            ^^^^
+src/main.hype:45:45: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+gpu fn listed(from: Address) -> f32 { from[(0, 1)] }
+                                            ^
+src/main.hype:45:48: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+gpu fn listed(from: Address) -> f32 { from[(0, 1)] }
+                                               ^
+src/main.hype:46:36: error: `Plain` does not implement `GpuIndex`
+gpu fn plain(from: Plain) -> f32 { from[0] }
+                                   ^^^^^^^
+src/main.hype:47:35: error: `Plain` does not implement `GpuIndex`
+gpu fn plain_written(to: Plain) { to[0] = absent }
+                                  ^^^^^
+src/main.hype:47:43: error: `absent` is not declared
+gpu fn plain_written(to: Plain) { to[0] = absent }
+                                          ^^^^^^
+src/main.hype:48:41: error: this operator does not take `f32`
+gpu fn no_pointer(from: Wrong) -> f32 { from[0] }
+                                        ^^^^^^^
+src/main.hype:50:26: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+gpu fn first(a: &f32) -> &f32 { a }
+                         ^^^^
+src/main.hype:52:9: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+    mut c = a
+        ^
+src/main.hype:57:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+    let c = if which == 0 { a } else { b }
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:58:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+    let d = match which {
+            ^^^^^^^^^^^^^
+src/main.hype:67:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+    let c = same(a)
+            ^^^^^^^
+src/main.hype:71:13: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+    let c = same(&from[0])
+            ^^^^^^^^^^^^^^

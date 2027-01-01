@@ -1,0 +1,69 @@
+src/main.hype:4:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction
+^^^^^^^^^^^^
+src/main.hype:6:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction()
+^^^^^^^^^^^^^^
+src/main.hype:8:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction(spirv: "a")
+^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:10:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction(metal: "a", spirv: "b")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:12:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction(spirv: "a", metal: "")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:14:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction(spirv: "a", metal: 1)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:16:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction(spirv: "a", metal: "b${1}")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:18:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction(spirv: "a", metal: "b", more: "c")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:20:1: error: `@instruction` takes what the GPU has the function as, in two texts with no `${}`: `@instruction(spirv: "…", metal: "…")`
+@instruction("a", "b")
+^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:23:1: error: `@instruction(spirv: "a", metal: "b")` is written twice
+@instruction(spirv: "a", metal: "b")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:1: note: the first is here
+@instruction(spirv: "a", metal: "b")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:26:1: error: `@instruction` stands on a `gpu fn` with no body, of a module, a type or an impl of a trait
+@instruction(spirv: "a", metal: "b")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:1: error: `@instruction` stands on a `gpu fn` with no body, of a module, a type or an impl of a trait
+@instruction(spirv: "a", metal: "b")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:30:1: error: `@instruction` stands on a `gpu fn` with no body, of a module, a type or an impl of a trait
+@instruction(spirv: "a", metal: "b")
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:33:5: error: `@instruction` stands on a `gpu fn` with no body, of a module, a type or an impl of a trait
+    @instruction(spirv: "a", metal: "b")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:40:8: error: this function has no body
+gpu fn nothing(x: f32) -> f32
+       ^^^^^^^
+src/main.hype:43:14: error: no `gpu fn` has `usize`: it counts by `u32`
+gpu fn words(n: usize, t: &Str) -> f64
+             ^
+src/main.hype:43:24: error: no `gpu fn` has `Str`
+gpu fn words(n: usize, t: &Str) -> f64
+                       ^
+src/main.hype:43:36: error: no `gpu fn` has `f64`
+gpu fn words(n: usize, t: &Str) -> f64
+                                   ^^^
+src/main.hype:47:23: error: no `gpu fn` has `usize`: it counts by `u32`
+gpu fn far_place() -> *usize
+                      ^^^^^^
+src/main.hype:49:25: error: a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`
+gpu fn lent(x: &f32) -> &f32
+                        ^^^^
+src/main.hype:51:18: error: `Absent` is not declared
+gpu fn absent(x: Absent) -> f32
+                 ^^^^^^
+src/main.hype:53:28: error: `right` is a `gpu fn`, which a GPU runs: only another `gpu fn` calls it
+fn on_processor() -> f32 { right(1.0) }
+                           ^^^^^^^^^^

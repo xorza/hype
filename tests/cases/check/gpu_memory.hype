@@ -1,0 +1,55 @@
+//- package.hon
+Package(name: "corpus.gpu_memory", has_unsafe: true)
+//- src/main.hype
+// What is indexed in a `gpu fn` is the place behind the pointer that the type's `GpuIndex` gives.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+struct Read<T> { from: Address<T> }
+impl<T> Copy for Read<T> { }
+impl<T> Read<T> {
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn at(self: Self, index: u32) -> *T
+}
+impl<T> GpuIndex for Read<T> {
+    type Pointer = *T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *T
+}
+@derive(Copy)
+struct Body { at: Array<f32, 3>, mass: f32 }
+struct Root { bodies: Address<Body>, masses: Read<f32>, count: u32 }
+@instruction(spirv: "OpExtInst Sqrt", metal: "sqrt")
+gpu fn root_of(x: f32) -> f32
+gpu fn push(body: &mut Body, by: f32) { body.at[0] += by }
+gpu fn heavy(body: &Body) -> bool { body.mass > 1.0 }
+gpu fn move_one(root: Root, nth: u32) {
+    // Read, written, changed, and a part of it.
+    let whole = root.bodies[nth]
+    root.bodies[nth] = whole
+    root.bodies[nth].mass = root.masses[nth]
+    root.bodies[nth].at[1] += root_of(whole.mass)
+    // Another name for the place.
+    push(&mut root.bodies[nth], 1.0)
+    let here = &root.bodies[nth]
+    if heavy(here) {
+        let last = { &mut root.bodies[root.count - 1] }
+        push(last, here.mass)
+    }
+}
+gpu fn total<A: GpuIndex<Pointer = *f32> + Copy>(from: A, count: u32) -> f32 {
+    mut sum = 0.0_f32
+    for nth in 0..count { sum += from[nth] }
+    sum
+}
+gpu fn both(root: Root) -> f32 { total(root.masses, root.count) }
+fn main() { }

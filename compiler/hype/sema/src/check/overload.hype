@@ -211,6 +211,32 @@ local fn index_trait(
     }
 }
 
+/// The same in a `gpu fn`: the place behind the pointer that `GpuIndex.place(s, i)` gives.
+local fn gpu_index(
+    checker: &mut Checker,
+    base: ExprId,
+    arg: NodeId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let def = or_reported(lang_method(checker, .GpuIndex, "place", .Operator, node))?
+    let index_ty = checker.index_ty()?
+    let index = checker.expr(arg, .Ty(index_ty))?
+    let def = def catch _ { return checker.error_expr(node)? }
+    let ty = checker.ty(base)?
+    let base = given(checker, base, .Ty(ty), .TwoPhase)?
+    let call = lang_call(checker, def, &[.Ty(ty)], &[base, index], node)?
+    let found = checker.ty(call)?
+    return match checker.kind(found) {
+        .Ptr(pointee:, ..) => checker.push(.Deref(call), pointee, node)?,
+        .Error => checker.error_expr(node)?,
+        _ => {
+            let at = checker.names.at(node)
+            checker.names.error(.Check(.Operand(ty: found, at:)))?.drop()
+            checker.error_expr(node)?
+        },
+    }
+}
+
 /// What stands in the brackets after a value of `ty`, whose `Index.index` is `method`: a range
 /// of the library's, the array of the indices in a list, or any other value.
 fn index_value(

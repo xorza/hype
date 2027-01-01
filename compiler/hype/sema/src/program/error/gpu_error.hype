@@ -20,6 +20,8 @@ pub enum GpuError {
     EndsProgram(def: DefId, at: Location),
     /// `def`, called at `at` in `caller`, which it leads back to.
     CallsItself(caller: DefId, def: DefId, at: Location),
+    /// A reference at `at` that is not the one place that its text says.
+    ReferenceForm(at: Location),
     /// A value of the type `ty` at `at`, which holds the type `held` or is of it.
     NoTy(ty: TyId, held: TyId, lacking: Lacking, at: Location),
 }
@@ -95,6 +97,13 @@ impl GpuError {
                 message.append(", and a GPU has no stack for that: a loop does the same")?
                 (message: message.move(), location: at)
             },
+            .ReferenceForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "a reference in a `gpu fn` is another name for one place: a parameter, a `let` or what a pattern binds, and no `mut`, no result and no value of an `if` or a `match`",
+                )?,
+                location: at,
+            ),
             .NoTy(ty:, held:, lacking:, at:) => {
                 let of = ty_phrase(program, ty)?
                 mut message = String.from(program.heap, "no `gpu fn` has ${of}")?

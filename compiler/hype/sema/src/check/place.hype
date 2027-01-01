@@ -8,7 +8,9 @@ use check.expect.{Change, Expect, FieldName, Reach}
 use check.fit.{held_to, known, known_for}
 use check.name.{module_before_dot, named_before_dot, named_value}
 use check.offered.after_dot
-use check.overload.{borrowed, call_of_bounds_met, index_trait, is_builtin_operand, lent_mut}
+use check.overload.{
+    borrowed, call_of_bounds_met, gpu_index, index_trait, is_builtin_operand, lent_mut,
+}
 use check.reflection.reflected_value
 use check.resolved.{behind_references, resolved}
 use collections.list_pool.no_ids
@@ -19,6 +21,7 @@ use program.def.DefId
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.place_error.Through
+use program.lang.LangItem
 use program.member_key.MemberKey
 use program.reported.or_reported
 use program.ty.TyId
@@ -545,7 +548,8 @@ local fn index(
     }
     let base = through_references(checker, base)?
     let node_of_base = checker.node(base)
-    let ty = known_for(checker, checker.body.hir.tys[base], Some(.Index), node_of_base)?
+    let item = if checker.is_on_gpu() { LangItem.GpuIndex } else { LangItem.Index }
+    let ty = known_for(checker, checker.body.hir.tys[base], Some(item), node_of_base)?
     let index_ty = checker.index_ty()?
     if ty == checker.error {
         return checker.error_expr(node)?
@@ -562,7 +566,11 @@ local fn index(
             return checker.error_expr(node)?
         },
         _ => if !is_builtin_operand(checker, ty) {
-            return index_trait(checker, base, arg, node)?
+            return if checker.is_on_gpu() {
+                gpu_index(checker, base, arg, node)?
+            } else {
+                index_trait(checker, base, arg, node)?
+            }
         } else {
             checker.names.error(.Check(.NotIndexable(ty:, at:)))?.drop()
             return checker.error_expr(node)?

@@ -13,6 +13,7 @@
 #include "sema/program/ty.h"
 #include "sema/types/layout.h"
 #include "sema/types/type.h"
+#include "syntax/node.h"
 #include "values.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -275,7 +276,9 @@ void into(Lowering *l, const Expr *expr, size_t dest) {
 }
 void lower(Checked *checked, Function *first) {
     for (Function *f = first; f; f = f->next) {
-        if (!f->origin && (!checked->discard_mir || f->generics.count || f->waits)) {
+        // No walk of what runs comes to a `gpu fn`, whose moves and borrows are held here.
+        if (!f->origin &&
+            (!checked->discard_mir || f->generics.count || f->waits || stage_of(f) == V_GPU)) {
             lower_body(checked, f, checked->program->arena);
         }
     }

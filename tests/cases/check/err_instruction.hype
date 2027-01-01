@@ -1,0 +1,57 @@
+//- package.hon
+Package(name: "corpus.err_instruction", has_unsafe: true)
+//- src/main.hype
+// `@instruction` says what a `gpu fn` with no body is on each GPU, in two texts.
+@instruction(spirv: "OpExtInst Sqrt", metal: "sqrt")
+gpu fn right(x: f32) -> f32
+@instruction
+gpu fn bare(x: f32) -> f32
+@instruction()
+gpu fn empty(x: f32) -> f32
+@instruction(spirv: "a")
+gpu fn lacks(x: f32) -> f32
+@instruction(metal: "a", spirv: "b")
+gpu fn turned(x: f32) -> f32
+@instruction(spirv: "a", metal: "")
+gpu fn says_nothing(x: f32) -> f32
+@instruction(spirv: "a", metal: 1)
+gpu fn number(x: f32) -> f32
+@instruction(spirv: "a", metal: "b${1}")
+gpu fn built(x: f32) -> f32
+@instruction(spirv: "a", metal: "b", more: "c")
+gpu fn many(x: f32) -> f32
+@instruction("a", "b")
+gpu fn unnamed(x: f32) -> f32
+@instruction(spirv: "a", metal: "b")
+@instruction(spirv: "a", metal: "b")
+gpu fn twice(x: f32) -> f32
+// It stands on nothing else.
+@instruction(spirv: "a", metal: "b")
+gpu fn bodied(x: f32) -> f32 { x }
+@instruction(spirv: "a", metal: "b")
+fn processor(x: f32) -> f32
+@instruction(spirv: "a", metal: "b")
+struct Kind { }
+trait Has {
+    @instruction(spirv: "a", metal: "b")
+    gpu fn of_trait(x: f32) -> f32
+}
+impl Has for Kind {
+    @instruction(spirv: "a", metal: "b")
+    gpu fn of_trait(x: f32) -> f32
+}
+gpu fn nothing(x: f32) -> f32
+// What it takes and gives is what a GPU has.
+@instruction(spirv: "a", metal: "b")
+gpu fn words(n: usize, t: &Str) -> f64
+@instruction(spirv: "a", metal: "b")
+gpu fn place() -> *u32
+@instruction(spirv: "a", metal: "b")
+gpu fn far_place() -> *usize
+@instruction(spirv: "a", metal: "b")
+gpu fn lent(x: &f32) -> &f32
+@instruction(spirv: "a", metal: "b")
+gpu fn absent(x: Absent) -> f32
+gpu fn uses(x: f32) -> f32 { right(x) + bare(x) }
+fn on_processor() -> f32 { right(1.0) }
+fn main() { }

@@ -1,10 +1,3 @@
-main.<Array<T, N> as GpuArray>.LEN() -> u32
-  Call T.from<u32, usize>: u32
-    Literal 2: usize
-main.<Array<T, N> as GpuArray>.len<Array<f32, 3>, 2>(self: &Array<f32, (2, 3)>) -> u32
-  Block: u32
-    Literal (): ()
-    value: Literal 2: u32
 main.<Own as GpuFloat>.max(self: Own, other: Own) -> Own
   Block: Own
     value: Binding other: Own

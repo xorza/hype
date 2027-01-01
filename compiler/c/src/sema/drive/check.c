@@ -337,6 +337,10 @@ void check_body(Checked *checked, Function *f) {
         f->invalid = true;
         return;
     }
+    if (!body && f->result.name && !f->unread_signature && stage_of(f) == V_GPU) {
+        hold_bodiless(c, f);
+        return;
+    }
     if (!f->result.name || !body || f->unread_signature) {
         return;
     }

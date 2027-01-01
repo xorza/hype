@@ -249,9 +249,10 @@ void missing_body(Syntax *syntax, const Node *n) {
     diagnose(syntax,
              (Problem){.span = token_of(n, R_NAME)->span, .text = "this function has no body"});
 }
-static bool is_intrinsic(const Syntax *s, const Node *f) {
+static bool marked_bodiless(const Syntax *s, const Node *f) {
     for (const Node *a = child(f, R_ATTRIBUTES); a; a = a->next) {
-        if (marker_kind(s, a) == MARK_INTRINSIC) {
+        const MarkerKind kind = marker_kind(s, a);
+        if (kind == MARK_INTRINSIC || kind == MARK_INSTRUCTION) {
             return true;
         }
     }
@@ -269,7 +270,7 @@ void check_lone_functions(Checked *checked) {
         if (tag_of(f->node, R_SAFETY) == V_UNSAFE || tag_of(f->node, R_STAGE) == V_GPU) {
             check_unsafe(f->module, token_of(f->node, R_NAME)->span);
         }
-        if (!child(f->node, R_BODY) && !is_intrinsic(f->module->syntax, f->node)) {
+        if (!child(f->node, R_BODY) && !marked_bodiless(f->module->syntax, f->node)) {
             missing_body(f->module->syntax, f->node);
         }
     }

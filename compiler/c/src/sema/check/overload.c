@@ -211,7 +211,35 @@ static Expr *check_index(Checker *c, const Node *n, const Node *indices, Expect 
     return indices ? hold_to(c, n, array_literal(c, n, indices, expect), expect)
                    : check_as(c, n, expect);
 }
+// The same in a `gpu fn`: the place behind the pointer that `GpuIndex.place(base, index)` gives.
+static Expr *gpu_index(Checker *c, const Node *n, Expr *base, const Node *index) {
+    const Type owner = base->type;
+    if (!known_for(c, owner, LI_GPU_INDEX, base->node)) {
+        return make_expr(c, n, INDEX, unknown_type(), base);
+    }
+    Function *decl = operator_decl(c, n, (Operator){.lang = LI_GPU_INDEX, .name = "place"});
+    Expr *value = check_expr(c, index, index_type(c));
+    if (!decl) {
+        return make_expr(c, n, DEREF, unknown_type(), call_expr(c, n, NULL, NULL));
+    }
+    Expr *given_base = given(c, base, owner, GIVEN);
+    given_base->next = value;
+    Expr *call = call_expr(c, n, operator_method(c, n, decl, owner, unknown_type()), given_base);
+    const Type found = resolve_type(c->arena, call->type);
+    if (found.kind == UNKNOWN) {
+        return make_expr(c, n, DEREF, unknown_type(), call);
+    }
+    if (!pointer(found)) {
+        check_error(
+            c, n, COMBINE(c->arena, "this operator does not take ", type_phrase(c->arena, found)));
+        return wrong_expr(c, n, NULL);
+    }
+    return make_expr(c, n, DEREF, *element_of(found), call);
+}
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
+    if (stage_here(c) == V_GPU) {
+        return gpu_index(c, n, base, index);
+    }
     const Type owner = base->type;
     if (!known_for(c, owner, LI_INDEX, base->node)) {
         return make_expr(c, n, INDEX, unknown_type(), base);
