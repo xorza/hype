@@ -895,7 +895,7 @@ fn what_a_command_took_is_told(asked: Compiler) {
     let built = match asked {
         Compiler::InC | Compiler::Peer => &["load", "declare", "check", "encode", "write"][..],
         Compiler::InHype => &[
-            "load", "declare", "check", "optimize", "encode", "link", "write",
+            "load", "declare", "check", "shade", "optimize", "encode", "link", "write",
         ],
     };
     let run = |args: &[&str], stages: &[&str]| {

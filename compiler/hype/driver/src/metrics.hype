@@ -18,6 +18,8 @@ pub enum Stage {
     Declare,
     /// The bodies are checked and lowered.
     Check,
+    /// The shaders that the program names are written.
+    Shade,
     Optimize,
     /// Each function is written as machine code.
     Encode,
@@ -31,6 +33,7 @@ impl Stage {
             .Load => "load",
             .Declare => "declare",
             .Check => "check",
+            .Shade => "shade",
             .Optimize => "optimize",
             .Encode => "encode",
             .Link => "link",

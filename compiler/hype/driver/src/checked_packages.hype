@@ -172,6 +172,7 @@ impl CheckedPackages {
         made: &mut Made,
     ) -> Result<Option<BuiltProgram>, OutOfMemory> {
         lay_out_frames_of(&mut self.session.program, self.roots[nth])?
+        Metrics.begin(.Shade)
         let made_shaders = make_shaders(&mut self.session.program)
         let program = &self.session.program
         let built = match made_shaders.move() {
