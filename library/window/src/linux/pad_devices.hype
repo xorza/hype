@@ -2,11 +2,11 @@
 
 @when(target.os == .Linux) module
 
-use core.alloc.Alloc
 use core.number.Parse
 use core.ops.Destroy
 use core.target
 use event_queue.EventQueue
+use hoard.Hoard
 use linux.pad_layout.{AXIS_COUNT, Abilities, KEYS_LEN, PadLayout, Raw}
 use linux.pipe.{File, is_later}
 use pad.PadId
@@ -23,7 +23,13 @@ comptime NEWS_LEN = 512_usize
 comptime NAME_LEN = 256_usize
 
 /// Those that are open, and the folder where others come.
-pub struct PadDevices { heap: Heap, folder: File, open: Vec<Device> }
+pub struct PadDevices {
+    heap: Heap,
+    folder: File,
+    open: Vec<Device>,
+    /// Whether each that is there was looked at. Where one found no memory, `find_all` is to look again.
+    pub is_whole: bool,
+}
 
 impl PadDevices {
     /// Whether the system has a folder of devices, which it keeps from a program in a sandbox.
@@ -33,7 +39,7 @@ impl PadDevices {
 
     /// None where the system has none. What is there already is found by `find_all`, and what comes from here on is news.
     pub fn new(heap: Heap) -> Option<PadDevices> {
-        return Some(PadDevices(heap:, folder: watched()?, open: Vec.new(heap)))
+        return Some(PadDevices(heap:, folder: watched()?, open: Vec.new(heap), is_whole: false))
     }
 
     pub fn watch(self: &Self, files: &mut Vec<pollfd>) -> Result<(), OutOfMemory> {
@@ -79,7 +85,11 @@ impl PadDevices {
                     self.find_all(pads, events)?
                 } else if one.len > 0 {
                     let name: *u8 = unsafe { start.add(at + 16) }
-                    self.find(unsafe { text(name) }, pads, events)?
+                    self.find(unsafe { text(name) }, pads, events) catch why {
+                        // With it goes the news after it.
+                        self.is_whole = false
+                        fail why
+                    }
                 }
                 at += 16 + usize.from(one.len)
             }
@@ -92,6 +102,7 @@ impl PadDevices {
         pads: &mut Pads,
         events: &mut EventQueue,
     ) -> Result<(), OutOfMemory> {
+        self.is_whole = false
         unsafe {
             let listed = evdev.opendir(FOLDER.as_bytes().as_ptr()) else { return }
             let folder = Folder(listed:)
@@ -99,6 +110,7 @@ impl PadDevices {
                 let name: *u8 = (&(*entry).d_name).as_slice().as_ptr()
                 self.find(text(name), pads, events)?
             }
+            self.is_whole = true
         }
     }
 
@@ -272,26 +284,17 @@ unsafe fn name_of(heap: Heap, file: i32) -> Result<String, OutOfMemory> {
 test "a search for gamepads that finds no memory leaves no folder open" fn{Usage}(heap: Heap) {
     mut pads = Pads.new(heap)
     mut events = EventQueue.new(heap)
-    mut devices = PadDevices(heap:, folder: File(number: -1), open: Vec.new(heap))
+    mut devices = PadDevices(heap:, folder: File(number: -1), open: Vec.new(heap), is_whole: false)
     let before = next_file()
-    Usage.limit_heap(1)
-    // All that the heap still gives of what the path of a device takes.
-    mut taken: Option<*mut Option<*mut u8>> = None
-    while heap.alloc(32, 8) is Ok(block) {
-        let block: *mut Option<*mut u8> = block.cast()
-        unsafe { block.write(taken.map(|it| it.cast())) }
-        taken = Some(block)
-    }
+    let hoard = Hoard.take(heap)
     // A machine with no devices of input has nothing to look for, and then it finds the memory.
-    devices.find_all(&mut pads, &mut events).drop()
-    while taken is Some(block) {
-        unsafe {
-            taken = block.read().map(|it| it.cast())
-            heap.free(block.cast(), 32, 8)
-        }
-    }
-    Usage.limit_heap(!0_u64)
+    let found = devices.find_all(&mut pads, &mut events)
+    assert(found is Ok(_) || !devices.is_whole)
+    hoard.move().give_back()
     assert(next_file() == before)
+    // What was left out is found by the next search.
+    devices.find_all(&mut pads, &mut events)?
+    assert(devices.is_whole == PadDevices.are_there())
 }
 
 /// The number that the next file gets, which is the lowest that is free.

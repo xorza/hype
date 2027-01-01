@@ -68,7 +68,7 @@ impl Session {
     }
 
     /// Has the program told of the gamepads that are plugged in, now and later, and of what is done with them. A program that never
-    /// calls it opens no device.
+    /// calls it opens no device. After an `OutOfMemory` a further call finds those that were left out.
     export fn listen_to_pads(self: &mut Self) -> Result<(), OutOfMemory> {
         self.windows.listen_to_pads()?
     }

@@ -42,6 +42,8 @@ pub struct PadDevices {
     of_devices: u64,
     of_readings: u64,
     open: Vec<Device>,
+    /// Whether none was left out for want of memory. Else `find_all` is to look again.
+    pub is_whole: bool,
 }
 
 struct Device {
@@ -76,18 +78,10 @@ impl PadDevices {
                 ((*(*input).lpVtbl).Release)(input).drop()
                 fail OutOfMemory()
             }
-            mut of_devices = 0_u64
+            let of_devices = hear_of_devices(input, shared)
             mut of_readings = 0_u64
             let table = (*input).lpVtbl
-            // Where one is refused, there is nothing to hear of it.
-            ((*table).RegisterDeviceCallback)(
-                input,
-                0,
-                game_input.GameInputKindGamepad,
-                shared.cast(),
-                hear_device,
-                &mut of_devices,
-            ).drop()
+            // Where it is refused, there is nothing to hear of it.
             ((*table).RegisterReadingCallback)(
                 input,
                 0,
@@ -96,12 +90,33 @@ impl PadDevices {
                 hear_reading,
                 &mut of_readings,
             ).drop()
-            Some(PadDevices(heap:, input:, shared:, of_devices:, of_readings:, open: Vec.new(heap)))
+            Some(
+                PadDevices(
+                    heap:,
+                    input:,
+                    shared:,
+                    of_devices:,
+                    of_readings:,
+                    open: Vec.new(heap),
+                    is_whole: true,
+                ),
+            )
+        }
+    }
+
+    /// Has each that is there told of again, of which `go_on` takes those that are not open.
+    pub unsafe fn find_all(self: &mut Self) {
+        unsafe {
+            if self.of_devices != 0 {
+                ((*(*self.input).lpVtbl).UnregisterCallback)(self.input, self.of_devices).drop()
+            }
+            self.is_whole = true
+            self.of_devices = hear_of_devices(self.input, self.shared)
         }
     }
 
     pub unsafe fn end(self: Self) {
-        let PadDevices(heap:, input:, shared:, of_devices:, of_readings:, open:) = self.move()
+        let PadDevices(heap:, input:, shared:, of_devices:, of_readings:, open:, ..) = self.move()
         unsafe {
             let table = (*input).lpVtbl
             for token in &[of_devices, of_readings] {
@@ -129,6 +144,7 @@ impl PadDevices {
             message_alarm.take((*self.shared).alarm)
             let Changed(devices:, is_short:) = taken(self.heap, self.shared)
             if is_short {
+                self.is_whole = false
                 events.lose()
             }
             for (device: address, is_there:) in devices.move() {
@@ -136,8 +152,10 @@ impl PadDevices {
                 if is_there &&
                         at is None &&
                         from_address<IGameInputDevice>(address) is Some(device) {
-                    let done = self.open(device, pads, events)
-                    events.note(done)
+                    if self.open(device, pads, events) is Err(_) {
+                        self.is_whole = false
+                        events.lose()
+                    }
                     continue
                 }
                 if !is_there && at is Some(at) {
@@ -179,6 +197,23 @@ impl PadDevices {
         }
         return readings.move()
     }
+}
+
+/// Has `hear_device` told of each that is there and of what comes and goes, and gives the number by which that ends, or 0 where it
+/// is refused.
+unsafe fn hear_of_devices(input: *mut IGameInput, shared: *mut Shared) -> u64 {
+    mut number = 0_u64
+    unsafe {
+        ((*(*input).lpVtbl).RegisterDeviceCallback)(
+            input,
+            0,
+            game_input.GameInputKindGamepad,
+            shared.cast(),
+            hear_device,
+            &mut number,
+        ).drop()
+    }
+    number
 }
 
 unsafe fn taken(heap: Heap, shared: *mut Shared) -> Changed {

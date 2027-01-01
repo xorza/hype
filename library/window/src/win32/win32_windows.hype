@@ -227,6 +227,9 @@ impl Windows for Win32Windows {
             if (*state).pad_devices is None {
                 (*state).pad_devices = PadDevices.new((*state).heap, (*state).own)?
             }
+            if &mut (*state).pad_devices is Some(devices) && !devices.is_whole {
+                devices.find_all()
+            }
         }
     }
 

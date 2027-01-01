@@ -508,8 +508,8 @@ impl Windows for LinuxWindows {
         if pad_devices is None {
             *pad_devices = PadDevices.new(*heap)
         }
-        // Again too, as the last call may have found no memory for all.
-        if pad_devices is Some(devices) {
+        // Not where nothing was left out, as it opens each device of the machine.
+        if pad_devices is Some(devices) && !devices.is_whole {
             devices.find_all(&mut inbox.pads, &mut inbox.events)?
         }
     }
