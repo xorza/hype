@@ -1,0 +1,6 @@
+lib/src/lib.hype:8:9: error: what `async` holds as it waits is too large: a value has less than 2^63 bytes
+    run(async move || {
+        ^^^^^
+lib/src/lib.hype:14:17: error: what `large` holds as it waits is too large: a value has less than 2^63 bytes
+export async fn large() {
+                ^^^^^

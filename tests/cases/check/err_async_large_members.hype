@@ -1,0 +1,37 @@
+//- workspace.hon
+Workspace(members: (here: ".", lib: "lib", beside: "beside"))
+//- package.hon
+Package(name: "corpus.err_async_large_members", dependencies: (lib: Workspace))
+//- src/main.hype
+// What a closure or a function holds as it waits is too large in one of several packages, and told once.
+use lib.lib.{captured, large}
+
+fn main() { captured() }
+
+async fn on() { large().await() }
+//- lib/package.hon
+Package(name: "corpus.lib", has_unsafe: true)
+//- lib/src/lib.hype
+struct Half { bytes: Array<u8, 4_611_686_018_427_387_904> }
+async fn wait() { }
+async fn both(a: &Half, b: &Half) { }
+unsafe fn half() -> Half { loop { } }
+fn run(job: &mut async fn()) { }
+export fn captured() {
+    let held = unsafe { half() }
+    run(async move || {
+        let own = unsafe { half() }
+        wait().await()
+        both(&own, &held).await()
+    })
+}
+export async fn large() {
+    let a = unsafe { half() }
+    let b = unsafe { half() }
+    wait().await()
+    both(&a, &b).await()
+}
+//- beside/package.hon
+Package(name: "corpus.beside")
+//- beside/src/main.hype
+fn main() { }

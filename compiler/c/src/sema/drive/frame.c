@@ -574,6 +574,48 @@ static void forget(Frames *frames) {
     }
 }
 
+// Whether the types that `f` holds have a layout, each with the rooms of the runs in it: a closure
+// is made where no run of it is.
+static bool settle_held(Frames *frames, const Function *f) {
+    if (!f->mir || !holds_room(f->mir)) {
+        return true;
+    }
+    bool right = true;
+    for (const Local *local = f->mir->locals; local; local = local->next) {
+        right = settle(frames, local->type) && right;
+    }
+    for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
+        for (const Instruction *i = b->first; i; i = i->next) {
+            if (i->kind == QUERY_LAYOUT) {
+                right = settle(frames, *i->data.measured.of) && right;
+            }
+        }
+    }
+    return right;
+}
+
+static bool settle_owner(Frames *frames, const VTable *t) {
+    return !names_room(t->owner) || settle(frames, t->owner);
+}
+
+// Tells what is wrong with the frames of what `package` reaches by itself.
+static void lay_out_package(Frames *frames, const Package *package) {
+    forget(frames);
+    frames->package = package;
+    Function *first = walk_package(frames, package);
+    for (Function *f = first; f; f = f->next_walked) {
+        if (f->waits) {
+            (void)frame(frames, f);
+        }
+    }
+    for (const Function *f = first; f; f = f->next_walked) {
+        (void)settle_held(frames, f);
+    }
+    for (const VTable *t = frames->tables; t; t = t->next_walked) {
+        (void)settle_owner(frames, t);
+    }
+}
+
 void lay_out_frames(Checked *checked) {
     if (program_has_error(checked->program)) {
         return;
@@ -590,43 +632,32 @@ void lay_out_frames(Checked *checked) {
             right = frame(&frames, f) && right;
         }
     }
-    // The packages that are asked for are no one program, so each is asked by itself where their
-    // frames are not right together. As compiler/hype/sema/AGENTS.md has it. Nothing is built then.
-    if (!right && checked->several) {
+    for (const Function *f = checked->reached; f; f = f->next_reached) {
+        right = settle_held(&frames, f) && right;
+    }
+    for (const VTable *t = checked->tables; t; t = t->next) {
+        right = settle_owner(&frames, t) && right;
+    }
+    if (right) {
+        for (Function *f = checked->reached; f; f = f->next_reached) {
+            if (f->mir && holds_room(f->mir)) {
+                prepare_frame(f, arena);
+            }
+        }
+        for (const VTable *t = checked->tables; t; t = t->next) {
+            if (names_room(t->owner)) {
+                set_table_layout(checked, t);
+            }
+        }
+    } else if (checked->several) {
+        // The packages that are asked for are no one program, so each is asked by itself where
+        // their frames are not right together. As compiler/hype/sema/AGENTS.md has it. Nothing is
+        // built then.
         frames.quiet = false;
         for (const Package *p = checked->program->first; p; p = p->following) {
             if (p->role == ROLE_BUILT) {
-                forget(&frames);
-                frames.package = p;
-                for (Function *f = walk_package(&frames, p); f; f = f->next_walked) {
-                    if (f->waits) {
-                        (void)frame(&frames, f);
-                    }
-                }
+                lay_out_package(&frames, p);
             }
-        }
-        arena_clear(&frames.scratch.arena);
-        return;
-    }
-    for (Function *f = checked->reached; f; f = f->next_reached) {
-        if (!f->mir || !holds_room(f->mir)) {
-            continue;
-        }
-        for (const Local *local = f->mir->locals; local; local = local->next) {
-            (void)settle(&frames, local->type);
-        }
-        for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
-            for (const Instruction *i = b->first; i; i = i->next) {
-                if (i->kind == QUERY_LAYOUT) {
-                    (void)settle(&frames, *i->data.measured.of);
-                }
-            }
-        }
-        prepare_frame(f, arena);
-    }
-    for (const VTable *t = checked->tables; t; t = t->next) {
-        if (names_room(t->owner) && settle(&frames, t->owner)) {
-            set_table_layout(checked, t);
         }
     }
     arena_clear(&frames.scratch.arena);
