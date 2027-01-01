@@ -1,0 +1,10 @@
+//- package.hon
+Package(name: "hype.core")
+//- src/main.hype
+// That there is no `Iterator` to call is not told again where a bound that is not read asks for it.
+@lang(into_iterator)
+pub trait IntoIterator {
+    type IntoIter: Iterator
+    fn into_iter(self: Self) -> Self.IntoIter
+}
+fn looped<I: IntoIterator>(from: I) { for _ in from.move() { } }

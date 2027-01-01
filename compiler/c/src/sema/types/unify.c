@@ -268,6 +268,11 @@ bool unify(Type a, Type b, size_t depth, Unification mode) {
         v->assigned = value;
         return true;
     }
+    if (mode.action == COMPATIBLE &&
+        ((a.kind == TYPE_PARAM && a.open) || (b.kind == TYPE_PARAM && b.open))) {
+        // An associated type of an argument that nothing states yet.
+        return true;
+    }
     if (unbound_number(a) || unbound_number(b)) {
         // Of two, that of what is expected stays, an error is told where the first is.
         const Type number = unbound_number(b) ? b : a;

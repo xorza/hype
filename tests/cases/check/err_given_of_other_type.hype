@@ -63,4 +63,8 @@ fn ll(held: Crate) { let it: Holds = Holds(crate: 1, n: 1)
 fn mm(held: Crate) { let all: Array<i32, 2> = [1, held] }
 fn nn(held: Crate) { let x = 1_i32 + held }
 fn oo(held: Crate, is_so: bool) { let x: i32 = if is_so { held } else { 1 } }
+// A closure behind a reference is none of the type that is returned.
+fn pp(held: Crate) -> usize { let f = || held.n
+    let behind = &f
+    return *behind }
 fn main() { }

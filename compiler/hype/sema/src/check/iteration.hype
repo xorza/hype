@@ -20,6 +20,7 @@ use program.lang.LangItem
 use program.reported.{Reported, Stopped, or_reported}
 use program.ty.{ArgsId, TyId}
 use resolve.lang.lang_def
+use resolve.traits.assoc.has_unread_bound
 use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.IntType
 use types.solve.solve
@@ -440,6 +441,11 @@ fn iterate(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let iterator_ty = checker.ty(value)?
+    if checker.names.program.lang.get(.Iterator) is None &&
+            has_unread_bound(&mut checker.names, iterator_ty)? {
+        // The bound may be what would say that it is one.
+        return unlooped(checker, pattern, body, node)?
+    }
     let next = or_reported(lang_method(checker, .Iterator, "next", .Operator, node))? catch _ {
         return unlooped(checker, pattern, body, node)?
     }

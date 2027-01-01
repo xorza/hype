@@ -435,6 +435,41 @@ static bool holds_stated(Checker *c, const Node *annotation, Type place, Type st
     }
     return require_type(c, annotation, place, stated);
 }
+// Tells that `b` has a name that one from `beside` to `outer` has, whichever is written first.
+static void tell_twice(const Checker *c, const Binding *b, const Binding *beside,
+                       const Binding *outer) {
+    for (const Binding *other = beside; other != outer; other = other->outer) {
+        if (strcmp(b->name, other->name) != 0) {
+            continue;
+        }
+        const bool later = other->at->span.start < b->at->span.start;
+        redeclared(c->syntax, later ? b->at : other->at, b->name, later ? other->at : b->at);
+        return;
+    }
+}
+// Takes the arguments of a closure's parameters apart, each by its pattern, past the names that the
+// other parameters bind: those before `outer` are the closure's.
+static void take_apart(Checker *inner, const Function *f, const Node *params, const Binding *outer,
+                       Expr ***before) {
+    size_t i = 1;
+    for (const Node *p = params; p; p = p->next, i++) {
+        const Node *pattern = required(p, R_PATTERN);
+        if (pattern->kind == N_NAME || pattern->kind == N_MUT_BIND || pattern->kind == N_WILDCARD) {
+            continue;
+        }
+        Binding *b = &f->params[i];
+        const Binding *beside = inner->bindings;
+        Expr *source = binding(inner, pattern, b);
+        if (!copyable(b->type)) {
+            source = make_expr(inner, pattern, TAKE, b->type, source);
+        }
+        **before = let_pattern(inner, p, pattern, source, b->type);
+        *before = &(**before)->next;
+        for (const Binding *part = inner->bindings; part != beside; part = part->outer) {
+            tell_twice(inner, part, beside, outer);
+        }
+    }
+}
 static bool closure_params(Checker *inner, Function *f, Type want, const Function *target,
                            Function *named, bool unstated, Expr ***before) {
     const Node *p = named ? child(named->node, R_PARAMS) : child(f->node, R_PARAMS);
@@ -506,27 +541,15 @@ static bool closure_params(Checker *inner, Function *f, Type want, const Functio
         if (simple && !named) {
             add_open_param(inner, b);
         }
-        const Binding *beside = inner->bindings;
         if (simple) {
+            if (!named) {
+                tell_twice(inner, b, inner->bindings, outer);
+            }
             inner->bindings = b;
-        } else if (pattern->kind != N_WILDCARD) {
-            Expr *source = binding(inner, pattern, b);
-            if (!copyable(type)) {
-                source = make_expr(inner, pattern, TAKE, type, source);
-            }
-            **before = let_pattern(inner, p, pattern, source, type);
-            *before = &(**before)->next;
         }
-        if (!named) {
-            for (const Binding *part = inner->bindings; part != beside; part = part->outer) {
-                for (const Binding *other = beside; other != outer; other = other->outer) {
-                    if (!strcmp(part->name, other->name)) {
-                        redeclared(inner->syntax, part->at, part->name, other->at);
-                        break;
-                    }
-                }
-            }
-        }
+    }
+    if (!named) {
+        take_apart(inner, f, child(f->node, R_PARAMS), outer, before);
     }
     effect_parameters(inner, f);
     for (size_t i = count + 1; i < f->arity; i++) {

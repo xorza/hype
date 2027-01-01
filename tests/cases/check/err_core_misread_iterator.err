@@ -1,0 +1,3 @@
+src/main.hype:4:20: error: `Iterator` is not declared
+    type IntoIter: Iterator
+                   ^^^^^^^^

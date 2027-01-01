@@ -174,93 +174,102 @@ src/main.hype:216:16: note: the first is here
 src/main.hype:217:15: error: the closure takes 3 parameters where its `fn` takes 2
     each_pair(|(a:, b:), a, c| { })
               ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:218:16: error: the field `b` is missing
+src/main.hype:219:16: error: expected a type
+    each_pair(|n.Part(_), mut n| { })
+               ^
+src/main.hype:220:19: error: expected a type
+    each_pair(|n, n.Part(_)| { })
+                  ^
+src/main.hype:221:16: error: `n` is not declared
+    each_pair(|n.Part(_), _| { })
+               ^
+src/main.hype:222:16: error: the field `b` is missing
     each_pair(|(a:), _| { })
                ^^^^
-src/main.hype:219:16: error: the field `b` is missing
+src/main.hype:223:16: error: the field `b` is missing
     each_pair(|(a:, c:), _| { })
                ^^^^^^^^
-src/main.hype:219:21: error: `(a: i32, b: i32)` has no field `c`
+src/main.hype:223:21: error: `(a: i32, b: i32)` has no field `c`
     each_pair(|(a:, c:), _| { })
                     ^
-src/main.hype:220:26: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
+src/main.hype:224:26: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
     each(|Player(hp: mut hp)| { })
                          ^^
-src/main.hype:224:16: error: a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `(a: 0, ..)`
+src/main.hype:228:16: error: a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `(a: 0, ..)`
     each_pair(|(a: 1, b:), _| { })
                ^^^^^^^^^^
-src/main.hype:241:9: error: nothing here states the argument of `T`: a call states it in `< >`
+src/main.hype:245:9: error: nothing here states the argument of `T`: a call states it in `< >`
     one(count_of)
         ^^^^^^^^
-src/main.hype:242:9: error: `i32` does not implement `Named`
+src/main.hype:246:9: error: `i32` does not implement `Named`
     one(name_of)
         ^^^^^^^
-src/main.hype:233:15: note: required by this bound
+src/main.hype:237:15: note: required by this bound
 fn name_of<T: Named>(x: T) -> i32 { x.name() }
               ^^^^^
-src/main.hype:243:9: error: expected `fn(i32) -> i32`, found `fn(_, _) -> _`
+src/main.hype:247:9: error: expected `fn(i32) -> i32`, found `fn(_, _) -> _`
     one(second_of)
         ^^^^^^^^^
-src/main.hype:244:14: error: expected `fn(p0: &i32, &i32) -> &i32 from p0`, found `fn(&_, p1: &_) -> &_ from p1`
+src/main.hype:248:14: error: expected `fn(p0: &i32, &i32) -> &i32 from p0`, found `fn(&_, p1: &_) -> &_ from p1`
     first_of(borrow_second)
              ^^^^^^^^^^^^^
-src/main.hype:249:26: error: the result refers to `value`, and what a closure gives for a type parameter holds no reference that a call lends it
+src/main.hype:253:26: error: the result refers to `value`, and what a closure gives for a type parameter holds no reference that a call lends it
     let a = apply(5_i32, generic)
                          ^^^^^^^
-src/main.hype:250:14: error: the result refers to `b`, and a closure's result depends on what its `fn` type says alone
+src/main.hype:254:14: error: the result refers to `b`, and a closure's result depends on what its `fn` type says alone
     first_of(second_of)
              ^^^^^^^^^
-src/main.hype:251:66: error: the result refers to `(key:, value: _)`, and what a closure gives for a type parameter holds no reference that a call lends it
+src/main.hype:255:66: error: the result refers to `(key:, value: _)`, and what a closure gives for a type parameter holds no reference that a call lends it
     let b = apply((key: 1_i32, value: 2_i32), |(key:, value: _)| key)
                                                                  ^^^
-src/main.hype:256:12: error: an `unsafe fn` is called in an `unsafe` block
+src/main.hype:260:12: error: an `unsafe fn` is called in an `unsafe` block
     run(|| tell(2))
            ^^^^^^^
-src/main.hype:262:8: error: expected `bool`, found a closure
+src/main.hype:266:8: error: expected `bool`, found a closure
     if f { return f }
        ^
-src/main.hype:262:19: error: expected `bool`, found a closure
+src/main.hype:266:19: error: expected `bool`, found a closure
     if f { return f }
                   ^
-src/main.hype:263:5: error: expected `bool`, found a closure
+src/main.hype:267:5: error: expected `bool`, found a closure
     f
     ^
-src/main.hype:268:5: error: expected `&fn(i32) -> i32`, found a closure
+src/main.hype:272:5: error: expected `&fn(i32) -> i32`, found a closure
     f
     ^
-src/main.hype:273:16: error: the closure captures `f` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:277:16: error: the closure captures `f` by reference, and nothing is moved out of one: `move` captures it by value
     let g = || f
                ^
-src/main.hype:275:27: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:279:27: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
         if false { return two.value }
                           ^^^^^^^^^
-src/main.hype:276:9: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
+src/main.hype:280:9: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
         two.value
         ^^^^^^^^^
-src/main.hype:285:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:289:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     call(|| match s { .Circle(p) => p.hp += 1, .Empty => { } })
                               ^
-src/main.hype:286:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:290:31: error: the closure changes `s`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     call(|| { if s is .Circle(p) { p.hp += 1 } })
                               ^
-src/main.hype:288:14: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:292:14: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
         let (a:, b:) = pair
              ^
-src/main.hype:291:46: error: the closure changes `t`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:295:46: error: the closure changes `t`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     call(|| match s, t { .Circle(_), .Circle(p) => p.hp += 1, _, _ => { } })
                                              ^
-src/main.hype:292:32: error: an arm has a pattern for each value matched: 3, and this one has 1
+src/main.hype:296:32: error: an arm has a pattern for each value matched: 3, and this one has 1
     call(|| match s, t, pair { .Circle(p) => p.hp += 1, _, _, _ => { } })
                                ^^^^^^^^^^
-src/main.hype:293:24: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:297:24: error: the closure changes `pair`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     call(|| match &mut pair.b { p => p.hp += 1 })
                        ^^^^^^
-src/main.hype:300:30: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:304:30: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
     run(|| match s { .Circle(p) => { }, .Empty => { } })
                              ^
-src/main.hype:301:35: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
+src/main.hype:305:35: error: `Player` is not copyable, and is taken out only of a value given with `.move()`
     run(move || match s { .Circle(p) => { }, .Empty => { } })
                                   ^
-src/main.hype:307:30: error: this operator does not take a closure
+src/main.hype:311:30: error: this operator does not take a closure
     change_each(&mut v, |n| *run *= 2)
                              ^^^

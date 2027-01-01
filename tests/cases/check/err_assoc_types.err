@@ -202,3 +202,15 @@ impl Iterator for Already {
 src/main.hype:264:18: error: `Missing` is not declared
     type Wrong = Missing
                  ^^^^^^^
+src/main.hype:275:5: error: nothing here states the argument of `B`: a call states it in `< >`
+    of_open(1)
+    ^^^^^^^
+src/main.hype:275:13: error: expected `Option<_.Kind>`, found an integer: write `Some(1)`
+    of_open(1)
+            ^
+src/main.hype:276:5: error: nothing here states the argument of `B`: a call states it in `< >`
+    of_open(true)
+    ^^^^^^^
+src/main.hype:276:13: error: expected `Option<_.Kind>`, found `bool`: write `Some(true)`
+    of_open(true)
+            ^^^^

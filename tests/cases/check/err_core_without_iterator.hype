@@ -1,0 +1,10 @@
+//- package.hon
+Package(name: "hype.core")
+//- src/main.hype
+// A `for` over what `into_iter` gives asks for the library's `Iterator`, which this one has not.
+@lang(into_iterator)
+pub trait IntoIterator {
+    type IntoIter
+    fn into_iter(self: Self) -> Self.IntoIter
+}
+fn looped<I: IntoIterator>(from: I) { for _ in from.move() { } }

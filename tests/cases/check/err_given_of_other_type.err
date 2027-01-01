@@ -139,3 +139,6 @@ fn nn(held: Crate) { let x = 1_i32 + held }
 src/main.hype:62:59: error: expected `i32`, found `Crate`
 fn oo(held: Crate, is_so: bool) { let x: i32 = if is_so { held } else { 1 } }
                                                           ^^^^
+src/main.hype:66:12: error: expected `usize`, found a closure
+    return *behind }
+           ^^^^^^^

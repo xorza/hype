@@ -638,11 +638,11 @@ static Expr *fitted(Checker *c, const Node *n, const Node *at, Expr *e, Type wan
 // of another type, which is told: `.move()` would not make it fit. A type with no size of its own
 // and a closure where a `fn` is taken are lent, which `given` tells. What a `dyn` asks of the value
 // of a `Box` with its allocator is asked once that is given away.
-static bool given_other(Checker *c, const Node *n, const Expr *e, Type want, Use use) {
+static bool given_other(Checker *c, const Node *n, const Expr *e, Type want) {
     const Type type = e->type;
     if (want.kind == INFER_TYPE || !is_place(e) || type.kind == MUT_REF || unsized(type) ||
         (type.open ? !never_copied(type) : copyable(type)) ||
-        (is_closure(type) && (use == RETURNED || without_reference(want).kind == FUNCTION_TYPE)) ||
+        (is_closure(type) && without_reference(want).kind == FUNCTION_TYPE) ||
         (is_lang(type, LI_BOX) && boxed_type(want).kind == DYN_TYPE &&
          could_be(box_allocator(want), box_allocator(type)))) {
         return false;
@@ -702,7 +702,7 @@ Expr *hold_to(Checker *c, const Node *n, Expr *e, Expect expect) {
         e = given(c, e, unknown_type(), use);
         abandon_inference(type);
     } else if (use != PLACE) {
-        if (given_other(c, n, e, want, use)) {
+        if (given_other(c, n, e, want)) {
             set_aside(c, e);
             e->type = unknown_type();
             return e;

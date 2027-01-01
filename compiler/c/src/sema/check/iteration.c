@@ -227,7 +227,12 @@ static Expr *unlooped(Checker *c, const Node *n) {
 }
 // Tells that what `into_iter` gives, of the type `type`, is no `Iterator`.
 static void refuse_iterator(Checker *c, const Node *n, Type type) {
-    const Item *item = c->checked->lang.items[LI_ITERATOR];
+    if (type.kind == TYPE_PARAM && type_parameter(type)->unread_bound) {
+        // The bound may be what would say that it is one.
+        return;
+    }
+    const Item *item =
+        require_lang(c->syntax, &c->checked->lang, LI_ITERATOR, span_of(n), "this operator calls");
     if (item && item->value.trait->generics.count == 1) {
         Trait *trait = item->value.trait;
         Bound goal = {.trait = trait, .args = fresh_arguments(c->arena, trait->generics)};

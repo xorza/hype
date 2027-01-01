@@ -271,3 +271,10 @@ impl Iterator for Already {
     type Item = i32
     fn next(self: &mut Self) -> Option<i32> { return None }
 }
+
+// What an argument that nothing states has as its type may be what is given.
+fn of_open<B: Set>(at: Option<B.Kind>) { }
+fn given_open() {
+    of_open(1)
+    of_open(true)
+}

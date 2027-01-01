@@ -221,6 +221,10 @@ fn patterns() {
     each_pair(|b, (a:, b:)| { })
     each_pair(|n, mut n| { })
     each_pair(|(a:, b:), a, c| { })
+    // The names beside a pattern are bound before what it names is looked up.
+    each_pair(|n.Part(_), mut n| { })
+    each_pair(|n, n.Part(_)| { })
+    each_pair(|n.Part(_), _| { })
     each_pair(|(a:), _| { })
     each_pair(|(a:, c:), _| { })
     each(|Player(hp: mut hp)| { })

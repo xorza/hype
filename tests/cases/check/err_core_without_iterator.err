@@ -1,0 +1,3 @@
+src/main.hype:7:39: error: this operator calls the trait marked `@lang(iterator)`, which no package of the program declares
+fn looped<I: IntoIterator>(from: I) { for _ in from.move() { } }
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^
