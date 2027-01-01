@@ -30,6 +30,7 @@ pub enum MarkerKind {
     Intrinsic,
     /// `@instruction(spirv: "…", metal: "…")`.
     Instruction,
+    Precise,
     Inline,
     Cold,
     PanicsAtCaller,
@@ -59,6 +60,7 @@ impl MarkerKind {
             "exact", None => .Exact,
             "intrinsic", None => .Intrinsic,
             "instruction", _ => .Instruction,
+            "precise", None => .Precise,
             "inline", None => .Inline,
             "cold", None => .Cold,
             "panics_at_caller", None => .PanicsAtCaller,
@@ -172,6 +174,7 @@ impl Marked {
             .Intrinsic => self is .Fn(linkage: .Own, ..),
             .Instruction =>
                 self is .Fn(has_body: false, stage: .Gpu, of: .Module | .Own | .TraitImpl, ..),
+            .Precise => self is .Fn(has_body: true, stage: .Gpu, ..),
             .Inline | .Cold => self is .Fn(has_body: true, ..),
             // Whether it waits, or has no body but the compiler's, is asked where its signature is read.
             .PanicsAtCaller => self is .Fn(linkage: .Own, of: .Module | .Own | .Trait, ..),
@@ -243,18 +246,30 @@ fn is_instruction(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
 
 /// What the `gpu fn` `def` is in SPIR-V, where its `@instruction` says so.
 export fn spirv_of(program: &Program, def: DefId) -> Option<&Str> {
+    let attribute = marker_of(program, def, .Instruction)?
     let file = program.def_file(def)
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
+    let args = ast.marker(text, attribute).args?
+    let .Labeled(value:, ..) = ast.node(ast.list(args)[0]) else { return None }
+    let .StrLiteral(pieces) = ast.node(value) else { return None }
+    return Some(token_text(ast.tokens(), text, ast.first_token(ast.list(pieces)[0])))
+}
+
+/// Whether the `gpu fn` `def` has each operation on floats done as it is written.
+export fn is_precise(program: &Program, def: DefId) -> bool {
+    marker_of(program, def, .Precise) is Some(_)
+}
+
+/// The marker of `kind` that the function `def` has.
+fn marker_of(program: &Program, def: DefId, kind: MarkerKind) -> Option<NodeId> {
+    let file = program.def_file(def)
+    let ast = program.sources.ast(file)
     let .Fn(attributes:, ..) = ast.node(program.defs[def].node) else { return None }
     for attribute in ast.list(attributes) {
-        if MarkerKind.of(program, file, *attribute) != .Instruction {
-            continue
+        if MarkerKind.of(program, file, *attribute) == kind {
+            return Some(*attribute)
         }
-        let args = ast.marker(text, *attribute).args?
-        let .Labeled(value:, ..) = ast.node(ast.list(args)[0]) else { return None }
-        let .StrLiteral(pieces) = ast.node(value) else { return None }
-        return Some(token_text(ast.tokens(), text, ast.first_token(ast.list(pieces)[0])))
     }
     return None
 }

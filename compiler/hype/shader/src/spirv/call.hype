@@ -1,10 +1,11 @@
 //! Calls: what a function does, written out where it is called, and the instructions of a GPU.
 
+use core.mem.replace
 use sema.hir.{BindingId, ExprId, Hir}
 use sema.program.def.DefId
 use sema.program.gpu.gpu_ty
 use sema.program.intrinsic.Intrinsic
-use sema.program.marker.spirv_of
+use sema.program.marker.{is_precise, spirv_of}
 use sema.program.ty.{ArgsId, TyId}
 use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
@@ -61,8 +62,17 @@ pub fn call(
         loops: Vec.new(heap),
         defers: Vec.new(heap),
     )
+    let was_precise = replace(&mut body.is_precise, is_precise(body.program, called))
+    let value = write_call(body, &mut inner, ty)?
+    body.is_precise = was_precise
+    return value
+}
+
+/// Writes what the function of `inner` does, and gives what it does, of the type `ty`.
+fn write_call(body: &mut Body, inner: &mut Frame, ty: TyId) -> Result<Option<Word>, ShaderError> {
+    let of = inner.hir
     if !returns_early(of) {
-        return body.expr(&mut inner, of.root)?
+        return body.expr(inner, of.root)?
     }
     let merge = body.module.word()
     let all = body.module.word()
@@ -78,7 +88,7 @@ pub fn call(
     body.emit(.Switch, &[zero.number, all.number])?
     body.begin(all)?
     inner.exit = .After(merge:, result:, ty:, has_left:)
-    let value = body.expr(&mut inner, of.root)?
+    let value = body.expr(inner, of.root)?
     if value is Some(value) && body.at is Some(_) {
         write(body, result, ty, value)?
     }

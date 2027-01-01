@@ -59,6 +59,7 @@ pub struct VulkanDriver {
     pub presenting: Option<Presenting>,
     pub meshes: Option<MeshCommands>,
     pub rays: Option<RayCommands>,
+    pub has_half_floats: bool,
     pub layout: VkPipelineLayout,
     /// Counts what was submitted: it stands at `n` once the `n`th is done.
     pub timeline: VkSemaphore,
@@ -83,6 +84,7 @@ impl Driver for VulkanDriver {
         match feature {
             .MeshShaders => self.meshes is Some(_),
             .RayQueries => self.rays is Some(_),
+            .HalfFloats => self.has_half_floats,
         }
     }
 

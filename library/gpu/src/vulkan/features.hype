@@ -14,7 +14,7 @@ use pointer.link_mut
 pub struct Features {
     all: VkPhysicalDeviceFeatures2,
     of_1_1: VkPhysicalDeviceVulkan11Features,
-    of_1_2: VkPhysicalDeviceVulkan12Features,
+    pub of_1_2: VkPhysicalDeviceVulkan12Features,
     of_1_3: VkPhysicalDeviceVulkan13Features,
     of_1_4: VkPhysicalDeviceVulkan14Features,
     of_presenting: VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR,
@@ -23,12 +23,13 @@ pub struct Features {
     of_rays: VkPhysicalDeviceRayQueryFeaturesKHR,
 }
 
-/// What a device may have besides, each by an extension of its own, without which its flags are no part of what is asked or said.
+/// What a device may have besides. Without the extension of each but the last, its flags are no part of what is asked or said.
 @derive(Copy)
 pub struct Extras {
     pub has_present_fences: bool = false,
     pub has_meshes: bool = false,
     pub has_rays: bool = false,
+    pub has_half_floats: bool = false,
 }
 
 impl Features {
@@ -88,7 +89,7 @@ impl Features {
                 dynamicRendering: 1,
                 maintenance4: 1,
             ),
-            of_1_4: VkPhysicalDeviceVulkan14Features(maintenance5: 1),
+            of_1_4: VkPhysicalDeviceVulkan14Features(maintenance5: 1, shaderFloatControls2: 1),
             of_presenting: VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR(
                 swapchainMaintenance1: 1,
             ),
@@ -142,6 +143,7 @@ impl Features {
             has_meshes: needed.of_meshes.is_within(&had.of_meshes),
             has_rays: needed.of_scenes.is_within(&had.of_scenes) &&
                 needed.of_rays.is_within(&had.of_rays),
+            has_half_floats: had.of_1_2.shaderFloat16 != 0,
         )
     }
 

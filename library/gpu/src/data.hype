@@ -190,6 +190,8 @@ impl GpuValue for i32 { }
 
 impl GpuValue for i64 { }
 
+impl GpuValue for f16 { }
+
 impl GpuValue for f32 { }
 
 impl GpuValue for f64 { }

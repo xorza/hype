@@ -599,3 +599,90 @@ main.kinds
 62 Store 61 66 2 4
 253 Return
 56 FunctionEnd
+main.exact
+0 Head 67072 0 58 0
+17 Capability 1
+17 Capability 5347
+17 Capability 6029
+10 Extension 1599492179 1599227979 1634692198 1868783476 1869771886 3306348
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 13
+16 ExecutionMode 4 17 1 1 1
+72 MemberDecorate 7 0 35 0
+71 Decorate 9 6 4
+71 Decorate 10 2
+72 MemberDecorate 10 0 35 0
+71 Decorate 11 2
+72 MemberDecorate 11 0 35 0
+71 Decorate 36 40 0
+71 Decorate 40 40 0
+71 Decorate 41 40 0
+71 Decorate 44 40 0
+71 Decorate 45 40 0
+71 Decorate 46 40 0
+71 Decorate 48 40 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+39 TypeForwardPointer 6 5349
+30 TypeStruct 7 6
+22 TypeFloat 8 32
+29 TypeRuntimeArray 9 8
+30 TypeStruct 10 9
+32 TypePointer 6 5349 10
+30 TypeStruct 11 7
+32 TypePointer 12 9 11
+59 Variable 12 13 9
+21 TypeInt 14 32 0
+43 Constant 14 15 0
+32 TypePointer 16 9 7
+32 TypePointer 18 9 6
+32 TypePointer 21 5349 8
+43 Constant 14 24 1
+43 Constant 14 29 2
+43 Constant 14 33 3
+20 TypeBool 35
+43 Constant 8 54 1073741824
+54 Function 2 4 0 3
+248 Label 5
+65 AccessChain 16 17 13 15
+65 AccessChain 18 19 17 15
+61 Load 6 20 19
+65 AccessChain 21 22 20 15 15
+65 AccessChain 18 23 17 15
+61 Load 6 25 23
+65 AccessChain 21 26 25 15 24
+61 Load 8 27 26 2 4
+65 AccessChain 18 28 17 15
+61 Load 6 30 28
+65 AccessChain 21 31 30 15 29
+61 Load 8 32 31 2 4
+12 ExtInst 14 34 1 41 33 24
+184 FOrdLessThan 35 36 27 32
+247 SelectionMerge 37 0
+250 BranchConditional 36 38 39
+248 Label 38
+127 FNegate 8 40 27
+136 FDiv 8 41 40 32
+133 FMul 8 42 27 32
+129 FAdd 8 43 42 27
+12 ExtInst 8 44 1 40 27 32
+133 FMul 8 45 43 44
+129 FAdd 8 46 41 45
+249 Branch 37
+248 Label 39
+112 ConvertUToF 8 47 34
+131 FSub 8 48 27 47
+249 Branch 37
+248 Label 37
+245 Phi 8 49 46 38 48 39
+65 AccessChain 18 50 17 15
+61 Load 6 51 50
+65 AccessChain 21 52 51 15 33
+61 Load 8 53 52 2 4
+133 FMul 8 55 53 54
+129 FAdd 8 56 55 53
+129 FAdd 8 57 49 56
+62 Store 22 57 2 4
+253 Return
+56 FunctionEnd

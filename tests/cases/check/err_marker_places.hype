@@ -1,11 +1,11 @@
 //- package.hon
-Package(name: "hype.core")
+Package(name: "hype.core", has_unsafe: true)
 //- src/main.hype
 // Each marker the compiler knows, where it says nothing, and each that is there already.
 struct Skip { }
 
 @derive(Same) @layout(c) @deprecated("x") @must_close @must_read @non_exhaustive @unsized @exact
-@intrinsic @inline @cold @default @lang(copy) @skip
+@intrinsic @inline @cold @default @lang(copy) @skip @precise
 fn everything(n: i32) -> i32 { n }
 fn uses_everything() -> bool { everything(1) }
 
@@ -76,3 +76,22 @@ export trait Shut { }
 impl Clock for Laid { fn now() -> u64 { 1 } }
 @derive(Same) @derive(Same) @Skip @Skip
 struct Derived { }
+
+// What only a `gpu fn` with a body has.
+@precise
+struct Exactly { @precise a: f32 }
+@precise
+gpu fn sums(a: f32, b: f32) -> f32 { a + b }
+trait Summed {
+    @precise gpu fn sum(self: Self) -> f32
+    @precise gpu fn twice(self: Self) -> f32 { 2.0 }
+}
+impl Summed for f32 {
+    @precise gpu fn sum(self: Self) -> f32 { self }
+}
+@precise @instruction(spirv: "OpFAdd", metal: "{0} + {1}")
+gpu fn added(a: f32, b: f32) -> f32
+@precise @precise
+gpu fn twice_precise(a: f32) -> f32 { a }
+@precise(1)
+gpu fn with_number(a: f32) -> f32 { a }

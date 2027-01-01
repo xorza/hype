@@ -6,8 +6,10 @@
 export enum GpuFeature {
     /// A pipeline of `Geometry.Meshes`.
     MeshShaders,
-    /// A `RayMesh`, a `RayScene`, and shaders that send rays through one, which take them on trust to be there.
+    /// A `RayMesh`, a `RayScene`, and shaders that send rays through one.
     RayQueries,
+    /// Shaders with an `f16`.
+    HalfFloats,
 }
 
 impl Show for GpuFeature {
@@ -15,6 +17,7 @@ impl Show for GpuFeature {
         out.write(match self {
             .MeshShaders => "mesh shaders",
             .RayQueries => "ray queries",
+            .HalfFloats => "floats of 16 bits",
         })
     }
 }

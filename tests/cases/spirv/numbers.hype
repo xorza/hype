@@ -76,4 +76,21 @@ gpu fn kinds(root: Root) {
     root.floats[0] = lesser(root.floats[1], 0.5)
     root.to[1] = add_at_once(&root.to[2], n)
 }
+gpu fn as_fast(a: f32, b: f32) -> f32 {
+    a * b + a
+}
+@instruction(spirv: "OpExtInst ?Max", metal: "max")
+gpu fn greater<T>(a: T, b: T) -> T
+// Each operation on floats in it is marked, and none in what it calls, which says so for itself.
+@precise
+gpu fn as_written(a: f32, b: f32, n: u32) -> f32 {
+    let least = greater(n, 1)
+    if a < b { -a / b + as_fast(a, b) * greater(a, b) } else { a - f32.from(least) }
+}
+@Compute(group: [1, 1, 1])
+gpu fn exact(root: PreciseRoot) {
+    root.to[0] = as_written(root.to[1], root.to[2], 3) + as_fast(root.to[3], 2.0)
+}
+@derive(Copy)
+struct PreciseRoot { to: Address<f32> }
 fn main() { }

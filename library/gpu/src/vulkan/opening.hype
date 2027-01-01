@@ -14,7 +14,7 @@ use platform.vulkan.{
     VkSemaphoreTypeCreateInfo, WaylandCommands, Win32Commands,
 }
 use platform.vulkan_loader.{LoadError, Loader, device_commands}
-use pointer.{at, link, link_mut}
+use pointer.{at, flag, link, link_mut}
 use vulkan.descriptor_table.DescriptorTable
 use vulkan.features.{Extras, Features}
 use vulkan.vulkan_driver.VulkanDriver
@@ -243,6 +243,7 @@ unsafe fn open_on(
                     presenting: shared.presenting,
                     meshes: shared.meshes,
                     rays: shared.rays,
+                    has_half_floats: extras.has_half_floats,
                     layout: shared.layout,
                     timeline: shared.timeline,
                     table: shared.table,
@@ -308,6 +309,7 @@ unsafe fn open_handle(
         pQueuePriorities: at(&priority),
     )
     mut features = Features.needed()
+    features.of_1_2.shaderFloat16 = flag(extras.has_half_floats)
     mut names = Vec<*u8>.new(heap)
     if presents != .No {
         names.push(SWAPCHAIN_EXTENSION.as_bytes().as_ptr())?

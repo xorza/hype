@@ -69,6 +69,10 @@ static const MarkerSpec specs[MARK_COUNT] = {
                           .bare = false,
                           .place = "`@instruction` stands on a `gpu fn` with no body, of a module, "
                                    "a type or an impl of a trait"},
+    [MARK_PRECISE] = {.name = "precise",
+                      .bare = true,
+                      .place = "`@precise` stands on a `gpu fn` with a body, whose operations on "
+                               "floats it has done as they are written"},
     [MARK_INLINE] = {.name = "inline",
                      .bare = true,
                      .place =
@@ -164,6 +168,8 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
     case MARK_INSTRUCTION:
         return n->kind == N_FN && tag_of(n, R_STAGE) == V_GPU && !child(n, R_BODY) &&
                parent->kind != N_TRAIT && parent->kind != N_EFFECT;
+    case MARK_PRECISE:
+        return n->kind == N_FN && tag_of(n, R_STAGE) == V_GPU && child(n, R_BODY);
     case MARK_INLINE:
     case MARK_COLD:
         return n->kind == N_FN && child(n, R_BODY);

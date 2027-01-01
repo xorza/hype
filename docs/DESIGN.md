@@ -1767,6 +1767,8 @@ pub gpu fn lit(normal: f32, sun: f32) -> f32 {
 - **It counts by `u32`**: the index and the length of an array are one there, and a `usize` is an error.
 - **A `for` in one goes through a range of integers or an array, and copies each item.** No reference to an item is held there, and the `next` of an `Iterator` is no `gpu fn`.
 - **It calls what the compiler supplies to `core` where a GPU has it too**: `T.from`, `wrapping_from`, `Array.filled`, `sqrt`, `floor`, `ceil`, `trunc`, `mul_add`, the sums that wrap and the counts of bits. The operators of numbers are the GPU's own, in a function over `T: Float` too.
+- **Its integers wrap, and its floats are as fast as the GPU has them**: a product and a sum may be one operation, sums may be made in another order, and nothing is promised of a NaN, an infinity or the sign of 0. A `@precise` one has each operation that stands in its body done as it is written, a `+`, a `-` and a `*` rounded once. A function that it calls says so for itself.
+  - Cost: the last bits of a sum may differ from one GPU to the next.
 - **An operator on a type of the program calls a trait of the GPU's own there**: `GpuAdd`, `GpuSub`, `GpuMul`, `GpuDiv`, `GpuNeg` and those of `+=`, `-=`, `*=` and `/=`, each with one `gpu fn`. They are `@lang` items of `hype.gpu`, which gives them to the vectors of `hype.linear`, so a vector is of one type on both sides.
   - Refused: an `impl Add` that is of the GPU alone. Each question of whether a type has a trait would then have to say who asks.
 - **`a[i]` on a type of the program is there the place behind the pointer that its `GpuIndex` gives**, a `@lang` trait of `hype.gpu` whose one `gpu fn` is `place(self: Self, index: u32) -> Self.Pointer`. So a field of it is read or written alone, nothing is borrowed, and what is behind a `*T` is not written. This is the one pointer that a `gpu fn` has: none is a parameter, a `let` or a field.
@@ -2256,6 +2258,7 @@ struct Tower { level: u8, pos: Vec2 }
 | `@prelude` | an `export` item of `core` | every file [sees it](#modules) with no `use` |
 | `@intrinsic` | a function with no body | the compiler supplies it |
 | `@instruction(spirv: "…", metal: "…")` | a `gpu fn` with no body | [what it is on a GPU](#functions-for-the-gpu) |
+| `@precise` | a `gpu fn` with a body | its operations on floats are [done as they are written](#functions-for-the-gpu) |
 | `@inline`, `@cold` | a function with a body | hints of speed, that change nothing it does |
 | `@panics_at_caller` | a function with a body or of a trait, no `gpu fn` | a panic in it names [its caller's line](#panics) |
 | `@cases(100)` | a test | [how often it runs](#tests-and-benches) |

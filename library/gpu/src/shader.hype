@@ -2,7 +2,7 @@
 
 comptime SPIRV_MAGIC = 0x0723_0203_u32
 /// The words before the first instruction.
-comptime HEADER_LEN = 5_usize
+pub comptime HEADER_LEN = 5_usize
 
 /// One program in the form that each driver takes, as the compiler writes them of a `gpu fn`, and
 /// `library/gpu/scripts/compile_shaders.py` of what is written by hand.

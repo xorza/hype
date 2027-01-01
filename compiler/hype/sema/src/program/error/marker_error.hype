@@ -139,6 +139,8 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> Result<String
             "`@intrinsic` stands on a function of a library that the compiler has the body of",
         .Instruction =>
             "`@instruction` stands on a `gpu fn` with no body, of a module, a type or an impl of a trait",
+        .Precise =>
+            "`@precise` stands on a `gpu fn` with a body, whose operations on floats it has done as they are written",
         .Inline => "`@inline` hints how fast a function should be, and stands on one with a body",
         .Cold => "`@cold` hints how fast a function should be, and stands on one with a body",
         .PanicsAtCaller =>

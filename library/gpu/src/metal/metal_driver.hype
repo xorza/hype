@@ -350,7 +350,7 @@ impl Driver for MetalDriver {
     fn has(self: &Self, feature: GpuFeature) -> bool {
         match feature {
             // Each GPU with Metal 4 has them.
-            .MeshShaders => true,
+            .MeshShaders | .HalfFloats => true,
             .RayQueries => self.has_rays,
         }
     }

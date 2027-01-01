@@ -5,6 +5,7 @@ use sema.hir.BindingId
 use sema.program.Program
 use sema.program.adt.{field_count, field_ty}
 use sema.program.gpu.gpu_ty
+use sema.program.marker.is_precise
 use sema.program.ty.TyId
 use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
@@ -44,6 +45,7 @@ pub fn write_body(
         functions:,
         at: None,
         inputs: Vec.new(heap),
+        is_precise: is_precise(program, started.runs),
         globals: Map.new(heap),
     )
     start(&mut body, started)?

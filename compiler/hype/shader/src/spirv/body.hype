@@ -20,6 +20,11 @@ use spirv.pattern.{bind, is_sure, matches}
 use spirv.place.{Place, bare, first_of, is_named, lend, place_of, read, refer, write}
 use spirv.types.Types
 
+/// [`FloatControls2`](https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_float_controls2.html) and `FPFastMathMode`, which
+/// says by 0 that an operation is done as it is written.
+comptime FLOAT_CONTROLS = 6029_u32
+comptime FAST_MATH_MODE = 40_u32
+
 /// A function that is being written into what calls it.
 pub struct Frame {
     pub def: DefId,
@@ -63,6 +68,8 @@ pub struct Body {
     pub at: Option<Word>,
     /// What it is given by, which its start names.
     pub inputs: Vec<Word>,
+    /// Whether the function that is written has `@precise`.
+    pub is_precise: bool,
     /// The variable of each constant that is indexed.
     pub globals: Map<GlobalId, Word>,
 }
@@ -83,7 +90,13 @@ impl Body {
         if self.at is None {
             return self.module.constant(.Undef, ty, &[])?
         }
-        return self.module.value(op, ty, operands)?
+        let word = self.module.value(op, ty, operands)?
+        if self.is_precise && (op.is_of_floats() || op == .ExtInst && self.module.is_float(ty)) {
+            self.module.need(FLOAT_CONTROLS)?
+            self.module.extend("SPV_KHR_float_controls2")?
+            self.module.decorate(.Decorate, &[word.number, FAST_MATH_MODE, 0])?
+        }
+        return word
     }
 
     pub fn emit(self: &mut Self, op: Op, operands: &[u32]) -> Result<(), ShaderError> {

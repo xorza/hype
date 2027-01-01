@@ -105,6 +105,48 @@ gpu fn of_vectors(root: FunctionRoot) {
     put(root, &mut at, f32.from(four.dot(Vec4(x: 1, y: 10, z: 100, w: 1000))))
 }
 
+@precise
+gpu fn sum_error(a: f32, b: f32) -> f32 {
+    let sum = a + b
+    let of_b = sum - a
+    (a - (sum - of_b)) + (b - of_b)
+}
+
+/// What a product loses by being rounded: of one that is not, it is anything else.
+@precise
+gpu fn is_rounded(a: f32, product: f32) -> f32 {
+    a * a - product
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn of_precise(root: FunctionRoot) {
+    // 2⁻³⁰, of which the sum with 1 keeps nothing, as thousandths once it is 2²⁰ times as much.
+    mut at = 0_u32
+    let small = root.one * 0.000000000931322574615478515625
+    put(root, &mut at, sum_error(root.one, small) * 1073741824.0)
+    // (1 + 2⁻¹²)² is 1 + 2⁻¹¹ + 2⁻²⁴, whose last part is half of what an `f32` tells apart there.
+    put(root, &mut at, is_rounded(root.one + 0.000244140625, 1.00048828125) * 16777216.0)
+}
+
+@derive(Copy, GpuData)
+struct HalfRoot { halves: Address<f16>, to: Address<f32> }
+
+@precise
+gpu fn sum_of_halves(a: f16, b: f16) -> f16 {
+    a + b - a
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn of_halves(root: HalfRoot) {
+    let large = root.halves[0]
+    root.to[0] = f32.from(sum_of_halves(large, root.halves[1]))
+    root.to[1] = f32.from(root.halves[2].sqrt())
+    let v = Vec3(x: root.halves[1], y: root.halves[2], z: 0.5)
+    root.to[2] = f32.from(v.dot(v))
+    root.halves[3] = f16.from(root.to[3])
+    root.halves[4] = large.min(3.0)
+}
+
 @derive(Copy, GpuData)
 struct MatrixRoot { wide: Address<Mat4>, small: Address<Mat3>, lists: Address<Vec4<f32>> }
 
@@ -128,6 +170,10 @@ pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     integers(bench)?
     vectors(bench)?
     matrices(bench)?
+    precise(bench)?
+    if bench.may(.HalfFloats) {
+        halves(bench)?
+    }
     Out.print("functions in Hype: ok")
 }
 
@@ -223,4 +269,23 @@ fn matrices{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         Vec4(x: 741.0, y: 852.0, z: 963.0, w: 8.0),
     ]
     same("vectors by matrices", &bench.values(&lists, 2, Vec4.X)?, &want)
+}
+
+fn precise{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    same("precise functions", &given(bench, of_precise, 2)?, &[1000, 0])
+}
+
+fn halves{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(bench.device, of_halves)?
+    let halves: Buffer<f16> = bench.buffer(5, .Gpu)?
+    let to: Buffer<f32> = bench.buffer(4, .Gpu)?
+    bench.run(|commands| {
+        commands.write_buffer(&halves, 0, &[2048.0, 1.0, 4.0, 0.0, 0.0])
+        commands.write_buffer(&to, 0, &[0.0, 0.0, 0.0, 0.1])
+        let root = HalfRoot(halves: halves.address(), to: to.address())
+        commands.dispatch(&pipeline, &root, [1, 1, 1])
+    })?
+    // No `f16` is between 2048 and 2050, so the sum is 2048. √4, and 1 + 16 + 0.25.
+    same("floats made of halves", &bench.values(&to, 4, 0.0)?, &[0.0, 2.0, 17.25, 0.1])
+    same("halves", &bench.values(&halves, 5, 0.0)?, &[2048.0, 1.0, 4.0, 0.1, 3.0])
 }

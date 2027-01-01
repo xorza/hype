@@ -21,12 +21,15 @@ pub struct Word { pub number: u32 }
 
 pub struct Module {
     capabilities: Vec<u32>,
+    extensions: Vec<u32>,
     imports: Vec<u32>,
     /// The memory model, what starts and how it runs.
     heads: Vec<u32>,
     decorations: Vec<u32>,
     /// Types, constants and what is not of a function, each after what it is made of.
     declared: Vec<u32>,
+    /// The types of floats that are declared.
+    floats: Vec<Word>,
     /// The one function: what it starts with, its variables and all else.
     opening: Vec<u32>,
     locals: Vec<u32>,
@@ -42,10 +45,12 @@ impl Module {
     pub fn new(heap: Heap) -> Module {
         Module(
             capabilities: Vec.new(heap),
+            extensions: Vec.new(heap),
             imports: Vec.new(heap),
             heads: Vec.new(heap),
             decorations: Vec.new(heap),
             declared: Vec.new(heap),
+            floats: Vec.new(heap),
             opening: Vec.new(heap),
             locals: Vec.new(heap),
             body: Vec.new(heap),
@@ -71,6 +76,14 @@ impl Module {
             }
         }
         self.capabilities.push_all(&[code, capability])?
+    }
+
+    /// Says that the shader needs the extension `name`, the one that any does.
+    pub fn extend(self: &mut Self, name: &Str) -> Result<(), OutOfMemory> {
+        if self.extensions.is_empty() {
+            self.extensions.push(first_word(.Extension, text_len(name)))?
+            push_text(&mut self.extensions, name)?
+        }
     }
 
     /// The set of instructions called `name`.
@@ -163,6 +176,14 @@ impl Module {
         operands: &[u32],
     ) -> Result<(), OutOfMemory> {
         push_made(&mut self.declared, op, ty, word, operands)?
+        if op == .TypeFloat {
+            self.floats.push(word)?
+        }
+    }
+
+    /// Whether the type `ty` is one of floats.
+    pub fn is_float(self: &Self, ty: Word) -> bool {
+        self.floats.iter().any(|it| *it == ty)
     }
 
     /// Says that `pointer`, to what is in `storage`, is declared later.
@@ -221,6 +242,7 @@ impl Module {
         let head: Array<u32, HEAD_LEN> = [MAGIC, VERSION, 0, self.last + 1, 0]
         out.push_all(&head)?
         out.push_all(&self.capabilities)?
+        out.push_all(&self.extensions)?
         out.push_all(&self.imports)?
         out.push_all(&self.heads)?
         out.push_all(&self.decorations)?

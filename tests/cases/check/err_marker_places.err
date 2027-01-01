@@ -20,14 +20,17 @@ src/main.hype:4:91: error: `@exact` stands on a type parameter of a struct or an
 @derive(Same) @layout(c) @deprecated("x") @must_close @must_read @non_exhaustive @unsized @exact
                                                                                           ^^^^^^
 src/main.hype:5:26: error: `@default` stands on the `impl` of an effect
-@intrinsic @inline @cold @default @lang(copy) @skip
+@intrinsic @inline @cold @default @lang(copy) @skip @precise
                          ^^^^^^^^
 src/main.hype:5:41: error: `@lang(copy)` marks a trait
-@intrinsic @inline @cold @default @lang(copy) @skip
+@intrinsic @inline @cold @default @lang(copy) @skip @precise
                                         ^^^^
 src/main.hype:5:47: error: the compiler has no marker `@skip`, and one of the program's own is a struct, named with a capital
-@intrinsic @inline @cold @default @lang(copy) @skip
+@intrinsic @inline @cold @default @lang(copy) @skip @precise
                                               ^^^^^
+src/main.hype:5:53: error: `@precise` stands on a `gpu fn` with a body, whose operations on floats it has done as they are written
+@intrinsic @inline @cold @default @lang(copy) @skip @precise
+                                                    ^^^^^^^^
 src/main.hype:7:32: warning: `everything` is deprecated: x
 fn uses_everything() -> bool { everything(1) }
                                ^^^^^^^^^^
@@ -433,3 +436,24 @@ src/main.hype:74:36: error: two markers of the type `Skip`
 src/main.hype:74:30: note: the first is here
 @derive(Same) @derive(Same) @Skip @Skip
                              ^^^^
+src/main.hype:78:1: error: `@precise` stands on a `gpu fn` with a body, whose operations on floats it has done as they are written
+@precise
+^^^^^^^^
+src/main.hype:79:18: error: `@precise` stands on a `gpu fn` with a body, whose operations on floats it has done as they are written
+struct Exactly { @precise a: f32 }
+                 ^^^^^^^^
+src/main.hype:83:5: error: `@precise` stands on a `gpu fn` with a body, whose operations on floats it has done as they are written
+    @precise gpu fn sum(self: Self) -> f32
+    ^^^^^^^^
+src/main.hype:89:1: error: `@precise` stands on a `gpu fn` with a body, whose operations on floats it has done as they are written
+@precise @instruction(spirv: "OpFAdd", metal: "{0} + {1}")
+^^^^^^^^
+src/main.hype:91:10: error: `@precise` is written twice
+@precise @precise
+         ^^^^^^^^
+src/main.hype:91:1: note: the first is here
+@precise @precise
+^^^^^^^^
+src/main.hype:93:1: error: the compiler has no marker `@precise(1)`, and one of the program's own is a struct, named with a capital
+@precise(1)
+^^^^^^^^^^^

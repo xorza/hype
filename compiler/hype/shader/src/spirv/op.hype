@@ -5,6 +5,7 @@
 pub enum Op {
     Undef,
     FRem,
+    Extension,
     ExtInstImport,
     ExtInst,
     MemoryModel,
@@ -143,6 +144,7 @@ impl Op {
         match self {
             .Undef => 1,
             .FRem => 140,
+            .Extension => 10,
             .ExtInstImport => 11,
             .ExtInst => 12,
             .MemoryModel => 14,
@@ -267,11 +269,30 @@ impl Op {
         }
     }
 
+    /// Whether it computes with floats or compares two, as [`FPFastMathMode`](https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_float_controls2.html)
+    /// says how.
+    pub fn is_of_floats(self: Self) -> bool {
+        self is
+            .FNegate |
+                .FAdd |
+                .FSub |
+                .FMul |
+                .FDiv |
+                .FRem |
+                .FOrdEqual |
+                .FUnordNotEqual |
+                .FOrdLessThan |
+                .FOrdGreaterThan |
+                .FOrdLessThanEqual |
+                .FOrdGreaterThanEqual
+    }
+
     /// The one that an `@instruction` names, as `OpIAdd`.
     pub fn from_name(name: &Str) -> Option<Op> {
         return Some(match name.strip_prefix("Op")? {
             "Undef" => .Undef,
             "FRem" => .FRem,
+            "Extension" => .Extension,
             "ExtInstImport" => .ExtInstImport,
             "ExtInst" => .ExtInst,
             "MemoryModel" => .MemoryModel,
