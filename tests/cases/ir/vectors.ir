@@ -42,31 +42,34 @@ b0:
     v50: v128 = Splat[i8](3)
     ; bytes = v50
     v52: v128 = Call main.product(v50, v50)
-    v55: v128 = Call main.filled(1.0)
-    v56: v128 = Splat[i16](1)
-    v58: word = Call main.total(v56, v56, v56, v56)
-    v59: v128 = Splat[u16](1)
-    v61: word = Call main.bits(v59, v59, v59, v59)
-    v63: word = Call main.few_bits(v59)
-    v64: v128 = Splat[u32](1)
-    v66: v128, v67: v128, v68: v128, v69: v128 = Call main.rotated(v64, v64, v64, v64)
-    v70: v128 = Splat[u8](1)
-    v72: v128 = Call main.few_rotated(v70)
-    v74: v128 = Call main.reversed(v59)
-    v76: v128 = Splat[f16](1.0)
-    v78: v128 = Splat[f16](2.0)
-    v80: v128 = Call main.halves(v76, v78)
-    v82: f16 = Call main.half_total(v76)
-    v84: v128 = Call main.half_product(v76)
-    v86: v128, v87: v128, v88: v128, v89: v128 = Call main.widened(v76, v76)
-    v90: v128 = Splat[f32](1.0)
-    v92: v128, v93: v128 = Call main.rounded(v90, v90, v90, v90)
-    v94: v128 = Splat[u64](1)
-    v96: word = Call main.first(v94)
-    v97: v128 = Splat[i8](1)
-    v99: word = Call main.first_byte(v97, v97)
-    v101: f32 = Call main.first_float(v90)
-    v103: word = Call main.second(v94)
+    v53: v128 = Splat[u64](1)
+    v54: v128 = Splat[u64](2)
+    v56: v128 = Call main.at_most(v53, v54)
+    v58: v128 = Call main.bytes_at_most(v50, v50)
+    v61: v128 = Call main.filled(1.0)
+    v62: v128 = Splat[i16](1)
+    v64: word = Call main.total(v62, v62, v62, v62)
+    v65: v128 = Splat[u16](1)
+    v67: word = Call main.bits(v65, v65, v65, v65)
+    v69: word = Call main.few_bits(v65)
+    v70: v128 = Splat[u32](1)
+    v72: v128, v73: v128, v74: v128, v75: v128 = Call main.rotated(v70, v70, v70, v70)
+    v76: v128 = Splat[u8](1)
+    v78: v128 = Call main.few_rotated(v76)
+    v80: v128 = Call main.reversed(v65)
+    v82: v128 = Splat[f16](1.0)
+    v84: v128 = Splat[f16](2.0)
+    v86: v128 = Call main.halves(v82, v84)
+    v88: f16 = Call main.half_total(v82)
+    v90: v128 = Call main.half_product(v82)
+    v92: v128, v93: v128, v94: v128, v95: v128 = Call main.widened(v82, v82)
+    v96: v128 = Splat[f32](1.0)
+    v98: v128, v99: v128 = Call main.rounded(v96, v96, v96, v96)
+    v101: word = Call main.first(v53)
+    v102: v128 = Splat[i8](1)
+    v104: word = Call main.first_byte(v102, v102)
+    v106: f32 = Call main.first_float(v96)
+    v108: word = Call main.second(v53)
     return
 main.sum
 b0(v0: v128, v1: v128, v2: v128, v3: v128):
@@ -105,6 +108,18 @@ b0(v0: v128, v1: v128):
     ; a of simd_mul = v0
     ; b of simd_mul = v1
     return v0
+main.at_most
+b0(v0: v128, v1: v128):
+    ; a = v0
+    ; b = v1
+    v2: v128 = Le[u64](v0, v1)
+    return v2
+main.bytes_at_most
+b0(v0: v128, v1: v128):
+    ; a = v0
+    ; b = v1
+    v2: v128 = Le[i8](v0, v1)
+    return v2
 main.filled
 b0(v0: f32):
     ; a = v0

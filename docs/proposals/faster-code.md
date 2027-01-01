@@ -1,37 +1,14 @@
-# Faster code: `le_each` and bytes read as words
+# Faster code: bytes read as words
 
-Two places where the compiler in Hype writes worse code than it could. Each was tried as a prototype first, and the numbers are [measured](../research/2027-01-01-faster-code-measured.md).
+One place is left where the compiler in Hype writes worse code than it could. It was tried as a prototype first, and the numbers are [measured](../research/2027-01-01-faster-code-measured.md).
 
 | | Today | What changes | What it brings |
 |---|---|---|---|
-| [`le_each`](#le_each) | a `<`, then an inversion | the `<=` of the processor | 6 instructions become 2 for `u8` on x86-64 |
 | [Bytes read as words](#bytes-read-as-words) | joined, but not at `b[at + 1]` | joined there too | a third less time in such a loop |
 
 All of it is in the compiler in Hype and in `core`. The bootstrap has no optimizer and stays as it is.
 
 ## Decisions
-
-### `le_each`
-
-The library writes `<=` of integers as `!(b < a)`, as the form has `Le` for floats alone. On x86-64 `<` of `u8` is itself an inversion, so there are two.
-
-**`simd_le` is for every number, and each processor does what it can.** The `comptime if` in `le_each` goes:
-
-```
-export fn le_each(self: Self, other: Self) -> Mask<T, N> {
-    Mask(parts: simd_le<T, T.Bits, N>(self, other))
-}
-```
-
-| | Today | Then |
-|---|---|---|
-| AArch64 | `cmgt` or `cmhi`, and the inversion | `cmge` or `cmhs` |
-| x86-64, up to 32 bits | 3 instructions with a sign, 6 without | `vpmin`, `vpcmpeq`: `min(a, b) == a` |
-| x86-64, 64 bits | the inversion | the same, as AVX2 has neither a `min` nor a `<=` of them |
-
-LLVM writes [the same two](https://github.com/llvm/llvm-project/blob/main/llvm/test/CodeGen/X86/vec_setcc.ll) for numbers without a sign. `ge_each` is `le_each` turned around, and gains with it.
-
-**The PNG filter takes it.** Nothing in the repository calls `le_each` of integers today, but `Paeth` writes it by hand twice, as `by_up.min(by_both).eq_each(by_up)`. That becomes `by_up.le_each(by_both)`: the same code on x86-64, and one instruction less on AArch64.
 
 ### Bytes read as words
 
@@ -61,9 +38,8 @@ The load is from the address of the piece that lies lowest, so no sum is made fo
 
 ## Plan
 
-Each is a commit of its own, in this order, with `code_sizes.txt` and the dumps in `tests/cases/ir/` beside it. AArch64 has no times yet, so each is timed there before it lands.
+It is a commit of its own, with `code_sizes.txt` and the dumps in `tests/cases/ir/` beside it. It has no times on AArch64 yet, so it is timed there before it lands.
 
-1. **`le_each`.** `operator` in `build/vector.hype` has `.Le` for every type, and the comments "Of floats" on `VectorOp.Le` and `simd_le` go. `simd_instructions.hype` holds `<=` to every type already and gets `>=`. The encodings of `cmge` and `cmhs` go to the assembler's test. `Paeth` takes it, timed by the bench of `image` on AArch64.
-2. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
+1. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
 
 The rule of joined loads goes to `ir/AGENTS.md`. The list "Faster code" in `todo.md` goes with the last.

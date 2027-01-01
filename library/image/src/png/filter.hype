@@ -97,8 +97,8 @@ impl Guess for Paeth {
             by_left.saturating_sub(by_up) | by_up.saturating_sub(by_left),
             Bytes.filled(255),
         )
-        let of_two = by_up.min(by_both).eq_each(by_up).select(up, up_left)
-        by_left.min(by_up.min(by_both)).eq_each(by_left).select(left, of_two)
+        let of_two = by_up.le_each(by_both).select(up, up_left)
+        by_left.le_each(by_up.min(by_both)).select(left, of_two)
     }
 }
 

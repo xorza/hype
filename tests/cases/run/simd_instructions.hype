@@ -174,6 +174,7 @@ fn integers_of<T: IntegerPart, N: usize>(made: &mut Made) {
         holds_mask("!=", a.ne_each(b), |nth| x[nth] != y[nth])
         holds_mask("<", a.lt_each(b), |nth| x[nth] < y[nth])
         holds_mask("<=", a.le_each(b), |nth| x[nth] <= y[nth])
+        holds_mask(">=", a.ge_each(b), |nth| x[nth] >= y[nth])
         holds("select", a.lt_each(b).select(a, b), |nth| min(x[nth], y[nth]))
         comptime MOST: T = T.from(BITS - 1)
         let by = u32.from(made.next() % u64.from(BITS))
@@ -218,6 +219,7 @@ fn floats_of<T: Float, N: usize>(made: &mut Made) {
         holds_mask("!=", a.ne_each(b), |nth| x[nth] != y[nth])
         holds_mask("<", a.lt_each(b), |nth| x[nth] < y[nth])
         holds_mask("<=", a.le_each(b), |nth| x[nth] <= y[nth])
+        holds_mask(">=", a.ge_each(b), |nth| x[nth] >= y[nth])
         holds("min", a.min(b), |nth| least(x[nth], y[nth]))
         holds("max", a.max(b), |nth| -least(-x[nth], -y[nth]))
         // The second half added to the first, until one is left.

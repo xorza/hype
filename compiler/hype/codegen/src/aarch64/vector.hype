@@ -89,7 +89,7 @@ fn single(op: VectorOp, lanes: Lanes) -> (is_turned: bool, word: u64) {
         .Div => of_floats(true, 0, lanes, 0b11111),
         .Eq if is_float => of_floats(false, 0, lanes, 0b11100),
         .Lt if is_float => of_floats(true, 1, lanes, 0b11100),
-        .Le => of_floats(true, 0, lanes, 0b11100),
+        .Le if is_float => of_floats(true, 0, lanes, 0b11100),
         // A NaN where either is one, and `-0.0` below `0.0`.
         .Max if is_float => of_floats(false, 0, lanes, 0b11110),
         .Min if is_float => of_floats(false, 1, lanes, 0b11110),
@@ -100,6 +100,7 @@ fn single(op: VectorOp, lanes: Lanes) -> (is_turned: bool, word: u64) {
         .SubSaturating => same(is_unsigned, size, 0b00101),
         .Eq => same(true, size, 0b10001),
         .Lt => same(is_unsigned, size, 0b00110),
+        .Le => same(is_unsigned, size, 0b00111),
         .Max => same(is_unsigned, size, 0b01100),
         .Min => same(is_unsigned, size, 0b01101),
         .And => AND,
@@ -425,6 +426,10 @@ test "an operator is the word an assembler gives" fn() {
     encodes(.Lt, .I64, 0x4ee0_37e1)
     // `cmhi v1.16b, v31.16b, v0.16b`.
     encodes(.Lt, .U8, 0x6e20_37e1)
+    // `cmge v1.2d, v31.2d, v0.2d`.
+    encodes(.Le, .I64, 0x4ee0_3fe1)
+    // `cmhs v1.16b, v31.16b, v0.16b`.
+    encodes(.Le, .U8, 0x6e20_3fe1)
     // `fcmgt v1.2d, v31.2d, v0.2d`.
     encodes(.Lt, .F64, 0x6ee0_e7e1)
     // `fcmge v1.4s, v31.4s, v0.4s`.

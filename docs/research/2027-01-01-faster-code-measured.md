@@ -77,7 +77,7 @@ Counted as 1, a function with a filled buffer goes into its callers: `show_integ
 
 ## Fills as they landed
 
-The benches of `crypto`, the new build in turns with the old one: on one performance core of a high-end x86-64 laptop, and on an Apple M2. The others moved by less than their own spread.
+The benches of `crypto`, the new build in turns with the old one: on one performance core of a high-end x86-64 laptop, and on an AArch64 laptop. The others moved by less than their own spread.
 
 | | x86-64 | AArch64 |
 |---|---:|---:|
@@ -98,8 +98,19 @@ The compiler built by itself, with blocks that lead only to a stop after all oth
 | | Without | With |
 |---|---:|---:|
 | A check of the compiler, x86-64, cycles | 18.63 G | 18.37 G |
-| The same on an Apple M2 | 12.48 G | 12.43 G |
+| The same on an AArch64 laptop | 12.48 G | 12.43 G |
 | A build of it, x86-64, three runs | 76.5 to 78.6 G | 76.6 to 78.4 G |
 | Its code, x86-64, bytes | 8,049,680 | 8,065,152 |
 
 No kernel moved on either processor. Of `crypto` on x86-64, RSA was 4 to 5% slower, AES-128-GCM 5% faster and ML-KEM up to 1.7% slower: RSA has moved by as much with changes that do not touch it.
+
+## `le_each` as it landed
+
+| `<=` of a register | Before | After |
+|---|---:|---:|
+| x86-64, `u8`, `u16`, `u32` | 6 instructions | 2 |
+| x86-64, `i8`, `i16`, `i32` | 3 | 2 |
+| x86-64, `i64` and `u64` | 3 and 7 | 3 and 7 |
+| AArch64, every integer | 2 | 1 |
+
+The PNG filter that takes it is the same code on x86-64, where a picture is read in the same time. On an AArch64 laptop it is read in 156 ms for 162, and on its side in 198 for 206, in each of two runs.

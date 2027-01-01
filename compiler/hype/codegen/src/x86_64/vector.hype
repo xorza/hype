@@ -281,7 +281,7 @@ impl Writer {
         }
         match op {
             .Eq => self.compare(rd, lhs, rhs, EQUAL)?,
-            .Le => self.compare(rd, lhs, rhs, LESS_OR_EQUAL)?,
+            .Le if lanes.is_float() => self.compare(rd, lhs, rhs, LESS_OR_EQUAL)?,
             .Lt if lanes.is_float() => self.compare(rd, lhs, rhs, LESS)?,
             .Lt if lanes.is_signed() => self.packed(greater(lanes), rd, rhs, lhs)?,
             .Lt if lanes == .U64 => {
@@ -292,10 +292,15 @@ impl Writer {
                 self.packed(XOR, FP_TEMP, FP_TEMP, lhs)?
                 self.packed(greater(lanes), rd, SECOND_TEMP, FP_TEMP)?
             },
-            .Lt => {
-                // Where the first is not the greater one of the two, or equal.
-                self.packed(extreme(true, lanes), FP_TEMP, lhs, rhs)?
-                self.packed(equal(lanes), FP_TEMP, FP_TEMP, lhs)?
+            .Le if lanes.bytes() < 8 => {
+                // Where the first is the lesser one of the two.
+                self.packed(extreme(false, lanes), FP_TEMP, lhs, rhs)?
+                self.packed(equal(lanes), rd, FP_TEMP, lhs)?
+            },
+            // `a < b` is where `b <= a` is not, and `a <= b` where `b < a` is not: of each kind one of the two is above.
+            .Lt | .Le => {
+                let other = if op == .Lt { VectorOp.Le } else { VectorOp.Lt }
+                self.of_two(other, FP_TEMP, rhs, lhs)?
                 self.splat(rd, .Const(ONES))?
                 self.packed(XOR, rd, rd, FP_TEMP)?
             },

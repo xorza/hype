@@ -199,11 +199,7 @@ impl<T: Part, N: usize> Simd<T, N> {
     }
 
     export fn le_each(self: Self, other: Self) -> Mask<T, N> {
-        comptime if is_float<T>() {
-            Mask(parts: simd_le<T, T.Bits, N>(self, other))
-        } else {
-            !other.lt_each(self)
-        }
+        Mask(parts: simd_le<T, T.Bits, N>(self, other))
     }
 
     export fn gt_each(self: Self, other: Self) -> Mask<T, N> {
@@ -821,7 +817,6 @@ fn simd_lt<T: Part, M: IntegerPart, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> S
     where_each(a, b, |a, b| a < b)
 }
 
-/// Of floats.
 @intrinsic
 fn simd_le<T: Part, M: IntegerPart, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<M, N> {
     assert(T.is_number)

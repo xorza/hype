@@ -12,6 +12,11 @@ Package(name: "hype.core")
 
 @cold fn product(a: Simd<i8, 16>, b: Simd<i8, 16>) -> Simd<i8, 16> { simd_mul(a, b) }
 
+// A comparison is one of any type, also where a processor takes several instructions for it.
+@cold fn at_most(a: Simd<u64, 2>, b: Simd<u64, 2>) -> Simd<u64, 2> { simd_le(a, b) }
+
+@cold fn bytes_at_most(a: Simd<i8, 16>, b: Simd<i8, 16>) -> Simd<i8, 16> { simd_le(a, b) }
+
 @cold fn filled(a: f32) -> Simd<f32, 4> { simd_filled(a) }
 
 @cold fn total(a: Simd<i16, 32>) -> i16 { simd_sum(a) }
@@ -54,6 +59,8 @@ fn main() {
     narrow(Simd(parts: [1, 2]), Simd(parts: [3, 4])).drop()
     let bytes: Simd<i8, 16> = simd_filled(3)
     product(bytes, bytes).drop()
+    at_most(simd_filled(1), simd_filled(2)).drop()
+    bytes_at_most(bytes, bytes).drop()
     filled(1.0).drop()
     total(simd_filled(1)).drop()
     bits(simd_filled(1)).drop()
@@ -86,6 +93,11 @@ fn simd_add<T: Copy, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> { a }
 
 @intrinsic
 fn simd_mul<T: Copy, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<T, N> { a }
+
+@intrinsic
+fn simd_le<T: Copy, M: Copy, N: usize>(a: Simd<T, N>, b: Simd<T, N>) -> Simd<M, N> {
+    simd_le<T, M, N>(a, b)
+}
 
 @intrinsic
 fn simd_sum<T: Copy, N: usize>(a: Simd<T, N>) -> T { a.parts[0] }

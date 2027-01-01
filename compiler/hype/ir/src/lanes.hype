@@ -27,7 +27,6 @@ export enum VectorOp {
     /// All ones where it holds, else zero.
     Eq,
     Lt,
-    /// Of floats.
     Le,
     /// Not of integers of 64 bits. Of floats a NaN where either is one, and `-0.0` is below `0.0`.
     Min,

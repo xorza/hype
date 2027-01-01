@@ -8,7 +8,7 @@ use float.FloatSize
 use ir.function.{Function, Origin}
 use ir.inst
 use ir.inst.{Access, Address, Class, Op, Test, TurnWidth, ValueId}
-use ir.lanes.Lanes
+use ir.lanes.{Lanes, VectorOp}
 use machine.{BranchStep, Machine, MemoryOperand, Place, Step}
 use needs.Need
 use reg.{FpReg, Reg}
@@ -28,10 +28,12 @@ test "a comparison without a sign takes a second register" fn(heap: Heap) {
     let asm = X64Assembler.new(heap)
     let function = Function.new(heap)
     let (lhs:, rhs:) = (lhs: ValueId.new(0), rhs: ValueId.new(1))
-    let lost = |lanes: Lanes| asm.needs(&function, .Vector(op: .Lt, lanes:, lhs:, rhs:)).lost
-    assert(lost(.U64) == RegSet.of(&[AnyReg.float(XMM14)]))
-    assert(lost(.I64) == NO_REGS)
-    assert(lost(.U32) == NO_REGS)
+    for op in &[VectorOp.Lt, .Le] {
+        let lost = |lanes: Lanes| asm.needs(&function, .Vector(op: *op, lanes:, lhs:, rhs:)).lost
+        assert(lost(.U64) == RegSet.of(&[AnyReg.float(XMM14)]))
+        assert(lost(.I64) == NO_REGS)
+        assert(lost(.U32) == NO_REGS)
+    }
 }
 
 test "memory comparisons keep the order of both extended operands" fn(heap: Heap) {

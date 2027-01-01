@@ -261,7 +261,7 @@ impl Machine for X64Assembler {
             .VectorShift(count:, ..) => if constant(function, count) is Some(_) {
                 needs.operands[1] = .Inside
             },
-            .Vector(op: .Lt, lanes: .U64, ..) => needs.lost.add(AnyReg.float(SECOND_TEMP)),
+            .Vector(op: .Lt | .Le, lanes: .U64, ..) => needs.lost.add(AnyReg.float(SECOND_TEMP)),
             // The halves are in the first two of the registers a call gives its results in.
             .MulWide(..) => {
                 needs.operands[0] = .In(AnyReg.general(RAX))

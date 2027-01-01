@@ -114,7 +114,7 @@ fn operator(intrinsic: VectorIntrinsic, lanes: Lanes) -> Option<VectorOp> {
         .Xor => (op: .Xor, is_there: true),
         .EqEach => (op: .Eq, is_there: true),
         .LtEach => (op: .Lt, is_there: true),
-        .LeEach => (op: .Le, is_there: is_float),
+        .LeEach => (op: .Le, is_there: true),
         .Min => (op: .Min, is_there: is_float || bytes < 8),
         .Max => (op: .Max, is_there: is_float || bytes < 8),
         .AesRound => (op: .AesRound, is_there: true),
