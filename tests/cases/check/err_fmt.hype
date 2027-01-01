@@ -78,9 +78,6 @@ pub enum Piece {
     Value(value: &dyn Show),
 }
 
-@lang(show_piece)
-fn show_piece(piece: &Piece, out: &mut Writer) { }
-
 impl<@unsized T: Show> Show for &T {
     fn show(self: &Self, out: &mut Writer) { (*self).show(out) }
 }

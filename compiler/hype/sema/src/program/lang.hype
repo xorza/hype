@@ -89,7 +89,6 @@ export enum LangItem {
     FmtTy,
     Fill,
     Piece,
-    ShowPiece,
     PanicAt,
     MainFailed,
     ComptimeFailed,
@@ -102,11 +101,6 @@ export enum LangItem {
     NextCase,
     MadeValue,
     BenchOf,
-    Parse,
-    ParseError,
-    ParseNumber,
-    Hash,
-    HashNumber,
     Number,
     Integer,
     Float,
@@ -163,8 +157,8 @@ impl PieceKind {
         }
     }
 
-    /// The piece a value of a type of the kind `ty` is shown by with no format, where the compiler
-    /// gives the type `Show`.
+    /// The piece a `${x}` of a type of the kind `ty` is made where no format stands, if it is one of the
+    /// language's own.
     pub fn of(ty: TyKind) -> Option<Self> {
         return Some(match ty {
             .Int(ty) => match ty.signedness() {

@@ -49,8 +49,5 @@ pub enum Piece {
     Value(value: &dyn Show),
 }
 
-@lang(show_piece)
-fn show_piece(piece: &Piece, out: &mut Writer) { }
-
 @lang(main_failed)
 fn main_failed(error: &dyn Show) { }

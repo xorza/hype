@@ -6,8 +6,6 @@ fmt.<&T as Show>.show(self: &&T, out: &mut Writer) -> ()
       Ref mut: &mut Writer
         Deref: Writer
           Binding out: &mut Writer
-fmt.show_piece(piece: &Piece, out: &mut Writer) -> ()
-  Block: ()
 main.<Vec2 as Show>.show(self: &Vec2, out: &mut Writer) -> ()
   Block: ()
     value: Call take: ()

@@ -2,7 +2,6 @@
 #include "base/arena.h"
 #include "instance.h"
 #include "sema/program/checked.h"
-#include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/on_demand.h"
 #include "solve.h"
@@ -32,21 +31,6 @@ Function *resolve_method(Arena *arena, Function *instance) {
     Bound goal = {.trait = f->trait, .args = all};
     goal.args.count = f->impl_count;
     const Selection chosen = select_impl(arena, &goal);
-    const Lang trait = f->trait->lang;
-    if (chosen.kind == BUILT_IN && (trait == LI_PARSE || trait == LI_HASH)) {
-        Checked *checked = f->trait->checked;
-        const Item *number =
-            checked->lang.items[trait == LI_PARSE ? LI_PARSE_NUMBER : LI_HASH_NUMBER];
-        if (number) {
-            Function *own = number->value.function;
-            signature(checked, own);
-            if (!own->invalid && own->generics.count == 1) {
-                Generics args = fresh_arguments(arena, own->generics);
-                args.args[0] = all.args[0];
-                return function_instance(arena, own, args);
-            }
-        }
-    }
     if (!chosen.impl) {
         return instance;
     }

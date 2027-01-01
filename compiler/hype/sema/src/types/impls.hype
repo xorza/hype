@@ -103,6 +103,26 @@ pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> Result<
     return match_args(program, pattern, of, &mut bindings)?
 }
 
+/// Whether the impl `block` is for every type that has a trait marked `@sealed`, as `impl<T: Number> Show for T`, and
+/// nothing gives `ty` that one: the impl is then for other types, as no program can give it.
+pub fn is_shut_out(program: &Program, block: ImplId, ty: TyId) -> Result<bool, OutOfMemory> {
+    let header = program.defs.impls[block].header() else { return false }
+    let own = self_arg(program, header)
+    if !(program.types[own] is .Param(_)) ||
+            program.types[ty] is .Param(_) | .Assoc(_) | .Infer(_) | .Error {
+        return false
+    }
+    for nth in program.defs.impl_bounds[block] {
+        let bound = program.defs.predicates[nth].trait_ref
+        if self_arg(program, bound) == own &&
+                program.traits.sealed.contains(&bound.def) &&
+                !is_given(program, bound.def, ty)? {
+            return true
+        }
+    }
+    return false
+}
+
 /// The arguments of the impl `block`'s parameters by which the `Self` of its header is `ty`, `None` for one
 /// that `Self` does not name; or nothing where it is `ty` with none.
 pub fn self_bindings(
@@ -111,6 +131,9 @@ pub fn self_bindings(
     ty: TyId,
 ) -> Result<Option<Vec<Option<Arg>>>, OutOfMemory> {
     let header = program.defs.impls[block].header() else { return None }
+    if is_shut_out(program, block, ty)? {
+        return None
+    }
     mut bindings = Vec<Option<Arg>>.filled(
         program.heap,
         program.defs.impl_generics[block].len(),

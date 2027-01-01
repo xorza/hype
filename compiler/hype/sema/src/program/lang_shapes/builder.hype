@@ -612,14 +612,6 @@ impl ShapeBuilder {
         let shown = self.reference(.Shared, .Dyn(.Show))?
         let fields = [self.field("value", shown)?]
         self.variant("Value", &fields)?
-        // How a number, a `bool` and a `char` are shown.
-        let shown_piece = self.reference(.Shared, .Item(.Piece))?
-        self.begin_fn(
-            .ShowPiece,
-            "show_piece",
-            &[stated("piece", shown_piece), stated("out", writer)],
-            .Unit,
-        )?
         // What a call of `panic` runs, given its place.
         self.begin_fn(
             .PanicAt,
@@ -684,48 +676,6 @@ impl ShapeBuilder {
         // What makes what times a bench: `Bench` is what the library names so.
         let bench = LangTy.Any(self.shapes.names.intern("Bench")?)
         self.begin_fn(.BenchOf, "bench_of", &[heap], bench)?
-        self.begin(.Parse, .Trait, "parse", "Parse")?
-        self.assoc("Error")?
-        let params = [self.field("text", text)?]
-        let error = self.assoc_ty("Error")?
-        let read = LangTy.ResultTy(
-            value: self.shapes.tys.push(.SelfTy)?,
-            error: self.shapes.tys.push(error)?,
-        )
-        self.method("parse", &params, read)?
-        // What is wrong with the text of a number.
-        self.begin(.ParseError, .Enum, "parse_error", "ParseError")?
-        self.variant("Empty", &[])?
-        let fields = [self.field("at", .Int(.Usize))?]
-        self.variant("NotANumber", &fields)?
-        self.variant("OutOfRange", &[])?
-        // How a number is read, whichever it is.
-        let value = self.shapes.tys.push(.Param(0))?
-        let error = self.shapes.tys.push(.Item(.ParseError))?
-        let read = LangTy.ResultTy(value:, error:)
-        self.begin_generic(
-            .ParseNumber,
-            "parse_number",
-            &["T"],
-            "T",
-            &[stated("text", text)],
-            read,
-        )?
-        self.begin(.Hash, .Trait, "hash", "Hash")?
-        let hasher = LangTy.Named(self.shapes.names.intern("Hasher")?)
-        let hasher = self.reference(.Mutable, hasher)?
-        let params = [self.field("self", by_ref)?, self.field("into", hasher)?]
-        self.method("hash", &params, .Unit)?
-        // What a number, a `bool` and a `char` add to a hash.
-        let value = self.reference(.Shared, .Param(0))?
-        self.begin_generic(
-            .HashNumber,
-            "hash_number",
-            &["T"],
-            "T",
-            &[stated("value", value), stated("into", hasher)],
-            .Unit,
-        )?
         // What each number type has, each integer and each float, and no other.
         self.begin(.Number, .Trait, "number", "Number")?
         self.begin(.Integer, .Trait, "integer", "Integer")?

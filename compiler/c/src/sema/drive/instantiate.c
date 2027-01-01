@@ -191,7 +191,7 @@ bool instantiate_body(Checked *checked, Function *f) {
     }
     if (!f->mir && f->trait) {
         const Lang lang = f->trait->lang;
-        if ((lang == LI_SHOW && !f->origin->mir) || (lang >= LI_ADD && lang <= LI_ORD)) {
+        if (lang >= LI_ADD && lang <= LI_ORD) {
             operator_method_body(checked, f);
         }
     }

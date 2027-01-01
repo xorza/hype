@@ -162,7 +162,6 @@ static const Spec specs[LI_COUNT] = {
                            "Char(value: char, width: usize),\n"
                            "Value(value: &dyn Show),\n"
                            "}"},
-    [LI_SHOW_PIECE] = {"show_piece", "fn show_piece(piece: &Piece, out: &mut Writer)"},
     [LI_PANIC_AT] = {"panic_at", "fn panic_at(place: &Str, message: Fmt) -> Never"},
     [LI_MAIN_FAILED] = {"main_failed", "fn main_failed(error: &dyn Show)"},
     [LI_COMPTIME_FAILED] = {"comptime_failed", "fn comptime_failed(error: &dyn Show) -> Never"},
@@ -179,17 +178,6 @@ static const Spec specs[LI_COUNT] = {
     [LI_MADE_VALUE] = {"made_value",
                        "fn made_value<T: Made + Show>(heap: Heap, name: &Str, cases: &Cases) -> T"},
     [LI_BENCH_OF] = {"bench_of", "fn bench_of(heap: Heap) -> Bench"},
-    [LI_PARSE] = {"parse", "trait Parse {\n"
-                           "type Error\n"
-                           "fn parse(text: &Str) -> Result<Self, Self.Error>\n"
-                           "}"},
-    [LI_PARSE_ERROR] = {"parse_error",
-                        "enum ParseError { Empty, NotANumber(at: usize), OutOfRange }"},
-    [LI_PARSE_NUMBER] = {"parse_number", "fn parse_number<T>(text: &Str) -> Result<T, ParseError>"},
-    [LI_HASH] = {"hash", "trait Hash {\n"
-                         "fn hash(self: &Self, into: &mut Hasher)\n"
-                         "}"},
-    [LI_HASH_NUMBER] = {"hash_number", "fn hash_number<T>(value: &T, into: &mut Hasher)"},
     [LI_NUMBER] = {"number", "trait Number { }"},
     [LI_INTEGER] = {"integer", "trait Integer { }"},
     [LI_FLOAT] = {"float", "trait Float { }"},

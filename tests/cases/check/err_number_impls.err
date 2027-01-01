@@ -1,0 +1,81 @@
+src/main.hype:11:5: error: `Point` does not implement `Show`
+    text(&p)
+    ^^^^^^^^
+src/main.hype:7:12: note: required by this bound
+fn text<T: Show>(x: &T) { }
+           ^^^^
+src/main.hype:12:7: error: `Point` has no method `show`
+    p.show()
+      ^^^^
+src/main.hype:13:14: error: `Point` does not implement `Show`
+    panic("${p}")
+             ^
+src/main.hype:15:43: error: `Point` does not implement `Show`
+fn object(p: &Point) { let x: &dyn Show = p }
+                                          ^
+src/main.hype:17:5: error: `f32` does not implement `Hash`
+    key(&1.5_f32)
+    ^^^^^^^^^^^^^
+src/main.hype:8:11: note: required by this bound
+fn key<T: Hash>(x: &T) { }
+          ^^^^
+src/main.hype:18:5: error: `Point` does not implement `Hash`
+    key(&Point(x: 1))
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:8:11: note: required by this bound
+fn key<T: Hash>(x: &T) { }
+          ^^^^
+src/main.hype:22:10: error: `bool` has no method `parse`
+    bool.parse("1").drop()
+         ^^^^^
+src/main.hype:24:24: error: `T` does not implement `Show`
+fn unbound<T>(x: &T) { text(x) }
+                       ^^^^^^^
+src/main.hype:7:12: note: required by this bound
+fn text<T: Show>(x: &T) { }
+           ^^^^
+src/main.hype:29:5: error: `T` does not implement `Hash`
+    key(x)
+    ^^^^^^
+src/main.hype:8:11: note: required by this bound
+fn key<T: Hash>(x: &T) { }
+          ^^^^
+src/main.hype:35:22: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn literal() { text(&1) }
+                     ^
+src/main.hype:49:5: error: `Point` does not implement `Number`
+    sums(&Held(value: Point(x: 1)))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:46:12: note: required by this bound
+fn sums<T: Summed>(x: &T) { }
+           ^^^^^^
+src/main.hype:45:17: note: required by this impl
+impl<T: Number> Summed for Held<T> { }
+                ^^^^^^
+src/main.hype:51:5: error: expected 1 argument, found 0
+    list.show()
+    ^^^^^^^^^^^
+src/main.hype:55:6: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter
+impl Show for u8 { fn show(self: &Self, out: &mut Writer) { } }
+     ^^^^
+hype.core/src/fmt.hype:LL:COL: note: the trait is declared here
+export trait Show {
+             ^^^^
+hype.core/src/fmt.hype:LL:COL: error: `Point` does not implement `Show`
+                            out.show(&a.field<f.name>())
+                                     ^^^^^^^^^^^^^^^^^^
+src/main.hype:38:9: note: found in the instance `Show.show<Line>`
+@derive(Show, Hash)
+        ^^^^
+hype.core/src/hash.hype:LL:COL: error: `Point` has no method `hash`
+                        a.field<f.name>().hash(into)
+                                          ^^^^
+src/main.hype:38:15: note: found in the instance `Hash.hash<Line>`
+@derive(Show, Hash)
+              ^^^^
+hype.core/src/hash.hype:LL:COL: error: `f32` has no method `hash`
+                        a.field<f.name>().hash(into)
+                                          ^^^^
+src/main.hype:38:15: note: found in the instance `Hash.hash<Line>`
+@derive(Show, Hash)
+              ^^^^

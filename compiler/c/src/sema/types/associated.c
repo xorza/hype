@@ -3,7 +3,6 @@
 #include "base/intern.h"
 #include "instance.h"
 #include "sema/program/checked.h"
-#include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/on_demand.h"
@@ -166,10 +165,6 @@ static Type find_projection(Arena *arena, const Parameter *param, const Bound *a
         return project_type(&goal, a->name, param->node);
     }
     if (builtin_trait(&goal)) {
-        if (goal.trait->lang == LI_PARSE) {
-            const Item *item = goal.trait->checked->lang.items[LI_PARSE_ERROR];
-            return item ? item_type(item) : unknown_type();
-        }
         return type;
     }
     if (type.kind == DYN_TYPE) {

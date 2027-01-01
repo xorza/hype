@@ -1,0 +1,70 @@
+//- package.hon
+Package(
+    name: "corpus.number_impls",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// What a number, a `bool` and a `char` are shown, read and hashed by: impls of the library.
+use core.hash.Hasher
+use core.number.{Integer, Number, Parse, ParseError}
+use std.out.Out
+
+@derive(Show)
+struct Point { x: i32, y: f32, c: char, on: bool }
+
+@derive(Eq, Hash)
+struct Key { id: u16, mark: char, on: bool }
+
+// One that has a function of the same name.
+trait Draw {
+    fn show(self: &Self) -> i32
+}
+struct Shape { }
+impl Draw for Shape {
+    fn show(self: &Self) -> i32 {
+        7
+    }
+}
+
+fn read<T: Parse>(text: &Str) -> Option<T> {
+    return Some(T.parse(text) catch _ { return None })
+}
+fn twice<T: Number>(text: &Str) -> Result<T, ParseError> {
+    let x = T.parse(text)?
+    return x + x
+}
+fn hash_of<T: Hash>(x: &T) -> u64 {
+    mut into = Hasher.new()
+    x.hash(&mut into)
+    into.finish()
+}
+fn same<T: Integer>(x: T) -> bool {
+    hash_of(&x) == hash_of(&u64.wrapping_from(x))
+}
+
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    Out.print("${Point(x: -1, y: 2.5, c: '\n', on: true)}")
+    let least = -9_223_372_036_854_775_807_i64 - 1
+    let shown: Array<&dyn Show, 6> = [&1_u8, &'a', &false, &1.5_f16, &least, &0.1_f64]
+    for each in &shown {
+        Out.print("${*each}")
+    }
+    Out.print("${&&-3_i3} ${18_446_744_073_709_551_615_u64} [${'b':3}] [${true:6}] [${-7_i32:5}]")
+    assert(Shape().show() == 7)
+
+    assert(read<i32>("-12") == Some(-12))
+    assert(read<f32>("x") == None)
+    assert(u8.parse("256") is Err(.OutOfRange))
+    assert(twice<i8>("-64") is Ok(-128))
+    assert(twice<f64>("1.25") is Ok(2.5))
+    assert(twice<u16>("") is Err(.Empty))
+
+    assert(same(-1_i8))
+    assert(same(200_u8))
+    assert(hash_of(&'a') == hash_of(&97_u32))
+    assert(hash_of(&true) == hash_of(&1_u8))
+    mut seen = Map<Key, u64>.new(heap)
+    seen.insert(Key(id: 1, mark: 'x', on: false), 2)?
+    assert(seen.get(&Key(id: 1, mark: 'x', on: false)) == Some(&2))
+    assert(seen.get(&Key(id: 1, mark: 'x', on: true)) == None)
+}

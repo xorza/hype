@@ -200,8 +200,8 @@ trait Sub<Rhs> {
     fn sub(self: Self, rhs: Rhs) -> Self.Output
     fn zero() -> Self
 }
-// A `Fmt` of no pieces, a piece whose variants are of another order, a text no `Writer` takes,
-// and no `show_piece`, by which a number is shown.
+// A `Fmt` of no pieces, a piece whose variants are of another order, and a text no `Writer`
+// takes.
 @lang(fmt)
 pub struct Fmt { pieces: &Str }
 @lang(piece)
@@ -219,19 +219,5 @@ fn no_test() -> bool { true }
 // Its number of parts is no parameter of it.
 @lang(simd)
 struct Simd<T, N: usize> { parts: Array<T, 4> }
-// A number read as an `Option`, with no error an item is marked as.
-@lang(parse_number)
-fn parse_number<T>(text: &Str) -> Option<T> { None }
-@lang(parse)
-trait Parse {
-    type Error
-    fn parse(text: &Str) -> Option<Self>
-}
-// What the number adds to is another than the trait's, and the trait gives a value back.
-@lang(hash_number)
-fn hash_number<T>(value: &T, into: &mut Sink) { }
-pub struct Sink { sum: u64 }
-@lang(hash)
-trait Hash { fn hash(self: &Self, into: &mut Sink) -> u64 }
 @lang(show)
 pub trait Show { fn show(self: &Self, out: &mut Writer) }

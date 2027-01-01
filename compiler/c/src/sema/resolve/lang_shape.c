@@ -20,8 +20,7 @@
 
 // Traits whose items that the compiler does not call have a default.
 static bool builtin_operator(Lang which) {
-    return (which >= LI_ADD && which <= LI_ORD) || which == LI_SHOW || which == LI_PARSE ||
-           which == LI_HASH;
+    return which >= LI_ADD && which <= LI_ORD;
 }
 static const char *separator(size_t i, size_t count) {
     return i == 0 ? "" : i + 1 == count ? " and " : ", ";
@@ -236,20 +235,6 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which,
                    ? SHAPE_VALID
                    : SHAPE_WRONG;
     }
-    const Item *hash = checked->lang.items[LI_HASH];
-    if (which == LI_HASH_NUMBER && hash) {
-        Function *method = method_of(hash->value.trait, "hash");
-        if (method) {
-            read_signature(checked, method);
-            // One that takes something else is told of there.
-            if (method->arity == 2 &&
-                type_fits(&within, required(child(shape->item, R_PARAMS)->next, R_TY),
-                          method->params[1].type) &&
-                !same_type(method->params[1].type, f->params[1].type)) {
-                return SHAPE_WRONG;
-            }
-        }
-    }
     return SHAPE_VALID;
 }
 void check_lang_shapes(Checked *checked) {
@@ -274,22 +259,6 @@ void check_lang_shapes(Checked *checked) {
             }
             repeat(&text, 0, 1);
             diagnose(s, (Problem){.span = item->at->span, .text = text.data});
-        }
-        if (which == LI_SHOW) {
-            valid = require_lang(s, &checked->lang, LI_SHOW_PIECE, item->at->span,
-                                 "a number is shown by") &&
-                    valid;
-        } else if (which == LI_PARSE) {
-            valid = require_lang(s, &checked->lang, LI_PARSE_ERROR, item->at->span,
-                                 "a number is read by") &&
-                    valid;
-            valid = require_lang(s, &checked->lang, LI_PARSE_NUMBER, item->at->span,
-                                 "a number is read by") &&
-                    valid;
-        } else if (which == LI_HASH) {
-            valid = require_lang(s, &checked->lang, LI_HASH_NUMBER, item->at->span,
-                                 "a number is hashed by") &&
-                    valid;
         }
     }
     checked->lang.wrong = !valid;

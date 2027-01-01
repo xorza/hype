@@ -1,0 +1,67 @@
+//- package.hon
+Package(
+    name: "corpus.err_number_impls",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// A number is shown, hashed and read by impls of the library for the types of a group. One outside of the
+// group is told of by the trait that is asked, and not by the group's.
+use core.number.{Number, Parse, ParseError}
+
+struct Point { x: i32 }
+
+fn text<T: Show>(x: &T) { }
+fn key<T: Hash>(x: &T) { }
+
+fn shown(p: Point) {
+    text(&p)
+    p.show()
+    panic("${p}")
+}
+fn object(p: &Point) { let x: &dyn Show = p }
+fn hashed() {
+    key(&1.5_f32)
+    key(&Point(x: 1))
+}
+fn read() {
+    Point.parse("1").drop()
+    bool.parse("1").drop()
+}
+fn unbound<T>(x: &T) { text(x) }
+
+// A group's bound gives what the impl for the group does, `Error` among it. A float has no `Hash`.
+fn bounded<T: Number>(x: &T) -> Result<T, ParseError> {
+    text(x)
+    key(x)
+    return T.parse("1")?
+}
+fn stated<T: Number>() -> Result<T, T.Error> { return T.parse("1")? }
+
+// A literal alone says no type.
+fn literal() { text(&1) }
+
+// What a derived impl asks of a field.
+@derive(Show, Hash)
+struct Line { from: Point, length: f32 }
+
+// An impl for a type that holds one of the group says which argument is not of it, and a list of what
+// nothing states yet has no `show` whatever that is.
+struct Held<T> { value: T }
+trait Summed { fn sum(self: &Self) { } }
+impl<T: Number> Summed for Held<T> { }
+fn sums<T: Summed>(x: &T) { }
+fn held(heap: Heap) {
+    sums(&Held(value: 1_u8))
+    sums(&Held(value: Point(x: 1)))
+    let list = Vec.new(heap)
+    list.show()
+}
+
+// Another package's impl, and one of the library's trait for a type of this one.
+impl Show for u8 { fn show(self: &Self, out: &mut Writer) { } }
+impl Parse for Point {
+    type Error = bool
+    fn parse(text: &Str) -> Result<Point, bool> { return Point(x: 1) }
+}
+
+fn main() { }

@@ -19,7 +19,7 @@ use program.ty.{Arg, ClosureTy, ThreadTrait, TyId}
 use source.source_file.file_of
 use types.bounds.{bounds_for, bounds_hold, with_supertraits}
 use types.closure.fill_closure_met
-use types.impls.{has_impl_for, impl_of, impls_for, self_bindings}
+use types.impls.{has_impl_for, impl_of, impls_for, is_shut_out, self_bindings}
 use types.ownership.{copy_rule, is_must_close}
 use types.shape.{held_fields, is_derived}
 use types.stated.{asked_by, stated_other}
@@ -156,6 +156,8 @@ fn solve_at(
         }
     }
     if item is Some(item) && has_builtin(program, item, goal) {
+        // An impl for every number may be what gives a number one of those, and asks for this.
+        search.held.insert(goal)?.drop()
         // What the library's trait bounds its `Self` by holds of a number too.
         for nth in program.defs.bounds[goal.def] {
             let asked = asked_by(
@@ -188,6 +190,12 @@ fn solve_impl(
     let (block:, args:) = (impl_of(program, goal)? else {
         fail .Unmet(search.unmet(program.heap, goal, .Absent)?)
     })
+    let of = self_arg(program, goal)
+    // The impls of a sealed trait are all it has, so which of their bounds is missing says more.
+    let is_open = !program.traits.sealed.contains(&goal.def)
+    if is_open && is_shut_out(program, block, of)? {
+        fail .Unmet(search.unmet(program.heap, goal, .Absent)?)
+    }
     let bounds = program.defs.impl_bounds[block]
     search.chain.push(.Impl(block))?
     let params = program.defs.impl_generics[block]
@@ -200,9 +208,20 @@ fn solve_impl(
             _, _ => { },
         }
     }
+    let told = search.chain.len()
     for nth in bounds {
         let asked = asked_by(program, program.defs.predicates[nth], args, .InForce(search.env))?
-        holds_asked(program, asked, depth + 1, search)?
+        holds_asked(program, asked, depth + 1, search) catch error {
+            // A parameter whose bounds do not give it that one is told of by what was asked of it.
+            if is_open &&
+                    error is .Unmet(_) &&
+                    program.traits.sealed.contains(&asked.trait_ref.def) &&
+                    self_arg(program, asked.trait_ref) == of {
+                search.chain.truncate(told - 1)
+                fail .Unmet(search.unmet(program.heap, goal, .Absent)?)
+            }
+            fail error
+        }
     }
     search.chain.pop().drop()
     return .Impl(block:, args:)

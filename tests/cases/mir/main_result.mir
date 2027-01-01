@@ -3,12 +3,6 @@ fmt.main_failed
     _1: &dyn Show error
 bb0:
     return
-fmt.show_piece
-    _0: ()
-    _1: &Piece piece
-    _2: &mut Writer out
-bb0:
-    return
 main.<Late as Show>.show
     _0: ()
     _1: &Late self

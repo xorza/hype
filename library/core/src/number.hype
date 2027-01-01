@@ -11,13 +11,12 @@ use ops.{
 }
 use simd.Part
 
-/// A value read from the whole of a text. Every number has it, given by the language.
+/// A value read from the whole of a text. Every number has it.
 ///
 /// An integer is a sign, `+` or `-`, which may be left out, and digits, with nothing around them
 /// or between: an unsigned type takes no `-`. A float is a sign, digits, which a point and
 /// digits may follow, and an exponent, `-2.5e-3`, or `inf` or `NaN`, and is the nearest there is:
 /// one past the largest is out of range, and one nearer to zero than the smallest is zero.
-@lang(parse)
 export trait Parse {
     type Error
 
@@ -25,7 +24,6 @@ export trait Parse {
 }
 
 /// Why a text is no number of the type asked for.
-@lang(parse_error)
 @derive(Copy, Eq)
 @non_exhaustive
 export enum ParseError {
@@ -45,8 +43,8 @@ impl Show for ParseError {
     }
 }
 
-/// What every number type is, and no other: `fn mean<T: Float>(values: &[T]) -> T` takes each float. A number has it from
-/// the language, with no `impl`. Two of one type are also compared by `<` and the three like it, a float among them,
+/// What every number type is, and no other: `fn mean<T: Float>(values: &[T]) -> T` takes each float. The language gives
+/// it to them. Two of one type are also compared by `<` and the three like it, a float among them,
 /// which has no `Ord`.
 @lang(number)
 @sealed
@@ -344,36 +342,38 @@ fn sign_of(text: &Str) -> (is_negative: bool, start: usize) {
     (is_negative:, start: if is_negative || text.starts_with('+') { 1_usize } else { 0 })
 }
 
-/// What the language gives each number type as its `parse`.
-@lang(parse_number)
-fn parse_number<T>(text: &Str) -> Result<T, ParseError> {
-    if text.is_empty() {
-        fail .Empty
-    }
-    let (is_negative:, start:) = sign_of(text)
-    comptime if T.name == "f16" {
-        return f16_of(parse_f16_bits(text)?)
-    } else if T.name == "f32" {
-        let sign = if is_negative { 1_u32 << 31 } else { 0 }
-        return float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign)
-    } else if T.name == "f64" {
-        let sign = if is_negative { 1_u64 << 63 } else { 0 }
-        return float.f64_of(decimal.read(text, start, &decimal.F64)? | sign)
-    } else {
-        let is_signed = T.checked_from(-1_i64) is Some(_)
-        if is_negative && !is_signed {
-            fail .NotANumber(0)
+impl<T: Number> Parse for T {
+    type Error = ParseError
+
+    fn parse(text: &Str) -> Result<T, ParseError> {
+        if text.is_empty() {
+            fail .Empty
         }
-        let magnitude = digits_from(text, start, 10)?
-        if !is_negative {
-            return T.checked_from(magnitude) else { fail .OutOfRange }
+        let (is_negative:, start:) = sign_of(text)
+        comptime if T.name == "f16" {
+            return f16_of(parse_f16_bits(text)?)
+        } else if T.name == "f32" {
+            let sign = if is_negative { 1_u32 << 31 } else { 0 }
+            return float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign)
+        } else if T.name == "f64" {
+            let sign = if is_negative { 1_u64 << 63 } else { 0 }
+            return float.f64_of(decimal.read(text, start, &decimal.F64)? | sign)
+        } else {
+            let is_signed = T.checked_from(-1_i64) is Some(_)
+            if is_negative && !is_signed {
+                fail .NotANumber(0)
+            }
+            let magnitude = digits_from(text, start, 10)?
+            if !is_negative {
+                return T.checked_from(magnitude) else { fail .OutOfRange }
+            }
+            // The smallest `i64` has no positive one of its size.
+            if magnitude > 1_u64 << 63 {
+                fail .OutOfRange
+            }
+            let value = i64.wrapping_from(0_u64.wrapping_sub(magnitude))
+            return T.checked_from(value) else { fail .OutOfRange }
         }
-        // The smallest `i64` has no positive one of its size.
-        if magnitude > 1_u64 << 63 {
-            fail .OutOfRange
-        }
-        let value = i64.wrapping_from(0_u64.wrapping_sub(magnitude))
-        return T.checked_from(value) else { fail .OutOfRange }
     }
 }
 

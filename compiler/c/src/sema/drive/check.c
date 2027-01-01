@@ -260,7 +260,6 @@ bool check_declarations(Checked *checked) {
     // A body that is lowered calls these, and none names them.
     (void)lang_function(checked, LI_PANIC_AT);
     (void)lang_function(checked, LI_ASSERT_FAILED_AT);
-    (void)lang_function(checked, LI_SHOW_PIECE);
     collect_markers(checked);
     compute_conditions(c);
     if (checked->lang.wrong) {

@@ -127,22 +127,6 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             Err(reported) => wrong = Some(reported),
         }
     }
-    // What a number is shown, read and hashed by, which has the traits with no impl.
-    let listed = [
-        (given: LangItem.Show, needed: LangItem.ShowPiece, by: LangUse.Show),
-        (given: .Parse, needed: .ParseError, by: .Parse),
-        (given: .Parse, needed: .ParseNumber, by: .Parse),
-        (given: .Hash, needed: .HashNumber, by: .Hash),
-    ]
-    for (given:, needed:, by:) in &listed {
-        if resolver.program.lang.get(*given) is Some(given) {
-            let at = resolver.program.def_location(given)
-            match or_reported(lang_def(resolver, *needed, *by, at))? {
-                Err(reported) => wrong = Some(reported),
-                _ => { },
-            }
-        }
-    }
     resolver.program.lang.wrong = wrong
 }
 
@@ -211,11 +195,6 @@ fn agrees(
         },
         .BoxGet | .BoxGetMut =>
             is_unsized(resolver.program, resolver.program.pointee(signature.ret)),
-        // What `Hash.hash` adds to. That of a trait that takes something else is told of there.
-        .HashNumber => match hashed_into(resolver)? {
-            Some(into) => resolver.program.types.lists[signature.params][1] == into,
-            None => true,
-        },
         _ => true,
     }
 }
@@ -269,23 +248,6 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result<
         }
     }
     return true
-}
-
-/// The `&mut Hasher` that `Hash.hash` of the library takes. That of a trait that takes something else is told of there.
-fn hashed_into(resolver: &mut Resolver) -> Result<Option<TyId>, OutOfMemory> {
-    let def = resolver.program.lang.get(.Hash) else { return None }
-    let name = resolver.program.symbols.find("hash") else { return None }
-    let hash = resolver.program.members.item(def, name) else { return None }
-    let signature = or_reported(signature(resolver, hash))? catch _ { return None }
-    let params = &resolver.program.types.lists[signature.params]
-    if params.len() != 2 {
-        return None
-    }
-    // As the function the compiler calls is given.
-    let program = &*resolver.program
-    let shapes = &program.lang_shapes
-    let into = shapes.fields_at(shapes.function(.HashNumber).params)[1]
-    return is_shape(program, .Item, params[1], shapes.ty(into.ty)).then(|| params[1])
 }
 
 /// Whether the enum `def`, whose variants are read, has the shape of the lang item

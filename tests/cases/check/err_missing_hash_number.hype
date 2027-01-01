@@ -1,8 +1,0 @@
-//- package.hon
-Package(name: "hype.core")
-//- src/main.hype
-// What a number adds to a hash is by an item, which this `core` has none of.
-struct Hasher { sum: u64 }
-@lang(hash)
-trait Hash { fn hash(self: &Self, into: &mut Hasher) }
-fn main() { }

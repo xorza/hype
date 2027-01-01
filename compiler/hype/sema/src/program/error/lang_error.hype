@@ -119,9 +119,6 @@ impl LangError {
                     .Range => "this range is the item",
                     .Box => "the value of a `Box` is changed by the item",
                     .Literal => "a literal with a substitution is the item",
-                    .Show => "a number is shown by the item",
-                    .Parse => "a number is read by the item",
-                    .Hash => "a number is hashed by the item",
                     .EntryError(.Main) => "the error `main` returns is printed by the item",
                     .EntryError(.Test) => "an error that leaves a test is printed by the item",
                     .EntryError(.Bench) => "an error that leaves a bench is printed by the item",
@@ -222,12 +219,6 @@ pub enum LangUse {
     Box,
     /// A literal with substitutions is a `Fmt`.
     Literal,
-    /// A number is shown by it.
-    Show,
-    /// A number is read by it.
-    Parse,
-    /// What a number adds to a hash is by it.
-    Hash,
     /// The error a `main` or a test returns is printed by it.
     EntryError(entry: Entry),
     /// The error that the function of a `comptime` binding returns is printed by it.

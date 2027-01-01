@@ -1,19 +1,9 @@
-fmt.Show.show<i64>
+fmt.<i64 as Show>.show
     _0: ()
-    _1: &i64
-    _2: &mut Writer
-    _3: Piece
-    _4: Fill
-    _5: &Piece
+    _1: &i64 self
+    _2: &mut Writer out
 bb0:
-    goto bb2
-bb1:
     return
-bb2:
-    _4 = Fill.Spaces
-    _3 = Piece.Signed(value: *_1, width: 0_usize, fill: _4)
-    _5 = &_3
-    _0 = call fmt.show_piece(_5, move _2) -> bb1
 fmt.is_test
     _0: bool
     _1: &Str name
@@ -33,12 +23,6 @@ fmt.no_test
     _0: u8
 bb0:
     _0 = 1_u8
-    return
-fmt.show_piece
-    _0: ()
-    _1: &Piece piece
-    _2: &mut Writer out
-bb0:
     return
 fmt.test_failed
     _0: ()

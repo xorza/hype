@@ -91,6 +91,7 @@ add_library(compiler OBJECT
     src/sema/check/operator.c
     src/sema/check/overload.c
     src/sema/check/pattern.c
+    src/sema/check/piece_kind.c
     src/sema/check/place.c
     src/sema/check/reflection.c
     src/sema/check/statement.c
@@ -121,7 +122,6 @@ add_library(compiler OBJECT
     src/sema/mir/late_places.c
     src/sema/mir/lower.c
     src/sema/mir/lower_operator.c
-    src/sema/mir/lower_show.c
     src/sema/mir/mir.c
     src/sema/mir/moves.c
     src/sema/mir/operands.c

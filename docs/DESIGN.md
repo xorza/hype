@@ -43,8 +43,17 @@ src/main.hype:4:12: error: ...        # how an error starts; the source line fol
   1. written in plain Hype;
   2. made possible by a rule that every package may use: a trait, a marker, a value parameter, an effect;
   3. only then known to the compiler, where no Hype can say it, as an instruction of the processor or the trait behind `+`. It is declared with a marker, `@intrinsic` or `@lang`, has an ordinary signature, and is called, passed on and refused as any other: only its body is special.
-  - [Carbon](https://github.com/carbon-language/carbon-lang/blob/trunk/docs/project/principles/library_apis_only.md) holds its library to much the same. What breaks the rule today is mended when it is worked on, or says here why it stays.
+  - [Carbon](https://github.com/carbon-language/carbon-lang/blob/trunk/docs/project/principles/library_apis_only.md) holds its library to much the same.
   - Refused: a special case because it is shorter or quicker to build, which every user meets as an exception and nobody else can use.
+- **What it knows by name is this list**, each open to any package but where it says otherwise:
+  - `Option` and `Result`, by `?`, `else`, `catch`, `fail`, `Some` and `Ok`, so an error is handled in one way everywhere. Rust's trait for `?` on other types is [still unstable](https://doc.rust-lang.org/std/ops/trait.Try.html).
+  - The traits behind syntax: an operator's, `Index`, `Iterator`, `Destroy`, `View`, `Show` for `${x}` and `From` for an error that `?` turns into another, and `Range` for `a..b`. The numbers have the operators' from the language, as the operation is an instruction.
+  - `Copy`, `Send` and `Sync`, which follow from what a type holds, as no body can say, with [`UnsafeCell`](#unsafe-code), and the [traits of the numbers](#numbers).
+  - `Fmt`, a text with `${ }`, which refers to the values of its literal, and `assert`, which [looks into the comparison](#tests-and-benches) written in it, as no other function does.
+  - `.drop()`, `.move()` and `.await()`, forms of the language that look like methods, and what [reads a type](#reflection), as `T.fields`.
+  - [`Box`](#destructors), which alone is reached through with nothing written. It is the clearest breach of the rule, and is revised once a second such type is wanted: by a marker on a struct that names the field it is reached through, which runs no code.
+  - The `Heap`, the bench's timer and a test's cases, which `main`, `test` and `bench` are given, and what runs a program: the functions that start it, give memory and start threads.
+  - `core` and `std` themselves, the [names a file sees with no `use`](#modules), and the `@intrinsic` functions that have a body too, which are `core`'s alone, as nothing elsewhere holds the body to what the instruction does.
 
 **What a build does**
 
@@ -1422,6 +1431,7 @@ As in Rust, without the complex parts. Included are methods, default implementat
 - **No two impls of one trait fit one type, by their headers and their bounds**: `impl<T: Tame> Loud for T` and `impl Loud for Lion` stand side by side where `Lion` is not `Tame`, and a `Lion` has the second. So a trait can be given to every type of a kind and by hand to others, in any package.
   - A bound tells two apart only where no package but these can come to meet it, as [Rust](https://rustc-dev-guide.rust-lang.org/coherence.html) has it. Where another one can, by an impl of `Tame` for `Lion` in the package of `Tame`, the two are an error that says so, or a new version of a dependency would break the program.
   - A trait marked `@sealed` is given to types by its own package alone, so a bound by it tells apart whatever it has given it to. `Part` of `core`, what a `Simd` is of, is one, as are the [traits of the numbers](#numbers): a type of a program is no part, and an impl that says so is an error where it is written.
+  - So `impl<T: Number> Show for T` is for the numbers alone. Any other type has no method by it, and lacks `Show` and not `Number`: an impl of `Show` is what its program can write.
   - What a bound states of an associated type tells none apart: `Iterator<Item = i32>` and `Iterator<Item = u8>` are one bound here.
   - Refused: the headers alone, by which one impl for every type is the last of its trait; the more special of two that do overlap, as Rust's [unstable](https://rust-lang.github.io/rfcs/1210-impl-specialization.html) specialization, where what a generic function calls depends on what it does not see.
 - **The header of an `impl` names no associated type, and neither does a bound**: `impl<I: Iterator> Holds<I.Item> for Held<I>` and `fn put<I: Iterator, T: Put<I.Item>>` are errors, as the bounds that give one are read after them. An argument left out there is written where its default is one: `Peek<I>`, of a `struct Peek<I: Iterator, V = I.Item>`.
@@ -1495,10 +1505,9 @@ impl Index<usize> for Grid {                                 // `grid[i]` and `&
   | `Rem`, `BitAnd`, `BitOr`, `BitXor`, `Shl` and `Shr` | an integer |
   | `Not` | an integer and a `bool` |
   | the other arithmetic traits, and their assign forms, of two operands of one type | every number |
-  | `Show` and `Parse` | the same way |
-  | `Hash` | an integer of any width, a `bool` and a `char`: numbers that are equal hash alike in every width |
 
-  A float has no `Ord`, as in Rust: a NaN stands nowhere in an order, and a sort that took one would be wrong with no error. It has no `Hash`, as a NaN is not equal to itself.
+  A float has no `Ord`, as in Rust: a NaN stands nowhere in an order, and a sort that took one would be wrong with no error.
+- **Every other trait a number has is an `impl` of the library**, as `Show` and `Parse` of each number, and `Hash` of an integer, a `bool` and a `char`, by which integers that are equal hash alike in every width. A float has no `Hash`, as a NaN is not equal to itself.
 - **`Eq` is the operator alone**: a value is not promised to equal itself, as a NaN does not, so generic code takes no `x == x` for true. A type that is the key of a `Map` promises more, by its `Hash`: its values equal themselves, two equal to a third are equal, and equal ones hash alike. As [Rust parts the two](https://doc.rust-lang.org/std/cmp/trait.Eq.html).
 - **A type gives `a[i]` by two traits**: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first.
   - Refused: one trait with both, where a view that is only read has no `a[i]`.

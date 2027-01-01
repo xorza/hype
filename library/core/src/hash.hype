@@ -1,6 +1,7 @@
 //! A number made of a value, by which a `Map` finds it.
 
 use intrinsics.copy_bytes
+use number.Integer
 
 /// What a value is made one number by: rustc's [FxHash](https://github.com/rust-lang/rustc-hash)
 /// of its first form, which is fast, and no defence against keys someone chose to be slow. A `Map` that
@@ -109,9 +110,8 @@ fn left(word: u64, by: u64) -> u64 {
 }
 
 /// A value a `Map` is searched by. Values that are equal add the same. By `@derive(Hash)`, a struct
-/// adds each field in turn, and an enum its variant's place and then its fields. An
-/// integer, a `bool` and a `char` have it with no `impl`; a float has none, as a NaN is not equal to itself.
-@lang(hash)
+/// adds each field in turn, and an enum its variant's place and then its fields. A
+/// float has none, as a NaN is not equal to itself.
 @unsized
 @prelude
 export trait Hash {
@@ -137,15 +137,21 @@ impl<@unsized T: Hash> Hash for &T {
     }
 }
 
-/// What the language gives each integer, a `bool` and a `char` as its `hash`.
-@lang(hash_number)
-fn hash_number<T>(value: &T, into: &mut Hasher) {
-    comptime if T.name == "bool" {
-        into.add(if *value { 1 } else { 0 })
-    } else if T.name == "char" {
-        into.add(u64.from(u32.from(*value)))
-    } else {
-        into.add(u64.wrapping_from(*value))
+impl<T: Integer> Hash for T {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.wrapping_from(*self))
+    }
+}
+
+impl Hash for bool {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(if *self { 1 } else { 0 })
+    }
+}
+
+impl Hash for char {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.from(u32.from(*self)))
     }
 }
 

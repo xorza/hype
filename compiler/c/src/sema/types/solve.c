@@ -59,17 +59,13 @@ bool provided(Lang lang, Type type) {
     case LI_ORD:
         return integer || type.kind == CHARACTER;
     case LI_EQ:
-    case LI_SHOW:
         return number || type.kind == BOOLEAN || type.kind == CHARACTER;
-    case LI_PARSE:
     case LI_NUMBER:
         return number;
     case LI_INTEGER:
         return integer;
     case LI_FLOAT:
         return type.kind == FLOAT;
-    case LI_HASH:
-        return integer || type.kind == BOOLEAN || type.kind == CHARACTER;
     default:
         return false;
     }
@@ -91,6 +87,7 @@ bool builtin_trait(const Bound *goal) {
     return true;
 }
 static Selection solve(Arena *arena, const Bound *goal, size_t depth);
+static bool given_to_type(Arena *arena, const Bound *bound);
 
 static Selection prerequisite(Arena *arena, const Bound *goal, size_t depth) {
     Selection result = solve(arena, goal, depth + 1);
@@ -131,8 +128,38 @@ static Selection explain(Arena *arena, Selection result, Note note) {
     result.steps = held + 1;
     return result;
 }
-static Selection requirements(Arena *arena, const Implementation *impl, Generics args,
-                              size_t depth) {
+// Whether `impl` is for every type that its parameter `p` stands for, as `impl<T: Number> Show for
+// T`.
+static bool for_every(const Implementation *impl, const Parameter *p) {
+    return parameter_if_any(impl->header.args.args[0].type) == p;
+}
+// Whether `impl` is for every type that has a trait marked `@sealed`, and nothing gives `type` that
+// one: the impl is then for other types, as no program can give it.
+bool shut_out(Arena *arena, const Implementation *impl, Type type) {
+    if (type.kind == TYPE_PARAM || type.kind == INFER_TYPE || unbound_number(type) ||
+        type.kind == UNKNOWN) {
+        return false;
+    }
+    for (size_t i = 0; i < impl->generics.count; ++i) {
+        const Parameter *p = impl->generics.params[i];
+        for (const Bound *b = for_every(impl, p) ? p->bounds : NULL; b; b = b->next) {
+            Argument self = {.type = type};
+            const Bound given = {.trait = b->trait,
+                                 .args = {.params = b->args.params, .args = &self, .count = 1}};
+            if (b->trait->sealed && !given_to_type(arena, &given)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+static Selection requirements(Arena *arena, const Implementation *impl, const Bound *goal,
+                              Generics args, size_t depth) {
+    // The impls of a sealed trait are all it has, so which of their bounds is missing says more.
+    const bool open = !goal->trait->sealed;
+    if (open && shut_out(arena, impl, goal->args.args[0].type)) {
+        return (Selection){0};
+    }
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *p = args.params[i];
         const Type actual = args.args[i].type;
@@ -146,10 +173,18 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
     bool provisional = false;
     for (size_t i = 0; i < args.count; ++i) {
         for (const Bound *b = args.params[i]->bounds; b; b = b->next) {
+            // What the trait of another bound builds on is held to with that one.
+            if (b->inherited) {
+                continue;
+            }
             const Bound needed = asked_by(arena, b, args);
             Selection selected = required_of(arena, &needed, depth);
             provisional = provisional || selected.provisional;
             if (selected.kind == MISSING) {
+                // A parameter whose bounds do not give it that one is told of by what was asked.
+                if (open && b->trait->sealed && for_every(impl, args.params[i])) {
+                    return (Selection){0};
+                }
                 if (impl->header.at) {
                     selected = explain(arena, selected,
                                        (Note){.file = &impl->module->syntax->file,
@@ -373,7 +408,7 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
     }
     const ImplMatch match = matching_impl(arena, goal);
     if (match.impl) {
-        return requirements(arena, match.impl, match.args, depth);
+        return requirements(arena, match.impl, goal, match.args, depth);
     }
     if (thread_trait(goal->trait->lang) && !match.explicit_impl) {
         return structural(arena, goal, depth);
@@ -447,9 +482,10 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     *e = (Solution){.trait = trait, .goal = fresh_arguments(arena, goal->args), .next = *head};
     memcpy(e->goal.args, goal->args.args, sizeof(Argument) * goal->args.count);
     *head = e;
-    // A recursive Send or Sync proof holds if all its other requirements do.
+    // A recursive proof of what the language gives holds if all its other requirements do: of Send
+    // and Sync, and of a trait that an impl for every number asks for and the trait builds on.
     e->result.provisional = true;
-    if (thread_trait(trait->lang)) {
+    if (thread_trait(trait->lang) || (trait->lang != LI_COPY && builtin_trait(goal))) {
         e->result = (Selection){.kind = BUILT_IN, .provisional = true};
     }
     Proofs *proofs = &trait->checked->proofs;
@@ -551,7 +587,8 @@ static bool given_to_type(Arena *arena, const Bound *bound) {
         header.count = 1;
         const Generics args = fresh_arguments(arena, impl->generics);
         infer_arguments(args, header, self);
-        if (same_type(substitute(arena, args, header.args[0].type), type)) {
+        if (same_type(substitute(arena, args, header.args[0].type), type) &&
+            !shut_out(arena, impl, type)) {
             return true;
         }
     }

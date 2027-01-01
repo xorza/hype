@@ -38,7 +38,8 @@ static bool candidate(Checker *c, Trait *trait, Type owner) {
         if (pattern.kind == TYPE_PARAM || pattern.kind == owner.kind) {
             Generics given = fresh_arguments(c->arena, impl->generics);
             infer(given, pattern, owner);
-            if (same_type(substitute(c->arena, given, pattern), owner)) {
+            if (same_type(substitute(c->arena, given, pattern), owner) &&
+                !shut_out(c->arena, impl, owner)) {
                 return true;
             }
         }
@@ -189,7 +190,7 @@ static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
                 continue;
             }
             const Type own = open_impl_owner(c->arena, impl);
-            if (own.kind == UNKNOWN || !could_be(owner, own)) {
+            if (own.kind == UNKNOWN || !could_be(owner, own) || shut_out(c->arena, impl, owner)) {
                 continue;
             }
             if (fits.first.kind == UNKNOWN) {

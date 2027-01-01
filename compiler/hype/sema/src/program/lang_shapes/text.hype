@@ -223,11 +223,6 @@ test "a shape is told from its parts" fn(heap: Heap) {
             shape:
                 "`Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`",
         ),
-        (
-            item: .Hash,
-            shape:
-                "`Hash` is a trait with the function `hash(self: &Self, into: &mut Hasher)`, and any other item is a function with a default",
-        ),
         (item: .FmtTy, shape: "`Fmt` is a struct with the fields `pieces: &[Piece]`"),
         (
             item: .Piece,

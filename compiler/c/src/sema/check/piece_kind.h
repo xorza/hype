@@ -1,6 +1,4 @@
 #pragma once
-#include "sema/mir/mir.h"
-#include "sema/program/checked.h"
 #include "sema/program/ty.h"
 
 typedef enum {
@@ -18,6 +16,5 @@ typedef enum {
     P_COUNT
 } PieceKind;
 
-bool lower_show(Checked *checked, Mir *mir, Instruction *call);
 bool is_number_piece(PieceKind kind);
 PieceKind piece_kind(Type type);

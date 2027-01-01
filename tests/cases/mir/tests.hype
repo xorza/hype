@@ -26,6 +26,8 @@ pub enum Result<T, E> { Ok(value: T), Err(error: E) }
 @unsized
 pub trait Show { fn show(self: &Self, out: &mut Writer) }
 
+impl Show for i64 { fn show(self: &Self, out: &mut Writer) { } }
+
 @lang(writer)
 pub struct Writer { sink: &mut fn(&Str), is_inside: bool }
 
@@ -49,9 +51,6 @@ pub enum Piece {
     Char(value: char, width: usize),
     Value(value: &dyn Show),
 }
-
-@lang(show_piece)
-fn show_piece(piece: &Piece, out: &mut Writer) { }
 
 @lang(main_failed)
 fn main_failed(error: &dyn Show) { }

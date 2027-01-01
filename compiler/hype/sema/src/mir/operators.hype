@@ -1,17 +1,13 @@
-use collections.variant_index.VariantIndex
 use mir.{BlockId, Callee, Case, Mir, Operand, Place, Rvalue, Statement, Terminator}
 use mir.body_builder.BodyBuilder
 use program.Program
-use program.def.DefId
 use program.instance.Instance
-use program.lang.{FillKind, LangItem, PieceKind}
 use program.lang_operator.LangOperator
 use program.layouts.NO_BOUNDS
 use program.ty.TyId
 use program.types.NO_ARGS
 use syntax.node.NodeId
 use types.solve.builtin_operator
-use value.Value
 
 /// Writes each call of an operator's function on a number or a `bool`, in a body whose types
 /// are known, as the operator: `a + b` of a generic body, where `T` is `i32`, runs what
@@ -34,32 +30,13 @@ impl Operators {
             let node = written.node
             let called = Instance(def:, args: generics)
             let operator = builtin_operator(operators.program, called) else { continue }
-            if operator.runs() is Some(item) {
-                let def = operators.program.lang.get(item)
-                operators.mir.blocks[block].terminator = .Call(
-                    callee: .Item(
-                        def: def else {
-                            panic("a library with the trait has what the compiler gives it by")
-                        },
-                        args: generics,
-                    ),
-                    args:,
-                    dest:,
-                    next:,
-                )
-                continue
-            }
             let written = Written(dest:, next:, node:)
             let heap = operators.program.heap
             let operands = operators.mir.operands(args)
             let lhs = operands[0]
             let rhs = if operands.len() == 1 { None } else { Some(operands[1]) }
             let first = match rhs {
-                Some(rhs) => if operator == .Show {
-                    operators.show(heap, lhs, rhs, written)?
-                } else {
-                    operators.binary(heap, operator, lhs, rhs, written)?
-                },
+                Some(rhs) => operators.binary(heap, operator, lhs, rhs, written)?,
                 None => {
                     let value = match operator {
                         .Neg => Rvalue.Unary(op: .Neg, operand: lhs),
@@ -98,78 +75,8 @@ impl Operators {
                 let rhs = Operand.Copy(self.lent(heap, rhs)?)
                 self.cmp(lhs, rhs, written)?
             },
-            .Neg | .Not | .Show | .Parse | .Hash => panic("it is no binary operator"),
+            .Neg | .Not => panic("it is no binary operator"),
         }
-    }
-
-    /// The first block of `Show.show` of the value the reference `value` refers to: it is made
-    /// a `Piece`, which the library's `show_piece` writes to `out`.
-    fn show(
-        self: &mut Self,
-        heap: Heap,
-        value: Operand,
-        out: Operand,
-        written: Written,
-    ) -> Result<BlockId, OutOfMemory> {
-        let show_piece = shown_by(self.program, .ShowPiece)
-        let piece_def = shown_by(self.program, .Piece)
-        let ty = self.program.types.intern(.Adt(def: piece_def, args: NO_ARGS))?
-        let place = self.lent(heap, value)?
-        let shown = self.mir.place_ty(self.program, place)
-        let kind = PieceKind.of(self.program.types[shown]) else {
-            panic("the type is one shown so")
-        }
-
-        mut statements = Vec<Statement>.new(heap)
-        let value = match kind.number(&self.program.lang_shapes) {
-            Some(to) => {
-                let widened = self.program.types.intern(match to {
-                    .Int(ty) => .Int(ty),
-                    .Float(ty) => .Float(ty),
-                })?
-                if widened == shown {
-                    Operand.Copy(place)
-                } else {
-                    let local_of = self.mir.push_local(widened)?
-                    let value = Rvalue.Convert(
-                        conversion: .Exact,
-                        operand: .Copy(place),
-                        to: widened,
-                    )
-                    statements.push(.Assign(place: local_of, value:))?
-                    Operand.Copy(local_of)
-                }
-            },
-            None => .Copy(place),
-        }
-        let width = Value.Int(ty: .Usize, bits: 0)
-        let width = Operand.Const(self.program.types.values.intern(width)?)
-        let piece = self.mir.push_local(ty)?
-        let fields = match kind.number(&self.program.lang_shapes) {
-            Some(_) => {
-                let def = shown_by(self.program, .Fill)
-                let ty = self.program.types.intern(.Adt(def:, args: NO_ARGS))?
-                let fill = self.mir.push_local(ty)?
-                let variant = FillKind.Spaces.variant_index()
-                let made = Rvalue.Variant(ty:, variant:, fields: self.mir.operands.push(&[])?)
-                statements.push(.Assign(place: fill, value: made))?
-                self.mir.operands.push(&[value, width, .Copy(fill)])?
-            },
-            None => self.mir.operands.push(&[value, width])?,
-        }
-        let made = Rvalue.Variant(ty:, variant: kind.variant_index(), fields:)
-        statements.push(.Assign(place: piece, value: made))?
-        let lent = self.program.types.intern(.Ref(mutability: .Shared, pointee: ty))?
-        let lent = self.mir.push_local(lent)?
-        let reference = Rvalue.Ref(borrow: .Shared, place: piece)
-        statements.push(.Assign(place: lent, value: reference))?
-        let call = Terminator.Call(
-            callee: .Item(def: show_piece, args: NO_ARGS),
-            args: self.mir.operands.push(&[.Copy(lent), out])?,
-            dest: written.dest,
-            next: written.next,
-        )
-        return self.mir.push_block(&statements, call, written.node)?
     }
 
     /// The first block of `Ord.cmp`: `Less` where `lhs < rhs`, `Equal` where they are equal,
@@ -271,9 +178,4 @@ pub fn of_drop(heap: Heap, pointer: TyId, unit: TyId, node: NodeId) -> Result<Mi
     builder.end(.Return, node)?
     let (mir:, ..) = builder.move().finish(heap, 1, Vec.new(heap), NO_BOUNDS)?
     return mir.move()
-}
-
-/// The library item a value is shown by.
-fn shown_by(program: &Program, item: LangItem) -> DefId {
-    program.lang.get(item) else { panic("a library with `Show` has what a value is shown by") }
 }

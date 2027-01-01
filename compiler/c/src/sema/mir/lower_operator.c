@@ -1,7 +1,6 @@
 #include "lower_operator.h"
 #include "base/arena.h"
 #include "builder.h"
-#include "lower_show.h"
 #include "mir.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
@@ -56,7 +55,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     const Lang lang = f->trait->lang;
-    if (lang != LI_SHOW && (lang < LI_ADD || lang > LI_ORD)) {
+    if (lang < LI_ADD || lang > LI_ORD) {
         return false;
     }
     Bound goal = {.trait = f->trait, .args = f->generics};
@@ -64,9 +63,6 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
     Arena *arena = checked->program->arena;
     if (select_impl(arena, &goal).kind != BUILT_IN) {
         return false;
-    }
-    if (lang == LI_SHOW) {
-        return lower_show(checked, mir, call);
     }
     const Text name = spelling(f->module->syntax, token_of(f->node, R_NAME));
     Builder builder = {.storage = arena, .checked = checked, .mir = mir, .at = call->at};

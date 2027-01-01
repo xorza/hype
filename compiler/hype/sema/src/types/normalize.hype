@@ -9,7 +9,6 @@ use program.member_key.ImplItemKey
 use program.reported.Reported
 use program.trait_ref.TraitRef
 use program.ty.{AssocTy, TyId}
-use program.types.NO_ARGS
 use types.impls.impl_of
 use types.named_values.assoc_with_values
 use types.solve.{has_builtin, solve}
@@ -115,15 +114,6 @@ fn assoc_at_once(
     let goal = trait_of_assoc(program, assoc)
     let self_ty = self_arg(program, goal)
     if program.lang.item_of(goal.def) is Some(item) && has_builtin(program, item, goal) {
-        if item == .Parse {
-            let def = program.lang.get(.ParseError)
-            return Some(
-                program.types.intern(match def {
-                    Some(def) => .Adt(def:, args: NO_ARGS),
-                    None => .Error,
-                })?,
-            )
-        }
         // The one associated type of an operator's trait is what it gives, of the type of
         // its operands.
         return Some(self_ty)
