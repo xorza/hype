@@ -525,6 +525,62 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     server.end();
 }
 
+/// The path of a file that a package embeds leads to it, and is offered and told of as the files are on the disk.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_path_of_what_is_embedded_is_known() {
+    let text = "use core.embed.embed_bytes\nfn icon() -> &[u8] { embed_bytes<\"in/a.png\">() }\n";
+    let files: [(&str, &[u8]); 4] = [
+        ("package.hon", b"Package(name: \"t.app\")\n"),
+        ("src/icon.hype", text.as_bytes()),
+        ("assets/in/a.png", b"\xff"),
+        ("assets/in/b c.png", b"\xff"),
+    ];
+    let root = real(&SCRATCH.folder("lsp/assets", &files));
+    let icon = uri(&root.join("src/icon.hype"));
+    let asset = root.join("assets/in/a.png");
+    let mut server = Server::start();
+    server.send(&opened(&root, "src/icon.hype", text));
+    assert_eq!(server.next(), told(&icon, Some(1), &[]));
+    let result = |result: &str| format!(r#"{{"jsonrpc":"2.0","id":1,"result":{result}}}"#);
+    let start = r#"{"line":0,"character":0}"#;
+    let place = format!(
+        r#"[{{"uri":"{}","range":{{"start":{start},"end":{start}}}}}]"#,
+        uri(&asset)
+    );
+    // At both ends of the path and in it, and not on the quote before it.
+    for (character, expected) in [(34, &*place), (38, &*place), (42, &*place), (33, "[]")] {
+        server.send(&asked("definition", &icon, 1, character));
+        assert_eq!(server.next(), result(expected), "{character}");
+    }
+    server.send(&asked("completion", &icon, 1, 38));
+    let answer = server.next();
+    let labels: Vec<&str> = answer
+        .split("\"label\":\"")
+        .skip(1)
+        .map(|item| item.split_once('"').unwrap().0)
+        .collect();
+    assert_eq!(labels, ["a.png", "b c.png"], "{answer}");
+    let edit = r#""textEdit":{"range":{"start":{"line":1,"character":37},"end":{"line":1,"character":42}},"newText":"b c.png"}"#;
+    assert!(answer.contains(edit), "{answer}");
+
+    let changed = |kind: u8| {
+        format!(
+            r#"{{"method":"workspace/didChangeWatchedFiles","params":{{"changes":[{{"uri":"{}","type":{kind}}}]}}}}"#,
+            uri(&asset)
+        )
+    };
+    fs::remove_file(&asset).unwrap();
+    server.send(&changed(3));
+    let wrong = r#"\"in/a.png\" is no file of the package's `assets/`, where a path starts, with a `/` between names"#;
+    let wrong = [(1, 33, 43, wrong)];
+    assert_eq!(server.next(), told(&icon, Some(1), &wrong));
+    fs::write(&asset, b"\xff").unwrap();
+    server.send(&changed(1));
+    assert_eq!(server.next(), told(&icon, Some(1), &[]));
+    server.end();
+}
+
 /// A cache that is no folder leaves no file of `core` to open, and what is wrong is told all the same.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]

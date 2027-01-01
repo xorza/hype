@@ -1,0 +1,132 @@
+//! The path of a file that a package embeds, where it is written: `icons/logo.png` of `embed_bytes<"icons/logo.png">()`.
+
+use completion.{Completion, Item, ItemKind}
+use core.path.{join, parent}
+use manifest.source_folder.ASSETS
+use names.{def_of, names_of}
+use sema.program.Program
+use sema.program.assets.embeds
+use sema.program.package.PackageId
+use source.source_file.FileId
+use source.span.Span
+use syntax.token.TokenId
+use syntax.tokens.Tokens
+
+/// What may be such a path, by the tokens around it.
+pub struct AssetPath {
+    /// What is between the quotes.
+    pub at: Span,
+    /// The name of the function that it is the argument of.
+    function: TokenId,
+}
+
+impl AssetPath {
+    /// The one that `offset` is in, or at an end of.
+    pub fn at(tokens: &Tokens, offset: usize) -> Option<AssetPath> {
+        let token = tokens.at(offset)
+        let close = match tokens.get(token).kind {
+            .StrText => token.index() + 1,
+            .StrEnd if tokens.get(token).start == offset => token.index(),
+            _ => return None,
+        }
+        let is_empty = tokens.kind_at(close - 1) == .StrStart
+        let open = if is_empty { close - 1 } else { close - 2 }
+        let is_path = open >= 2 &&
+            tokens.kind_at(close) == .StrEnd &&
+            tokens.kind_at(open) == .StrStart &&
+            tokens.kind_at(open - 1) == .Lt &&
+            tokens.kind_at(open - 2) == .Ident
+        return is_path.then(|| {
+            let start = tokens.get(TokenId.new(open)).start + 1
+            AssetPath(
+                at: Span.new(start, tokens.get(TokenId.new(close)).start),
+                function: TokenId.new(open - 2),
+            )
+        })
+    }
+
+    /// The name that `cursor` is in or at an end of, among those with a `/` between them.
+    pub fn name_at(self: &Self, text: &Str, cursor: usize) -> Span {
+        let before = &text[self.at.start()..cursor]
+        let after = &text[cursor..self.at.end()]
+        let start = if before.rfind('/') is Some(slash) { slash + 1 } else { 0 }
+        let len = after.find('/') else after.len()
+        Span.new(self.at.start() + start, cursor + len)
+    }
+
+    /// The package whose file it is, where the function embeds one.
+    fn package(self: &Self, program: &Program, file: FileId) -> Option<PackageId> {
+        let start = program.token_location(file, self.function).span.start()
+        let is_embedding = names_of(program, file)?.iter().any(|name| {
+            name.start == start &&
+                name.meaning is .Declared(node) &&
+                def_of(program, node) is Some(def) &&
+                embeds(program, def)
+        })
+        if !is_embedding {
+            return None
+        }
+        return Some(program.sources.modules[program.sources.module_of(file)?].package)
+    }
+}
+
+/// Where the file lies whose path `offset` is in.
+export fn asset_at(
+    program: &Program,
+    file: FileId,
+    offset: usize,
+) -> Result<Option<String>, OutOfMemory> {
+    let path = AssetPath.at(program.sources.ast(file).tokens(), offset) else { return None }
+    let package = path.package(program, file) else { return None }
+    let text = program.sources.files()[file].text()
+    let inner = &text[path.at.start()..path.at.end()]
+    let package = &program.sources.packages[package]
+    if !package.assets.iter().any(|(value: asset, ..)| asset.path.as_str() == inner) {
+        return None
+    }
+    let manifest = program.sources.files()[package.manifest_file].name()
+    let folder = join(program.heap, parent(manifest) else "", ASSETS)?
+    return Some(join(program.heap, &folder, inner)?)
+}
+
+/// The files and the folders that may stand for the name `word` of `path` in `file`, whose text is `text`. `None` where the
+/// function embeds none.
+pub fn assets_offered(
+    program: &Program,
+    file: FileId,
+    path: &AssetPath,
+    text: &Str,
+    word: Span,
+) -> Result<Option<Completion>, OutOfMemory> {
+    let heap = program.heap
+    let package = path.package(program, file) else { return None }
+    let above = &text[path.at.start()..word.start()]
+    mut names = Vec<(name: &Str, kind: ItemKind)>.new(heap)
+    for (value: asset, ..) in program.sources.packages[package].assets.iter() {
+        let below = asset.path.as_str().strip_prefix(above) else { continue }
+        names.push(match below.split_once('/') {
+            Some((before: folder, ..)) => (name: folder, kind: .Folder),
+            None => (name: below, kind: .File),
+        })?
+    }
+    names.as_mut_slice().sort_by(|a, b| a.name.cmp(b.name))
+    mut items = Vec<Item>.new(heap)
+    for one in &names {
+        if items.last() is Some(last) && last.name.as_str() == one.name {
+            continue
+        }
+        items.push(
+            Item(
+                name: String.from(heap, one.name)?,
+                kind: one.kind,
+                form: .Nothing,
+                rank: .Near,
+                detail: String.new(heap),
+                from: None,
+                docs: String.new(heap),
+                used: None,
+            ),
+        )?
+    }
+    return Some(Completion(at: word, items: items.move(), is_incomplete: false))
+}

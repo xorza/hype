@@ -327,6 +327,16 @@ impl Program {
         self.sources.trees.take(file.move())
     }
 
+    /// The file `file`, which the package with the manifest `manifest` may embed, as the program before this one had it, with
+    /// its hash, where it holds the same. It is given once.
+    export fn known_asset(
+        self: &mut Self,
+        manifest: &Str,
+        file: AssetFile,
+    ) -> Result<AssetFile, OutOfMemory> {
+        return self.sources.trees.take_asset(self.heap, manifest, file.move())?
+    }
+
     /// What the lists of its trees have where a text cannot be read.
     export fn unreadable(self: &Self) -> Unreadable {
         self.sources.trees.unreadable

@@ -2,7 +2,7 @@
 
 @when(test) module
 
-use completion.{AskedText, CURSOR_NAME, Completion, completion}
+use completion.{AskedText, CURSOR_NAME, Completion, ItemKind, completion}
 use core_of_tests.add_core
 use parameters.parameters
 use program_of_tests.{MAIN, TestProgram}
@@ -14,6 +14,7 @@ use sema.program.module.ModuleId
 use sema.program.package.PackagePlace
 use source.source_file.file_of
 use source.span.Span
+use syntax.ast.Ast
 
 comptime SHAPES: &Str = "
     /// A place.
@@ -85,9 +86,19 @@ fn completed(heap: Heap, marked: &Str) -> Result<Option<Completion>, OutOfMemory
 }
 
 fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Result<Option<Completion>, OutOfMemory> {
+    return completed_with(heap, marked, shapes, &[])?
+}
+
+fn completed_with(
+    heap: Heap,
+    marked: &Str,
+    shapes: &Str,
+    assets: &[&Str],
+) -> Result<Option<Completion>, OutOfMemory> {
     let (text:, cursor:) = unmarked(heap, marked)?
-    let asked = AskedText.new(heap, &text, cursor)? else { return None }
-    mut program = TestProgram(main: &asked.text, shapes:).read(heap)?
+    let ast = Ast.parse(heap, &text)?
+    let asked = AskedText.new(heap, &text, ast.tokens(), cursor)? else { return None }
+    mut program = TestProgram(main: &asked.text, shapes:, assets:).read(heap)?
     if marked.contains("lib") {
         add_lib(heap, &mut program)?
     }
@@ -98,6 +109,77 @@ fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Result<Option<Complet
     read_program(&mut program, RUN)?
     check_cursor(&mut program, MAIN, asked.word.start())?
     return completion(&program, MAIN, &asked, &text)?
+}
+
+/// Of a program with files that it may embed.
+comptime ASSETS: &[&Str] = &[
+    "a.txt",
+    "a b.txt",
+    "icons/2x.png",
+    "icons/logo.png",
+    "icons/old/logo.png",
+]
+
+comptime EMBEDS: &Str = "
+    @intrinsic
+    fn embed_text<PATH: &Str>() -> &Str
+    @intrinsic
+    fn embed_bytes<PATH: &Str>() -> &[u8]
+    fn other<PATH: &Str>() -> &Str { PATH }
+"
+
+test "the files that may be embedded are offered" fn(heap: Heap) {
+    let cases = [
+        (marked: "fn f() -> &Str { embed_text<\"|\">() }", items: "a b.txt a.txt icons", word: ""),
+        (
+            marked: "fn f() -> &Str { embed_text<\"a| b.txt\">() }",
+            items: "a b.txt a.txt icons",
+            word: "a b.txt",
+        ),
+        (marked: "comptime A = embed_bytes<\"icons/|\">()", items: "2x.png logo.png old", word: ""),
+        (
+            marked: "fn f() { embed_bytes<\"icons/2x|.png\">().drop() }",
+            items: "2x.png logo.png old",
+            word: "2x.png",
+        ),
+        (
+            marked: "fn f() { embed_bytes<\"ic|ons/old/logo.png\">().drop() }",
+            items: "a b.txt a.txt icons",
+            word: "icons",
+        ),
+        (marked: "fn f() { embed_bytes<\"icons/old/|\">().drop() }", items: "logo.png", word: ""),
+        (marked: "fn f() { embed_bytes<\"no/|\">().drop() }", items: "", word: ""),
+    ]
+    for one in &cases {
+        let marked = String.from(heap, "${one.marked}\n${EMBEDS}")?
+        let (text:, ..) = unmarked(heap, &marked)?
+        let completion = (completed_with(heap, &marked, SHAPES, ASSETS)? else {
+            panic("${one.marked}")
+        })
+        let Completion(at:, ..) = &completion
+        assert(&text.as_str()[at.start()..at.end()] == one.word)
+        assert(listed(heap, &completion)?.as_str() == one.items)
+        for item in &completion.items {
+            let is_folder = item.name.as_str() == "icons" || item.name.as_str() == "old"
+            assert(item.kind == if is_folder { ItemKind.Folder } else { ItemKind.File })
+        }
+    }
+    // Nothing in the text of a string, nor in a comment.
+    for marked in &[
+        "fn f() -> &Str { other<\"|\">() }",
+        "fn f() -> &Str { \"a|\" }",
+        "fn f() -> &Str { \"|\" }",
+        "fn f() { } // f|",
+        "fn f() { } /|",
+        "/// f|\nfn f() { }",
+    ] {
+        let marked = String.from(heap, "${*marked}\n${EMBEDS}")?
+        assert(completed_with(heap, &marked, SHAPES, ASSETS)? is None)
+    }
+    // But in a substitution, which takes what `core` has.
+    let completion = completed(heap, "fn fine() { \"\${fin|}\".drop() } // core")?
+    let completion = completion.move() else { panic("it is code") }
+    assert(listed(heap, &completion)?.as_str().contains("fine"))
 }
 
 /// The items but for the language's: what is written of each, and the module it is brought in from.

@@ -232,10 +232,17 @@ impl Sources {
         self.has_syntax_error
     }
 
-    /// The trees of the modules, for a program that is read in place of this one.
+    /// The trees of the modules and what the packages may embed, for a program that is read in place of this one.
     pub fn into_trees(self: Self, heap: Heap) -> Result<Trees, OutOfMemory> {
-        let Sources(files:, asts:, of_files:, trees:, ..) = self.move()
+        let Sources(files:, asts:, of_files:, trees:, packages:, ..) = self.move()
         mut trees = Trees.new(heap, trees.unreadable)
+        for package in packages.move().into_rows() {
+            let manifest = files[package.manifest_file].name()
+            let Package(assets:, ..) = package.move()
+            for (value: asset, ..) in assets.move() {
+                trees.push_asset(heap, manifest, asset.move())?
+            }
+        }
         mut asts = asts.move().into_values().into_iter()
         mut of_files = of_files.move().into_values().into_iter()
         for file in files.move().into_rows() {

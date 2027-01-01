@@ -100,6 +100,8 @@ pub fn item_kind(kind: ItemKind) -> u8 {
         .Module => 9,
         .Enum => 13,
         .Keyword => 14,
+        .File => 17,
+        .Folder => 19,
         .Variant => 20,
         .Constant => 21,
         .Struct | .TypeName => 22,

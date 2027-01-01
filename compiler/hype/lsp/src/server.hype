@@ -199,7 +199,9 @@ impl Server {
             }
             return None
         }
-        let asked = AskedText.new(heap, document.source.text(), at)?
+        let text = document.source.text()
+        let ast = document.kind.parse(heap, text)?
+        let asked = AskedText.new(heap, text, ast.tokens(), at)?
         return match document.uri(), document.folder(), asked.move() {
             Some(uri), Some(folder), Some(asked) if document.kind == .Module => {
                 mut texts = self.documents.texts()?

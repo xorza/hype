@@ -1,5 +1,6 @@
 //! What the server of an editor asks of the disk. `reader` is the editor's.
 
+use core.iter.IntoIterator
 use core.path.{join, name, parent}
 use host.host
 use ide.file_kind.FileKind
@@ -19,6 +20,7 @@ use packages.reader.Reader
 use sema.program.Program
 use sema.program.trees.KnownFile
 use session.Session
+use source.asset_file.AssetFile
 use source.report.Report
 use source.uri
 use std.fs.Fs
@@ -133,8 +135,8 @@ pub fn program{Loading, Threads}(
     }
 }
 
-/// Takes the file and the tree of each module whose text is the same from the program before `program`. A file that was
-/// hashed there still is.
+/// Takes the file and the tree of each module whose text is the same from the program before `program`, and what its packages may
+/// embed. A file that was hashed there still is.
 fn known_texts(
     heap: Heap,
     texts: PackageTexts,
@@ -146,7 +148,19 @@ fn known_texts(
         let KnownFile(file:, ast:, ..) = program.known(file.move())
         known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))?
     }
-    return PackageTexts(packages: packages.move(), modules: known.move(), assets: assets.move())
+    mut known_assets = Vec<AssetFile>.new(heap)
+    mut assets = assets.move().into_iter()
+    for package in &packages {
+        for _ in 0..package.asset_count {
+            let asset = assets.next() else { panic("each package has its own") }
+            known_assets.push(program.known_asset(package.manifest.name(), asset.move())?)?
+        }
+    }
+    return PackageTexts(
+        packages: packages.move(),
+        modules: known.move(),
+        assets: known_assets.move(),
+    )
 }
 
 fn read_program{Loading, Threads}(

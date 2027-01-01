@@ -16,6 +16,11 @@ impl AssetFile {
         AssetFile(path: path.move(), bytes: bytes.move(), digest: Once.new())
     }
 
+    /// Whether the [hash](Self.digest) is made.
+    export fn is_hashed(self: &Self) -> bool {
+        self.digest.get() is Some(_)
+    }
+
     /// The SHA-256 of its bytes, made once.
     export fn digest(self: &Self) -> &Array<u8, sha256.DIGEST_LEN> {
         self.digest.get_or_make(|| sha256.digest(&self.bytes))

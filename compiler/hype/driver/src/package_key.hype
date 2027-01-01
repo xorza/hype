@@ -145,7 +145,7 @@ impl Hashed {
     fn len(self: Self) -> usize {
         match self {
             .Source(file) => if file.is_hashed() { 0 } else { file.text().len() },
-            .Asset(file) => file.bytes.len(),
+            .Asset(file) => if file.is_hashed() { 0 } else { file.bytes.len() },
         }
     }
 

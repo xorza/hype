@@ -443,7 +443,7 @@ test "a change on the disk is read" fn(heap: Heap) {
         asked
             .as_str()
             .contains(
-                "\"watchers\":[{\"globPattern\":\"**/*.hype\"},{\"globPattern\":\"**/{package,workspace}.hon\"}]",
+                "\"watchers\":[{\"globPattern\":\"**/*.hype\"},{\"globPattern\":\"**/{package,workspace}.hon\"},{\"globPattern\":\"**/assets/**\"}]",
             ),
     )
     let told = talk.errors(&open(heap, "/w/src/a.hype", 1, "fn a() { }")?)?

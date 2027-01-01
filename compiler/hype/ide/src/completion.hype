@@ -1,5 +1,6 @@
 //! What may be written where the cursor is.
 
+use asset_path.{AssetPath, assets_offered}
 use core.cmp.Ordering
 use declared_text.{declaration, docs_of, docs_text}
 use fit.{Fit, fit}
@@ -19,7 +20,8 @@ use sema.value.symbol.Symbol
 use source.source_file.FileId
 use source.span.Span
 use syntax.scan.is_word
-use syntax.token.TokenKind
+use syntax.token.{Token, TokenId, TokenKind}
+use syntax.tokens.Tokens
 use text_edit.TextEdit
 use used_lines.UsedLines
 
@@ -36,15 +38,49 @@ export struct AskedText {
 export comptime CURSOR_NAME: &Str = "name_under_the_cursor"
 
 impl AskedText {
-    /// `None` where a number is written.
-    export fn new(heap: Heap, text: &Str, cursor: usize) -> Result<Option<AskedText>, OutOfMemory> {
-        let word = word_at(text, cursor) else { return None }
+    /// `text` has the tokens `tokens`. `None` where a number is written, or what is no code: a comment, or a text that is not
+    /// the path of [an asset](AssetPath).
+    export fn new(
+        heap: Heap,
+        text: &Str,
+        tokens: &Tokens,
+        cursor: usize,
+    ) -> Result<Option<AskedText>, OutOfMemory> {
+        let word = if AssetPath.at(tokens, cursor) is Some(path) {
+            path.name_at(text, cursor)
+        } else if is_code(text, tokens, cursor) {
+            word_at(text, cursor) else { return None }
+        } else {
+            return None
+        }
         let asked = String.from(
             heap,
             "${&text[..word.start()]}${CURSOR_NAME}${&text[word.end()..]}",
         )?
         return Some(AskedText(text: asked.move(), word:, cursor:))
     }
+}
+
+/// Whether what is written at `cursor` is code, not a comment or the text of a string.
+fn is_code(text: &Str, tokens: &Tokens, cursor: usize) -> bool {
+    let token = tokens.at(cursor)
+    let Token(kind:, start:, ..) = tokens.get(token)
+    match kind {
+        .StrText | .BlockText | .BlockLine | .Char | .Doc | .ModuleDoc if start < cursor =>
+            return false,
+        .StrText | .BlockText | .StrEnd | .BlockEnd => return false,
+        _ => { },
+    }
+    // A comment is no token: it lies between two.
+    let before = if start < cursor || token.index() == 0 {
+        token
+    } else {
+        TokenId.new(token.index() - 1)
+    }
+    let end = tokens.span(text, before).end()
+    let between = if end < cursor { &text[end..cursor] } else { "" }
+    let line = if between.rfind('\n') is Some(at) { &between[at..] } else { between }
+    !line.contains("//")
 }
 
 /// The word that `cursor` is in or at an end of, or the empty one there. `None` where a number is written.
@@ -104,6 +140,8 @@ export enum ItemKind {
     Variant,
     Module,
     Keyword,
+    File,
+    Folder,
 }
 
 /// What is written after the name.
@@ -142,6 +180,10 @@ export fn completion(
     asked: &AskedText,
     text: &Str,
 ) -> Result<Option<Completion>, OutOfMemory> {
+    let tokens = program.sources.ast(file).tokens()
+    if AssetPath.at(tokens, asked.word.start()) is Some(path) {
+        return assets_offered(program, file, &path, text, asked.word)?
+    }
     let slot = ((program.editor.as_ref() else { return None }).cursor.as_ref() else {
         return None
     }).slot.as_ref() else { return None }

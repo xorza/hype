@@ -8,6 +8,7 @@ Answers in places and names of the language. It knows no protocol and does no I/
 - **A hover shows the declaration as it is written**, without its body, and the documentation, as gopls and rust-analyzer do; of a binding its type. A field written short, `Point(x:)`, is shown as both things it is. A value of several lines, or of more than 120 characters, is ` = …`, here and in completion, as a table was sent whole at each letter.
 - **The type of a function is that of its result**, and of a slice, an array or a reference that of what is in it.
 - **Completion puts a name where the cursor is, and checks that body**, as IntelliJ and rust-analyzer do. So `x.` parses, and the type of `x` says what follows.
+- **The path of a file that a package embeds is found by its tokens**, `name<"…">`, and is one where the function is the compiler's. A name of it is offered at a time, a folder's or a file's. In any other text of a string, and in a comment, nothing is offered.
 - **A name of another module is offered once a letter is written**, the 100 best of them, after all others, with the `use` it takes as the formatter writes it. So is a method whose trait is not in scope, unless the module has that name for another thing.
 - **The body of a function that reflects is known once all is checked**, as it is checked for its instances alone. So nothing is offered in one.
 - **The parameters of a call are found by its tokens**, as a call that is being written has no tree yet. A field is the active one by its name.

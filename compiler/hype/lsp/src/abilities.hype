@@ -36,7 +36,7 @@ struct ServerCapabilities {
     /// `true`, or options, which an editor is only told that asks for them.
     rename_provider: Json,
     @JsonOmit code_action_provider: Option<CodeActionOptions>,
-    completion_provider: TriggerOptions = TriggerOptions(trigger_characters: &["."]),
+    completion_provider: TriggerOptions = TriggerOptions(trigger_characters: &[".", "\"", "/"]),
     signature_help_provider: TriggerOptions = TriggerOptions(trigger_characters: &["(", ","]),
 }
 
@@ -92,7 +92,7 @@ pub struct RegistrationParams { registrations: Array<Registration, 1> }
 struct Registration { id: &Str, method: &Str, register_options: WatchOptions }
 
 @derive(Encode)
-struct WatchOptions { watchers: Array<Watcher, 2> }
+struct WatchOptions { watchers: Array<Watcher, 3> }
 
 @derive(Encode)
 @JsonNames(spelling: .Camel)
@@ -108,6 +108,7 @@ pub comptime FILE_WATCH: RegistrationParams = RegistrationParams(
                 watchers: [
                     Watcher(glob_pattern: "**/*.hype"),
                     Watcher(glob_pattern: "**/{package,workspace}.hon"),
+                    Watcher(glob_pattern: "**/assets/**"),
                 ],
             ),
         ),

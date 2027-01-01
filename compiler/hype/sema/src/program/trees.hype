@@ -2,6 +2,7 @@ use core.mem.replace
 use drive.check
 use program.Program
 use program.tests.{empty_program, rendered}
+use source.asset_file.AssetFile
 use source.source_file.{SourceFile, file_of}
 use syntax.ast.{Ast, Unreadable}
 
@@ -9,6 +10,8 @@ use syntax.ast.{Ast, Unreadable}
 /// that a file has are made of the text alone, and to make them all takes longer than the rest of what an editor waits for.
 pub struct Trees {
     files: Map<String, (file: SourceFile, ast: Ast)>,
+    /// What its packages may embed, for the hashes, by the [name](asset_name) of each.
+    assets: Map<String, AssetFile>,
     /// What the lists of a tree have where a text cannot be read.
     pub unreadable: Unreadable,
 }
@@ -18,7 +21,7 @@ export struct KnownFile { export file: SourceFile, export ast: Option<Ast> }
 
 impl Trees {
     pub fn new(heap: Heap, unreadable: Unreadable) -> Trees {
-        Trees(files: Map.new(heap), unreadable:)
+        Trees(files: Map.new(heap), assets: Map.new(heap), unreadable:)
     }
 
     /// Adds the tree of the module `file`.
@@ -41,6 +44,37 @@ impl Trees {
         }
         KnownFile(file: file.move(), ast: None)
     }
+
+    /// Adds a file that the package with the manifest `manifest` may embed.
+    local fn push_asset(
+        self: &mut Self,
+        heap: Heap,
+        manifest: &Str,
+        file: AssetFile,
+    ) -> Result<(), OutOfMemory> {
+        self.assets.insert(asset_name(heap, manifest, &file)?, file.move())?
+    }
+
+    /// The file `file` of the package with the manifest `manifest` as it is here, where it holds the same. It is gone from here
+    /// then.
+    local fn take_asset(
+        self: &mut Self,
+        heap: Heap,
+        manifest: &Str,
+        file: AssetFile,
+    ) -> Result<AssetFile, OutOfMemory> {
+        if self.assets.remove(&asset_name(heap, manifest, &file)?) is Some(known) {
+            if known.bytes == file.bytes {
+                return known.move()
+            }
+        }
+        return file.move()
+    }
+}
+
+/// What tells a file that the package with the manifest `manifest` may embed from all others: no path has a zero byte.
+fn asset_name(heap: Heap, manifest: &Str, file: &AssetFile) -> Result<String, OutOfMemory> {
+    return String.from(heap, "${manifest}\0${file.path}")?
 }
 
 test "a program read again has the errors of the new texts" fn(heap: Heap) {
@@ -74,6 +108,19 @@ test "a program read again has the errors of the new texts" fn(heap: Heap) {
         // It is the one of the program before, with its hash.
         assert(file.is_hashed() == before_is_there)
         file.digest().drop()
+        // So is what it may embed, where the bytes are the same.
+        mut assets = Vec<AssetFile>.new(heap)
+        for (path:, text:) in &[(path: "a.txt", text: "a"), (path: "b.txt", text: one.main)] {
+            let asset = AssetFile.new(
+                String.from(heap, *path)?,
+                Vec.from_slice(heap, text.as_bytes())?,
+            )
+            let asset = program.known_asset("package.hon", asset.move())?
+            assert(asset.is_hashed() == (before_is_there && *path == "a.txt"))
+            asset.digest().drop()
+            assets.push(asset.move())?
+        }
+        program.add_assets(package, assets.move())?
         check(&mut program)?
         assert(rendered(&program)?.as_str() == one.errors)
         before = Some(program.move())

@@ -2,6 +2,12 @@
 
 use program.Program
 use program.comptime_value.{AssetId, GlobalId}
+use program.def.DefId
+
+/// Whether a call of the function `def` embeds the file that its argument is the path of.
+export fn embeds(program: &Program, def: DefId) -> bool {
+    program.intrinsics.get(def) is Some(Ok(.EmbedBytes | .EmbedText))
+}
 
 /// What holds the bytes of `asset`, one of its package, made the first time.
 pub fn asset_data(program: &mut Program, asset: AssetId) -> Result<GlobalId, OutOfMemory> {
