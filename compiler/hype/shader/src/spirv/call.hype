@@ -10,7 +10,7 @@ use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
 use spirv.instruction.Operand
 use spirv.module.Word
-use spirv.number.{array_of, binary, convert, unary}
+use spirv.number.{Kind, array_of, binary, convert, unary}
 use spirv.place.{Place, at_index, bare, is_named, keep, lend, read, refer, variable, write}
 use spirv.types.Storage
 
@@ -156,7 +156,10 @@ fn call_instruction(
         let chain = [base.number, first.number, index.number]
         return Some(body.value(.AccessChain, to, &chain)?)
     }
-    let (op:, operands:) = (Operand.read(body.program.heap, text)? else { fail .Instruction(def) })
+    let kind = Kind.of(body.program, ty)
+    let (op:, operands:) = (Operand.read(body.program.heap, text, kind)? else {
+        fail .Instruction(def)
+    })
     mut given = Vec<u32>.new(body.program.heap)
     for arg in args {
         let word = if body.program.types[hir.tables.tys[*arg]] is .Ref(..) {

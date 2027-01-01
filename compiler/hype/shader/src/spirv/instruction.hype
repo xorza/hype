@@ -1,6 +1,7 @@
 //! What the text of an `@instruction` says: the name of an instruction, and what it takes.
 
 use core.number.Parse
+use spirv.number.Kind
 use spirv.op.Op
 
 /// The functions of `GLSL.std.450` that a text names, by [its numbers](https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html).
@@ -60,25 +61,27 @@ pub enum Operand {
 }
 
 impl Operand {
-    /// The instruction that `text` names and what it takes, or none where it is no such text.
+    /// The instruction that `text` names and what it takes, or none where it is no such text. A `?` in a name stands for the
+    /// letter of `kind`, the numbers that it gives: `?Min` is `FMin`, `SMin` or `UMin`.
     pub fn read(
         heap: Heap,
         text: &Str,
+        kind: Option<Kind>,
     ) -> Result<Option<(op: Op, operands: Vec<Operand>)>, OutOfMemory> {
         mut op: Option<Op> = None
         mut operands = Vec<Operand>.new(heap)
         mut has_argument = false
         for word in text.split(" ") {
             let found = op else {
-                op = Some((Op.from_name(word) else { return None }))
+                op = Some((op_named(heap, word, kind)? else { return None }))
                 if op == Some(.ExtInst) {
                     operands.push(.Functions)?
                 }
                 continue
             }
             if found == .ExtInst && operands.len() == 1 {
-                let function = FUNCTIONS.iter().find(|it| it.name == word) else { return None }
-                operands.push(.Bare(function.number))?
+                let number = function_named(heap, word, kind)? else { return None }
+                operands.push(.Bare(number))?
             } else if word.strip_prefix("{") is Some(rest) {
                 let nth = rest.strip_suffix("}") else { return None }
                 operands.push(.Argument((usize.parse(nth) catch _ { return None })))?
@@ -103,5 +106,35 @@ impl Operand {
             .GroupNonUniformIAdd | .GroupNonUniformFAdd => Some(&[61, 63]),
             _ => None,
         }
+    }
+}
+
+fn op_named(heap: Heap, name: &Str, kind: Option<Kind>) -> Result<Option<Op>, OutOfMemory> {
+    for letter in letters_of(name, kind) {
+        if Op.from_name(&name.replace(heap, "?", *letter)?) is Some(op) {
+            return Some(op)
+        }
+    }
+    return None
+}
+
+fn function_named(heap: Heap, name: &Str, kind: Option<Kind>) -> Result<Option<u32>, OutOfMemory> {
+    for letter in letters_of(name, kind) {
+        let name = name.replace(heap, "?", *letter)?
+        if FUNCTIONS.iter().find(|it| it.name == name.as_str()) is Some(function) {
+            return Some(function.number)
+        }
+    }
+    return None
+}
+
+/// What the `?` of `name` may stand for. A name with none is itself.
+fn letters_of(name: &Str, kind: Option<Kind>) -> &[&Str] {
+    if !name.contains("?") {
+        return &[""]
+    }
+    match kind {
+        Some(kind) => kind.letters(),
+        None => &[],
     }
 }

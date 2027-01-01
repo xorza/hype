@@ -1,0 +1,144 @@
+//! What a GPU computes of numbers, most of it by one instruction.
+
+use core.number.Float
+use core.ops.Neg
+use core.simd.Part
+
+/// The functions of any number. Of a NaN they give anything.
+export trait GpuNumber: Part {
+    /// The lesser of the two.
+    gpu fn min(self: Self, other: Self) -> Self
+
+    /// The greater of the two.
+    gpu fn max(self: Self, other: Self) -> Self
+
+    /// It, or the nearer end where it is not from `low` to `high`. Anything where `low` is above `high`.
+    gpu fn clamp(self: Self, low: Self, high: Self) -> Self
+}
+
+impl<T: Part> GpuNumber for T {
+    @instruction(spirv: "OpExtInst ?Min", metal: "min({0}, {1})")
+    gpu fn min(self: Self, other: Self) -> Self
+
+    @instruction(spirv: "OpExtInst ?Max", metal: "max({0}, {1})")
+    gpu fn max(self: Self, other: Self) -> Self
+
+    @instruction(spirv: "OpExtInst ?Clamp", metal: "clamp({0}, {1}, {2})")
+    gpu fn clamp(self: Self, low: Self, high: Self) -> Self
+}
+
+/// The functions of a number that may be below zero.
+export trait GpuSigned: Part {
+    /// It without its sign. The least of its integers has none such, and stays.
+    gpu fn abs(self: Self) -> Self
+}
+
+impl<T: Part + Neg<Output = T>> GpuSigned for T {
+    @instruction(spirv: "OpExtInst ?Abs", metal: "abs({0})")
+    gpu fn abs(self: Self) -> Self
+}
+
+/// The functions of a float, each [as exact as the GPU has it](https://docs.vulkan.org/spec/latest/appendices/spirvenv.html),
+/// and anything where there is no such number. Those of `core` have one result on every machine.
+export trait GpuFloat: Float {
+    /// An angle is in radians, here and below.
+    gpu fn sin(self: Self) -> Self
+
+    gpu fn cos(self: Self) -> Self
+
+    gpu fn tan(self: Self) -> Self
+
+    /// The angle whose sine it is, from -π/2 to π/2.
+    gpu fn asin(self: Self) -> Self
+
+    /// The angle whose cosine it is, from 0 to π.
+    gpu fn acos(self: Self) -> Self
+
+    /// The angle whose tangent it is, from -π/2 to π/2.
+    gpu fn atan(self: Self) -> Self
+
+    /// The angle of the direction that goes `x` to the right and `self` up, from -π to π.
+    gpu fn atan2(self: Self, x: Self) -> Self
+
+    /// e to the power of it.
+    gpu fn exp(self: Self) -> Self
+
+    /// 2 to the power of it.
+    gpu fn exp2(self: Self) -> Self
+
+    /// The logarithm to base e.
+    gpu fn ln(self: Self) -> Self
+
+    gpu fn log2(self: Self) -> Self
+
+    /// It to the power of `exponent`, for a number above zero.
+    gpu fn pow(self: Self, exponent: Self) -> Self
+
+    /// One over its square root, which costs less than the two.
+    gpu fn inverse_sqrt(self: Self) -> Self
+
+    /// How far it is above the whole number below it.
+    gpu fn fract(self: Self) -> Self
+
+    /// The whole number nearest to it, and either of two as near.
+    gpu fn round(self: Self) -> Self
+
+    /// What is on the way to `to`: about `self` at 0 and `to` at 1.
+    gpu fn lerp(self: Self, to: Self, by: Self) -> Self
+
+    /// 0 up to `from`, 1 from `to` on, and between them a curve that is level at both.
+    gpu fn smoothstep(self: Self, from: Self, to: Self) -> Self
+}
+
+impl<T: Float> GpuFloat for T {
+    @instruction(spirv: "OpExtInst Sin", metal: "sin({0})")
+    gpu fn sin(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Cos", metal: "cos({0})")
+    gpu fn cos(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Tan", metal: "tan({0})")
+    gpu fn tan(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Asin", metal: "asin({0})")
+    gpu fn asin(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Acos", metal: "acos({0})")
+    gpu fn acos(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Atan", metal: "atan({0})")
+    gpu fn atan(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Atan2", metal: "atan2({0}, {1})")
+    gpu fn atan2(self: Self, x: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Exp", metal: "exp({0})")
+    gpu fn exp(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Exp2", metal: "exp2({0})")
+    gpu fn exp2(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Log", metal: "log({0})")
+    gpu fn ln(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Log2", metal: "log2({0})")
+    gpu fn log2(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Pow", metal: "pow({0}, {1})")
+    gpu fn pow(self: Self, exponent: Self) -> Self
+
+    @instruction(spirv: "OpExtInst InverseSqrt", metal: "rsqrt({0})")
+    gpu fn inverse_sqrt(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Fract", metal: "fract({0})")
+    gpu fn fract(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Round", metal: "round({0})")
+    gpu fn round(self: Self) -> Self
+
+    @instruction(spirv: "OpExtInst FMix", metal: "mix({0}, {1}, {2})")
+    gpu fn lerp(self: Self, to: Self, by: Self) -> Self
+
+    @instruction(spirv: "OpExtInst SmoothStep {1} {2} {0}", metal: "smoothstep({1}, {2}, {0})")
+    gpu fn smoothstep(self: Self, from: Self, to: Self) -> Self
+}

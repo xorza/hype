@@ -220,29 +220,19 @@ The inside of batch 1. It leaves with the batch.
 - **The writer is there**, [the package `shader`](../../compiler/hype/shader/AGENTS.md), seen by `check --dump spirv`. Both compilers hold what a dispatch starts to its form.
 - **The ten rows hold**, [each within 1.5% of its GLSL](../research/2027-01-01-gpu-fn-measured.md), on the one GPU that was at hand. So the work goes on. `Fixed` is not measured yet, as the library has none.
 - **The value `blur<33>` is there, and `ComputePipeline<R>` takes one**, with `Address`, `Read`, `Group` and `Thread`. `library/gpu/tests/numbers` runs shaders written in Hype, on the one GPU.
-- **What is left is the rest of the library**: `GpuAtomic`, `Subgroup`, `Fixed`, `@precise`, `f16`, the functions of numbers and of vectors, and the matrices, with the rows as its benches.
+- **What is left is the rest of the library**: `GpuAtomic`, `Subgroup`, `Fixed`, `@precise`, `f16` and the matrices, with the rows as its benches.
 - **Nothing holds the shader's layout of a type to what `GpuData` writes.** The writer goes by the fields, and an `impl GpuData` by hand may say something else, as `Mat3`'s does: 36 bytes, where its columns are 48.
 
 What is left, in this order, each a commit:
 
-1. **The functions of numbers and vectors.**
-2. **One layout**: what the program writes of a type is what the shader reads, by the type's fields alone, and the matrices.
-3. **`GpuAtomic` and `Subgroup`.**
-4. **`f16` as a feature, and `@precise`.**
-5. **`Fixed`**, and how fast it is.
-6. **A `Group` held in the check as a reference is**, so both compilers tell of one that an `if` chooses.
-7. **The rows as benches.**
+1. **One layout**: what the program writes of a type is what the shader reads, by the type's fields alone, and the matrices.
+2. **`GpuAtomic` and `Subgroup`.**
+3. **`f16` as a feature, and `@precise`.**
+4. **`Fixed`**, and how fast it is.
+5. **A `Group` held in the check as a reference is**, so both compilers tell of one that an `if` chooses.
+6. **The rows as benches.**
 
 ```
-/// What a GPU has of a float. Most are one instruction.
-export trait GpuFloat: Float { gpu fn sin(self: Self) -> Self  … fract, exp2, inverse_sqrt, lerp(to, by), smoothstep(from, to) }
-impl<T: Float> GpuFloat for T { … }
-/// `min`, `max` and `clamp` of any number.
-export trait GpuNumber: Number { … }
-
-export trait GpuVector: Copy { type Part  gpu fn dot, min, max, … }         // Vec2, Vec3, Vec4
-export trait GpuDirection: GpuVector { gpu fn length, distance, normalized, lerp, … }   // of floats
-
 /// A number that threads change at once: `u32` or `i32`.
 export struct GpuAtomic<T> { value: T }                                     // no Copy, so reading one is said: `load()`
 impl GpuAtomic<u32> { export gpu fn add(self: &Self, by: u32) -> u32  … }
@@ -258,6 +248,7 @@ impl<R, F: GpuData> ComputeShader<R, F> { export fn fixed(self: Self, values: F)
 
 Decided on the way:
 
+- **The traits of the vectors name their number by an associated type**, `type Number`, as the parameter of a trait is not found from its one `impl`.
 - **A shader named as a value is reached as a function whose address is taken**, so its instances are checked the usual way. The build writes the words of each that a body which runs names, between the check and the backend, and the executable has them once for all equal arguments.
 - **The type of the value is that of its root**, `ComputeShader<BlurRoot>`, whatever is expected of it, so a wrong root is the usual error of two types.
 - **A dispatch starts a function of a module alone**, as the name of a type's function is no value.

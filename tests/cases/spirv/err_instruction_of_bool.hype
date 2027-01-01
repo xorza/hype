@@ -1,0 +1,35 @@
+//- package.hon
+Package(
+    name: "corpus.err_instruction",
+    has_unsafe: true,
+)
+//- src/main.hype
+// The text of an `@instruction` names one of SPIR-V's.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@derive(Copy)
+struct Root { to: Address<f32> }
+// A `bool` is of no kind that a `?` stands for.
+@instruction(spirv: "OpExtInst ?Min", metal: "min")
+gpu fn lesser<T>(a: T, b: T) -> T
+@Compute(group: [1, 1, 1])
+gpu fn least(root: Root) {
+    if lesser(true, false) {
+        root.to[0] = 1.0
+    }
+}
+fn main() { }

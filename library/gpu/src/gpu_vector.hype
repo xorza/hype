@@ -1,0 +1,219 @@
+//! What a GPU computes of the vectors of `hype.linear`, part by part.
+
+use core.number.Float
+use core.simd.Part
+use gpu_number.{GpuFloat, GpuNumber, GpuSigned}
+use linear.vec2.Vec2
+use linear.vec3.Vec3
+use linear.vec4.Vec4
+
+/// The functions of a vector of any number.
+export trait GpuVector: Copy {
+    /// What each part is.
+    type Number: Part
+
+    /// The sum of the products of the parts.
+    gpu fn dot(self: Self, b: Self) -> Self.Number
+
+    /// The lesser of the two at each part.
+    gpu fn min(self: Self, b: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().min(b.field<f.name>()) })
+    }
+
+    /// The greater of the two at each part.
+    gpu fn max(self: Self, b: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().max(b.field<f.name>()) })
+    }
+
+    /// Each part, or the nearer end where it is not from `low` to `high`.
+    gpu fn clamp(self: Self, low: Self.Number, high: Self.Number) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().clamp(low, high) })
+    }
+}
+
+impl<T: Part> GpuVector for Vec2<T> {
+    type Number = T
+
+    gpu fn dot(self: Self, b: Self) -> T {
+        self.x * b.x + self.y * b.y
+    }
+}
+
+impl<T: Part> GpuVector for Vec3<T> {
+    type Number = T
+
+    gpu fn dot(self: Self, b: Self) -> T {
+        self.x * b.x + self.y * b.y + self.z * b.z
+    }
+}
+
+impl<T: Part> GpuVector for Vec4<T> {
+    type Number = T
+
+    gpu fn dot(self: Self, b: Self) -> T {
+        self.x * b.x + self.y * b.y + self.z * b.z + self.w * b.w
+    }
+}
+
+/// The functions of a vector of floats.
+export trait GpuFloatVector: Copy {
+    /// What each part is.
+    type Number: Float
+
+    /// The square of its length, with no square root, so cheaper where two lengths are compared.
+    gpu fn length_squared(self: Self) -> Self.Number
+
+    gpu fn length(self: Self) -> Self.Number {
+        self.length_squared().sqrt()
+    }
+
+    gpu fn distance(self: Self, to: Self) -> Self.Number {
+        Self(comptime for f in Self.fields {
+            f.name: to.field<f.name>() - self.field<f.name>(),
+        }).length()
+    }
+
+    /// It with a length of 1, and anything where it is zero.
+    gpu fn normalized(self: Self) -> Self {
+        let by = self.length_squared().inverse_sqrt()
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>() * by })
+    }
+
+    /// The place on the way to `to`: about `self` at 0 and `to` at 1.
+    gpu fn lerp(self: Self, to: Self, by: Self.Number) -> Self {
+        Self(comptime for f in Self.fields {
+            f.name: self.field<f.name>().lerp(to.field<f.name>(), by),
+        })
+    }
+
+    /// Each part without its sign.
+    gpu fn abs(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().abs() })
+    }
+
+    gpu fn floor(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().floor() })
+    }
+
+    /// Each part to the nearest whole number, and to either of two as near.
+    gpu fn round(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().round() })
+    }
+
+    /// How far each part is above the whole number below it.
+    gpu fn fract(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().fract() })
+    }
+}
+
+impl<T: Float> GpuFloatVector for Vec2<T> {
+    type Number = T
+
+    gpu fn length_squared(self: Self) -> T {
+        self.dot(self)
+    }
+}
+
+impl<T: Float> GpuFloatVector for Vec3<T> {
+    type Number = T
+
+    gpu fn length_squared(self: Self) -> T {
+        self.dot(self)
+    }
+}
+
+impl<T: Float> GpuFloatVector for Vec4<T> {
+    type Number = T
+
+    gpu fn length_squared(self: Self) -> T {
+        self.dot(self)
+    }
+}
+
+/// Two parts turned into other numbers, and into three.
+export trait GpuVec2 {
+    /// What each part is.
+    type Number: Part
+
+    /// Each part as `T.from` gives it.
+    gpu fn from_each<U: Part>(from: Vec2<U>) -> Vec2<Self.Number>
+
+    /// It with a third part.
+    gpu fn with_z(self: Self, z: Self.Number) -> Vec3<Self.Number>
+}
+
+impl<T: Part> GpuVec2 for Vec2<T> {
+    type Number = T
+
+    gpu fn from_each<U: Part>(from: Vec2<U>) -> Vec2<T> {
+        Vec2(x: T.from(from.x), y: T.from(from.y))
+    }
+
+    gpu fn with_z(self: Self, z: T) -> Vec3<T> {
+        Vec3(x: self.x, y: self.y, z:)
+    }
+}
+
+/// Three parts turned into other numbers, into two and into four, and what only three have.
+export trait GpuVec3 {
+    /// What each part is.
+    type Number: Part
+
+    /// Each part as `T.from` gives it.
+    gpu fn from_each<U: Part>(from: Vec3<U>) -> Vec3<Self.Number>
+
+    gpu fn xy(self: Self) -> Vec2<Self.Number>
+
+    /// It with a fourth part.
+    gpu fn with_w(self: Self, w: Self.Number) -> Vec4<Self.Number>
+
+    /// What is at right angles to both, as long as the area between them: `X` by `Y` is `Z`.
+    gpu fn cross(self: Self, b: Self) -> Self
+}
+
+impl<T: Part> GpuVec3 for Vec3<T> {
+    type Number = T
+
+    gpu fn from_each<U: Part>(from: Vec3<U>) -> Vec3<T> {
+        Vec3(x: T.from(from.x), y: T.from(from.y), z: T.from(from.z))
+    }
+
+    gpu fn xy(self: Self) -> Vec2<T> {
+        Vec2(x: self.x, y: self.y)
+    }
+
+    gpu fn with_w(self: Self, w: T) -> Vec4<T> {
+        Vec4(x: self.x, y: self.y, z: self.z, w:)
+    }
+
+    gpu fn cross(self: Self, b: Self) -> Self {
+        Vec3(
+            x: self.y * b.z - self.z * b.y,
+            y: self.z * b.x - self.x * b.z,
+            z: self.x * b.y - self.y * b.x,
+        )
+    }
+}
+
+/// Four parts turned into other numbers, and into three.
+export trait GpuVec4 {
+    /// What each part is.
+    type Number: Part
+
+    /// Each part as `T.from` gives it.
+    gpu fn from_each<U: Part>(from: Vec4<U>) -> Vec4<Self.Number>
+
+    gpu fn xyz(self: Self) -> Vec3<Self.Number>
+}
+
+impl<T: Part> GpuVec4 for Vec4<T> {
+    type Number = T
+
+    gpu fn from_each<U: Part>(from: Vec4<U>) -> Vec4<T> {
+        Vec4(x: T.from(from.x), y: T.from(from.y), z: T.from(from.z), w: T.from(from.w))
+    }
+
+    gpu fn xyz(self: Self) -> Vec3<T> {
+        Vec3(x: self.x, y: self.y, z: self.z)
+    }
+}

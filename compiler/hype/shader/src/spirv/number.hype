@@ -181,11 +181,8 @@ pub fn count(body: &mut Body, op: UnOp, value: Word, bits: u32) -> Result<Word, 
 }
 
 pub fn binary(body: &mut Body, op: BinOp, ty: TyId, a: Word, b: Word) -> Result<Word, ShaderError> {
-    let kind = match body.program.types[ty] {
-        .Bool => Kind.Bool,
-        .Float(_) => .Float,
-        .Int(int) => if int.is_signed() { Kind.Signed } else { Kind.Unsigned },
-        _ => panic("only numbers and a `bool` have an operator of the language's own"),
+    let kind = Kind.of(body.program, ty) else {
+        panic("only numbers and a `bool` have an operator of the language's own")
     }
     let word = if op.is_comparison() {
         body.types.bool_ty(&mut body.module)?
@@ -252,8 +249,30 @@ fn bytes_of(bytes: &[u8], at: usize, size: u64) -> u64 {
     value
 }
 
+/// What the instructions of SPIR-V tell apart: each does one of these.
 @derive(Copy, Eq)
-enum Kind { Bool, Float, Signed, Unsigned }
+pub enum Kind { Bool, Float, Signed, Unsigned }
+
+impl Kind {
+    pub fn of(program: &Program, ty: TyId) -> Option<Kind> {
+        return Some(match program.types[ty] {
+            .Bool => .Bool,
+            .Float(_) => .Float,
+            .Int(int) => if int.is_signed() { Kind.Signed } else { Kind.Unsigned },
+            _ => return None,
+        })
+    }
+
+    /// The letters that the name of an instruction for one starts with.
+    pub fn letters(self: Self) -> &[&Str] {
+        match self {
+            .Bool => &[],
+            .Float => &["F"],
+            .Signed => &["S", "I"],
+            .Unsigned => &["U", "I"],
+        }
+    }
+}
 
 fn op_of(op: BinOp, kind: Kind) -> Op {
     match op {

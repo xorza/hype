@@ -64,4 +64,16 @@ gpu fn floats(root: Root) {
     }
     root.to[0] = u32.from(5.5_f32 * 10.0)
 }
+// A `?` is the letter of the kind of number, and an `I` where one instruction serves both kinds of integer.
+@instruction(spirv: "OpExtInst ?Min", metal: "min")
+gpu fn lesser<T>(a: T, b: T) -> T
+@instruction(spirv: "OpAtomic?Add {0} 1 0 {1}", metal: "atomic")
+gpu fn add_at_once<T>(value: &T, by: T) -> T
+@Compute(group: [1, 1, 1])
+gpu fn kinds(root: Root) {
+    let n = root.count
+    root.to[0] = lesser(n, 5) + u32.wrapping_from(lesser(i32.wrapping_from(n), -5))
+    root.floats[0] = lesser(root.floats[1], 0.5)
+    root.to[1] = add_at_once(&root.to[2], n)
+}
 fn main() { }

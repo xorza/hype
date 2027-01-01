@@ -12,5 +12,5 @@ Decisions of what writes a shader from a [`gpu fn`](../../../docs/DESIGN.md#func
 - **What lies in the GPU's memory is laid out as the processor has it**, each place stated, in a struct apart from the one that values of the type are. A `bool` and an enum have no bytes that both sides know, so they are an error there.
 - **What an address leads to is declared after the type around it**, by a pointer named before, as a type may lead to itself.
 - **What a module declares and what it needs follows from what is written**, so a shader with no `f16` asks no device for one.
-- **Its instructions are named in the text of an `@instruction`, and [a table](src/spirv/op.hype) has those the writer knows.** One that is not in it is an error at the function, and is added there.
+- **Its instructions are named in the text of an `@instruction`, and [a table](src/spirv/op.hype) has those the writer knows.** One that is not in it is an error at the function, and is added there. A `?` in a name is the letter of the kind of number that the function gives, `?Min` for `FMin`, `SMin` and `UMin`, so a trait of `hype.gpu` has one `impl` for every number.
 - **The cases are in `tests/cases/spirv/`**, each instruction a line, held to SPIR-V's validator by `cargo gate-tools`. What a shader computes, only a GPU says.

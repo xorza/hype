@@ -5,6 +5,7 @@ use args.arg.Arg
 use args.args.Args
 use checks.Bench
 use draws
+use functions
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
 use numbers
@@ -48,6 +49,7 @@ fn main{Env, Gpu, Out, Terminal, Threads}(heap: Heap) -> Result<u8, GpuError> {
     }
     numbers.run(&bench)?
     written.run(&bench)?
+    functions.run(&bench)?
     pixels.run(&bench)?
     draws.run(&bench)?
     if !asked.no_rays {
