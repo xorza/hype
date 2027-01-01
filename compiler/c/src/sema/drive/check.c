@@ -278,6 +278,7 @@ static void check_program(Checked *checked) {
     Checker state = {.checked = checked, .arena = checked->program->arena};
     Checker *c = &state;
     check_associated_regions(checked);
+    check_lone_functions(checked);
     check_bodies(checked, checked->functions);
     tell_gpu_recursion(checked);
     validate_markers(c);

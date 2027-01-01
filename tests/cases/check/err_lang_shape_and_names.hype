@@ -35,4 +35,9 @@ impl Gives for Plain { type Out = Slot<&i64> }
 @lang(next_case)
 fn next_case(cases: &u8) -> bool { false }
 fn body() -> bool { 1 }
+// With the bodies goes what a function may be, also one in a block of a trait that is not declared.
+impl Nowhere for Plain {
+    unsafe fn refused(self: &Self) { }
+    fn empty(self: &Self)
+}
 fn main() { }

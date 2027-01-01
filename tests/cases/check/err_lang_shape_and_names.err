@@ -49,3 +49,6 @@ impl Shows for Plain { unsafe fn show(self: &Self) { } }
 src/main.hype:33:4: error: `@lang(next_case)` marks an item of another shape: `next_case` is the function `fn next_case(cases: &mut Cases) -> bool`
 fn next_case(cases: &u8) -> bool { false }
    ^^^^^^^^^
+src/main.hype:36:6: error: `Nowhere` is not declared
+impl Nowhere for Plain {
+     ^^^^^^^

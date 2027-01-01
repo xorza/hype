@@ -257,6 +257,23 @@ static bool is_intrinsic(const Syntax *s, const Node *f) {
     }
     return false;
 }
+// A function of a block whose type or trait is wrong, which no other check reads.
+typedef struct LoneFunction LoneFunction;
+struct LoneFunction {
+    Module *module;
+    const Node *node;
+    LoneFunction *next;
+};
+void check_lone_functions(Checked *checked) {
+    for (const LoneFunction *f = checked->lone_functions; f; f = f->next) {
+        if (tag_of(f->node, R_SAFETY) == V_UNSAFE || tag_of(f->node, R_STAGE) == V_GPU) {
+            check_unsafe(f->module, token_of(f->node, R_NAME)->span);
+        }
+        if (!child(f->node, R_BODY) && !is_intrinsic(f->module->syntax, f->node)) {
+            missing_body(f->module->syntax, f->node);
+        }
+    }
+}
 static void impl_items(Checker *c, const Node *block) {
     const bool of_trait = child(block, R_IMPLEMENTED) != NULL;
     const ImplMark mark = impl_mark(c->syntax, block, &(const Node *){NULL});
@@ -287,12 +304,10 @@ static void impl_items(Checker *c, const Node *block) {
                 read_bounds(c, args, c->generics.count);
                 Function f = {.node = item, .module = c->module};
                 read_effects(c, &f);
-                if (tag_of(item, R_SAFETY) == V_UNSAFE || tag_of(item, R_STAGE) == V_GPU) {
-                    check_unsafe(c->module, token_of(item, R_NAME)->span);
-                }
-                if (!child(item, R_BODY) && !is_intrinsic(c->syntax, item)) {
-                    missing_body(c->syntax, item);
-                }
+                LoneFunction *lone = NEW(c->arena, LoneFunction, 1);
+                *lone = (LoneFunction){
+                    .module = c->module, .node = item, .next = c->checked->lone_functions};
+                c->checked->lone_functions = lone;
             }
         } else if (of_trait && item->kind != N_ASSOC_TYPE) {
             check_error(

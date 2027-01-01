@@ -402,6 +402,8 @@ struct Checked {
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail, *reached;
+    // The functions of the blocks of which nothing else is known.
+    struct LoneFunction *lone_functions;
     size_t built, declared_records, constant_depth, constant_levels, effect_count, effect_queries;
     NamedValues named;
     Proofs proofs;
