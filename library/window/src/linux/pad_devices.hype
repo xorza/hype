@@ -2,7 +2,9 @@
 
 @when(target.os == .Linux) module
 
+use core.alloc.Alloc
 use core.number.Parse
+use core.ops.Destroy
 use core.target
 use event_queue.EventQueue
 use linux.pad_layout.{AXIS_COUNT, Abilities, KEYS_LEN, PadLayout, Raw}
@@ -12,6 +14,7 @@ use pads.Pads
 use platform.linux.{evdev, system}
 use platform.linux.evdev.{inotify_event, input_absinfo, input_event, input_id}
 use platform.linux.system.{pollfd, text}
+use std.usage.Usage
 
 /// How many events are read of a gamepad in one turn of the loop, which none makes in one.
 comptime EVENTS_MAX = 64_usize
@@ -100,12 +103,12 @@ impl PadDevices {
         events: &mut EventQueue,
     ) -> Result<(), OutOfMemory> {
         unsafe {
-            let folder = evdev.opendir(FOLDER.as_bytes().as_ptr()) else { return }
-            while evdev.readdir(folder) is Some(entry) {
+            let listed = evdev.opendir(FOLDER.as_bytes().as_ptr()) else { return }
+            let folder = Folder(listed:)
+            while evdev.readdir(folder.listed) is Some(entry) {
                 let name: *u8 = (&(*entry).d_name).as_slice().as_ptr()
                 self.find(text(name), pads, events)?
             }
-            evdev.closedir(folder).drop()
         }
     }
 
@@ -129,6 +132,15 @@ impl PadDevices {
 }
 
 comptime FOLDER = "/dev/input\0"
+
+/// A folder whose names are read, by what `opendir` gave.
+struct Folder { listed: *mut u8 }
+
+impl Destroy for Folder {
+    fn destroy(self: &mut Self) {
+        unsafe { evdev.closedir(self.listed) }.drop()
+    }
+}
 
 fn watched() -> Option<File> {
     unsafe {
@@ -263,4 +275,38 @@ unsafe fn name_of(heap: Heap, file: i32) -> Result<String, OutOfMemory> {
         evdev.ioctl(file, evdev.EVIOCGNAME(NAME_LEN - 1), name.as_mut_slice().as_mut_ptr()).drop()
         String.from(heap, text(name.as_slice().as_ptr()))?
     }
+}
+
+test "a search for gamepads that finds no memory leaves no folder open" fn{Usage}(heap: Heap) {
+    mut pads = Pads.new(heap)
+    mut events = EventQueue.new(heap)
+    mut devices = PadDevices(heap:, folder: File(number: -1), open: Vec.new(heap))
+    let before = next_file()
+    Usage.limit_heap(1)
+    // All that the heap still gives of what the path of a device takes.
+    mut taken: Option<*mut Option<*mut u8>> = None
+    while heap.alloc(32, 8) is Ok(block) {
+        let block: *mut Option<*mut u8> = block.cast()
+        unsafe { block.write(taken.map(|it| it.cast())) }
+        taken = Some(block)
+    }
+    // A machine with no devices of input has nothing to look for, and then it finds the memory.
+    devices.find_all(&mut pads, &mut events).drop()
+    while taken is Some(block) {
+        unsafe {
+            taken = block.read().map(|it| it.cast())
+            heap.free(block.cast(), 32, 8)
+        }
+    }
+    Usage.limit_heap(!0_u64)
+    assert(next_file() == before)
+}
+
+/// The number that the next file gets, which is the lowest that is free.
+@when(test)
+fn next_file() -> i32 {
+    let file = File(number: unsafe {
+        evdev.open("/dev/null\0".as_bytes().as_ptr(), evdev.O_RDONLY)
+    })
+    file.number
 }
