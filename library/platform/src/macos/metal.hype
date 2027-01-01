@@ -345,7 +345,6 @@ export struct DescriptorMethods {
     export setMaxInstanceCount_: Method<extern fn(Id, Selector, usize)>,
     export setInstanceCountBuffer_: Method<extern fn(Id, Selector, Id)>,
     export setInstanceCountBufferOffset_: Method<extern fn(Id, Selector, usize)>,
-    export setMathMode_: Method<extern fn(Id, Selector, isize)>,
 }
 
 impl MethodTable for DescriptorMethods { }
@@ -477,4 +476,3 @@ export comptime MTLIndirectCommandTypeDrawIndexed = 2_usize
 /// Which keeps to the rules for numbers that are not finite, and does each step as it is written.
 export comptime MTLDataTypeUInt = 33_usize
 export comptime MTLLanguageVersion3_2 = 0x3_0002_usize
-export comptime MTLMathModeSafe = 0_isize

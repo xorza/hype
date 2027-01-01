@@ -57,12 +57,13 @@ export trait GpuValue {
 }
 
 /// A struct that a shader reads as the program does, which `@derive(GpuData)` gives it. Each field stands at the next multiple of its
-/// largest number's size, as GLSL's `scalar` layout and C have it, wherever Hype keeps it.
+/// largest number's size, as C has it, wherever Hype keeps it, and the size is a multiple of that
+/// number's too.
 ///
 /// A struct with a parameter for a field has it by `impl<T: GpuValue> GpuData for Pair<T> { }`, as a derive would ask for a `GpuData`
 /// there, which no number is.
 export trait GpuData {
-    /// Writes each field where a shader has it, and 0 between two, so equal values are equal bytes.
+    /// Writes each field where a shader has it, and 0 between two and after the last, so equal values are equal bytes.
     fn write_fields(self: &Self, to: &mut [u8]) {
         mut at = 0_usize
         comptime for f in Self.fields {
@@ -73,6 +74,9 @@ export trait GpuData {
             }
             at = start + field.size
             self.field<f.name>().write(&mut to[start..at])
+        }
+        for gap in &mut to[at..] {
+            *gap = 0
         }
     }
 
@@ -125,11 +129,7 @@ fn layout_of_fields<T>() -> Layout {
         size = next_multiple(size, field.align) + field.size
         align = max(align, field.align)
     }
-    // With bytes at its end that belong to no field, GLSL and C put what follows in different places.
-    if size % align != 0 {
-        panic("a `GpuData` ends with bytes of no field: a field is to be there")
-    }
-    Layout(size:, align:)
+    Layout(size: next_multiple(size, align), align:)
 }
 
 /// Where in the memory of the GPU values of `T` are, one after another, as a shader names them by a pointer to its own struct.
@@ -299,6 +299,35 @@ test "a struct has its fields where C has them" fn() {
 @when(test)
 fn inner_of(a: u8) -> Inner {
     Inner(a:, b: 0, c: 0)
+}
+
+@when(test)
+@derive(Copy, Eq, GpuData)
+struct Ended { address: u64, last: u8 }
+
+@when(test)
+@derive(Copy, Eq, GpuData)
+struct Around { ended: Ended, next: u8 }
+
+test "a struct ends at a multiple of its largest number, with 0 in the bytes of no field" fn() {
+    assert(Ended.layout().size == 16)
+    // ended 0 to 16, next 16, and 7 more.
+    assert(Around.layout().size == 24)
+    assert(Around.layout().align == 8)
+    let pair = [
+        Around(ended: Ended(address: 0x0807_0605_0403_0201, last: 9), next: 10),
+        Around(ended: Ended(address: 11, last: 12), next: 13),
+    ]
+    mut bytes = Array<u8, 48>.filled(0xff)
+    Around.write_all(&pair, &mut bytes)
+    let expected: Array<u8, 48> = [
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0,
+        0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 13, 0, 0, 0, 0, 0, 0, 0,
+    ]
+    assert(bytes == expected)
+    mut back = [pair[1], pair[1]]
+    Around.read_all(&bytes, &mut back)
+    assert(back == pair)
 }
 
 test "a struct is written as its fields are and 0 between them" fn() {

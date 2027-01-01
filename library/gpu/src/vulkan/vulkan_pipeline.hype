@@ -229,7 +229,7 @@ fn fixed_entries() -> Array<VkSpecializationMapEntry, FIXED_LEN> {
 }
 
 fn code_of(device: &VulkanDriver, shader: &Shader) -> Code {
-    let words = shader.spirv()
+    let words = shader.forms.spirv
     if missing(words, |feature| device.has(feature)) is Some(feature) {
         panic("the shader takes ${feature}, and the device has none")
     }

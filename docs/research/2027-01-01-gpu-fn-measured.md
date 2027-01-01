@@ -63,3 +63,14 @@ Taken later on the same day on another integrated GPU, with AMD's own driver, by
 ## An address as its number
 
 An address was a pointer in each type that holds one, and is its number since, as that driver [takes no array of such pointers](../../compiler/hype/shader/AGENTS.md). The benches of `hype.gpu` before and after, twice in turn, on both GPUs above and on a Mac: no row moved by more than one does between two runs of the same.
+
+## In a build
+
+What `--metrics` tells of a build of `library/gpu/tests/numbers` after an edit of its `main.hype`, on a laptop: the median of 9. It has 57 shaders and little else, and its packages lie in the cache.
+
+| Stage | For Vulkan | For a Mac |
+|---|---|---|
+| `load` and `declare` | 76 ms | 78 ms |
+| `check` | 162 ms | 160 ms |
+| `shade`, all shaders, by one thread | 15 ms | 16 ms |
+| `optimize`, `encode`, `link` and `write` | 140 ms | 131 ms |

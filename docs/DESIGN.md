@@ -1811,6 +1811,28 @@ gpu fn paint(root: SceneRoot, seen: Seen, pixel: Pixel) -> Option<Vec4> {
 - **What goes from the corners to a pixel is blended with the right perspective.** A field marked `@NoPerspective` is blended as it lies on the screen, and a `@Flat` one is that of one corner, as each integer has to be. They may hold `f32`, `u32` and `i32`, in vectors, arrays and structs, 16 such parts at most, which is what each GPU hands on.
 - **A shader of corners changes no memory and no texture**, which not each GPU lets it, as [WebGPU](https://www.w3.org/TR/webgpu/#bind-group-layout-creation) has it too. One of pixels may, and a dispatch.
 - **What one gives for a pixel is its color**, a struct of four equal numbers, or a struct of one for each picture that is drawn to, or nothing. An `Option` of it says that the pixel may be left, by `None`. So the signature tells of what costs a GPU its [early test of depth](https://developer.nvidia.com/blog/advanced-api-performance-shaders/).
+- **A mesh takes the place of the corners**: a `@MeshStage(group: [32, 1, 1], corners: 64, triangles: 126)`, whose groups each give up to that many corners and triangles of them. After the root stands what a task gives it, or `()`, and then its `Mesh<Seen>`.
+
+```
+@MeshStage(group: [32, 1, 1], corners: 64, triangles: 126)
+gpu fn show(root: SceneRoot, chosen: Chosen, mesh: Mesh<Seen>, thread: Thread) {
+    let part = root.parts[chosen.parts[thread.group[0]]]
+    let mesh = mesh.move().sized(part.corner_count, part.triangle_count)
+    mut at = thread.nth_in_group
+    while at < part.triangle_count {
+        if at < part.corner_count {
+            mesh.set_corner(at, placed(root, part.corners[at]))
+        }
+        mesh.set_triangle(at, part.triangles[at])
+        at += 32
+    }
+}
+```
+
+- **A mesh is sized once, in one place that each way through its shader leads to**, and by numbers that are the same for its group. An empty one says 0 and 0, and a `return` before that is an error. `sized` takes the `Mesh` and gives what has corners and triangles, so none is set before.
+  - Refused: as Vulkan has it, two places on two ways, or none for a mesh that is not seen. One driver shows nothing by the first, and its GPU hangs at the second. [Direct3D](https://microsoft.github.io/DirectX-Specs/d3d/MeshShader.html#setmeshoutputcounts) has one place too.
+- **A `@TaskStage(group: [32, 1, 1])` says how many groups of meshes there are**, by the `Array<u32, 3>` that it returns, the same for all its threads, and writes what they get to its second parameter, a `&mut Chosen` of up to 16 KiB. A mesh that takes something goes into a pipeline with a task that gives it alone.
+- **What a shader has of a GPU is held to what each one promises**, as the program is compiled: 256 threads in a group of a dispatch and 128 in one of a mesh or a task, 256 corners and triangles, and the bytes of its `Group`s, of what a task gives and of a mesh's corners.
 - **A shader has a texture as a number whose type says what it is of**, which a struct may hold: `texture.as_2d()` gives a `Texture2d` of 4 bytes, and panics where the texture is a cube. Textures and samplers are in tables that the library fills, and the compiler marks each place that reads at a number which threads may not have alike, so no program says it.
 - **Of two methods of one name, the one that runs where the call stands is meant.** So a library's trait with `gpu fn sin` gives a number the instruction of the GPU, beside the `sin` of `core`, whose results are exact and slower. Where both run there, the type's own goes first or the call is an error, as anywhere.
   - Refused: functions of their own for built-in types in other packages than `core`, which would need a rule for two packages that have the same one. A trait has it.

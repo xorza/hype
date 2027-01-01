@@ -213,7 +213,7 @@ fn made(
     forms: &ShaderForms,
     fixed: Array<u32, FIXED_MAX>,
 ) -> Result<Shader, GpuError> from forms {
-    return Shader.compiled(forms, fixed, device.fixed_of_checks(forms)?)
+    return Shader.new(forms, fixed, device.fixed_of_checks(forms)?)
 }
 
 /// Panics where the shader of the pipeline `label` gives not one color for each picture in `formats`, of the numbers that it holds.

@@ -95,6 +95,17 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **A lock taken inside itself is reported where it is**, though it breaks no rule of `unsafe` code: the run would never end.
 - **How deep a comptime value may call is a number of calls and of bytes, stated by the compiler**, so a program that compiles does so on every machine.
 
+## Functions for the GPU
+
+- **The body of a generic `gpu fn` is checked once for what is wrong with it, and again for each instance that a shader names**, as a function that reflects is, so the writer meets no parameter, no trait and no associated type.
+  - Refused: types put in as the writer reads. It would have to pick the impl of each call, which only the check does.
+- **A shader that is named is reached as a function whose address is taken**, and its value is that of its root and of what is to be set, whatever is expected of it. The build writes its words between the check and the backend, so a `comptime` value that comes to one is an error: zeros in their place would be a quiet wrong answer.
+- **What is the same for all threads is found from a summary of each function**, read once, and for a name from all that it is given.
+  - Refused: what a name holds from each assignment on, as WGSL has it, and to read it from an instruction's text, which the compiler in C does not know.
+- **A stage is a marker of the library**, a struct that is a `@lang` item, so its numbers are computed and told of as those of any other.
+  - Refused: markers of the language's own, in lower case, as [WGSL](https://www.w3.org/TR/WGSL/#entry-points) has them, each with a reading and errors of its own in both compilers.
+- **A corner's place is any struct `Vec4` of four `f32`**, found by its fields, as no type of `hype.linear` is known here.
+
 ## The bodies of a dependency that is right
 
 - **They are taken from the program that found them right, as its `Mir`, where the program reaches them**, and never by an editor's, which asks what each expression is. What a build saves by it is in [the research](../../../docs/research/2026-12-26-compiler-cache.md#with-the-bodies-of-dependencies).

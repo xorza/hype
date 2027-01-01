@@ -5,32 +5,30 @@ use fixed.FIXED_MAX
 
 pub comptime FIXED_LEN = FIXED_MAX + OWN_FIXED
 
-comptime SPIRV_MAGIC = 0x0723_0203_u32
 /// The words before the first instruction.
 pub comptime HEADER_LEN = 5_usize
 
-/// One program in the form that each driver takes, as the compiler writes them of a `gpu fn`, and
-/// `library/gpu/scripts/compile_shaders.py` of what is written by hand.
+/// One program in the form that each driver takes, as the compiler writes them of a `gpu fn`.
 @lang(gpu_shader_forms)
 @derive(Copy)
-export struct ShaderForms {
+pub struct ShaderForms {
     /// For Vulkan, whose function `main` starts it.
-    export spirv: &[u32],
-    /// The text for Metal, in version 3.2 of its language, whose function `main0` starts it, as Metal has none called `main`. It is given the root at buffer 0, the
-    /// textures at 1, the samplers at 2, and at 3 the number that is `gl_DrawID` in GLSL. A program that has none runs on no Mac.
-    export metal: &Str = "",
+    pub spirv: &[u32],
+    /// The text for Metal, in version 3.2 of its language, whose function `main0` starts it, as Metal has none called `main`. It is given
+    /// the root at buffer 0, the textures at 1, the samplers at 2, and at 3 which draw of its list it is for.
+    pub metal: &Str,
     /// How many threads a group of a compute, a mesh or a task shader has along x, y and z, which Metal's compiler does not tell.
-    export group: Array<u32, 3> = [1, 1, 1],
+    pub group: Array<u32, 3>,
     /// What each check says that fails as the tests run, by its number, with its place, and `{0}` and `{1}` for two numbers that
     /// the shader gives. One that is built for another program has none.
-    export checks: &[&Str] = &[],
+    pub checks: &[&Str],
     /// How many bytes the largest item has that such a shader looks for behind an address.
-    export item_size_max: u32 = 0,
+    pub item_size_max: u32,
 }
 
-/// A program of the GPU.
+/// A program of the GPU, as a driver is given it.
 @derive(Copy)
-export struct Shader {
+pub struct Shader {
     pub forms: &ShaderForms,
     /// What the driver puts in for the constants that it is compiled with, by their numbers: those of a `Fixed`, and then those of
     /// its checks.
@@ -38,14 +36,8 @@ export struct Shader {
 }
 
 impl Shader {
-    /// The driver checks none of it: the caller answers for that each form is valid, that they do the same, that it is of the
-    /// stage it is used for, and that it takes no more than its draw or dispatch gives it.
-    export unsafe fn new(forms: &ShaderForms) -> Shader {
-        Shader(forms:, fixed: Array.filled(0))
-    }
-
-    /// One that the compiler wrote, with `fixed` for its `Fixed` and `own` for its checks.
-    pub fn compiled(
+    /// With `fixed` for its `Fixed` and `own` for its checks.
+    pub fn new(
         forms: &ShaderForms,
         fixed: Array<u32, FIXED_MAX>,
         own: Array<u32, OWN_FIXED>,
@@ -54,27 +46,5 @@ impl Shader {
         all[..FIXED_MAX].copy_from(&fixed)
         all[FIXED_MAX..].copy_from(&own)
         Shader(forms:, fixed: all)
-    }
-
-    pub fn spirv(self: Self) -> &[u32] {
-        let words = self.forms.spirv
-        if words.len() <= HEADER_LEN {
-            panic("the shader is no SPIR-V")
-        }
-        if words[0] != SPIRV_MAGIC {
-            panic("the shader is no SPIR-V")
-        }
-        words
-    }
-
-    pub fn metal(self: Self) -> &Str {
-        if self.forms.metal.is_empty() {
-            panic("the shader has no form for Metal")
-        }
-        self.forms.metal
-    }
-
-    pub fn group(self: Self) -> Array<u32, 3> {
-        self.forms.group
     }
 }

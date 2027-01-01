@@ -15,7 +15,6 @@ use std.out.Out
 @derive(Copy, GpuData)
 struct RowRoot { from: Read<u32>, to: Address<u32>, count: u32, factor: u32 }
 
-/// Each number times the factor, and its place added.
 /// Two patches from the table to memory, the first color of each anew, and then a number of each color and count.
 @Compute(group: [1, 1, 1])
 gpu fn patch(root: PatchRoot) {
@@ -34,6 +33,7 @@ gpu fn patch(root: PatchRoot) {
     }
 }
 
+/// Each number times the factor, and its place added.
 @Compute(group: [64, 1, 1])
 gpu fn scale(root: RowRoot, thread: Thread) {
     let at = thread.at[0]
@@ -81,6 +81,31 @@ comptime PATCHES: Array<Patch, 2> = [
     Patch(colors: [Rgb(r: 1, g: 2, b: 3), Rgb(r: 4, g: 5, b: 6)], count: 7),
     Patch(colors: [Rgb(r: 8, g: 9, b: 10), Rgb(r: 11, g: 12, b: 13)], count: 14),
 ]
+
+/// 16 bytes, of which 7 are of no field.
+@derive(Copy, GpuData)
+struct Ended { to: Address<u32>, last: u8 }
+
+@derive(Copy, GpuData)
+struct Around { ended: Ended, next: u8 }
+
+@derive(Copy, GpuData)
+struct EndRoot { all: Address<Around>, count: u32 }
+
+/// Each but the last is written over the next with its numbers 1 more, and then tells its own.
+@Compute(group: [1, 1, 1])
+gpu fn hand_on(root: EndRoot) {
+    for nth in 1..root.count {
+        mut one = root.all[nth - 1]
+        one.ended.last += 1
+        one.next += 1
+        root.all[nth] = one
+    }
+    for nth in 0..root.count {
+        let Around(ended:, next:) = root.all[nth]
+        ended.to[nth] = u32.from(ended.last) * 1000 + u32.from(next)
+    }
+}
 
 @derive(Copy, GpuData)
 struct Inner { a: u8, b: u16, c: u32, d: u16, e: u16 }
@@ -253,6 +278,7 @@ gpu fn wide(root: WideRoot, thread: Thread, held: Group<u32, 64>) {
 pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     scales(bench)?
     patches(bench)?
+    ends(bench)?
     sums(bench)?
     gives_each_form(bench)?
     Out.print("shaders in Hype: ok")
@@ -268,6 +294,18 @@ fn patches{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     })?
     // The first takes color 0 of the second, and the second color 1 of the first.
     same("patches", &bench.values(&to, 6, 0)?, &[85910, 40506, 7, 40506, 116213, 14])
+}
+
+fn ends{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(bench.device, hand_on)?
+    let to: Buffer<u32> = bench.buffer(3, .Gpu)?
+    let all: Buffer<Around> = bench.buffer(3, .Gpu)?
+    bench.run(|commands| {
+        let first = Around(ended: Ended(to: to.address(), last: 5), next: 70)
+        commands.write_buffer(&all, 0, &[first, first, first])
+        commands.dispatch(&pipeline, &EndRoot(all: all.address(), count: 3), [1, 1, 1])
+    })?
+    same("structs that end in bytes of no field", &bench.values(&to, 3, 0)?, &[5070, 6071, 7072])
 }
 
 fn scales{Gpu}(bench: &Bench) -> Result<(), GpuError> {

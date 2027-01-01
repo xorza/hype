@@ -17,6 +17,7 @@
 - **Declarations are read with the names of values in place of these, and each value is computed where a type first needs it**, as in Hype, whose [`settle.hype`](../hype/sema/src/drive/settle.hype) is the same step. A field, a name for a type and the default of a parameter are all read so, by `declared_as`. One read otherwise is computed too early, by which a wrong program was accepted.
 - **Only the host C library and system APIs.** Keep the compiler buildable directly from the checked-in C sources. Fetch nothing, and generate no required source at configure time.
 - **A manifest with `Git(…)` or `pins` is refused, on purpose**, as this compiler is there to build `hype`, whose packages all lie in folders, and to fetch one takes TLS, HTTP and the format of `git`.
+- **A `gpu fn` is checked, and no shader is written**: a build that comes to one says so. What this compiler is there to build is `hype`, which has none.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates on data in memory.
 - **What a file uses it includes itself, and a header declares what the file of its name defines**, so the includes of a file say what it needs. clang-tidy holds the one and the harness the other.
   - A header names each by its path from `src`, and a source one of its own folder by its file alone. A name alone in a header is [looked for on Windows](https://learn.microsoft.com/en-us/cpp/preprocessor/hash-include-directive-c-cpp) beside each file that led to the header too, and two folders may have a file of one name.

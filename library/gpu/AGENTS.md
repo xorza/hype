@@ -48,13 +48,21 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **An `Image2d` is written to and never read.** No shader states its format, for which the device has to have `shaderStorageImageWriteWithoutFormat`. To be read it is a `Texture2d`.
   - Refused: the format as a type argument, as a shader would be made for each.
 - **A sampler reads floats alone**: whole numbers are not blended, and are there by `load`.
-- **A `Shader` is one program in the form of each driver**, `ShaderForms`: SPIR-V, and text in Metal's language. A program names it once and never asks which system it is on, as with [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.ShaderModuleDescriptorPassthrough.html). `hype` writes both for a `gpu fn`, and `scripts/compile_shaders.py` for the rest, from the GLSL and the Metal file beside it.
+- **The compiler writes each shader in the form that a driver takes**, `ShaderForms`: SPIR-V, or text in Metal's language, with how many threads a group has, which Metal's compiler does not say. No program makes one, as a driver takes it on trust: one that is not valid may do anything to the process.
   - Cost: a Mac compiles the text as the pipeline is made.
-- **Its groups are stated beside Metal's text**, as Metal's compiler says no more than how many threads a group has. The script takes them from the SPIR-V.
-- **`Shader.new` is `unsafe`**, as a driver takes SPIR-V on trust: one that is not valid may do anything to the process.
+- **A mesh is sized by giving it away**: `Mesh` is no `Copy`, and `sized` gives the `SizedMesh` that has corners and triangles.
+  - Refused: `set_counts` beside the others, by which a second call, or a corner before it, is undefined.
+- **Neither a mesh nor a task takes a `Subgroup`**, which Vulkan promises to a dispatch alone.
+- **How many groups there are and where a thread stands are arrays**, `Array<u32, 3>`, and no `Vec3<u32>`, as the compiler fills and reads them and knows no type of `hype.linear`.
+- **`Read<T>` is an address that nothing writes to while the shader runs**, by the program's word, `address.read_only()`. A driver may then keep what it read: a loop took 1.4 ms in place of 3.5 [on one GPU](../../docs/research/2026-12-26-gpu-rules-measured.md).
+- **`wait` is for a `Group` and `wait_for_memory` for all else too**: two functions, as SPIR-V wants the choice as a constant, which the value of a parameter is not.
+- **`wait_to_read` takes a `Group` and an index that has to be the same for its threads**, and no `&`: one to a thread's own variable would be called the same and not be it.
+- **What a player sets is a `Fixed<C>`**, given as the pipeline is made, so the driver compiles with it. What decides the shape of the code is a value parameter.
+- **`f16` is a `GpuFeature` to ask for**: Vulkan 1.4 leaves it open, and the [milestone of 2024](https://github.com/KhronosGroup/Vulkan-Docs/blob/main/appendices/roadmap/Roadmap-2024.adoc) has it.
+- **What only a GPU computes of a number or a vector is a function of a trait here**, as `GpuFloat` and `GpuVector`. A vector's number is an associated type of it, as a parameter of the trait would not be found from its one `impl`.
 - **Where a byte lies there is for the type alone to say**: `GpuValue` is `@sealed`, and the `GpuData` that a struct derives writes its fields and states no layout. So no program can have a shader read another place than it wrote.
   - Cost: a `Mat3` has 48 bytes there, as its columns are of four numbers on the processor.
-- **A `GpuData` is written field by field in GLSL's `scalar` layout**, wherever the compiler keeps the fields. One that would end in bytes of no field is refused as it is compiled, as C and GLSL put what follows such a struct in different places.
+- **A `GpuData` is written field by field as C lays a struct out**, wherever the compiler keeps the fields, with 0 in the bytes of no field, so equal values are equal bytes.
 - **A `GpuAtomic` has the operations of `core`'s `Atomic` under their names**, each relaxed, which is all that Metal has, and `add` wraps.
 - **A shader that takes what the device lacks is a panic as its pipeline is made**, by the capabilities that its SPIR-V starts with, as a driver need not tell of it.
 - **What is set of a shader goes into its pipeline as 16 words**, with 3 after them for [its checks](#checks), all given to each, as a driver passes over a number that the shader does not have. It costs [what a number in the code does](../../docs/research/2027-01-01-gpu-fn-measured.md#what-is-set-as-the-pipeline-is-made).
@@ -72,6 +80,7 @@ What a shader checks [as tests run](../../docs/DESIGN.md#functions-for-the-gpu) 
   - A texture of another shape at a place that is taken again is not found.
 - **A device that runs tests lets the shaders of corners write**, `vertexPipelineStoresAndAtomics`, as they write the record too. No other program asks for it, and one that lacks it opens no device in a test.
 - **The first check that fails is told of**, by one record that the first thread to swap its first word writes. The program looks at it in `Gpu.wait`, in the next `Gpu.submit` and as the device closes.
+- **A corner or a triangle that is not there is passed over in a mesh**, which has no spare one.
 - **The thread goes on in a place that is there**: in spare memory behind an address, at the first item of an array or a `Group`, and with a number that has a result. One that ended would leave its group waiting at a barrier, which is not defined.
   - Refused: a read that gives 0 and a write that is left out, as each use of a place would stand in a branch of its own.
   - Cost: a loop may then never end, and the driver ends the device. The record is looked at then too, though Vulkan does not promise what it holds.

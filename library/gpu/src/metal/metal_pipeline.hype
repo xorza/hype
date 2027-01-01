@@ -162,7 +162,7 @@ unsafe fn of_meshes(
     task: Option<Shader>,
 ) -> (info: Id, pipeline: MetalPipeline) {
     let set = &driver.methods.descriptor
-    mut pipeline = MetalPipeline(state: Id(), group: size_of_sides(shader.group()))
+    mut pipeline = MetalPipeline(state: Id(), group: size_of_sides(shader.forms.group))
     unsafe {
         let info = driver.methods.object.of(class("MTL4MeshRenderPipelineDescriptor\0"))
         let mesh = function(driver, label, shader)
@@ -174,7 +174,7 @@ unsafe fn of_meshes(
             pipeline.group,
         )
         if task is Some(task) {
-            pipeline.task_group = size_of_sides(task.group())
+            pipeline.task_group = size_of_sides(task.forms.group)
             let object = function(driver, label, task)
             (set.setObjectFunctionDescriptor_.call)(
                 info,
@@ -196,9 +196,15 @@ pub unsafe fn new_compute_pipeline(
     driver: &MetalDriver,
     shader: Shader,
 ) -> Result<PipelineHandle, GpuError> {
-    let group = size_of_sides(shader.group())
+    let group = size_of_sides(shader.forms.group)
     unsafe {
-        let state = compute_state(driver, "a compute shader", shader.metal(), &shader.fixed, group)
+        let state = compute_state(
+            driver,
+            "a compute shader",
+            shader.forms.metal,
+            &shader.fixed,
+            group,
+        )
         return PipelineHandle(
             number: metal_handles.new(driver.heap, MetalPipeline(state:, group:))?,
         )
@@ -271,7 +277,7 @@ unsafe fn depth_state(driver: &MetalDriver, depth: Depth) -> Id {
 }
 
 unsafe fn function(driver: &MetalDriver, label: &Str, shader: Shader) -> Id {
-    unsafe { function_of(driver, label, shader.metal(), &shader.fixed) }
+    unsafe { function_of(driver, label, shader.forms.metal, &shader.fixed) }
 }
 
 /// Says which function a pipeline runs: `main0` of `text`, which is compiled here, with `fixed` for the constants that it declares.
@@ -280,10 +286,8 @@ unsafe fn function_of(driver: &MetalDriver, label: &Str, text: &Str, fixed: &[u3
     let set = &methods.descriptor
     unsafe {
         let options = methods.object.of(class("MTLCompileOptions\0"))
-        // For what is written by hand, as it is with Vulkan. What the compiler writes says for itself how its floats are counted.
-        (set.setMathMode_.call)(options, set.setMathMode_.name, metal.MTLMathModeSafe)
         // By itself it is that of the SDK which the program says it is of. For 4.0 the compiler of macOS 27 makes mesh shaders that draw
-        // nothing, with the math above.
+        // nothing, with safe math.
         (set.setLanguageVersion_.call)(
             options,
             set.setLanguageVersion_.name,
