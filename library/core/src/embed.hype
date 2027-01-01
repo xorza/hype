@@ -1,0 +1,15 @@
+//! Files that become part of a program, read as it is compiled: those of the folder `assets/` of the package whose source
+//! the call stands in.
+//!
+//! ```
+//! comptime HELP = embed_text<"help.txt">()                  // assets/help.txt
+//! fn icon() -> &[u8] { embed_bytes<"icons/logo.png">() }
+//! ```
+
+/// What the file `assets/PATH` of the package holds, which the program has as its data.
+@intrinsic
+export fn embed_bytes<PATH: &Str>() -> &[u8]
+
+/// The same of a file that is UTF-8, which any other is told of.
+@intrinsic
+export fn embed_text<PATH: &Str>() -> &Str

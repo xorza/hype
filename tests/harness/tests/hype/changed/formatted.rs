@@ -13,10 +13,15 @@ fn a_changed_file_that_parses_keeps_what_it_says() {
         let mut mutator = Mutator::of(path);
         let mut changed = Vec::new();
         let sources = sources_of(path, text);
-        for nth in Fixture::parse(path, text).changeable() {
+        let case = Fixture::parse(path, text);
+        let changeable = case.changeable();
+        for (at, (nth, _)) in case.sources().enumerate() {
+            if !changeable.contains(&nth) {
+                continue;
+            }
             // Each from the file itself, as a second change rarely leaves a text that parses.
             for change in 0..CHANGES {
-                let mut source = sources[nth].clone();
+                let mut source = sources[at].clone();
                 mutator.mutate(&mut source.text);
                 if is_tested(&format!("{path}/{nth}/{change}")) {
                     changed.push(source);

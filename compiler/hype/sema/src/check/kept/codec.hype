@@ -12,8 +12,11 @@ use mir.{
     Rvalue, Statement, Step, Terminator,
 }
 use program.Program
+use program.assets.asset_data
 use program.closures.ClosureEffect
-use program.comptime_value.{Comptime, ComptimeValue, Constant, GlobalId, GlobalLink, LinkTarget}
+use program.comptime_value.{
+    AssetId, Comptime, ComptimeValue, Constant, GlobalId, GlobalLink, GlobalOf, LinkTarget,
+}
 use program.def.DefId
 use program.instance.Instance
 use program.kept_bodies.{BodyRows, FoundRow, KeptBodies, Named, Placed}
@@ -636,11 +639,16 @@ impl Kept for GlobalId {
         let id = *self
         to.row(.Global(id), |to, program| {
             let (ty:, bytes:, links:) = program.data.get(id)
-            let def = match program.data.def_of(id) {
-                Some(def) => program.is_declared(def).then(|| def),
-                None => None,
+            let of = match program.data.of(id) {
+                // That of another is of the one that holds it alone.
+                .Binding(def) if !program.is_declared(def) => GlobalOf.Made,
+                of => of,
             }
-            def.write(to)?
+            of.write(to)?
+            if of is .Asset(_) {
+                // The package's key tells its files.
+                return
+            }
             ty.write(to)?
             to.number(bytes.len())?
             to.bytes.push_all(bytes)?
@@ -650,7 +658,10 @@ impl Kept for GlobalId {
 
     fn read(from: &mut BodyReader) -> Result<GlobalId, OutOfMemory> {
         return from.row(|from| {
-            let def = Option<DefId>.read(from)?
+            let of = GlobalOf.read(from)?
+            if of is .Asset(asset) {
+                return asset_data(from.program, asset)?
+            }
             let ty = TyId.read(from)?
             from.met.types.push(ty)?
             let len = from.number()
@@ -658,12 +669,12 @@ impl Kept for GlobalId {
             from.at += len
             let links: Vec<GlobalLink> = from.list()?
             let value = Constant(bytes: bytes.move(), links: links.move())
-            let def = def else { return from.program.data.push(None, ty, &value)? }
+            let .Binding(def) = of else { return from.program.data.push(.Made, ty, &value)? }
             // The value of a binding is one, whoever names it.
             if from.program.defs.comptimes[def] is .Done(Ok(Comptime(value: .Global(found), ..))) {
                 return found
             }
-            let global = from.program.data.push(Some(def), ty, &value)?
+            let global = from.program.data.push(of, ty, &value)?
             let value = ComptimeValue.Global(global)
             from.program.defs.comptimes[def] = .Done(Ok(Comptime(ty:, value:)))
             return global
@@ -757,6 +768,8 @@ impl Kept for Instance { }
 impl Kept for ClosureEffect { }
 impl Kept for GlobalLink { }
 impl Kept for LinkTarget { }
+impl Kept for GlobalOf { }
+impl Kept for AssetId { }
 impl Kept for TyKind { }
 impl Kept for DynTy { }
 impl Kept for ThreadMarks { }

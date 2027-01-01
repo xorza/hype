@@ -38,5 +38,6 @@ typedef struct {
 bool type_fits(const Within *within, const Node *form, Type type);
 // Whether `f` is declared as `form`, a function of `within`, but for the names of its parameters.
 bool function_fits(const Within *within, const Node *form, const Function *f);
-// Whether those of `declared` from `first` on are of the kinds that the list `form` has.
-bool parameters_fit(const Node *form, Generics declared, size_t first);
+// Whether those of `declared` from `first` on are of the kinds that the list `form` has, and a
+// value of the type that it has there.
+bool parameters_fit(const Within *within, const Node *form, Generics declared, size_t first);

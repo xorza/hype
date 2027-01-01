@@ -105,7 +105,7 @@ local fn constant_data(
             // It holds nothing, so its data is that of a `()`.
             let unit = program.types.intern(.Unit)?
             let value = Constant.zeroed(program.heap, 0)?
-            return program.data.push(None, unit, &value)?
+            return program.data.push(.Made, unit, &value)?
         },
         _ => { },
     }
@@ -118,7 +118,7 @@ local fn constant_data(
     }
     // A struct's fields are written in the order they are set in.
     value.links.as_mut_slice().sort_by_key(|it| it.at)
-    return program.data.push(None, ty, &value)?
+    return program.data.push(.Made, ty, &value)?
 }
 
 impl ConstantWriter {

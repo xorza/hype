@@ -1,0 +1,73 @@
+//- package.hon
+Package(
+    name: "corpus.embed",
+    dependencies: (std: Compiler, look: Path("look")),
+)
+//- assets/table.txt
+2 3
+5 7
+//- assets/empty.txt
+//- assets/in/two words.txt
+grüße
+//- assets/same.txt
+the program's
+//- look/package.hon
+Package(
+    name: "corpus.look",
+)
+//- look/assets/same.txt
+the library's
+//- look/src/look.hype
+use core.embed.embed_text
+
+export fn same() -> &Str {
+    embed_text<"same.txt">()
+}
+
+/// The body is checked where it stands, whatever it is called with.
+export fn same_of<T>(_of: T) -> &Str {
+    embed_text<"same.txt">()
+}
+//- src/main.hype
+use core.embed.{embed_bytes, embed_text}
+use look.look
+use std.out.Out
+
+comptime TABLE: &Str = "table.txt"
+
+comptime SUM = {
+    mut sum = 0_i64
+    for word in embed_text<TABLE>().split_whitespace() {
+        for byte in word.as_bytes() {
+            sum = sum * 10 + i64.from(*byte - 48)
+        }
+    }
+    sum
+}
+
+comptime LEN = embed_bytes<"table.txt">().len()
+comptime HELD = embed_bytes<"same.txt">()
+
+struct Named { text: &Str = embed_text<"same.txt">() }
+
+fn called(text: &fn() -> &Str) -> &Str {
+    text()
+}
+
+fn is_one(a: &Str, b: &[u8]) -> bool {
+    a.as_bytes().as_ptr().address() == b.as_ptr().address()
+}
+
+fn main{Out}() {
+    Out.print(embed_text<"table.txt">())
+    Out.print("${SUM} ${LEN} ${HELD.len()}")
+    Out.print("${embed_text<"empty.txt">().len()} ${embed_bytes<"empty.txt">().len()}")
+    Out.print(embed_text<"in/two words.txt">())
+    Out.print(embed_text<"same.txt">())
+    Out.print(look.same())
+    Out.print(look.same_of(1_u8))
+    Out.print(Named().text)
+    Out.print(called(&embed_text<"same.txt">))
+    Out.print("${embed_bytes<"in/two words.txt">()[2]}")
+    Out.print("${is_one(embed_text<"table.txt">(), embed_bytes<TABLE>())}")
+}

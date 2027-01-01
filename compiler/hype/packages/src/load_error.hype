@@ -16,11 +16,13 @@ export enum LoadError {
     Io(path: String, cause: IoError),
     /// A file of 4 GiB or more.
     TooLarge(path: String),
-    /// A file or a folder under `src` whose name is no text, as it is shown.
+    /// A file under `assets` that is larger than one may be.
+    AssetTooLarge(path: String),
+    /// A file or a folder under `src` or `assets` whose name is no text, as it is shown.
     Name(path: String),
-    /// Folders under `src` nested past the bound.
+    /// Folders under `src` or `assets` nested past the bound.
     TooDeep(path: String),
-    /// A module, or a folder of them, that is a link.
+    /// A module or an asset, or a folder of them, that is a link.
     Link(path: String),
     /// Packages that depend on each other: each folder depends on the next, and the last is
     /// the first again. `manifest` is the first one's.
@@ -92,6 +94,11 @@ impl LoadError {
                 path.move(),
                 String.from(heap, "the file is 4 GiB or larger")?,
             )?,
+            .AssetTooLarge(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(heap, "a file in `assets/` has 256 MiB at most")?,
+            )?,
             .OldName(path) => Report.of_path(
                 heap,
                 path.move(),
@@ -112,7 +119,7 @@ impl LoadError {
                 path.move(),
                 String.from(
                     heap,
-                    "this is a link, and a module has one path: what two packages share is a package of its own",
+                    "this is a link, and a file of a package has one path: what two share is a package of its own",
                 )?,
             )?,
             .Cycle(manifest:, folders:) => {

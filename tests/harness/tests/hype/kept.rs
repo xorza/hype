@@ -238,6 +238,61 @@ fn a_program_is_written_again_only_where_it_is_another() {
     assert_eq!(cache.run(&root, &["check", "app"]), printed(""));
 }
 
+/// What a dependency embeds is known by its bytes, which the body that is kept does not hold: these are no text.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_file_that_is_embedded_is_of_its_package() {
+    let root = SCRATCH.folder(
+        "self/kept/assets",
+        &[
+            (
+                "app/package.hon",
+                b"Package(name: \"mona.app\", dependencies: (std: Compiler, look: Path(\"../look\")))\n",
+            ),
+            (
+                "app/src/main.hype",
+                b"use look.look\nuse std.out.Out\n\
+                  fn main{Out}() { Out.print(\"${look.raw()[3]} ${look.raw_of(1_u8)[3]} ${look.RAW[3]}\") }\n",
+            ),
+            ("look/package.hon", b"Package(name: \"mona.look\")\n"),
+            (
+                "look/src/look.hype",
+                b"use core.embed.embed_bytes\n\
+                  export comptime RAW: &[u8] = embed_bytes<\"raw.bin\">()\n\
+                  export fn raw() -> &[u8] { embed_bytes<\"raw.bin\">() }\n\
+                  export fn raw_of<T>(_of: T) -> &[u8] { embed_bytes<\"raw.bin\">() }\n",
+            ),
+            ("look/assets/raw.bin", b"\xff\xfe\xfd\x07"),
+        ],
+    );
+    let output = root.join("app.exe");
+    let cache = Cache::empty("self/kept/assets_kept");
+    let nothing = Cache::of_nothing("self/kept/assets_nothing");
+    let given = |cache: &Cache| {
+        let built = built(cache, &root, "app", &output);
+        assert_eq!(built.0, printed(""));
+        let run = ended(&mut Command::new(&output), &root);
+        (run, built.1)
+    };
+    for byte in [7, 9, 7] {
+        fs::write(root.join("look/assets/raw.bin"), [0xff, 0xfe, 0xfd, byte]).unwrap();
+        let expected = given(&nothing);
+        assert_eq!(expected.0, printed(&format!("{byte} {byte} {byte}\n")));
+        // The second takes what the first kept.
+        assert!(given(&cache) == expected, "{byte}");
+        assert!(given(&cache) == expected, "{byte}");
+    }
+    // One fewer, by which the calls are wrong in the package that is kept.
+    fs::rename(
+        root.join("look/assets/raw.bin"),
+        root.join("look/assets/other.bin"),
+    )
+    .unwrap();
+    let run = cache.run(&root, &["check", "app"]);
+    assert_eq!(run, nothing.run(&root, &["check", "app"]));
+    assert_eq!(run.stderr.matches("\"raw.bin\" is no file").count(), 3);
+}
+
 /// By `--verify` each body is checked, so that a build which takes those that are kept is held to one that does not.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]

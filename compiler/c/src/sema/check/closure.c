@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "call.h"
 #include "effects.h"
+#include "embed.h"
 #include "expect.h"
 #include "expr.h"
 #include "fallible.h"
@@ -619,6 +620,7 @@ static Expr *named_body(Checker *c, Function *named, Generics args, const Functi
     }
     abandon_misread(named, args);
     Function *call = function_instance(c->arena, named, args);
+    check_embedded(c, n, call);
     // All are compared before one is bound, as nothing of another function's is stated.
     bool matches = f->result.kind == UNKNOWN || could_be(f->result, call->result);
     for (size_t i = 0; i < named->arity - named->effects.passed; i++) {

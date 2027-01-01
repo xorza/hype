@@ -74,7 +74,7 @@ static const char *real_path_in(const Graph *graph, const char *folder, const ch
     }
     if (want[i] || real[i]) {
         path_error(graph->told, path,
-                   "this is a link, and a module has one path: what two packages share is a "
+                   "this is a link, and a file of a package has one path: what two share is a "
                    "package of its own");
         return NULL;
     }
@@ -94,12 +94,12 @@ struct SourceFile {
     SourceFile *next;
 };
 
-// Finds what a folder has: its modules, and the folders in it before those that wait already.
-static bool list_folder(const Graph *graph, const SourceFolder *folder, SourceFolder **waiting,
-                        SourceFile ***files) {
+// Finds what a folder has: its files whose names end with `ending`, each named without it, and the
+// folders in it before those that wait already.
+static bool list_folder(const Graph *graph, const SourceFolder *folder, const char *ending,
+                        SourceFolder **waiting, SourceFile ***files) {
     enum { FOLDER_DEPTH_MAX = 32 };
-    static const char ending[] = ".hype";
-    const size_t end = sizeof ending - 1;
+    const size_t end = strlen(ending);
     Arena *arena = graph->files->arena;
     Directory dir = {0};
     if (!source_folder(graph->files, folder->path, &dir)) {
@@ -117,8 +117,8 @@ static bool list_folder(const Graph *graph, const SourceFolder *folder, SourceFo
         if (kind == PATH_ERROR || kind == PATH_MISSING) {
             return path_error(graph->told, path, NULL);
         }
-        const bool is_module = length > end && !strcmp(name + length - end, ending);
-        if (kind != PATH_DIRECTORY && !is_module) {
+        const bool is_file = length > end && !strcmp(name + length - end, ending);
+        if (kind != PATH_DIRECTORY && !is_file) {
             continue;
         }
         if (kind == PATH_DIRECTORY && folder->depth == FOLDER_DEPTH_MAX) {
@@ -146,23 +146,33 @@ static bool list_folder(const Graph *graph, const SourceFolder *folder, SourceFo
     return true;
 }
 
-// Reads the modules of a package, once all of them are found.
-static bool read_modules(const Graph *graph, Package *package) {
+// Finds the files below the folder `name` of a package whose names end with `ending`.
+static bool find_files(const Graph *graph, const Package *package, const char *name,
+                       const char *ending, SourceFile **found) {
     const Files *files = graph->files;
-    const char *path = file_in(files, &package->folder, "src");
-    const char *real = real_path_in(graph, package->folder.real, "src", path, true);
+    const char *path = file_in(files, &package->folder, name);
+    const char *real = real_path_in(graph, package->folder.real, name, path, true);
     if (!real) {
         return false;
     }
     SourceFolder *waiting = NEW(files->arena, SourceFolder, 1);
     *waiting = (SourceFolder){.path = path, .real = real, .name = ""};
-    SourceFile *found = NULL, **found_tail = &found;
     while (waiting) {
         const SourceFolder *folder = waiting;
         waiting = folder->next;
-        if (!list_folder(graph, folder, &waiting, &found_tail)) {
+        if (!list_folder(graph, folder, ending, &waiting, &found)) {
             return false;
         }
+    }
+    return true;
+}
+
+// Reads the modules of a package, once all of them are found.
+static bool read_modules(const Graph *graph, Package *package) {
+    const Files *files = graph->files;
+    SourceFile *found = NULL;
+    if (!find_files(graph, package, "src", ".hype", &found)) {
+        return false;
     }
     Module **tail = &package->modules;
     for (const SourceFile *f = found; f; f = f->next) {
@@ -171,6 +181,29 @@ static bool read_modules(const Graph *graph, Package *package) {
             return false;
         }
         tail = module_add(tail, syntax, f->name);
+    }
+    return true;
+}
+
+// Reads what a package may embed, where it has a folder of that.
+static bool read_assets(const Graph *graph, Package *package) {
+    static const char folder[] = "assets";
+    const Files *files = graph->files;
+    if (source_kind(files, file_in(files, &package->folder, folder)) == PATH_MISSING) {
+        return true;
+    }
+    SourceFile *found = NULL;
+    if (!find_files(graph, package, folder, "", &found)) {
+        return false;
+    }
+    Asset **tail = &package->assets;
+    for (const SourceFile *f = found; f; f = f->next) {
+        *tail = NEW(files->arena, Asset, 1);
+        **tail = (Asset){.path = f->name, .stored = SIZE_MAX};
+        if (!source_bytes(files, f->path, &(*tail)->bytes, graph->told)) {
+            return false;
+        }
+        tail = &(*tail)->next;
     }
     return true;
 }
@@ -214,7 +247,7 @@ static bool read_package(Loading *loading, PackageNode *node) {
         append(graph->told, (Text){.data = node->unread.data, .length = node->unread.length});
         return false;
     }
-    if (!read_modules(graph, p)) {
+    if (!read_modules(graph, p) || !read_assets(graph, p)) {
         return false;
     }
     p->role = role_of(loading, p);

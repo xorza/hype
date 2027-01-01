@@ -411,6 +411,24 @@ fn a_fixture_is_split_at_its_marks() {
 }
 
 #[test]
+fn what_a_package_embeds_is_none_of_its_sources() {
+    let text = "//- package.hon\nPackage(\n    name: \"a\",\n)\n\
+                //- assets/a.hype\nfn f( {\n\
+                //- src/assets.hype\nfn f() { }\n\
+                //- b/assets/in/c.txt\nc\n";
+    let case = Fixture::parse("case", text);
+    let sources: Vec<usize> = case.sources().map(|(nth, _)| nth).collect();
+    assert_eq!(sources, [0, 2]);
+    assert_eq!(case.changeable(), [0, 2]);
+    let written = case.rewritten(|_, _| String::from("!\n"));
+    let expected = "//- package.hon\n!\n\
+                    //- assets/a.hype\nfn f( {\n\
+                    //- src/assets.hype\n!\n\
+                    //- b/assets/in/c.txt\nc\n";
+    assert_eq!(written, expected);
+}
+
+#[test]
 fn a_manifest_that_gives_a_name_alone_is_not_changed() {
     let text = "//- package.hon\nPackage(name: \"a\")\n\
                 //- src/a.hype\nname = \"a\"\n\

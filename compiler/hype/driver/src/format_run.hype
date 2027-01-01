@@ -4,7 +4,8 @@ use collections.table.Table
 use fmt.format_tree.format
 use manifest.workspace.WORKSPACE_FILE
 use packages.load_error.{LoadError, of_path}
-use packages.package_files.{manifest, modules, read, replace, source, unmarked}
+use packages.package_files
+use packages.package_files.{manifest, read, replace, source, unmarked}
 use packages.package_graph.PackageGraph
 use packages.streams.{INPUT, page, print_all, tell}
 use source.hidden_char.{BYTE_ORDER_MARK, Untrusted}
@@ -72,7 +73,7 @@ pub fn format_packages{Fs, Out, Random, Terminal}(
         let package = graph.nodes[*root].folder.at.as_str()
         let file = read{Fs}(heap, manifest(heap, package)?, .Command)?
         push(heap, file.move(), true, &mut files, &mut rows)?
-        for module in modules{Fs}(heap, package)? {
+        for module in package_files.files{Fs}(heap, package, .Module)? {
             let file = read{Fs}(heap, module.path.move(), .Command)?
             push(heap, file.move(), false, &mut files, &mut rows)?
         }

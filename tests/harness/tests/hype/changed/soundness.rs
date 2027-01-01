@@ -34,9 +34,9 @@ struct Changed<'t> {
 /// Whether the case has a program that answers for nothing itself, and reaches the system by what it prints alone: no word
 /// that a change could put to another use.
 fn is_safe_to_run(case: &Fixture<'_>) -> bool {
-    let mut modules = case.files().iter().filter(|(path, _)| !is_hon_path(path));
+    let mut modules = case.sources().filter(|(_, (path, _))| !is_hon_path(path));
     let mut has_main = false;
-    let is_safe = modules.all(|(_, text)| {
+    let is_safe = modules.all(|(_, (_, text))| {
         has_main |= text.contains("fn main(");
         let mut libraries = text.split("std.").skip(1);
         !text.contains("unsafe") && libraries.all(|after| after.starts_with("out."))
@@ -123,7 +123,7 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
     let mut changed = Vec::new();
     for case in cases {
         let mut nth = 0;
-        for (file, (path, text)) in case.files().iter().enumerate() {
+        for (file, (path, text)) in case.sources() {
             if is_hon_path(path) {
                 continue;
             }

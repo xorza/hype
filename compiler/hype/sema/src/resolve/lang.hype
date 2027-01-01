@@ -161,7 +161,10 @@ local fn is_declared(
     }
     let generics = items_of(&program.defs.generic_params, program.defs.generics[def])
     if generics.len() != of_parent + shape.own ||
-            !generics[of_parent..].iter().all(|param| param.kind is .Ty(default: None, ..)) {
+            !generics[of_parent..].iter().all(|param| match shape.own_kind {
+                .Types => param.kind is .Ty(default: None, ..),
+                .Texts => param.kind == .Value(Ok(.Text)),
+            }) {
         return false
     }
     let shapes = &program.lang_shapes

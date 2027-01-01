@@ -57,6 +57,7 @@ use program.ty.{ArgsId, TupleField, TyId}
 use program.type_ids.TypeIds
 use program.types.{NO_ARGS, Types}
 use program.vtable.Tables
+use source.asset_file.AssetFile
 use source.location.Location
 use source.source_file.{FileId, SourceFile}
 use syntax.ast.{Ast, Unreadable}
@@ -246,6 +247,7 @@ impl Program {
                 manifest: manifest.move(),
                 manifest_file: file,
                 modules: Map.new(self.heap),
+                assets: Map.new(self.heap),
                 dependencies: Map.new(self.heap),
                 place:,
                 entry: None,
@@ -278,6 +280,19 @@ impl Program {
             self.sources.packages[package].options = Some(module)
         }
         return package
+    }
+
+    /// Gives a package the files that it may embed.
+    export fn add_assets(
+        self: &mut Self,
+        package: PackageId,
+        files: Vec<AssetFile>,
+    ) -> Result<(), OutOfMemory> {
+        assert(self.progress is .Unread)
+        for file in files.move() {
+            let path = self.symbols.intern(&file.path)?
+            self.sources.packages[package].assets.insert(path, file.move())?
+        }
     }
 
     /// States that the dependency `name` of the file of a workspace is `package`, whose options it

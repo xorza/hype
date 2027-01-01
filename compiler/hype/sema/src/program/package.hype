@@ -7,6 +7,7 @@ use program.entry.Tests
 use program.instance.InstanceId
 use program.module.ModuleId
 use program.reported.Reported
+use source.asset_file.AssetFile
 use source.source_file.FileId
 use value.symbol.Symbol
 
@@ -20,6 +21,8 @@ export struct Package {
     /// The file of its manifest.
     export manifest_file: FileId,
     export modules: Map<PathId, ModuleId>,
+    /// The files that it may embed, each by its way down from its `assets/`.
+    export assets: Map<Symbol, AssetFile>,
     /// The packages its manifest depends on, by the names its `use` paths start with.
     export dependencies: Map<Symbol, PackageId>,
     local place: PackagePlace,

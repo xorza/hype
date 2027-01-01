@@ -98,6 +98,8 @@ static const Supplied supplies[INTRINSIC_COUNT] = {
     [PANIC] = {OF_MODULE, "fn panic(message: Fmt) -> Never"},
     [ASSERT_TRUE] = {OF_MODULE, "fn assert(holds: bool)"},
     [LIBRARY_FILES] = {OF_MODULE, "fn library_files() -> &[&Str]"},
+    [EMBED_BYTES] = {OF_MODULE, "fn embed_bytes<PATH: &Str>() -> &[u8]"},
+    [EMBED_TEXT] = {OF_MODULE, "fn embed_text<PATH: &Str>() -> &Str"},
     [PANIC_TEXT] = {OF_MODULE, "unsafe fn panic_text(text: &Str)"},
     [PANIC_END] = {OF_MODULE, "fn panic_end() -> Never"},
 };

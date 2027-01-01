@@ -33,3 +33,5 @@ typedef enum {
 } SourceRead;
 // Reads a file to be parsed, and tells why where it cannot.
 SourceRead source_read(const Files *files, const char *path, Syntax *syntax, Buffer *told);
+// Reads a file of `assets/`, whatever it holds. False where it cannot, which is told.
+bool source_bytes(const Files *files, const char *path, Text *bytes, Buffer *told);

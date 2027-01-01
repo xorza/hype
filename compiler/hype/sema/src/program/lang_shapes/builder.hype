@@ -5,7 +5,7 @@ use collections.interner.StrInterner
 use collections.table.Table
 use collections.variant_index.VariantIndex
 use program.def.DefKind
-use program.fn_shape.{FnKind, FnShape, IntrinsicPlace, IntrinsicShape, SAFE}
+use program.fn_shape.{FnKind, FnShape, IntrinsicPlace, IntrinsicShape, OwnKind, OwnParam, SAFE}
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_shapes.{LangField, LangShapes, LangSpec, LangTraitItem, LangTy, LangVariant}
@@ -207,24 +207,31 @@ impl ShapeBuilder {
         self.last().function = Some(shape)
     }
 
-    /// The intrinsic after the last one, with the generic parameters `own` beside those of its block.
+    /// The intrinsic after the last one, with the generic parameter `own` beside those of its block.
     pub fn supplied(
         self: &mut Self,
         intrinsic: Intrinsic,
         place: IntrinsicPlace,
         name: &Str,
         kind: FnKind,
-        own: &[&Str],
+        own: Option<OwnParam>,
         params: &[StatedParam],
         ret: LangTy,
     ) -> Result<(), OutOfMemory> {
         assert(self.shapes.intrinsics.len() == intrinsic.variant_index())
-        assert(own.len() <= 1)
-        let generics = if own.is_empty() { "" } else { own[0] }
-        let start = self.push_names(place.names())?.start()
-        let names = Run.new(start, self.push_names(own)?.end())
+        let (name: generics, kind: own_kind) = match own {
+            None => (name: "", kind: OwnKind.Types),
+            Some(.Ty(name)) => (name:, kind: .Types),
+            Some(.Text(name)) => (name:, kind: .Texts),
+        }
+        mut names = self.push_names(place.names())?
+        let count = if own is None { 0_usize } else { 1 }
+        if count > 0 {
+            names = Run.new(names.start(), self.push_names(&[generics])?.end())
+        }
         let params = self.push_params(params)?
-        let shape = self.push_fn(name, kind, names, own.len(), generics, params, ret)?
+        mut shape = self.push_fn(name, kind, names, count, generics, params, ret)?
+        shape.own_kind = own_kind
         self.shapes.intrinsics.push(IntrinsicShape(intrinsic:, place:, shape:))?
     }
 
@@ -252,6 +259,7 @@ impl ShapeBuilder {
             kind:,
             names:,
             own:,
+            own_kind: .Types,
             generics: self.shapes.names.intern(generics)?,
             params:,
             ret: self.shapes.tys.push(ret)?,

@@ -105,7 +105,7 @@ static InputError read_source(const Files *files, const char *path, Buffer *out)
     const char *in = inside(files, path);
     if (!in) {
         ++files->counts->opened;
-        const InputError result = read_text(path, out);
+        const InputError result = read_bytes(path, out);
         files->counts->read_bytes += out->length;
         return result;
     }
@@ -176,7 +176,10 @@ bool source_folder(const Files *files, const char *path, Directory *dir) {
 SourceRead source_read(const Files *files, const char *path, Syntax *syntax, Buffer *told) {
     Arena *arena = files->arena;
     Buffer input = {.arena = arena};
-    const InputError error = read_source(files, path, &input);
+    InputError error = read_source(files, path, &input);
+    if (error == INPUT_OK && !utf8_valid((Text){.data = input.data, .length = input.length})) {
+        error = INPUT_UTF8;
+    }
     if (error != INPUT_OK) {
         const bool is_missing = error == INPUT_IO && (errno == ENOENT || errno == ENOTDIR);
         path_error(told, path, input_reason(error));
@@ -189,4 +192,18 @@ SourceRead source_read(const Files *files, const char *path, Syntax *syntax, Buf
     const Text text = {.data = input.data ? input.data : "", .length = input.length};
     *syntax = (Syntax){.arena = arena, .file = source_make(arena, path, text)};
     return SOURCE_READ;
+}
+
+bool source_bytes(const Files *files, const char *path, Text *bytes, Buffer *told) {
+    enum { SIZE_LIMIT = 256U << 20U };
+    Buffer input = {.arena = files->arena};
+    const InputError error = read_source(files, path, &input);
+    if (error == INPUT_SIZE || (error == INPUT_OK && input.length > SIZE_LIMIT)) {
+        return path_error(told, path, "a file in `assets/` has 256 MiB at most");
+    }
+    if (error != INPUT_OK) {
+        return path_error(told, path, input_reason(error));
+    }
+    *bytes = (Text){.data = input.data ? input.data : "", .length = input.length};
+    return true;
 }

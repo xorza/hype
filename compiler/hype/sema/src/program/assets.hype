@@ -1,0 +1,17 @@
+//! The files that a package embeds, as a program has them.
+
+use program.Program
+use program.comptime_value.{AssetId, GlobalId}
+
+/// What holds the bytes of `asset`, one of its package, made the first time.
+pub fn asset_data(program: &mut Program, asset: AssetId) -> Result<GlobalId, OutOfMemory> {
+    if program.data.of_asset(asset) is Some(global) {
+        return global
+    }
+    let AssetId(package:, path:) = asset
+    let file = program.sources.packages[package].assets.get(&path) else {
+        panic("what is embedded is a file of the package")
+    }
+    let bytes = Vec.from_slice(program.heap, &file.bytes)?
+    return program.data.push_asset(program.heap, &mut program.types, asset, bytes.move())?
+}

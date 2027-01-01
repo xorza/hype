@@ -5,6 +5,7 @@ use check.call.{refuse_comptime_fn, stated_by_call}
 use check.captures.ClosureFrame
 use check.closure.{Taken, async_unstated, closure_value, fn_taken}
 use check.effects.{enter_effect, hold_in_force, pass_effects}
+use check.embedded.check_embedded
 use check.expect.{Expect, StatedArgs}
 use check.fit.{given, is_error_taken, settled_given, taken, takes_and_returns}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
@@ -152,6 +153,7 @@ local fn function_value(
     checker.walk.in_force.truncate(in_force)
     let args = checker.take_list(mark)?
     oblige(checker, def, generics, node)?
+    check_embedded(checker, def, generics, node)?
     let call = Expr.Call(callee: def, generics:, args:)
     let root = checker.push(call, found.ret, node)?
     return closure_value(checker, node, taken, frame.move(), params, root)?

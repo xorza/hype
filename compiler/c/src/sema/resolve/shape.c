@@ -187,10 +187,12 @@ bool type_fits(const Within *within, const Node *form, Type type) {
         abort();
     }
 }
-bool parameters_fit(const Node *form, Generics declared, size_t first) {
+bool parameters_fit(const Within *within, const Node *form, Generics declared, size_t first) {
     size_t i = first;
     for (; form && i < declared.count; form = form->next, ++i) {
-        if (form->kind != declared.params[i]->node->kind) {
+        if (form->kind != declared.params[i]->node->kind ||
+            (form->kind == N_VALUE_PARAM &&
+             !type_fits(within, required(form, R_TY), declared.params[i]->value_type))) {
             return false;
         }
     }
@@ -201,6 +203,6 @@ bool function_fits(const Within *within, const Node *form, const Function *f) {
     const bool receiver =
         first && equals(spelling(within->shape.syntax, token_of(first, R_NAME)), "self");
     return has_receiver(f) == receiver && tag_of(f->node, R_SAFETY) == tag_of(form, R_SAFETY) &&
-           parameters_fit(child(form, R_GENERICS), f->generics, f->impl_count) &&
+           parameters_fit(within, child(form, R_GENERICS), f->generics, f->impl_count) &&
            signature_fits(within, form, f);
 }

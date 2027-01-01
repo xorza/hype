@@ -188,6 +188,10 @@ of_both! {
     #[cfg(unix)]
     a_link_is_no_module,
     folders_nest_to_a_bound,
+    what_a_package_embeds_is_in_the_program_once,
+    an_asset_that_is_no_text_is_told,
+    #[cfg(unix)]
+    a_link_is_no_asset,
     a_package_reached_by_two_paths_is_loaded_once,
     a_dependency_may_lie_at_a_whole_path,
     a_manifest_of_the_old_kind_is_told,
@@ -616,7 +620,7 @@ fn a_link_is_no_module(asked: Compiler) {
         ],
     );
     let refused = |path: &str| {
-        let why = "this is a link, and a module has one path: what two packages share is a \
+        let why = "this is a link, and a file of a package has one path: what two share is a \
                    package of its own";
         gave(1, "", &format!("{path}: error: {why}\n"))
     };
@@ -675,6 +679,130 @@ fn folders_nest_to_a_bound(asked: Compiler) {
         &past_bound,
         &format!("{}: error: folders are nested too deep\n", nested(33)),
     );
+}
+
+/// Two calls name one file, and the one that only a function names which nothing calls is not there.
+fn what_a_package_embeds_is_in_the_program_once(asked: Compiler) {
+    let every: Vec<u8> = (0..=255).collect();
+    let unused: Vec<u8> = every.iter().rev().copied().collect();
+    let text = "told by two functions and there once, \u{e9}\r\n";
+    let main = br#"use core.embed.{embed_bytes, embed_text}
+use std.out.Out
+
+comptime BYTES: &[u8] = embed_bytes<"every.bin">()
+fn unused() -> &[u8] { embed_bytes<"unused.bin">() }
+fn sum(of: &[u8]) -> u32 {
+    mut sum = 0_u32
+    for byte in of { sum += u32.from(*byte) }
+    sum
+}
+fn main{Out}() {
+    let bytes = embed_bytes<"every.bin">()
+    Out.print("${bytes.len()} ${sum(bytes)} ${BYTES[255]} ${embed_bytes<"every.bin">()[7]}")
+    Out.print("${embed_text<"text.txt">().len()} ${sum(embed_bytes<"text.txt">())}")
+}
+"#;
+    let folder = SCRATCH.folder(
+        &asked.place("assets"),
+        &[
+            (
+                "package.hon",
+                b"Package(name: \"mona.app\", dependencies: (std: Compiler))\n",
+            ),
+            ("src/main.hype", main),
+            ("assets/every.bin", &every),
+            ("assets/unused.bin", &unused),
+            ("assets/text.txt", text.as_bytes()),
+            // As an editor leaves one.
+            ("assets/.text.txt.swp", b"\xff"),
+        ],
+    );
+    let length = text.len();
+    let sum: u32 = text.bytes().map(u32::from).sum();
+    assert_eq!(
+        asked.run_program(&folder, &[]),
+        printed(&format!("256 32640 255 7\n{length} {sum}\n"))
+    );
+    for (target, _) in TARGETS {
+        let output = folder.join(format!("{target}.exe"));
+        let at = output.to_str().unwrap();
+        let run = asked.run(&folder, &["build", "--target", target, "--output", at]);
+        assert_eq!(run, printed(""), "{target}");
+        let built = fs::read(&output).unwrap();
+        let count = |of: &[u8]| built.windows(of.len()).filter(|found| *found == of).count();
+        assert_eq!(count(&every), 1, "{target}");
+        assert_eq!(count(&unused), 0, "{target}");
+        assert_eq!(count(text.as_bytes()), 1, "{target}");
+    }
+}
+
+fn an_asset_that_is_no_text_is_told(asked: Compiler) {
+    for (bytes, from) in [
+        (&b"\xff"[..], 0),
+        (b"plain\xc3", 5),
+        // Half of a pair, and a character of more bytes than it takes.
+        (b"\xc3\xa9\xed\xa0\x80", 2),
+        (b"ab\xc0\x80", 2),
+    ] {
+        let folder = SCRATCH.folder(
+            &asked.place("asset_no_text"),
+            &[
+                ("package.hon", b"Package(name: \"mona.app\")\n"),
+                (
+                    "src/main.hype",
+                    b"use core.embed.{embed_bytes, embed_text}\n\
+                      fn bytes() -> &[u8] { embed_bytes<\"in/a.bin\">() }\n\
+                      fn text() -> &Str { embed_text<\"in/a.bin\">() }\n",
+                ),
+                ("assets/in/a.bin", bytes),
+            ],
+        );
+        let run = asked.run(&folder, &["check"]);
+        let first = run.stderr.lines().next().unwrap_or_default();
+        assert_eq!(
+            first,
+            format!(
+                "src/main.hype:3:32: error: \"in/a.bin\" is no text: from its byte {from} on it is \
+                 not UTF-8, and `embed_bytes` takes any file"
+            )
+        );
+        assert_eq!(run.stderr.matches("error:").count(), 1, "{run:?}");
+    }
+}
+
+/// Nor is the folder of them one. A file that is too large is told of too, whether anything embeds it or not.
+#[cfg(unix)]
+fn a_link_is_no_asset(asked: Compiler) {
+    use std::os::unix::fs::symlink;
+    let folder = SCRATCH.folder(
+        &asked.place("asset_links"),
+        &[
+            ("package.hon", b"Package(name: \"mona.app\")\n"),
+            ("src/main.hype", b"fn main() { }\n"),
+            ("assets/a.txt", b"a\n"),
+            ("made/b.txt", b"b\n"),
+        ],
+    );
+    let why = "this is a link, and a file of a package has one path: what two share is a package \
+               of its own";
+    let told = |path: &str| gave(1, "", &format!("{path}: error: {why}\n"));
+    let linked = folder.join("assets/b.txt");
+    symlink("../made/b.txt", &linked).unwrap();
+    assert_eq!(asked.run(&folder, &["check"]), told("assets/b.txt"));
+    fs::remove_file(&linked).unwrap();
+
+    let large = fs::File::create(&linked).unwrap();
+    large.set_len((256 << 20) + 1).unwrap();
+    assert_not_loaded(
+        asked,
+        &folder,
+        "assets/b.txt: error: a file in `assets/` has 256 MiB at most",
+    );
+    fs::remove_file(&linked).unwrap();
+
+    remove_folder(&folder.join("assets"));
+    symlink("made", folder.join("assets")).unwrap();
+    assert_eq!(asked.run(&folder, &["check"]), told("assets"));
 }
 
 fn a_package_reached_by_two_paths_is_loaded_once(asked: Compiler) {

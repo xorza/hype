@@ -1,0 +1,23 @@
+//! A file that a program may hold as its data, whatever it is made of.
+
+use collections.sha256
+use core.sync.Once
+
+/// A file of the folder `assets` of a package, read once and kept for the run.
+export struct AssetFile {
+    /// Its way down from that folder, a `/` between its names.
+    export path: String,
+    export bytes: Vec<u8>,
+    digest: Once<Array<u8, sha256.DIGEST_LEN>>,
+}
+
+impl AssetFile {
+    export fn new(path: String, bytes: Vec<u8>) -> AssetFile {
+        AssetFile(path: path.move(), bytes: bytes.move(), digest: Once.new())
+    }
+
+    /// The SHA-256 of its bytes, made once.
+    export fn digest(self: &Self) -> &Array<u8, sha256.DIGEST_LEN> {
+        self.digest.get_or_make(|| sha256.digest(&self.bytes))
+    }
+}

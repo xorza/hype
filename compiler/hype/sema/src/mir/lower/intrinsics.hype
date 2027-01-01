@@ -10,11 +10,14 @@ use mir.lower.Lowerer
 use mir.lower.operands.data_place
 use mir.lower.scopes.temp
 use program.Program
+use program.assets.asset_data
+use program.comptime_value.AssetId
 use program.intrinsic.Intrinsic
 use program.ty.{Arg, ArgsId, TyId}
 use syntax.node.NodeId
 use target.platform.Target
 use types.ownership.is_unsized
+use value.Value
 
 /// The place an operand reads: a local of its own holds a constant, a literal's `&Str`.
 fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Result<Place, OutOfMemory> {
@@ -82,6 +85,9 @@ local fn lower_intrinsic(
         let data = data_place(lowerer, .Lend(files), ty, lowerer.hir.tables.nodes[call])?
         return .Use(.Copy(data))
     }
+    if intrinsic is .EmbedBytes | .EmbedText {
+        return embedded(lowerer, intrinsic, generics, lowerer.hir.tables.nodes[call])?
+    }
     // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
     // `ptr::read`.
     if intrinsic == .Read {
@@ -126,7 +132,15 @@ local fn lower_intrinsic(
         .Address => .Address(args[0]),
         .FromAddress => .FromAddress(args[0]),
         .Filled => .Repeat(ty: lowerer.ty(call), value: args[0]),
-        .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .LibraryFiles => unreachable(),
+        .TargetOs |
+        .TargetArch |
+        .Read |
+        .Write |
+        .Forget |
+        .Len |
+        .LibraryFiles |
+        .EmbedBytes |
+        .EmbedText => unreachable(),
         .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd =>
             panic("what may panic ends its block"),
         .DropInPlace => panic("a drop ends its block"),
@@ -156,6 +170,36 @@ local fn lower_intrinsic(
         .StartData |
         .PanicText => panic("a call stays one"),
     }
+}
+
+/// A reference to what the file holds that `intrinsic` embeds by the path of `generics`, one that the check found. A file
+/// that is a text is the program's as one, however it is embedded, so it has it once.
+fn embedded(
+    lowerer: &mut Lowerer,
+    intrinsic: Intrinsic,
+    generics: ArgsId,
+    node: NodeId,
+) -> Result<Rvalue, OutOfMemory> {
+    let program = &mut *lowerer.program
+    let .Value(path) = program.types.args[generics][0] else { panic("a path is a value") }
+    let .Text(path) = program.types.values[path] else { panic("a path is a text") }
+    let module = program.sources.module_of(lowerer.file) else { panic("a manifest has no bodies") }
+    let package = program.sources.modules[module].package
+    let file = program.sources.packages[package].assets.get(&path) else {
+        panic("the check finds the file")
+    }
+    if Str.from_bytes(&file.bytes) is Some(text) {
+        let text = Value.Text(program.symbols.intern(text)?)
+        let text = Operand.Const(program.types.values.intern(text)?)
+        return if intrinsic == .EmbedText { Rvalue.Use(text) } else { Rvalue.Cast(text) }
+    }
+    assert(intrinsic == .EmbedBytes)
+    let data = asset_data(program, AssetId(package:, path:))?
+    let (ty: array, ..) = program.data.get(data)
+    let array = lowerer.lent_ty(array)?
+    let place = temp(lowerer, array, node)?
+    lowerer.builder.push(place, .Lend(data), node)?
+    return .Unsize(.Copy(place))
 }
 
 /// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,

@@ -130,6 +130,10 @@ export enum Intrinsic {
     /// The files of the library the program is compiled with, each one's path from the folder of the library before its text, the
     /// manifest first of each package.
     LibraryFiles,
+    /// What a file of the `assets/` of the package that the call stands in holds.
+    EmbedBytes,
+    /// The same as a text.
+    EmbedText,
     /// A part of what a panic prints, on the standard error.
     PanicText,
     /// Ends the line `panic_text` wrote, and the program.

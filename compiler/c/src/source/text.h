@@ -23,6 +23,8 @@ const char *combine(Arena *arena, const char *const *parts, size_t count);
 char *copy_text(Arena *arena, Text text);
 bool same_text(Text a, Text b);
 bool equals(Text text, const char *string);
+// How many bytes at the start are whole characters.
+size_t utf8_length(Text text);
 bool utf8_valid(Text text);
 uint32_t scalar(const char *input, size_t *offset);
 bool white_space(uint32_t ch);

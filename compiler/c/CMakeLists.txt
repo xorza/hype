@@ -79,6 +79,7 @@ add_library(compiler OBJECT
     src/sema/check/coverage.c
     src/sema/check/dispatch.c
     src/sema/check/effects.c
+    src/sema/check/embed.c
     src/sema/check/expr.c
     src/sema/check/fallible.c
     src/sema/check/format.c

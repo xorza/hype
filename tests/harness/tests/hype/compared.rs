@@ -64,7 +64,7 @@ impl Given {
                     return None;
                 }
                 manifest = Some((file, text));
-            } else if !path.starts_with("src/") {
+            } else if !path.starts_with("src/") && !path.starts_with("assets/") {
                 return None;
             }
         }

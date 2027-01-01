@@ -209,6 +209,24 @@ static Operand library_files(Lowering *l, const Expr *call) {
                        .data.address = {.of = slice, .start = promote(l->b.checked, slice)}});
     return pointed_to(l->b.storage, (Operand){.type = ref, .slot = slot});
 }
+// The reference to the file that `call` embeds, as a text: the package of the body holds it, as the
+// check says.
+static Operand embedded(Lowering *l, const Expr *call) {
+    Asset *asset = asset_at(l->function->package, *call->value.callee->generics.args[0].text);
+    assert(asset);
+    Arena *arena = l->b.checked->program->arena;
+    const Type text = reference_to(arena, SHARED_REF, primitive("Str"));
+    if (asset->stored == SIZE_MAX) {
+        Expr *literal = new_expr(arena, call->node, LITERAL, text, NULL);
+        literal->value.text = asset->bytes;
+        asset->stored = promote(l->b.checked, literal);
+    }
+    return (Operand){.type = text,
+                     .slot = SIZE_MAX,
+                     .value = asset->stored,
+                     .kind = TEXT_OPERAND,
+                     .source.text = &asset->bytes};
+}
 bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) {
     const Function *f = expr->value.callee;
     const Intrinsic op = f->intrinsic;
@@ -218,6 +236,14 @@ bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) 
     case LIBRARY_FILES:
         i.kind = COPY;
         computed_value = library_files(l, expr);
+        i.args = &computed_value;
+        break;
+    case EMBED_TEXT:
+    case EMBED_BYTES:
+        i.kind = op == EMBED_TEXT ? COPY : CAST;
+        i.type = expr->type;
+        i.data.cast = CAST_SAME_BYTES;
+        computed_value = embedded(l, expr);
         i.args = &computed_value;
         break;
     case TARGET_OS:

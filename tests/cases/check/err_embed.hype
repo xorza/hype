@@ -1,0 +1,62 @@
+//- package.hon
+Package(name: "corpus.err_embed", dependencies: (look: Path("look")))
+//- assets/a.txt
+a
+//- assets/in/b.txt
+b
+//- look/package.hon
+Package(name: "corpus.look")
+//- look/assets/theirs.txt
+theirs
+//- look/src/look.hype
+use core.embed.embed_text
+
+export fn theirs() -> &Str { embed_text<"theirs.txt">() }
+export fn ours() -> &Str { embed_text<"a.txt">() }
+//- src/main.hype
+use core.embed.{embed_bytes, embed_text}
+use core.target
+
+fn missing() -> &Str { embed_text<"b.txt">() }
+fn missing_bytes() -> &[u8] { embed_bytes<"b.txt">() }
+fn outside() -> &Str { embed_text<"../src/main.hype">() }
+fn around() -> &Str { embed_text<"in/../a.txt">() }
+fn from_root() -> &Str { embed_text<"/a.txt">() }
+fn dotted() -> &Str { embed_text<"./a.txt">() }
+fn other_case() -> &Str { embed_text<"A.txt">() }
+fn of_windows() -> &Str { embed_text<"in\\b.txt">() }
+fn folder() -> &Str { embed_text<"in">() }
+fn nothing() -> &Str { embed_text<"">() }
+fn of_library() -> &Str { embed_text<"theirs.txt">() }
+
+comptime NAME: &Str = "gone.txt"
+fn named() -> &Str { embed_text<NAME>() }
+comptime HELD = embed_bytes<"gone.bin">()
+
+fn variable(path: &Str) -> &Str { embed_text<path>() }
+fn passed(path: &Str) -> &Str { embed_text(path) }
+fn unsaid() -> &Str { embed_text() }
+fn number() -> &Str { embed_text<1>() }
+fn parameter<PATH: &Str>() -> &Str { embed_text<PATH>() }
+fn taken(_text: &fn() -> &Str) { }
+fn given() { taken(&embed_text<"gone.txt">) }
+
+@when(target.os == .Windows)
+fn elsewhere() -> &Str { embed_text<"gone.txt">() }
+
+fn branch() -> &Str {
+    comptime match target.os {
+        .Windows => embed_text<"windows.txt">(),
+        _ => embed_text<"others.txt">(),
+    }
+}
+//- src/declared.hype
+@intrinsic
+fn embed_text<PATH: usize>() -> &Str
+
+@intrinsic
+fn embed_bytes<PATH: &Str>() -> &Str
+//- src/declared_wrong.hype
+// What is wrong with the parameter is told, and no more.
+@intrinsic
+fn embed_bytes<PATH: &[u8]>() -> &Str

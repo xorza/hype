@@ -31,28 +31,32 @@ static unsigned trailing(unsigned char first) {
     return first < 240 ? 2 : 3;
 }
 
-bool utf8_valid(Text text) {
+size_t utf8_length(Text text) {
     for (size_t i = 0; i < text.length;) {
+        const size_t start = i;
         const unsigned char c = (unsigned char)text.data[i++];
         const unsigned n = trailing(c);
         if (n == 0) {
             continue;
         }
         if (n == 4 || text.length - i < n) {
-            return false;
+            return start;
         }
         const unsigned char d = (unsigned char)text.data[i];
         if ((c == 224 && d < 160) || (c == 237 && d >= 160) || (c == 240 && d < 144) ||
             (c == 244 && d >= 144)) {
-            return false;
+            return start;
         }
         for (unsigned j = 0; j < n; j++) {
             if (((unsigned char)text.data[i++] & 192U) != 128) {
-                return false;
+                return start;
             }
         }
     }
-    return true;
+    return text.length;
+}
+bool utf8_valid(Text text) {
+    return utf8_length(text) == text.length;
 }
 
 uint32_t scalar(const char *input, size_t *offset) {

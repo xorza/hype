@@ -9,6 +9,7 @@ use check.call_fn.call_fn
 use check.captures.{out_of_capture, push_move}
 use check.construct.{placed_variant, reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
+use check.embedded.check_embedded
 use check.expect.{BeforeDot, Expect, MethodName, Reach, StatedArgs, WrittenArgs}
 use check.fallible.fallible
 use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, offered, stays}
@@ -788,6 +789,7 @@ local fn call_function(
         forget_args(checker, stated)
     }
     oblige(checker, def, instance, node)?
+    check_embedded(checker, def, instance, node)?
     if !is_counted || expect.ty() is Some(expected) && checker.kind(expected) == .Error {
         // An argument too few, or what is wrong with its place, may be why nothing states one.
         forget_args(checker, stated)

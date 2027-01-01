@@ -3,6 +3,7 @@ use program.Program
 use program.def.DefId
 use program.instance.InstanceId
 use program.names.{def_path, ty_name}
+use program.package.PackageId
 use program.ty.TyId
 use value.{Value, ValueId, ValueText}
 use value.layout.POINTER
@@ -37,14 +38,28 @@ pub enum ComptimeOf {
 /// or a constant a reference is taken to where it is written.
 @derive(Eq)
 export struct Global {
-    /// The binding, where it is one's.
-    pub def: Option<DefId>,
+    pub of: GlobalOf,
     local ty: TyId,
     /// Its run of the bytes of the program's data, padding as zeros.
     local bytes: Run,
     /// Its run of the references in it.
     local links: Run,
 }
+
+/// What the value of a [`Global`] is.
+@derive(Copy, Eq)
+export enum GlobalOf {
+    /// One that the compiler made.
+    Made,
+    /// That of a `comptime` binding.
+    Binding(def: DefId),
+    /// The bytes of a file that a package embeds.
+    Asset(asset: AssetId),
+}
+
+/// A file of the `assets/` of a package, by its path there.
+@derive(Copy, Eq, Hash)
+export struct AssetId { pub package: PackageId, pub path: Symbol }
 
 /// A reference in data, eight of its bytes, which are zeros there.
 @derive(Copy, Eq)

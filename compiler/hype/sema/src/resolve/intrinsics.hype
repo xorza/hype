@@ -1,5 +1,6 @@
 //! Which function of the compiler's a declaration marked `@intrinsic` is of.
 
+use collections.id.items_of
 use program.bodied_intrinsic.BodiedIntrinsic
 use program.def.DefId
 use program.fn_shape.Within
@@ -53,6 +54,13 @@ local fn intrinsic(
     let within = match self_ty {
         Some(self_ty) => Within.Block(self_ty),
         None => .Item,
+    }
+    let defs = &resolver.program.defs
+    for param in items_of(&defs.generic_params, defs.generics[def]) {
+        if param.kind is .Value(Err(reported)) {
+            resolver.program.intrinsics.insert(def, Err(reported))?
+            fail .Reported(reported)
+        }
     }
     let shape = resolver.program.lang_shapes.intrinsic(intrinsic)
     if !is_declared(resolver.program, def, signature, shape, within) ||

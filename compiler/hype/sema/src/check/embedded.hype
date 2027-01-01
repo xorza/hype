@@ -1,0 +1,54 @@
+//! What a program says of the files that it embeds.
+
+use check.Checker
+use program.def.DefId
+use program.ty.ArgsId
+use syntax.node.NodeId
+
+/// Tells what is wrong with the file that `def` embeds with the arguments `generics`, where it is a function that embeds
+/// one. It is called or is a value at `node`, whose package has the file: whether it is there hangs on no other.
+local fn check_embedded(
+    checker: &mut Checker,
+    def: DefId,
+    generics: ArgsId,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
+    let is_text = match checker.names.program.intrinsics.get(def) {
+        Some(Ok(.EmbedText)) => true,
+        Some(Ok(.EmbedBytes)) => false,
+        _ => return,
+    }
+    let program = &*checker.names.program
+    // One that is not stated, or wrong, is told of.
+    let .Value(path) = program.types.args[generics][0] else { return }
+    let at = checker.names.at(path_node(checker, node))
+    let path = match program.types.values[path] {
+        .Text(path) => path,
+        .Param(..) => {
+            checker.names.error(.Check(.EmbedsParam(at)))?.drop()
+            return
+        },
+        _ => return,
+    }
+    let package = program.sources.modules[checker.names.scope.module].package
+    let file = program.sources.packages[package].assets.get(&path) else {
+        checker.names.error(.Check(.NoAsset(path:, at:)))?.drop()
+        return
+    }
+    if !is_text {
+        return
+    }
+    if Str.utf8_error(&file.bytes) is Some(wrong) {
+        let from = wrong.valid_len
+        checker.names.error(.Check(.AssetNotText(path:, from:, at:)))?.drop()
+    }
+}
+
+/// Where the path is written in `node`, or that where none is.
+fn path_node(checker: &Checker, node: NodeId) -> NodeId {
+    let named = if checker.names.node(node) is .Call(callee:, ..) { callee } else { node }
+    return match checker.names.node(named) {
+        .Generic(args:, ..) if !args.is_empty() => checker.names.nth(args, 0),
+        _ => node,
+    }
+}

@@ -5,6 +5,7 @@
 #include "construct.h"
 #include "dispatch.h"
 #include "effects.h"
+#include "embed.h"
 #include "expect.h"
 #include "expr.h"
 #include "inference.h"
@@ -248,6 +249,7 @@ static void settle_callee(Checker *c, Expr *e, Generics g, const Node *inference
         }
         note_callee(c->checked, c->arena, f);
         e->value.callee = function_instance(c->arena, f, g);
+        check_embedded(c, e->node, e->value.callee);
         e->type = e->value.callee->result;
         if (f->trait) {
             (void)resolve_method(c->arena, e->value.callee);

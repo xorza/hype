@@ -1,0 +1,78 @@
+src/declared.hype:2:4: error: the compiler supplies `embed_text` as `fn embed_text<PATH: &Str>() -> &Str`
+fn embed_text<PATH: usize>() -> &Str
+   ^^^^^^^^^^
+src/declared.hype:5:4: error: the compiler supplies `embed_bytes` as `fn embed_bytes<PATH: &Str>() -> &[u8]`
+fn embed_bytes<PATH: &Str>() -> &Str
+   ^^^^^^^^^^^
+src/declared_wrong.hype:3:22: error: a value parameter is of an integer type, or a `&Str` of a function
+fn embed_bytes<PATH: &[u8]>() -> &Str
+                     ^^^^^
+src/main.hype:4:35: error: "b.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn missing() -> &Str { embed_text<"b.txt">() }
+                                  ^^^^^^^
+src/main.hype:5:43: error: "b.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn missing_bytes() -> &[u8] { embed_bytes<"b.txt">() }
+                                          ^^^^^^^
+src/main.hype:6:35: error: "../src/main.hype" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn outside() -> &Str { embed_text<"../src/main.hype">() }
+                                  ^^^^^^^^^^^^^^^^^^
+src/main.hype:7:34: error: "in/../a.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn around() -> &Str { embed_text<"in/../a.txt">() }
+                                 ^^^^^^^^^^^^^
+src/main.hype:8:37: error: "/a.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn from_root() -> &Str { embed_text<"/a.txt">() }
+                                    ^^^^^^^^
+src/main.hype:9:34: error: "./a.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn dotted() -> &Str { embed_text<"./a.txt">() }
+                                 ^^^^^^^^^
+src/main.hype:10:38: error: "A.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn other_case() -> &Str { embed_text<"A.txt">() }
+                                     ^^^^^^^
+src/main.hype:11:38: error: "in\\b.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn of_windows() -> &Str { embed_text<"in\\b.txt">() }
+                                     ^^^^^^^^^^^
+src/main.hype:12:34: error: "in" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn folder() -> &Str { embed_text<"in">() }
+                                 ^^^^
+src/main.hype:13:35: error: "" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn nothing() -> &Str { embed_text<"">() }
+                                  ^^
+src/main.hype:14:38: error: "theirs.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn of_library() -> &Str { embed_text<"theirs.txt">() }
+                                     ^^^^^^^^^^^^
+src/main.hype:17:33: error: "gone.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn named() -> &Str { embed_text<NAME>() }
+                                ^^^^
+src/main.hype:18:29: error: "gone.bin" is no file of the package's `assets/`, where a path starts, with a `/` between names
+comptime HELD = embed_bytes<"gone.bin">()
+                            ^^^^^^^^^^
+src/main.hype:20:46: error: `path` is no comptime value: it is known only as the program runs
+fn variable(path: &Str) -> &Str { embed_text<path>() }
+                                             ^^^^
+src/main.hype:21:33: error: expected 0 arguments, found 1
+fn passed(path: &Str) -> &Str { embed_text(path) }
+                                ^^^^^^^^^^^^^^^^
+src/main.hype:22:23: error: nothing here states the argument of `PATH`: a call states it in `< >`
+fn unsaid() -> &Str { embed_text() }
+                      ^^^^^^^^^^
+src/main.hype:23:34: error: expected a `&Str`: a text, a value parameter of the type, or a comptime value of it
+fn number() -> &Str { embed_text<1>() }
+                                 ^
+src/main.hype:24:49: error: the path of a file is known where it is embedded: no parameter stands for one
+fn parameter<PATH: &Str>() -> &Str { embed_text<PATH>() }
+                                                ^^^^
+src/main.hype:26:32: error: "gone.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn given() { taken(&embed_text<"gone.txt">) }
+                               ^^^^^^^^^^
+src/main.hype:29:37: error: "gone.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+fn elsewhere() -> &Str { embed_text<"gone.txt">() }
+                                    ^^^^^^^^^^
+src/main.hype:33:32: error: "windows.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+        .Windows => embed_text<"windows.txt">(),
+                               ^^^^^^^^^^^^^
+src/main.hype:34:25: error: "others.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+        _ => embed_text<"others.txt">(),
+                        ^^^^^^^^^^^^
+look/src/look.hype:4:39: error: "a.txt" is no file of the package's `assets/`, where a path starts, with a `/` between names
+export fn ours() -> &Str { embed_text<"a.txt">() }
+                                      ^^^^^^^

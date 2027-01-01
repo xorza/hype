@@ -49,14 +49,14 @@ fn mode(asked: Compiler) -> Mode {
 fn wrong_syntax(cases: &[(String, String)]) -> String {
     let cases = cases.iter().map(|(name, text)| Fixture::parse(name, text));
     let cases: Vec<Fixture<'_>> = cases.collect();
-    let files = cases.iter().flat_map(Fixture::files);
+    let files = cases.iter().flat_map(Fixture::sources);
     let files: Vec<Text<'_>> = files
-        .map(|&(path, text)| Text::of_file(path, text))
+        .map(|(_, (path, text))| Text::of_file(path, text))
         .collect();
     let mut facts = facts(Compiler::Peer, &files).into_iter().zip(&files);
     let mut wrong = String::new();
     for case in &cases {
-        let mut of_case = facts.by_ref().take(case.files().len());
+        let mut of_case = facts.by_ref().take(case.sources().count());
         let unparsed = of_case.find(|(facts, _)| !facts.parses);
         of_case.for_each(drop);
         let name = case.case();

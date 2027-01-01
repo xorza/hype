@@ -841,7 +841,7 @@ mut counter = 0_i32                // error outside a function
 - **One whose name starts with a `.` is passed over**, before it is asked what it is, as [Go](https://pkg.go.dev/cmd/go#hdr-Package_lists_and_patterns) does: Emacs keeps a link to nothing beside a file being changed, and macOS leaves `._` files on other disks.
 - **A file that git ignores is a module like any other.** One that is to stand aside gets a `.` before its name.
   - Refused: the rules of `.gitignore`, as [Cargo](https://doc.rust-lang.org/cargo/reference/manifest.html#the-exclude-and-include-fields) goes by where it publishes, which take in those of each person's own git, so a module would be there on one machine and not on another.
-- **A module or a folder under `src/`, and `src/` itself, is an error where it is a link**, so a file has one path, the one an editor opens it by, and is one module. The folder of a package may be behind one.
+- **A file or a folder under `src/` or [`assets/`](#files-that-become-data), and either itself, is an error where it is a link**, so a file has one path, the one an editor opens it by, and is one module. The folder of a package may be behind one.
   - Refused: links passed over, as Go does [where it lists packages](https://github.com/golang/go/issues/17451), by which a file drops out of the build without a word.
 - **A `..` in a path of a manifest leads to the folder above what the name before it leads to**, also where that is a link, on every system, as [POSIX](https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap04.html#tag_04_16) resolves a path.
   - Refused: what the system does, as Windows [takes both names away](https://learn.microsoft.com/en-us/dotnet/standard/io/file-path-formats#path-normalization) before it looks, so one manifest names two packages.
@@ -1924,6 +1924,23 @@ sort(&mut PRIMES)                               // an error: `PRIMES` never chan
   - Refused: a warning, as Rust's [`const_item_mutation`](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#const-item-mutation), after which the change is still lost.
 - **A `comptime` value may hold references** to texts, to other such data and to constants in place, and to a block of the heap that [its computing leaked](#comptime), and none to a `fn` or a `dyn`. One to a local of the run is an error that says what ended.
 - **Whether two of them have one address is not said**, as of [Rust's constants](https://doc.rust-lang.org/reference/items/constant-items.html), so equal data may be written once.
+
+### Files that become data
+
+```
+use core.embed.{embed_bytes, embed_text}
+
+comptime HELP = embed_text<"help.txt">()                  // assets/help.txt
+
+fn icon() -> &[u8] { embed_bytes<"icons/logo.png">() }    // the program's data: no file is read as it runs
+```
+
+- **`embed_bytes` and `embed_text` give what a file of the package holds, read as the program is compiled.** It is data, as `&NAME` of a `comptime` binding is: in the program once, however many calls name it, and not at all where no code that is reached does.
+- **The files are those of `assets/`, beside `src/`, and a path starts there**, with a `/` between names on every system.
+  - Refused: a path from the source file on, as [Rust](https://doc.rust-lang.org/std/macro.include_bytes.html) and [Zig](https://ziglang.org/documentation/0.17.1/#embedFile) have it, which breaks as the source moves, and by which only a read of all the code tells which files are the package's.
+- **The path is of the package in whose source the call stands**, so a library embeds its own files and no others'. It is known there: a parameter of a generic is an error, as is a file that is not there, in a branch for another system too.
+- **`embed_text` holds the file to UTF-8.** The bytes are the file's, with no line end changed, and 256 MiB at most.
+- **No effect is asked for**, in comptime code or elsewhere, as the files are the package's as its source is: compiling still touches nothing else on the machine.
 
 ### Code under a condition
 

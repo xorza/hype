@@ -15,6 +15,7 @@ use packages.package_texts.{ModuleText, PackageText, PackageTexts}
 use sema.program.Program
 use sema.program.diagnostics.diagnostics
 use sema.program.package.{LibraryFrom, PackageId, PackagePlace, Role}
+use source.asset_file.AssetFile
 use source.page.Page
 use source.source_file.FileId
 use std.clock.Clock
@@ -99,13 +100,14 @@ fn declare{Fs}(
     graph: &PackageGraph,
     texts: PackageTexts,
 ) -> Result<Vec<PackageId>, OutOfMemory> {
-    let PackageTexts(packages:, modules:, ..) = texts.move()
+    let PackageTexts(packages:, modules:, assets:, ..) = texts.move()
     // Of each node of the graph, once the program has it.
     mut ids = Vec<Option<PackageId>>.filled(heap, graph.nodes.len(), None)?
     // Of each workspace, whose file the program gets with the first package it lists.
     mut workspaces = Vec<Option<FileId>>.filled(heap, graph.workspaces.len(), None)?
     mut modules = modules.move().into_iter()
-    for PackageText(of:, manifest:, module_count:, ..) in packages.move() {
+    mut assets = assets.move().into_iter()
+    for PackageText(of:, manifest:, module_count:, asset_count:, ..) in packages.move() {
         let place = match of {
             .Node(node) => package_place(heap, program, graph, node, &mut workspaces)?,
             .Held(_) => PackagePlace(
@@ -130,6 +132,11 @@ fn declare{Fs}(
             }
             program.add_parsed(id, &names, file.move(), ast.move())?.drop()
         }
+        mut own = Vec<AssetFile>.new(heap)
+        for _ in 0..asset_count {
+            own.push(assets.next() else { panic("it is counted") })?
+        }
+        program.add_assets(id, own.move())?
     }
     let id_of = |node: usize| ids[node] else { panic("what is needed is read") }
     for (at: node, item: id) in ids.iter().enumerate() {

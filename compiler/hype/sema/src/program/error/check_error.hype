@@ -9,6 +9,7 @@ use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 use syntax.node.Asyncness
 use syntax.number_type.NumberType
+use value.ValueText
 use value.symbol.Symbol
 
 /// What is wrong with an expression or a statement.
@@ -43,6 +44,12 @@ pub enum CheckError {
     GivenOtherwise(of: FallibleKind, how: ToGive, value: Location, at: Location),
     /// A call of a destructor by its name. `at` is the call.
     DestroyCalled(at: Location),
+    /// A file that is embedded by a parameter, which stands for no one path. `at` is where it is named.
+    EmbedsParam(at: Location),
+    /// `path` is no file of the package's `assets/`.
+    NoAsset(path: Symbol, at: Location),
+    /// The file at `path` is not UTF-8 from its byte `from` on, and is embedded as a text.
+    AssetNotText(path: Symbol, from: usize, at: Location),
     /// Fewer arguments than a variadic function's parameters.
     ArgumentCountLeast(least: usize, found: usize, at: Location),
     /// An argument past `...` of a type a variadic function does not take.
@@ -316,6 +323,33 @@ impl CheckError {
                 )?,
                 location: at,
             ),
+            .EmbedsParam(at) => (
+                message: String.from(
+                    program.heap,
+                    "the path of a file is known where it is embedded: no parameter stands for one",
+                )?,
+                location: at,
+            ),
+            .NoAsset(path:, at:) => {
+                let path = ValueText(value: .Text(path), texts: &program.symbols, is_typed: false)
+                (
+                    message: String.from(
+                        program.heap,
+                        "${path} is no file of the package's `assets/`, where a path starts, with a `/` between names",
+                    )?,
+                    location: at,
+                )
+            },
+            .AssetNotText(path:, from:, at:) => {
+                let path = ValueText(value: .Text(path), texts: &program.symbols, is_typed: false)
+                (
+                    message: String.from(
+                        program.heap,
+                        "${path} is no text: from its byte ${from} on it is not UTF-8, and `embed_bytes` takes any file",
+                    )?,
+                    location: at,
+                )
+            },
             .ArgumentCountLeast(least:, found:, at:) => {
                 let arguments = if least == 1 { "argument" } else { "arguments" }
                 (

@@ -10,6 +10,7 @@ use packages.listed_fs.ListedFs
 use packages.made_key.{Key, KeyWriter}
 use packages.package_graph.PackageGraph
 use packages.package_texts.PackageTexts
+use source.asset_file.AssetFile
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -90,18 +91,25 @@ impl Keying {
         texts: &PackageTexts,
         build: BuildOf,
     ) -> Result<Keying, OutOfMemory> from (graph, texts) {
-        mut files = Vec<&SourceFile>.new(heap)
-        mut starts = Vec<usize>.new(heap)
-        mut module = 0_usize
+        mut files = Vec<Hashed>.new(heap)
+        mut starts = Vec<Start>.new(heap)
+        mut start = Start(module: 0, asset: 0)
         for package in &texts.packages {
-            starts.push(module)?
-            let modules = &texts.modules[module..module + package.module_count]
-            module += package.module_count
+            starts.push(start)?
+            let modules = &texts.modules[start.module..start.module + package.module_count]
+            let assets = &texts.assets[start.asset..start.asset + package.asset_count]
+            start = Start(
+                module: start.module + package.module_count,
+                asset: start.asset + package.asset_count,
+            )
             // The one that the compiler holds is known by the compiler.
             if package.node() is Some(_) {
-                files.push(&package.manifest)?
+                files.push(.Source(&package.manifest))?
                 for module in modules {
-                    files.push(&module.file)?
+                    files.push(.Source(&module.file))?
+                }
+                for asset in assets {
+                    files.push(.Asset(asset))?
                 }
             }
         }
@@ -128,24 +136,45 @@ impl Keying {
     }
 }
 
+/// A file whose hash is part of a key.
+@derive(Copy)
+enum Hashed { Source(file: &SourceFile), Asset(file: &AssetFile) }
+
+impl Hashed {
+    /// How many bytes are still to hash.
+    fn len(self: Self) -> usize {
+        match self {
+            .Source(file) => if file.is_hashed() { 0 } else { file.text().len() },
+            .Asset(file) => file.bytes.len(),
+        }
+    }
+
+    fn hash(self: Self) {
+        match self {
+            .Source(file) => file.digest().drop(),
+            .Asset(file) => file.digest().drop(),
+        }
+    }
+}
+
 /// Hashes each file that is not yet, by several threads where there is much of them.
-fn hash{Threads}(heap: Heap, files: &[&SourceFile]) -> Result<(), OutOfMemory> {
-    mut waiting = Vec<&SourceFile>.new(heap)
+fn hash{Threads}(heap: Heap, files: &[Hashed]) -> Result<(), OutOfMemory> {
+    mut waiting = Vec<Hashed>.new(heap)
     mut size = 0_usize
     for file in files {
-        if !file.is_hashed() {
+        if file.len() > 0 {
             waiting.push(*file)?
-            size += file.text().len()
+            size += file.len()
         }
     }
     let part = size / min(1 + size / BYTES_PER_HASHER, HASHERS_MAX) + 1
-    mut parts = Vec<&[&SourceFile]>.new(heap)
+    mut parts = Vec<&[Hashed]>.new(heap)
     mut start = 0_usize
     while start < waiting.len() {
         mut end = start
         mut len = 0_usize
         while end < waiting.len() && len < part {
-            len += waiting[end].text().len()
+            len += waiting[end].len()
             end += 1
         }
         parts.push(&waiting[start..end])?
@@ -153,7 +182,7 @@ fn hash{Threads}(heap: Heap, files: &[&SourceFile]) -> Result<(), OutOfMemory> {
     }
     Threads.each(&mut parts, |part| {
         for file in *part {
-            file.digest().drop()
+            file.hash()
         }
     })?
 }
@@ -246,14 +275,18 @@ fn set_options{Fs}(
     return options.move()
 }
 
+/// Where the modules and the assets of a package start, each among all.
+@derive(Copy)
+struct Start { module: usize, asset: usize }
+
 /// The keys as they are made.
 struct Keying {
     heap: Heap,
     graph: &PackageGraph,
     texts: &PackageTexts,
     build: BuildOf,
-    /// Where the modules of each package start among all.
-    starts: Vec<usize>,
+    /// Where the files of each package start.
+    starts: Vec<Start>,
     /// The keys of the packages of the library, once each is known.
     library: Vec<Key>,
     options: Vec<SetOption>,
@@ -289,12 +322,17 @@ impl Keying {
             writer.put(package.manifest.digest())?
             writer.put_count(package.module_count)?
             let start = self.starts[nth]
-            for module in &self.texts.modules[start..start + package.module_count] {
+            for module in &self.texts.modules[start.module..start.module + package.module_count] {
                 writer.put_count(module.path.len())?
                 for name in &module.path {
                     writer.put_text(name)?
                 }
                 writer.put(module.file.digest())?
+            }
+            writer.put_count(package.asset_count)?
+            for asset in &self.texts.assets[start.asset..start.asset + package.asset_count] {
+                writer.put_text(&asset.path)?
+                writer.put(asset.digest())?
             }
             let graph = self.graph
             let node = &graph.nodes[node]

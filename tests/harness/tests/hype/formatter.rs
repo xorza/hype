@@ -99,9 +99,8 @@ fn text_formatted(server: &mut Server, uri: &str, version: u32, text: &str) -> S
 /// The files of a case, or of a file that is one.
 pub(crate) fn sources_of(path: &str, text: &str) -> Vec<Source> {
     let case = Fixture::parse(path, text);
-    case.files()
-        .iter()
-        .map(|&(path, text)| Source {
+    case.sources()
+        .map(|(_, (path, text))| Source {
             is_hon: is_hon_path(path),
             text: String::from(text),
         })

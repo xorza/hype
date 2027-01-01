@@ -43,6 +43,11 @@ pub fn is_hon_path(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|it| it == "hon")
 }
 
+/// Whether the file at `path`, of a case or of a package, is one that the package may embed, whatever it is made of.
+pub(crate) fn is_asset_path(path: &str) -> bool {
+    path.starts_with("assets/") || path.contains("/assets/")
+}
+
 fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<String>) {
     /// Deeper than a package nests.
     const DEPTH_MAX: u32 = 8;

@@ -19,20 +19,37 @@ pub struct FnShape {
     /// The names of its generic parameters, after those of the block or the trait it stands in, whose `Self`
     /// is none.
     pub names: Run,
-    /// How many of them are its own.
+    /// How many of them are its own, and what each stands for.
     pub own: usize,
+    pub own_kind: OwnKind,
     /// Its own as they are declared, each with its bounds.
     pub generics: Symbol,
     pub params: Run,
     pub ret: Id<LangTy>,
 }
 
+/// What the generic parameters that a function has of its own stand for.
+@derive(Copy, Eq)
+pub enum OwnKind {
+    Types,
+    /// A `&Str` known as the program is compiled.
+    Texts,
+}
+
+/// The one generic parameter that an intrinsic may have of its own.
+@derive(Copy)
+pub enum OwnParam { Ty(name: &Str), Text(name: &Str) }
+
 impl FnShape {
     /// Writes its name, what it takes and what it gives.
     local fn write_head(self: &Self, shapes: &LangShapes, out: &mut Writer) {
         out.put(shapes.text(self.name))
         if self.own > 0 {
-            out.write("<${shapes.text(self.generics)}>")
+            let bound = match self.own_kind {
+                .Types => "",
+                .Texts => ": &Str",
+            }
+            out.write("<${shapes.text(self.generics)}${bound}>")
         }
         let names = shapes.names_at(self.names)
         let params = shapes.fields_at(self.params)

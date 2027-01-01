@@ -60,6 +60,8 @@ typedef enum {
     PANIC,
     ASSERT_TRUE,
     LIBRARY_FILES,
+    EMBED_BYTES,
+    EMBED_TEXT,
     PANIC_TEXT,
     PANIC_END,
     INTRINSIC_COUNT

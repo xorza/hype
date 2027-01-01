@@ -53,9 +53,9 @@ fn changed<'t>(cases: &'t [Fixture<'t>]) -> Vec<Mutant<'t>> {
             }
         }
     }
-    let files = cases.iter().flat_map(Fixture::files);
+    let files = cases.iter().flat_map(Fixture::sources);
     let files: Vec<Text<'_>> = files
-        .map(|&(path, text)| Text::of_case(path, text))
+        .map(|(_, (path, text))| Text::of_case(path, text))
         .collect();
     let unparsed: HashSet<&str> = files
         .iter()

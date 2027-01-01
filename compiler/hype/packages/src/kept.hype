@@ -1,9 +1,8 @@
 use core.path.{join, parent}
 use load_error.LoadError
 use manifest.content_list.{ContentFile, ContentList}
-use manifest.source_folder.FOLDER
 use package_files
-use package_files.{FOLDER_DEPTH_MAX, ModuleFile, source}
+use package_files.{FOLDER_DEPTH_MAX, FileKind, PackageFile, not_too_large, source}
 use reader.Reader
 use source.source_file.SourceFile
 use std.fs.{File, Fs}
@@ -26,36 +25,47 @@ impl Kept {
         if reader.text(heap, &at)? is Some(text) {
             return source(heap, shown.move(), String.from(heap, text)?)?
         }
-        let bytes = match Fs.read_all(heap, &at) {
-            Ok(bytes) => bytes.move(),
-            Err(.NotFound) => fail self.changed(heap, at.move())?,
-            Err(cause) => fail LoadError.of_io(at.move(), cause),
-        }
-        if !self.list.holds(path, &bytes) {
-            fail self.changed(heap, at.move())?
-        }
-        let text = String.from_bytes(bytes.move()) else {
+        let text = String.from_bytes(self.bytes(heap, path, &at)?) else {
             fail .Io(path: at.move(), cause: .NotUtf8)
         }
         return source(heap, shown.move(), text.move())?
     }
 
-    /// Every source file under the `src` of the package in the folder `package`, both from the repository's
-    /// root.
-    export fn modules(
+    /// Reads the file at `path`, from the repository's root, one of the `assets` of a package.
+    export fn asset_bytes{Fs}(self: &Self, heap: Heap, path: &Str) -> Result<Vec<u8>, LoadError> {
+        let at = join(heap, &self.folder, path)?
+        return not_too_large(heap, &at, self.bytes(heap, path, &at)?)?
+    }
+
+    /// What the file at `path` holds, which lies at `at`.
+    fn bytes{Fs}(self: &Self, heap: Heap, path: &Str, at: &Str) -> Result<Vec<u8>, LoadError> {
+        let bytes = match Fs.read_all(heap, at) {
+            Ok(bytes) => bytes.move(),
+            Err(.NotFound) => fail self.changed(heap, String.from(heap, at)?)?,
+            Err(cause) => fail LoadError.of_io(String.from(heap, at)?, cause),
+        }
+        if !self.list.holds(path, &bytes) {
+            fail self.changed(heap, String.from(heap, at)?)?
+        }
+        return bytes.move()
+    }
+
+    /// Every file of `kind` of the package in the folder `package`, both from the repository's root.
+    export fn files(
         self: &Self,
         heap: Heap,
         package: &Str,
-    ) -> Result<Vec<ModuleFile>, LoadError> {
-        mut modules = Vec<ModuleFile>.new(heap)
-        let above = String.from(heap, "${join(heap, package, FOLDER)?}/")?
+        kind: FileKind,
+    ) -> Result<Vec<PackageFile>, LoadError> {
+        mut files = Vec<PackageFile>.new(heap)
+        let above = String.from(heap, "${join(heap, package, kind.folder())?}/")?
         for path in &self.list.paths(heap)? {
             let inner = path.strip_prefix(above.as_str()) else { continue }
-            if ModuleFile.of(heap, &self.folder, *path, inner)? is Some(module) {
-                modules.push(module.move())?
+            if PackageFile.of(heap, kind, &self.folder, *path, inner)? is Some(file) {
+                files.push(file.move())?
             }
         }
-        return modules.move()
+        return files.move()
     }
 
     fn changed(self: &Self, heap: Heap, path: String) -> Result<LoadError, OutOfMemory> {
@@ -76,11 +86,11 @@ test "a module is found as deep in a repository as in a folder" fn{Fs}(heap: Hea
     let deepest = join(heap, &folder, "a.hype")?
     let past = join(heap, &folder, "d/a.hype")?
     // The folder that is too deep, or `None` where the module is found.
-    let told = |found: Result<Vec<ModuleFile>, LoadError>| match found.move() {
-        Ok(modules) => {
-            assert(modules.len() == 1)
-            assert(modules[0].names.len() == FOLDER_DEPTH_MAX + 1)
-            assert(modules[0].names[FOLDER_DEPTH_MAX].as_str() == "a")
+    let told = |found: Result<Vec<PackageFile>, LoadError>| match found.move() {
+        Ok(files) => {
+            assert(files.len() == 1)
+            assert(files[0].inner.as_str().split('/').count() == FOLDER_DEPTH_MAX + 1)
+            assert(files[0].inner.as_str().ends_with("/a.hype"))
             None
         },
         Err(.TooDeep(path)) => Some(path.move()),
@@ -97,8 +107,8 @@ test "a module is found as deep in a repository as in a folder" fn{Fs}(heap: Hea
         } else {
             None
         }
-        assert(told(kept.modules(heap, "")) == too_deep)
-        assert(told(package_files.modules(heap, package)) == too_deep)
+        assert(told(kept.files(heap, "", .Module)) == too_deep)
+        assert(told(package_files.files(heap, package, .Module)) == too_deep)
     }
     Fs.remove_all(heap, package)?
 }

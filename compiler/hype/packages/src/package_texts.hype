@@ -11,11 +11,12 @@ use listed_fs.ListedFs
 use load_error.LoadError
 use manifest.library.Library
 use manifest.package.MANIFEST_FILE
-use manifest.source_folder.{EXTENSION, FOLDER}
+use manifest.source_folder.FOLDER
 use package_files
-use package_files.ModuleFile
+use package_files.{FileKind, PackageFile, module_path}
 use package_graph.PackageGraph
 use reader.Reader
+use source.asset_file.AssetFile
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -29,6 +30,8 @@ export struct PackageTexts {
     export packages: Vec<PackageText>,
     /// The modules of the packages, in the order of those.
     export modules: Vec<ModuleText>,
+    /// What the packages may embed, in the same order.
+    export assets: Vec<AssetFile>,
 }
 
 export struct PackageText {
@@ -36,6 +39,8 @@ export struct PackageText {
     export manifest: SourceFile,
     /// How many of the modules are its own, which follow those of the packages before it.
     export module_count: usize,
+    /// How many of the assets, likewise.
+    export asset_count: usize,
 }
 
 /// Which package a text is of.
@@ -102,7 +107,11 @@ impl PackageTexts {
         let is_read = Vec.filled(heap, graph.nodes.len(), false)?
         mut reading = Reading(
             heap:,
-            texts: PackageTexts(packages: Vec.new(heap), modules: Vec.new(heap)),
+            texts: PackageTexts(
+                packages: Vec.new(heap),
+                modules: Vec.new(heap),
+                assets: Vec.new(heap),
+            ),
             is_read: is_read.move(),
             depths: Vec.filled(heap, graph.nodes.len(), 0)?,
         )
@@ -113,6 +122,9 @@ impl PackageTexts {
         return reading.move().ranked(graph)?
     }
 }
+
+/// One package with its own files.
+struct ReadPackage { text: PackageText, modules: Vec<ModuleText>, assets: Vec<AssetFile> }
 
 /// The packages as they are read.
 struct Reading {
@@ -207,18 +219,18 @@ impl Reading {
                 manifest = Some(file.move())
                 continue
             }
-            let path = held.inner()
-            let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
-            mut path = Vec<String>.new(heap)
-            for name in module.split('/') {
-                path.push(String.from(heap, name)?)?
-            }
+            let path = module_path(heap, &held.inner()[FOLDER.len() + 1..])?
             self.texts.modules.push(ModuleText(path: path.move(), file: file.move(), ast: None))?
             module_count += 1
         }
         let manifest = manifest.move() else { panic("each package has one") }
         self.texts.packages.push(
-            PackageText(of: .Held(library), manifest: manifest.move(), module_count:),
+            PackageText(
+                of: .Held(library),
+                manifest: manifest.move(),
+                module_count:,
+                asset_count: 0,
+            ),
         )?
     }
 
@@ -263,7 +275,7 @@ impl Reading {
     /// The texts, each package where its [rank](Rank) has it.
     fn ranked(self: Self, graph: &PackageGraph) -> Result<PackageTexts, OutOfMemory> {
         let Reading(heap:, texts:, depths:, ..) = self.move()
-        let PackageTexts(packages:, modules:) = texts.move()
+        let PackageTexts(packages:, modules:, assets:) = texts.move()
         mut ranks = Vec<Rank>.new(heap)
         for (at: place, item: package) in packages.iter().enumerate() {
             let depth = match package.of {
@@ -277,22 +289,42 @@ impl Reading {
             other => other,
         })
         mut modules = modules.move().into_iter()
-        mut read = Vec<Option<(package: PackageText, modules: Vec<ModuleText>)>>.new(heap)
+        mut assets = assets.move().into_iter()
+        mut read = Vec<Option<ReadPackage>>.new(heap)
         for package in packages.move() {
             mut own = Vec<ModuleText>.new(heap)
             for _ in 0..package.module_count {
                 own.push(modules.next() else { panic("each package has its own") })?
             }
-            read.push(Some((package: package.move(), modules: own.move())))?
+            mut own_assets = Vec<AssetFile>.new(heap)
+            for _ in 0..package.asset_count {
+                own_assets.push(assets.next() else { panic("each package has its own") })?
+            }
+            read.push(
+                Some(
+                    ReadPackage(
+                        text: package.move(),
+                        modules: own.move(),
+                        assets: own_assets.move(),
+                    ),
+                ),
+            )?
         }
-        mut ranked = PackageTexts(packages: Vec.new(heap), modules: Vec.new(heap))
+        mut ranked = PackageTexts(
+            packages: Vec.new(heap),
+            modules: Vec.new(heap),
+            assets: Vec.new(heap),
+        )
         for rank in &ranks {
-            let (package:, modules:) = (replace(&mut read[rank.place], None) else {
+            let ReadPackage(text:, modules:, assets:) = (replace(&mut read[rank.place], None) else {
                 panic("each is ranked once")
             })
-            ranked.packages.push(package.move())?
+            ranked.packages.push(text.move())?
             for module in modules.move() {
                 ranked.modules.push(module.move())?
+            }
+            for asset in assets.move() {
+                ranked.assets.push(asset.move())?
             }
         }
         return ranked.move()
@@ -318,18 +350,28 @@ impl Reading {
             ),
             None => None,
         }
-        let (modules:, above:) = match fetched {
-            Some((kept:, folder:)) => (modules: kept.modules(heap, folder)?, above: folder),
-            None => {
-                let folder = node.folder.at.as_str()
-                (modules: package_files.modules(heap, folder)?, above: folder)
-            },
+        let above = match fetched {
+            Some((folder:, ..)) => folder,
+            None => node.folder.at.as_str(),
         }
+        let found = |kind: FileKind| -> Result<Vec<PackageFile>, LoadError> {
+            return match fetched {
+                Some((kept:, ..)) => kept.files(heap, above, kind)?,
+                None => package_files.files(heap, above, kind)?,
+            }
+        }
+        let modules = found(.Module)?
+        let assets = found(.Asset)?
         self.texts.packages.push(
-            PackageText(of: .Node(place), manifest: manifest.move(), module_count: modules.len()),
+            PackageText(
+                of: .Node(place),
+                manifest: manifest.move(),
+                module_count: modules.len(),
+                asset_count: assets.len(),
+            ),
         )?
         for module in modules.move() {
-            let ModuleFile(path:, names:, ..) = module.move()
+            let PackageFile(path:, inner: below, ..) = module.move()
             let path = path.as_str()
             let inner = (&path[above.len()..]).strip_prefix('/') else &path[above.len()..]
             let shown = join(heap, &node.folder.shown, inner)?
@@ -338,7 +380,17 @@ impl Reading {
                 Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,
                 None => package_files.read_as(heap, path, shown.move(), reader)?,
             }
-            self.texts.modules.push(ModuleText(path: names.move(), file: file.move(), ast: None))?
+            self.texts.modules.push(
+                ModuleText(path: module_path(heap, &below)?, file: file.move(), ast: None),
+            )?
+        }
+        for asset in assets.move() {
+            let PackageFile(path:, inner:, ..) = asset.move()
+            let bytes = match fetched {
+                Some((kept:, ..)) => kept.asset_bytes(heap, &path)?,
+                None => package_files.asset_bytes(heap, &path)?,
+            }
+            self.texts.assets.push(AssetFile.new(inner.move(), bytes.move()))?
         }
     }
 

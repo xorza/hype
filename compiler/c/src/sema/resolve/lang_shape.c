@@ -126,7 +126,7 @@ static bool fields_fit(const Within *within, const Node *form, const Member *fie
 static bool aggregate_shape(const Record *record, const Within *within) {
     const ItemShape *shape = &within->shape;
     const Node *part = parts_of(shape);
-    if (!parameters_fit(child(shape->item, R_GENERICS), record->generics, 0)) {
+    if (!parameters_fit(within, child(shape->item, R_GENERICS), record->generics, 0)) {
         return false;
     }
     if (shape->item->kind == N_STRUCT) {
@@ -149,7 +149,7 @@ typedef enum { SHAPE_VALID, SHAPE_WRONG, SHAPE_UNREAD } ShapeCheck;
 static ShapeCheck trait_shape(const Trait *trait, const Within *within) {
     const ItemShape *shape = &within->shape;
     const Node *parts = parts_of(shape);
-    if (!parameters_fit(child(shape->item, R_GENERICS), trait->generics, 1)) {
+    if (!parameters_fit(within, child(shape->item, R_GENERICS), trait->generics, 1)) {
         return SHAPE_WRONG;
     }
     for (const Node *part = parts; part; part = part->next) {

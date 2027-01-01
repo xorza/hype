@@ -3,11 +3,13 @@
 use collections.id.{Run, items_of}
 use collections.interner.StrInterner
 use collections.table.Table
-use program.comptime_value.{Constant, Global, GlobalId, GlobalLink, LinkTarget, push_wide}
+use program.comptime_value.{
+    AssetId, Constant, Global, GlobalId, GlobalLink, GlobalOf, LinkTarget, push_wide,
+}
 use program.def.DefId
 use program.ty.TyId
 use program.types.Types
-use syntax.number_type.{BitWidth, IntType}
+use syntax.number_type.{BitWidth, IntType, U8}
 use value.ValueId
 
 export struct Data {
@@ -18,6 +20,7 @@ export struct Data {
     links: Vec<GlobalLink>,
     /// The data of each value that a body lends as a constant.
     of_values: Map<ValueId, GlobalId>,
+    of_assets: Map<AssetId, GlobalId>,
 }
 
 impl Data {
@@ -27,6 +30,7 @@ impl Data {
             bytes: Vec.new(heap),
             links: Vec.new(heap),
             of_values: Map.new(heap),
+            of_assets: Map.new(heap),
         )
     }
 
@@ -34,9 +38,14 @@ impl Data {
         self.globals.len()
     }
 
+    /// What the data is the value of.
+    pub fn of(self: &Self, global: GlobalId) -> GlobalOf {
+        self.globals[global].of
+    }
+
     /// The `comptime` binding that the data is the value of, where it is one's.
     pub fn def_of(self: &Self, global: GlobalId) -> Option<DefId> {
-        return self.globals[global].def
+        return if self.of(global) is .Binding(def) { Some(def) } else { None }
     }
 
     /// The type and the bytes of a value, and the references among them, in the order of their
@@ -48,7 +57,7 @@ impl Data {
 
     pub fn push(
         self: &mut Self,
-        def: Option<DefId>,
+        of: GlobalOf,
         ty: TyId,
         value: &Constant,
     ) -> Result<GlobalId, OutOfMemory> {
@@ -58,7 +67,7 @@ impl Data {
         let start = self.links.len()
         self.links.push_all(&value.links)?
         let links = Run.new(start, self.links.len())
-        return self.globals.push(Global(def:, ty:, bytes:, links:))?
+        return self.globals.push(Global(of:, ty:, bytes:, links:))?
     }
 
     /// What holds `value`, once [`push_value`](Self.push_value) added it.
@@ -73,7 +82,7 @@ impl Data {
         ty: TyId,
         data: &Constant,
     ) -> Result<GlobalId, OutOfMemory> {
-        let global = self.push(None, ty, data)?
+        let global = self.push(.Made, ty, data)?
         self.of_values.insert(value, global)?
         return global
     }
@@ -88,12 +97,34 @@ impl Data {
         let width = BitWidth.new(align * 8) else { panic("a value is aligned to 8 bytes at most") }
         let elem = IntType.Bits(signedness: .Unsigned, width:)
         let elem = types.intern(.Int(elem))?
-        self.push_list(types, elem, u64.from(data.bytes.len()) / align, data)?.drop()
+        self.push_list(.Made, types, elem, u64.from(data.bytes.len()) / align, data)?.drop()
+    }
+
+    /// The bytes of `asset`, which are `bytes`: an array of them, which the program has once.
+    pub fn push_asset(
+        self: &mut Self,
+        heap: Heap,
+        types: &mut Types,
+        asset: AssetId,
+        bytes: Vec<u8>,
+    ) -> Result<GlobalId, OutOfMemory> {
+        let elem = types.intern(.Int(U8))?
+        let len = u64.from(bytes.len())
+        let value = Constant(bytes: bytes.move(), links: Vec.new(heap))
+        let global = self.push_list(.Asset(asset), types, elem, len, &value)?
+        self.of_assets.insert(asset, global)?
+        return global
+    }
+
+    /// The bytes of `asset`, once [`push_asset`](Self.push_asset) added them.
+    pub fn of_asset(self: &Self, asset: AssetId) -> Option<GlobalId> {
+        return self.of_assets.get(&asset).map(|global| *global)
     }
 
     /// `len` values of the type `elem`, one after another.
     fn push_list(
         self: &mut Self,
+        of: GlobalOf,
         types: &mut Types,
         elem: TyId,
         len: u64,
@@ -101,7 +132,7 @@ impl Data {
     ) -> Result<GlobalId, OutOfMemory> {
         let len = types.values.intern(.Int(ty: .Usize, bits: len))?
         let array = types.intern(.ArrayTy(elem:, len:))?
-        return self.push(None, array, values)?
+        return self.push(of, array, values)?
     }
 
     /// A slice of `texts`, of the type `ty`, a `&[&Str]`.
@@ -125,9 +156,9 @@ impl Data {
             let target = LinkTarget.Text(symbols.intern(one)?)
             push_wide(&mut value, target, one.len())?
         }
-        let array = self.push_list(types, text, u64.from(texts.len()), &value)?
+        let array = self.push_list(.Made, types, text, u64.from(texts.len()), &value)?
         mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
         push_wide(&mut value, .Global(array), texts.len())?
-        return self.push(None, ty, &value)?
+        return self.push(.Made, ty, &value)?
     }
 }

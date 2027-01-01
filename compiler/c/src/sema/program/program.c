@@ -2,6 +2,15 @@
 #include "manifest/manifest.h"
 #include "source/text.h"
 
+Asset *asset_at(const Package *package, Text path) {
+    for (Asset *a = package->assets; a; a = a->next) {
+        if (equals(path, a->path)) {
+            return a;
+        }
+    }
+    return NULL;
+}
+
 bool program_has_error(const Program *program) {
     for (const Workspace *ws = program->workspaces; ws; ws = ws->next) {
         if (ws->manifest.syntax.problems.error_count) {

@@ -17,6 +17,17 @@ struct Module {
     size_t index;
     Module *next;
 };
+// A file of a package's `assets/`, which its code may embed.
+typedef struct Asset Asset;
+struct Asset {
+    // From `assets/` on, with a `/` between names.
+    const char *path;
+    Text bytes;
+    // Where the program's constants hold the reference to it, or `SIZE_MAX` before something embeds
+    // it: a file is written once.
+    size_t stored;
+    Asset *next;
+};
 typedef struct Package Package;
 typedef struct Import Import;
 struct Import {
@@ -48,6 +59,7 @@ struct Package {
     Manifest manifest;
     Workspace *workspace;
     Module *modules;
+    Asset *assets;
     struct Function *entry;
     struct EffectUse *effect_uses;
     Import *imports;
@@ -77,6 +89,8 @@ typedef struct {
 } Program;
 
 bool program_has_error(const Program *program);
+// The file of `assets/` at `path`, or null.
+Asset *asset_at(const Package *package, Text path);
 // Whether its bodies are checked as they are reached, as an error in one would be of the compiler
 // and not of the program: those of the library, where it is not asked for.
 bool is_brought(const Package *package);

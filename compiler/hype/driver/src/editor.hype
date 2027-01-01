@@ -140,13 +140,13 @@ fn known_texts(
     texts: PackageTexts,
     program: &mut Program,
 ) -> Result<PackageTexts, OutOfMemory> {
-    let PackageTexts(packages:, modules:, ..) = texts.move()
+    let PackageTexts(packages:, modules:, assets:, ..) = texts.move()
     mut known = Vec<ModuleText>.new(heap)
     for ModuleText(path:, file:, ..) in modules.move() {
         let KnownFile(file:, ast:, ..) = program.known(file.move())
         known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))?
     }
-    return PackageTexts(packages: packages.move(), modules: known.move())
+    return PackageTexts(packages: packages.move(), modules: known.move(), assets: assets.move())
 }
 
 fn read_program{Loading, Threads}(

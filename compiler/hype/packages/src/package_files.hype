@@ -3,7 +3,7 @@
 use core.path.{extension, join, name, parent, stem}
 use load_error.{LoadError, of_path}
 use manifest.package.MANIFEST_FILE
-use manifest.source_folder.{EXTENSION, FOLDER}
+use manifest.source_folder.{ASSETS, EXTENSION, FOLDER}
 use manifest.workspace.{ROOT, WORKSPACE_FILE}
 use reader.Reader
 use source.hidden_char.BYTE_ORDER_MARK
@@ -13,41 +13,76 @@ use std.fs.{Entry, Fs}
 use std.random.Random
 use whole_file
 
-/// How deep folders nest under `src`: more than a package has.
+/// How deep folders nest under `src` or `assets`: more than a package has.
 pub comptime FOLDER_DEPTH_MAX: usize = 32
 
-/// A source file of a package, and the names of its module path.
-export struct ModuleFile { export path: String, export names: Vec<String> }
+/// The most bytes of one file under `assets`: a program is to have room for it.
+pub comptime ASSET_SIZE_MAX: usize = 256 << 20
 
-impl ModuleFile {
-    /// The file at `path` from the folder `root`, whose way down from the package's `src` is `inner`. `None` where
-    /// it is no source file.
-    pub fn of(heap: Heap, root: &Str, path: &Str, inner: &Str) -> Result<Option<Self>, LoadError> {
-        if extension(inner) != Some(EXTENSION) {
+/// What the files of one folder of a package are.
+@derive(Copy, Eq)
+export enum FileKind { Module, Asset }
+
+impl FileKind {
+    /// The folder of a package that they lie under.
+    pub fn folder(self: Self) -> &Str {
+        match self {
+            .Module => FOLDER,
+            .Asset => ASSETS,
+        }
+    }
+
+    /// Whether the file of this name is one of them.
+    fn has(self: Self, name: &Str) -> bool {
+        match self {
+            .Module => extension(name) == Some(EXTENSION),
+            .Asset => true,
+        }
+    }
+}
+
+/// A file of a package, and its way down from the [folder](FileKind.folder) of its kind, a `/` between the names.
+export struct PackageFile { export path: String, export inner: String }
+
+impl PackageFile {
+    /// The file at `path` from the folder `root`, whose way down is `inner`. `None` where it is none of `kind`.
+    pub fn of(
+        heap: Heap,
+        kind: FileKind,
+        root: &Str,
+        path: &Str,
+        inner: &Str,
+    ) -> Result<Option<Self>, LoadError> {
+        if !kind.has(inner) {
             return None
         }
         if parent(inner) is Some(folder) {
             nests(heap, &join(heap, root, parent(path) else "")?, folder)?
         }
-        mut names = Vec<String>.new(heap)
-        for name in inner.split('/') {
-            names.push(String.from(heap, name)?)?
-        }
-        // The last is the file's.
-        names.pop().drop()
-        names.push(String.from(heap, stem(inner) else inner)?)?
-        return Some(ModuleFile(path: String.from(heap, path)?, names: names.move()))
+        return Some(PackageFile(path: String.from(heap, path)?, inner: String.from(heap, inner)?))
     }
 }
 
-/// Holds that the folder at `path` is not too deep, whose way down from the package's `src` is `inner`.
+/// The path of the module whose file has the way `inner` down from `src`: `["world", "map"]` of `world/map.hype`.
+pub fn module_path(heap: Heap, inner: &Str) -> Result<Vec<String>, OutOfMemory> {
+    mut names = Vec<String>.new(heap)
+    for name in inner.split('/') {
+        names.push(String.from(heap, name)?)?
+    }
+    // The last is the file's.
+    names.pop().drop()
+    names.push(String.from(heap, stem(inner) else inner)?)?
+    return names.move()
+}
+
+/// Holds that the folder at `path` is not too deep, whose way down from the package's own is `inner`.
 fn nests(heap: Heap, path: &Str, inner: &Str) -> Result<(), LoadError> {
     if inner.split('/').count() > FOLDER_DEPTH_MAX {
         fail .TooDeep(String.from(heap, path)?)
     }
 }
 
-/// A folder still to read, and the way down to it from the package's `src`.
+/// A folder still to read, and the way down to it from the package's own.
 struct OpenFolder { path: String, inner: String }
 
 /// The folder `package` as the names of its files start: the current one's start with nothing.
@@ -114,39 +149,52 @@ export fn exists{Fs}(heap: Heap, path: &Str) -> Result<bool, LoadError> {
     }
 }
 
-/// Whether a file or a folder of this name, under `src`, is none of its package: a program keeps such ones
+/// Whether a file or a folder of this name, under `src` or `assets`, is none of its package: a program keeps such ones
 /// beside a file that is being changed, and some lead to nothing.
 pub fn is_passed_over(name: &Str) -> bool {
     name.starts_with('.')
 }
 
-/// The `src` of the package in the folder `package`.
-fn source_folder{Fs}(heap: Heap, package: &Str) -> Result<OpenFolder, LoadError> {
-    let path = join(heap, package, FOLDER)?
+/// The folder of the files of `kind` of the package in the folder `package`. `None` where it has none, which a package
+/// may be without `assets` alone.
+fn folder_of_kind{Fs}(
+    heap: Heap,
+    package: &Str,
+    kind: FileKind,
+) -> Result<Option<OpenFolder>, LoadError> {
+    let path = join(heap, package, kind.folder())?
+    if kind == .Asset && Fs.info(&path) is Err(.NotFound) {
+        return None
+    }
     let real = of_path(heap, &path, Fs.real_path(heap, &path))?
     let above = if package.is_empty() { "." } else { package }
     let above = of_path(heap, above, Fs.real_path(heap, above))?
     // Some systems find a folder by a name in letters of another size.
-    let is_link = parent(&real) != Some(&above) || !(name(&real) else "").eq_ignoring_case(FOLDER)
+    let is_link = parent(&real) != Some(&above) ||
+        !(name(&real) else "").eq_ignoring_case(kind.folder())
     if is_link {
         fail .Link(path.move())
     }
-    return OpenFolder(path: path.move(), inner: String.new(heap))
+    return Some(OpenFolder(path: path.move(), inner: String.new(heap)))
 }
 
-/// Finds every source file under the `src` of the package in the folder `package`, and reads
-/// none: a folder's files before its folders, each kind in the order of the names, so a run is
-/// the same on every system.
-export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, LoadError> {
-    mut modules = Vec<ModuleFile>.new(heap)
+/// Finds every file of `kind` of the package in the folder `package`, and reads none: a folder's files before its folders,
+/// each of them in the order of the names, so a run is the same on every system.
+export fn files{Fs}(
+    heap: Heap,
+    package: &Str,
+    kind: FileKind,
+) -> Result<Vec<PackageFile>, LoadError> {
+    mut files = Vec<PackageFile>.new(heap)
     mut folders = Vec<OpenFolder>.new(heap)
-    folders.push(source_folder(heap, package)?)?
+    let first = folder_of_kind(heap, package, kind)? else { return files.move() }
+    folders.push(first.move())?
     loop {
         let folder = folders.pop() else { break }
         let entries = of_path(heap, &folder.path, Fs.list(heap, &folder.path))?
         mut inner = Vec<OpenFolder>.new(heap)
         for entry in entries.move() {
-            // Of a name that is no text nothing tells whether it is a folder's, which may hold modules.
+            // Of a name that is no text nothing tells whether it is a folder's, which may hold some.
             let entry = entry.move() catch why {
                 let shown = why.shown.as_str()
                 if is_passed_over(shown) {
@@ -154,26 +202,30 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
                 }
                 fail .Name(join(heap, &folder.path, shown)?)
             }
-            let Entry(name:, kind:, ..) = entry.move()
+            let Entry(name:, kind: entry_kind, ..) = entry.move()
             if is_passed_over(&name) {
                 continue
             }
             let path = join(heap, &folder.path, &name)?
-            let is_link = kind == .Link
-            let kind = if is_link { of_path(heap, &path, Fs.info(&path))?.kind } else { kind }
+            let is_link = entry_kind == .Link
+            let entry_kind = if is_link {
+                of_path(heap, &path, Fs.info(&path))?.kind
+            } else {
+                entry_kind
+            }
             let below = join(heap, &folder.inner, &name)?
-            if kind == .Folder {
+            if entry_kind == .Folder {
                 nests(heap, &path, &below)?
                 if is_link {
                     fail .Link(path.move())
                 }
                 inner.push(OpenFolder(path: path.move(), inner: below.move()))?
-            } else if ModuleFile.of(heap, "", &path, &below)? is Some(module) {
+            } else if PackageFile.of(heap, kind, "", &path, &below)? is Some(file) {
                 // What it leads to has another path, by which an editor and a link beside it know it.
                 if is_link {
                     fail .Link(path.move())
                 }
-                modules.push(module.move())?
+                files.push(file.move())?
             }
         }
         // Reversed, so they come off the stack in the order of their names.
@@ -182,7 +234,21 @@ export fn modules{Fs}(heap: Heap, package: &Str) -> Result<Vec<ModuleFile>, Load
             folders.push(last.move())?
         }
     }
-    return modules.move()
+    return files.move()
+}
+
+/// Reads the file at `path` of `assets`, whatever it is made of.
+pub fn asset_bytes{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, LoadError> {
+    let bytes = of_path(heap, path, Fs.read_all(heap, path))?
+    return not_too_large(heap, path, bytes.move())?
+}
+
+/// `bytes`, which the file at `path` of `assets` holds, where a program has room for them.
+pub fn not_too_large(heap: Heap, path: &Str, bytes: Vec<u8>) -> Result<Vec<u8>, LoadError> {
+    if bytes.len() > ASSET_SIZE_MAX {
+        fail .AssetTooLarge(String.from(heap, path)?)
+    }
+    return bytes.move()
 }
 
 /// Reads one file.

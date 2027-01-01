@@ -19,7 +19,7 @@ InputError read_stream(FILE *file, Buffer *out) {
     }
 }
 
-InputError read_text(const char *path, Buffer *out) {
+InputError read_bytes(const char *path, Buffer *out) {
     FILE *file = open_input(out->arena, path);
     if (!file) {
         return INPUT_IO;
@@ -30,9 +30,6 @@ InputError read_text(const char *path, Buffer *out) {
         return INPUT_IO;
     }
     errno = saved;
-    if (result == INPUT_OK && !utf8_valid((Text){.data = out->data, .length = out->length})) {
-        return INPUT_UTF8;
-    }
     return result;
 }
 

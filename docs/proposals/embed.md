@@ -37,7 +37,6 @@ Data that a program needs is written as Hype source by a script: the compiled sh
 
 ## The plan
 
-1. **The two functions, in both compilers**, for a package in a folder. Tests: a text and bytes, exact; an empty file; one that is missing, that is no UTF-8, that is a link, that lies outside by `..`; a variable as the path; one file by two calls, once in the program; a call in comptime code; a library's file and the program's of one name.
-2. **The hash, the fetch and the key of the compiler's cache take `assets/` along**, and each hash written in the repository of one that has them is made anew. Tests: a changed, an added and a renamed file, one outside `assets/`, and a fetched package that embeds.
-3. **The editor**: a path is completed, goes to its file, and is told of as the file is added or removed.
-4. **`DESIGN.md` has the rules**, under "Data known at compile time" and at the hash, and this file is deleted.
+1. **The hash, the fetch and the key of the compiler's cache take `assets/` along**, and each hash written in the repository of one that has them is made anew. Tests: a changed, an added and a renamed file, one outside `assets/`, and a fetched package that embeds.
+2. **The editor**: a path is completed, goes to its file, and is told of as the file is added or removed.
+3. **`DESIGN.md` has the rule of the hash**, and this file is deleted.

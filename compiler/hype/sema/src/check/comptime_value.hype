@@ -158,7 +158,7 @@ pub fn compute(program: &mut Program, instance: InstanceId) -> Result<Comptime, 
                         for block in &blocks {
                             program.data.push_block(&mut program.types, block.align, &block.data)?
                         }
-                        let global = program.data.push(Some(def), ty, &value)?
+                        let global = program.data.push(.Binding(def), ty, &value)?
                         let value = ComptimeValue.Global(global)
                         return Comptime(ty:, value:)
                     }
