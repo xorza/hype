@@ -223,6 +223,39 @@ The inside of batch 1. It leaves with the batch.
 - **What is left is the rest of the library**: `GpuAtomic`, `Subgroup`, `Fixed`, `@precise`, `f16`, the functions of numbers and of vectors, and the matrices, with the rows as its benches.
 - **Nothing holds the shader's layout of a type to what `GpuData` writes.** The writer goes by the fields, and an `impl GpuData` by hand may say something else, as `Mat3`'s does: 36 bytes, where its columns are 48.
 
+What is left, in this order, each a commit:
+
+1. **The functions of numbers and vectors.**
+2. **One layout**: what the program writes of a type is what the shader reads, by the type's fields alone, and the matrices.
+3. **`GpuAtomic` and `Subgroup`.**
+4. **`f16` as a feature, and `@precise`.**
+5. **`Fixed`**, and how fast it is.
+6. **A `Group` held in the check as a reference is**, so both compilers tell of one that an `if` chooses.
+7. **The rows as benches.**
+
+```
+/// What a GPU has of a float. Most are one instruction.
+export trait GpuFloat: Float { gpu fn sin(self: Self) -> Self  … fract, exp2, inverse_sqrt, lerp(to, by), smoothstep(from, to) }
+impl<T: Float> GpuFloat for T { … }
+/// `min`, `max` and `clamp` of any number.
+export trait GpuNumber: Number { … }
+
+export trait GpuVector: Copy { type Part  gpu fn dot, min, max, … }         // Vec2, Vec3, Vec4
+export trait GpuDirection: GpuVector { gpu fn length, distance, normalized, lerp, … }   // of floats
+
+/// A number that threads change at once: `u32` or `i32`.
+export struct GpuAtomic<T> { value: T }                                     // no Copy, so reading one is said: `load()`
+impl GpuAtomic<u32> { export gpu fn add(self: &Self, by: u32) -> u32  … }
+
+@lang(gpu_subgroup)
+export struct Subgroup { export size: u32, export nth: u32 }
+
+@lang(gpu_fixed)
+export struct Fixed<C> { export value: C }
+export struct ComputeShader<R, F = ()> { forms: &ShaderForms, fixed: FixedWords }
+impl<R, F: GpuData> ComputeShader<R, F> { export fn fixed(self: Self, values: F) -> ComputeShader<R> }
+```
+
 Decided on the way:
 
 - **A shader named as a value is reached as a function whose address is taken**, so its instances are checked the usual way. The build writes the words of each that a body which runs names, between the check and the backend, and the executable has them once for all equal arguments.
