@@ -119,6 +119,7 @@ export enum LangItem {
     GpuRead,
     GpuGroup,
     GpuThread,
+    GpuSubgroup,
     GpuCompute,
     GpuShaderForms,
     GpuComputeShader,

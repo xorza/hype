@@ -46,6 +46,9 @@ comptime FUNCTIONS: Array<(name: &Str, number: u32), 38> = [
     (name: "SmoothStep", number: 49),
 ]
 
+/// What a GPU has whose threads may ask each other, `GroupNonUniform`.
+pub comptime SUBGROUPS = 61_u32
+
 @derive(Copy, Eq)
 pub enum Operand {
     /// `{1}`: what the function is given second.
@@ -101,8 +104,18 @@ impl Operand {
     /// What a GPU has to have for `op`, beside what each has.
     pub fn capability(op: Op) -> Option<&[u32]> {
         return match op {
-            .GroupNonUniformElect => Some(&[61]),
-            .GroupNonUniformIAdd | .GroupNonUniformFAdd => Some(&[61, 63]),
+            .GroupNonUniformElect => Some(&[SUBGROUPS]),
+            .GroupNonUniformAll | .GroupNonUniformAny => Some(&[SUBGROUPS, 62]),
+            .GroupNonUniformIAdd |
+            .GroupNonUniformFAdd |
+            .GroupNonUniformSMin |
+            .GroupNonUniformUMin |
+            .GroupNonUniformFMin |
+            .GroupNonUniformSMax |
+            .GroupNonUniformUMax |
+            .GroupNonUniformFMax => Some(&[SUBGROUPS, 63]),
+            .GroupNonUniformBroadcastFirst => Some(&[SUBGROUPS, 64]),
+            .GroupNonUniformShuffle => Some(&[SUBGROUPS, 65]),
             _ => None,
         }
     }

@@ -1,78 +1,84 @@
-src/main.hype:29:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
+src/main.hype:32:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
     @Compute(group: [1, 1, 1])
      ^^^^^^^
-src/main.hype:33:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
+src/main.hype:36:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
     @Compute(group: [1, 1, 1])
      ^^^^^^^
-src/main.hype:37:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
+src/main.hype:40:6: error: a dispatch starts a function of a module, whose name is a value: this is one of a type or of a trait
     @Compute(group: [1, 1, 1])
      ^^^^^^^
-src/main.hype:40:2: error: a dispatch starts a `gpu fn`, and this is none
+src/main.hype:43:2: error: a dispatch starts a `gpu fn`, and this is none
 @Compute(group: [1, 1, 1])
  ^^^^^^^
-src/main.hype:42:2: error: a dispatch starts a `gpu fn`, and this is none
+src/main.hype:45:2: error: a dispatch starts a `gpu fn`, and this is none
 @Compute(group: [1, 1, 1])
  ^^^^^^^
-src/main.hype:43:18: error: a dispatch starts a `gpu fn`, and this is none
+src/main.hype:46:18: error: a dispatch starts a `gpu fn`, and this is none
 struct Marked { @Compute(group: [2, 1, 1]) x: u32 }
                  ^^^^^^^
-src/main.hype:45:8: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:48:8: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn rootless() { }
        ^^^^^^^^
-src/main.hype:47:18: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:50:18: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn of_number(root: u32) { }
                  ^^^^
-src/main.hype:49:13: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:52:13: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn lent(root: &Root) { }
             ^^^^
-src/main.hype:51:24: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:54:24: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn of_any<T: Copy>(root: T) { }
                        ^^^^
-src/main.hype:53:18: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:56:18: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn by_thread(thread: Thread, root: Root) { }
                  ^^^^^^
-src/main.hype:53:34: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread` or a `Group`
+src/main.hype:56:34: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup` or a `Group`
 gpu fn by_thread(thread: Thread, root: Root) { }
                                  ^^^^
-src/main.hype:55:17: error: the first parameter of what a dispatch starts is the root: a struct, by value
+src/main.hype:58:20: error: the first parameter of what a dispatch starts is the root: a struct, by value
+gpu fn by_subgroup(subgroup: Subgroup, root: Root) { }
+                   ^^^^^^^^
+src/main.hype:58:40: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup` or a `Group`
+gpu fn by_subgroup(subgroup: Subgroup, root: Root) { }
+                                       ^^^^
+src/main.hype:60:17: error: the first parameter of what a dispatch starts is the root: a struct, by value
 gpu fn by_group(held: Group<u32, 4>) { }
                 ^^^^
-src/main.hype:59:25: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread` or a `Group`
+src/main.hype:64:25: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup` or a `Group`
 gpu fn asks(root: Root, count: u32, thread: Thread, again: Root) { }
                         ^^^^^
-src/main.hype:59:53: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread` or a `Group`
+src/main.hype:64:53: error: nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup` or a `Group`
 gpu fn asks(root: Root, count: u32, thread: Thread, again: Root) { }
                                                     ^^^^^
-src/main.hype:61:29: error: nothing takes the result of what a dispatch starts: it writes what it finds to the GPU's memory
+src/main.hype:66:29: error: nothing takes the result of what a dispatch starts: it writes what it finds to the GPU's memory
 gpu fn gives(root: Root) -> u32 { root.count }
                             ^^^
-src/main.hype:64:2: error: a group has a thread along each side, so no side is 0
+src/main.hype:69:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [0, 1, 1])
  ^^^^^^^
-src/main.hype:66:2: error: a group has a thread along each side, so no side is 0
+src/main.hype:71:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [1, 0, 1])
  ^^^^^^^
-src/main.hype:68:2: error: a group has a thread along each side, so no side is 0
+src/main.hype:73:2: error: a group has a thread along each side, so no side is 0
 @Compute(group: [1, 1, SIDE - 8])
  ^^^^^^^
-src/main.hype:73:5: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:78:5: error: a dispatch starts `right_of`, and nothing calls it: its name is the value that a pipeline is made of
     right_of(root)
     ^^^^^^^^^^^^^^
-src/main.hype:74:5: error: a dispatch starts `Root.of_type`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:79:5: error: a dispatch starts `Root.of_type`, and nothing calls it: its name is the value that a pipeline is made of
     root.of_type(not_given())
     ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:77:31: error: a dispatch starts `alone`, and nothing calls it: its name is the value that a pipeline is made of
+src/main.hype:82:31: error: a dispatch starts `alone`, and nothing calls it: its name is the value that a pipeline is made of
 gpu fn right_of(root: Root) { alone(Of(value: root.count)) }
                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:82:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
+src/main.hype:87:17: error: expected `Array<u32, 3>`, found `Array<u32, 2>`
 @Compute(group: [1, 1])
                 ^^^^^^
-src/main.hype:85:22: error: `Missing` is not declared
+src/main.hype:90:22: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                      ^^^^^^^
-src/main.hype:85:37: error: `Missing` is not declared
+src/main.hype:90:37: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                     ^^^^^^^
-src/main.hype:85:49: error: `Missing` is not declared
+src/main.hype:90:49: error: `Missing` is not declared
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
                                                 ^^^^^^^

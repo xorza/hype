@@ -29,6 +29,8 @@ export enum GpuTy {
     Group(of: TyId, count: u64),
     /// Which thread runs: its place among all, its group's, its place in that and its number in it.
     Thread,
+    /// Which threads run as one: how many, and the number of the one that runs.
+    Subgroup,
 }
 
 /// What `ty` is of these, where it is one.
@@ -44,6 +46,7 @@ export fn gpu_ty(program: &Program, ty: TyId) -> Option<GpuTy> {
             GpuTy.Group(of: ty_of(args[0]), count: bits)
         },
         .GpuThread => .Thread,
+        .GpuSubgroup => .Subgroup,
         _ => return None,
     })
 }

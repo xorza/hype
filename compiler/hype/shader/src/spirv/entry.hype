@@ -8,6 +8,7 @@ use sema.program.gpu.gpu_ty
 use sema.program.ty.TyId
 use shader_error.ShaderError
 use spirv.body.{Body, Frame, body_of}
+use spirv.instruction.SUBGROUPS
 use spirv.module.{Module, Word}
 use spirv.number.array_of
 use spirv.numbers.filled
@@ -68,7 +69,11 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
         let binding = BindingId.new(nth)
         let ty = frame.hir.tables.bindings[binding].ty
         let place = match gpu_ty(body.program, ty) {
-            Some(.Thread) => thread(body, ty)?,
+            Some(.Thread) => built_in(body, ty, &OF_THREAD)?,
+            Some(.Subgroup) => {
+                body.module.need(SUBGROUPS)?
+                built_in(body, ty, &OF_SUBGROUP)?
+            },
             Some(.Group(of:, count:)) => group(body, of, count)?,
             _ => root(body, ty)?,
         }
@@ -133,26 +138,42 @@ fn group(body: &mut Body, of: TyId, count: u64) -> Result<Place, ShaderError> {
     return .Behind(pointer: word, storage:)
 }
 
-/// Which thread runs: what the GPU gives, in the order that the numbers of `ty` stand.
-fn thread(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
+/// What the GPU gives by itself: a number, or one along each side.
+@derive(Copy)
+struct BuiltIn { code: u32, has_sides: bool }
+
+/// `GlobalInvocationId`, `WorkgroupId`, `LocalInvocationId` and `LocalInvocationIndex`.
+comptime OF_THREAD: Array<BuiltIn, 4> = [
+    BuiltIn(code: 28, has_sides: true),
+    BuiltIn(code: 26, has_sides: true),
+    BuiltIn(code: 27, has_sides: true),
+    BuiltIn(code: 29, has_sides: false),
+]
+
+/// `SubgroupSize` and `SubgroupLocalInvocationId`.
+comptime OF_SUBGROUP: Array<BuiltIn, 2> = [
+    BuiltIn(code: 36, has_sides: false),
+    BuiltIn(code: 41, has_sides: false),
+]
+
+/// A `ty` whose numbers are `given`, in order.
+fn built_in(body: &mut Body, ty: TyId, given: &[BuiltIn]) -> Result<Place, ShaderError> {
     mut numbers = Vec<Word>.new(body.program.heap)
     let u32_ty = body.types.u32_ty(&mut body.module)?
-    let vector = body.module.ty(.TypeVector, &[u32_ty.number, 3])?
-    // `GlobalInvocationId`, `WorkgroupId`, `LocalInvocationId` and `LocalInvocationIndex`.
-    for number in &[28_u32, 26, 27, 29] {
-        let of = if *number == 29 { u32_ty } else { vector }
+    let sides = body.module.ty(.TypeVector, &[u32_ty.number, 3])?
+    for one in given {
+        let of = if one.has_sides { sides } else { u32_ty }
         let pointer = body.module.ty(.TypePointer, &[Storage.Input.code(), of.number])?
         let word = body.module.declare(.Variable, Some(pointer), &[Storage.Input.code()])?
-        body.module.decorate(.Decorate, &[word.number, BUILT_IN, *number])?
+        body.module.decorate(.Decorate, &[word.number, BUILT_IN, one.code])?
         body.inputs.push(word)?
         let read = body.module.value(.Load, of, &[word.number])?
-        if of == u32_ty {
+        if !one.has_sides {
             numbers.push(read)?
-        } else {
-            for side in 0_u32..3 {
-                let one = body.module.value(.CompositeExtract, u32_ty, &[read.number, side])?
-                numbers.push(one)?
-            }
+            continue
+        }
+        for side in 0_u32..3 {
+            numbers.push(body.module.value(.CompositeExtract, u32_ty, &[read.number, side])?)?
         }
     }
     mut next = 0_usize

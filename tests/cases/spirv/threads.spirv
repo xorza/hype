@@ -1,0 +1,167 @@
+main.change
+0 Head 67072 0 55 0
+17 Capability 1
+17 Capability 5347
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 17 25
+16 ExecutionMode 4 17 64 1 1
+72 MemberDecorate 7 0 35 0
+72 MemberDecorate 9 0 35 0
+72 MemberDecorate 11 0 35 0
+72 MemberDecorate 12 0 35 0
+72 MemberDecorate 12 1 35 4
+71 Decorate 13 6 8
+71 Decorate 14 2
+72 MemberDecorate 14 0 35 0
+71 Decorate 15 2
+72 MemberDecorate 15 0 35 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+39 TypeForwardPointer 6 5349
+30 TypeStruct 7 6
+21 TypeInt 8 32 0
+30 TypeStruct 9 8
+21 TypeInt 10 32 1
+30 TypeStruct 11 10
+30 TypeStruct 12 9 11
+29 TypeRuntimeArray 13 12
+30 TypeStruct 14 13
+32 TypePointer 6 5349 14
+30 TypeStruct 15 7
+32 TypePointer 16 9 15
+59 Variable 16 17 9
+43 Constant 8 18 0
+32 TypePointer 19 9 7
+30 TypeStruct 21 8
+43 Constant 8 22 2
+28 TypeArray 23 21 22
+32 TypePointer 24 4 23
+59 Variable 24 25 4
+32 TypePointer 26 9 6
+43 Constant 8 28 1
+32 TypePointer 30 5349 12
+32 TypePointer 32 4 21
+32 TypePointer 34 4 8
+32 TypePointer 36 5349 9
+32 TypePointer 38 5349 8
+32 TypePointer 41 5349 11
+43 Constant 10 43 4294967291
+32 TypePointer 44 5349 10
+43 Constant 8 50 3
+43 Constant 8 51 4
+54 Function 2 4 0 3
+248 Label 5
+65 AccessChain 19 20 17 18
+65 AccessChain 26 27 20 18
+61 Load 6 29 27
+65 AccessChain 30 31 29 18 28
+65 AccessChain 32 33 25 28
+65 AccessChain 34 35 33 18
+65 AccessChain 36 37 31 18
+65 AccessChain 38 39 37 18
+227 AtomicLoad 8 40 39 28 18
+228 AtomicStore 35 28 18 40
+65 AccessChain 41 42 31 28
+65 AccessChain 44 45 42 18
+236 AtomicSMin 10 46 45 28 18 43
+65 AccessChain 32 47 25 18
+65 AccessChain 36 48 31 18
+65 AccessChain 38 49 48 18
+230 AtomicCompareExchange 8 52 49 28 18 18 51 50
+65 AccessChain 34 53 47 18
+237 AtomicUMin 8 54 53 28 18 52
+253 Return
+56 FunctionEnd
+main.ask
+0 Head 67072 0 59 0
+17 Capability 1
+17 Capability 5347
+17 Capability 61
+17 Capability 63
+17 Capability 62
+17 Capability 64
+17 Capability 65
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 16 22 24
+16 ExecutionMode 4 17 64 1 1
+72 MemberDecorate 7 0 35 0
+72 MemberDecorate 11 0 35 0
+72 MemberDecorate 11 1 35 4
+72 MemberDecorate 11 2 35 8
+72 MemberDecorate 11 3 35 12
+72 MemberDecorate 11 4 35 16
+72 MemberDecorate 11 5 35 20
+71 Decorate 12 6 24
+71 Decorate 13 2
+72 MemberDecorate 13 0 35 0
+71 Decorate 14 2
+72 MemberDecorate 14 0 35 0
+71 Decorate 22 11 36
+71 Decorate 24 11 41
+19 TypeVoid 2
+33 TypeFunction 3 2
+39 TypeForwardPointer 6 5349
+30 TypeStruct 7 6
+22 TypeFloat 8 32
+21 TypeInt 9 32 0
+21 TypeInt 10 32 1
+30 TypeStruct 11 8 9 10 9 8 9
+29 TypeRuntimeArray 12 11
+30 TypeStruct 13 12
+32 TypePointer 6 5349 13
+30 TypeStruct 14 7
+32 TypePointer 15 9 14
+59 Variable 15 16 9
+43 Constant 9 17 0
+32 TypePointer 18 9 7
+23 TypeVector 20 9 3
+32 TypePointer 21 1 9
+59 Variable 21 22 1
+59 Variable 21 24 1
+30 TypeStruct 26 9 9
+32 TypePointer 28 9 6
+32 TypePointer 32 5349 11
+43 Constant 8 34 1056964608
+43 Constant 9 35 3
+43 Constant 10 39 4294967295
+20 TypeBool 42
+43 Constant 9 48 1
+43 Constant 8 50 1075838976
+30 TypeStruct 56 8 9 10 9 8 9
+54 Function 2 4 0 3
+248 Label 5
+65 AccessChain 18 19 16 17
+61 Load 9 23 22
+61 Load 9 25 24
+80 CompositeConstruct 26 27 23 25
+65 AccessChain 28 29 19 17
+81 CompositeExtract 9 30 27 1
+61 Load 6 31 29
+65 AccessChain 32 33 31 17 30
+350 GroupNonUniformFAdd 8 36 35 0 34
+81 CompositeExtract 9 37 27 1
+349 GroupNonUniformIAdd 9 38 35 2 37
+356 GroupNonUniformSMax 10 40 35 0 39
+81 CompositeExtract 9 41 27 1
+170 IEqual 42 43 41 35
+335 GroupNonUniformAny 42 44 35 43
+247 SelectionMerge 45 0
+250 BranchConditional 44 46 47
+248 Label 46
+249 Branch 45
+248 Label 47
+249 Branch 45
+248 Label 45
+245 Phi 9 49 48 46 17 47
+338 GroupNonUniformBroadcastFirst 8 51 35 50
+81 CompositeExtract 9 52 27 1
+81 CompositeExtract 9 53 27 0
+130 ISub 9 54 53 48
+345 GroupNonUniformShuffle 9 55 35 52 54
+80 CompositeConstruct 56 57 36 38 40 49 51 55
+400 CopyLogical 11 58 57
+62 Store 33 58 2 4
+253 Return
+56 FunctionEnd

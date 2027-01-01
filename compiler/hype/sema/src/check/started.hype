@@ -95,15 +95,15 @@ pub fn hold_started(
         if ty == checker.error {
             continue
         }
-        let given = lang_of(program, ty)
+        let is_given = lang_of(program, ty) is Some(.GpuThread | .GpuSubgroup | .GpuGroup)
         let is_struct = program.types[ty] is .Adt(def:, ..) && program.defs[def].kind == .Struct
         let why = if nth == 0 {
-            if is_struct && !(given is Some(.GpuThread | .GpuGroup)) {
+            if is_struct && !is_given {
                 continue
             }
             Starting.Root
         } else {
-            if given is Some(.GpuThread | .GpuGroup) {
+            if is_given {
                 continue
             }
             Starting.Given

@@ -42,6 +42,8 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **Where a byte lies there is for the type alone to say**: `GpuValue` is `@sealed`, and the `GpuData` that a struct derives writes its fields and states no layout. So no program can have a shader read another place than it wrote.
   - Cost: a `Mat3` has 48 bytes there, as its columns are of four numbers on the processor.
 - **A `GpuData` is written field by field in GLSL's `scalar` layout**, wherever the compiler keeps the fields. One that would end in bytes of no field is refused as it is compiled, as C and GLSL put what follows such a struct in different places.
+- **A `GpuAtomic` has the operations of `core`'s `Atomic` under their names**, each relaxed, which is all that Metal has, and `add` wraps.
+- **A device answers all that a `Subgroup` asks, or it is not opened**, though Vulkan promises none of it: [the profile of 2022](https://docs.vulkan.org/spec/latest/appendices/roadmap.html) has them all, and a feature to ask for would be one that nobody lacks.
 - **y goes up in what a vertex shader gives**, as in Metal and WebGPU, by a viewport from the bottom up.
 - **`tests/numbers.py` holds it to what the GPU gives back**, with the validation of each system: `numbers` is a program with no window that computes, copies and draws, and compares numbers and pixels. The GPU has to have what only some have, as that of CI does. On Windows CI runs it without the layer. On ARM CI runs it without rays: Mesa 26.2.4 crashes there in its own shader that builds a scene, with none of ours, and not on x86-64. No machine of CI has Metal 4, so on a Mac it is run by hand.
 

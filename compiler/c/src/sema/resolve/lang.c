@@ -201,6 +201,7 @@ static const Spec specs[LI_COUNT] = {
     [LI_GPU_GROUP] = {"gpu_group", "struct Group<T, N: usize> { private: () }"},
     [LI_GPU_THREAD] = {"gpu_thread", "struct Thread { at: Array<u32, 3>, group: Array<u32, 3>, "
                                      "in_group: Array<u32, 3>, nth_in_group: u32 }"},
+    [LI_GPU_SUBGROUP] = {"gpu_subgroup", "struct Subgroup { size: u32, nth: u32 }"},
     [LI_GPU_COMPUTE] = {"gpu_compute", "struct Compute { group: Array<u32, 3> }"},
     [LI_GPU_SHADER_FORMS] = {"gpu_shader_forms", "struct ShaderForms { spirv: &[u32], metal: &Str, "
                                                  "group: Array<u32, 3> }"},

@@ -127,7 +127,7 @@ impl GpuError {
                     .Root =>
                         "the first parameter of what a dispatch starts is the root: a struct, by value",
                     .Given =>
-                        "nothing gives this parameter: after the root, what a dispatch starts takes a `Thread` or a `Group`",
+                        "nothing gives this parameter: after the root, what a dispatch starts takes a `Thread`, a `Subgroup` or a `Group`",
                 })?,
                 location: at,
             ),

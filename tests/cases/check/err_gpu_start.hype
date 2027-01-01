@@ -11,6 +11,9 @@ impl<T, N: usize> Copy for Group<T, N> { }
 @lang(gpu_thread)
 @derive(Copy)
 struct Thread { at: Array<u32, 3>, group: Array<u32, 3>, in_group: Array<u32, 3>, nth_in_group: u32 }
+@lang(gpu_subgroup)
+@derive(Copy)
+struct Subgroup { size: u32, nth: u32 }
 @lang(gpu_compute)
 struct Compute { group: Array<u32, 3> }
 
@@ -21,7 +24,7 @@ struct Of<T> { value: T }
 comptime SIDE = 8_u32
 
 @Compute(group: [SIDE, SIDE * 2, 1])
-gpu fn right(root: Root, thread: Thread, held: Group<u32, 64>, more: Group<Root, 2>) { }
+gpu fn right(root: Root, thread: Thread, subgroup: Subgroup, held: Group<u32, 64>, more: Group<Root, 2>) { }
 @Compute(group: [1, 1, 1])
 gpu fn alone(root: Of<u32>) { }
 @Compute(group: [1, 1, 1])
@@ -54,6 +57,8 @@ gpu fn lent(root: &Root) { }
 gpu fn of_any<T: Copy>(root: T) { }
 @Compute(group: [1, 1, 1])
 gpu fn by_thread(thread: Thread, root: Root) { }
+@Compute(group: [1, 1, 1])
+gpu fn by_subgroup(subgroup: Subgroup, root: Root) { }
 @Compute(group: [1, 1, 1])
 gpu fn by_group(held: Group<u32, 4>) { }
 

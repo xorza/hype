@@ -1,0 +1,69 @@
+//! The threads that a GPU runs as one.
+
+use core.simd.Part
+
+/// The threads that go through a shader in step, some 4 to 128 of a group, a parameter of what a dispatch starts. They ask each other
+/// faster than any memory is read.
+///
+/// Each function is for those of them that come to the call, so one within an `if` leaves out the others. How many threads are in one
+/// is the GPU's choice, and may differ from one shader to the next.
+@lang(gpu_subgroup)
+@derive(Copy)
+export struct Subgroup {
+    /// How many threads one has at most.
+    export size: u32,
+    /// The number of the thread that runs, below `size`.
+    export nth: u32,
+}
+
+/// What the threads of a [`Subgroup`] give each other: a `u32`, an `i32` or an `f32`.
+// Of other widths only some GPUs have these instructions.
+@sealed
+export trait SubgroupValue: Part { }
+
+impl SubgroupValue for u32 { }
+impl SubgroupValue for i32 { }
+impl SubgroupValue for f32 { }
+
+impl Subgroup {
+    /// The sum of what each thread has. Of floats it may differ a little from one GPU to the next, as they are added in any order.
+    @instruction(spirv: "OpGroupNonUniform?Add 3 #0 {1}", metal: "simd_sum({1})")
+    export gpu fn sum<T: SubgroupValue>(self: Self, value: T) -> T
+
+    /// The sum of what the threads with a lower number have: 0 for the first.
+    @instruction(spirv: "OpGroupNonUniform?Add 3 #2 {1}", metal: "simd_prefix_exclusive_sum({1})")
+    export gpu fn sum_before<T: SubgroupValue>(self: Self, value: T) -> T
+
+    /// The least of what each thread has.
+    @instruction(spirv: "OpGroupNonUniform?Min 3 #0 {1}", metal: "simd_min({1})")
+    export gpu fn min<T: SubgroupValue>(self: Self, value: T) -> T
+
+    /// The greatest of what each thread has.
+    @instruction(spirv: "OpGroupNonUniform?Max 3 #0 {1}", metal: "simd_max({1})")
+    export gpu fn max<T: SubgroupValue>(self: Self, value: T) -> T
+
+    /// Whether it is so for any thread.
+    @instruction(spirv: "OpGroupNonUniformAny 3 {1}", metal: "simd_any({1})")
+    export gpu fn any(self: Self, is_so: bool) -> bool
+
+    /// Whether it is so for each thread.
+    @instruction(spirv: "OpGroupNonUniformAll 3 {1}", metal: "simd_all({1})")
+    export gpu fn all(self: Self, is_so: bool) -> bool
+
+    /// For how many threads it is so.
+    export gpu fn count(self: Self, is_so: bool) -> u32 {
+        self.sum(if is_so { 1_u32 } else { 0 })
+    }
+
+    /// Whether the thread is the one with the lowest number, which one of them is.
+    @instruction(spirv: "OpGroupNonUniformElect 3", metal: "simd_is_first()")
+    export gpu fn is_first(self: Self) -> bool
+
+    /// What the thread with the lowest number has.
+    @instruction(spirv: "OpGroupNonUniformBroadcastFirst 3 {1}", metal: "simd_broadcast_first({1})")
+    export gpu fn first<T: SubgroupValue>(self: Self, value: T) -> T
+
+    /// What the thread with the number `nth` has, and anything where that one is not there.
+    @instruction(spirv: "OpGroupNonUniformShuffle 3 {1} {2}", metal: "simd_shuffle({1}, {2})")
+    export gpu fn at<T: SubgroupValue>(self: Self, value: T, nth: u32) -> T
+}

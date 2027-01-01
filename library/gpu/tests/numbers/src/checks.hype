@@ -5,6 +5,7 @@ use gpu.commands.{Commands, Region}
 use gpu.data.GpuValue
 use gpu.device.Device
 use gpu.gpu.Gpu
+use gpu.gpu_atomic.GpuAtomic
 use gpu.gpu_error.GpuError
 use gpu.gpu_feature.GpuFeature
 use gpu.memory.Memory
@@ -54,6 +55,27 @@ impl Bench {
         self.run(|commands| commands.copy_buffer(buffer, 0, &copy, 0, len))?
         mut values = Vec.filled(self.heap, len, empty)?
         copy.read(0, &mut values)
+        return values.move()
+    }
+
+    /// As `values`, what the first `len` atomics hold.
+    pub fn atomics<T: Copy + GpuValue>{Gpu}(
+        self: &Self,
+        buffer: &Buffer<GpuAtomic<T>>,
+        len: usize,
+        empty: T,
+    ) -> Result<Vec<T>, GpuError> {
+        let copy: Buffer<GpuAtomic<T>> = self.buffer(len, .Readback)?
+        self.run(|commands| commands.copy_buffer(buffer, 0, &copy, 0, len))?
+        mut held = Vec<GpuAtomic<T>>.new(self.heap)
+        for _ in 0..len {
+            held.push(GpuAtomic.new(empty))?
+        }
+        copy.read(0, &mut held)
+        mut values = Vec<T>.new(self.heap)
+        for one in held.move() {
+            values.push(one.move().into_value())?
+        }
         return values.move()
     }
 

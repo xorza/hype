@@ -10,6 +10,9 @@ struct Group<T, N: u32> { private: () }
 src/main.hype:9:8: error: `@lang(gpu_thread)` marks an item of another shape: `Thread` is a struct with the fields `at: Array<u32, 3>`, `group: Array<u32, 3>`, `in_group: Array<u32, 3>` and `nth_in_group: u32`
 struct Thread { at: Array<u32, 3>, in_group: Array<u32, 3>, group: Array<u32, 3>, nth_in_group: u32 }
        ^^^^^^
-src/main.hype:11:8: error: `@lang(gpu_compute)` marks an item of another shape: `Compute` is a struct with the fields `group: Array<u32, 3>`
+src/main.hype:11:8: error: `@lang(gpu_subgroup)` marks an item of another shape: `Subgroup` is a struct with the fields `size: u32` and `nth: u32`
+struct Subgroup { nth: u32, size: u32 }
+       ^^^^^^^^
+src/main.hype:13:8: error: `@lang(gpu_compute)` marks an item of another shape: `Compute` is a struct with the fields `group: Array<u32, 3>`
 struct Compute { group: Array<u32, 2> }
        ^^^^^^^

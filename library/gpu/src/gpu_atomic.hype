@@ -1,0 +1,158 @@
+//! Numbers that the threads of a dispatch change at once.
+
+use core.number.Integer
+use data.{GpuData, GpuValue}
+
+/// A number in the GPU's memory or in a `Group` that threads change at once, a `u32` or an `i32`. Each of its functions is done as
+/// one step that no other thread comes between, and gives what was there before it.
+///
+/// Nothing else waits for it: what a thread wrote elsewhere before is there for others only after a
+/// [`Thread.wait`](thread.Thread.wait).
+// It is not copied, as reading one is an instruction of its own, `load`.
+export struct GpuAtomic<T> { value: T }
+
+impl<T: GpuValue> GpuData for GpuAtomic<T> { }
+
+impl<T> GpuAtomic<T> {
+    export fn new(value: T) -> Self {
+        GpuAtomic(value: value.move())
+    }
+
+    /// What it held when the GPU was done.
+    export fn into_value(self: Self) -> T {
+        self.value
+    }
+}
+
+/// What a [`GpuAtomic`] holds.
+@sealed
+export trait GpuAtomicValue: Copy + Integer { }
+
+impl GpuAtomicValue for u32 { }
+impl GpuAtomicValue for i32 { }
+
+impl<T: GpuAtomicValue> GpuAtomic<T> {
+    export gpu fn load(self: &Self) -> T {
+        load(&self.value)
+    }
+
+    export gpu fn store(self: &Self, value: T) {
+        store(&self.value, value)
+    }
+
+    /// Puts `value` in its place.
+    export gpu fn swap(self: &Self, value: T) -> T {
+        swap(&self.value, value)
+    }
+
+    /// Puts `new` in the place of `expected`, or gives what it holds where that is another value.
+    export gpu fn compare_swap(self: &Self, expected: T, new: T) -> Result<(), T> {
+        let held = compare_swap(&self.value, expected, new)
+        if held != expected {
+            fail held
+        }
+    }
+
+    /// Wraps around where the sum does not fit.
+    export gpu fn add(self: &Self, by: T) -> T {
+        add(&self.value, by)
+    }
+
+    /// Wraps around where the difference does not fit.
+    export gpu fn sub(self: &Self, by: T) -> T {
+        sub(&self.value, by)
+    }
+
+    /// Leaves the lesser of the two there.
+    export gpu fn min(self: &Self, other: T) -> T {
+        min(&self.value, other)
+    }
+
+    /// Leaves the greater of the two there.
+    export gpu fn max(self: &Self, other: T) -> T {
+        max(&self.value, other)
+    }
+
+    /// Leaves the bits that both have.
+    export gpu fn and(self: &Self, bits: T) -> T {
+        and(&self.value, bits)
+    }
+
+    /// Sets each of `bits` as well.
+    export gpu fn or(self: &Self, bits: T) -> T {
+        or(&self.value, bits)
+    }
+
+    /// Turns each of `bits` over.
+    export gpu fn xor(self: &Self, bits: T) -> T {
+        xor(&self.value, bits)
+    }
+}
+
+// The scope is the device's, as the memory may be any that it has, and no order is asked for.
+
+@instruction(
+    spirv: "OpAtomicLoad {0} 1 0",
+    metal: "atomic_load_explicit({0}, memory_order_relaxed)",
+)
+gpu fn load<T>(at: &T) -> T
+
+@instruction(
+    spirv: "OpAtomicStore {0} 1 0 {1}",
+    metal: "atomic_store_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn store<T>(at: &T, value: T)
+
+@instruction(
+    spirv: "OpAtomicExchange {0} 1 0 {1}",
+    metal: "atomic_exchange_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn swap<T>(at: &T, value: T) -> T
+
+@instruction(
+    spirv: "OpAtomicIAdd {0} 1 0 {1}",
+    metal: "atomic_fetch_add_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn add<T>(at: &T, by: T) -> T
+
+@instruction(
+    spirv: "OpAtomicISub {0} 1 0 {1}",
+    metal: "atomic_fetch_sub_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn sub<T>(at: &T, by: T) -> T
+
+@instruction(
+    spirv: "OpAtomic?Min {0} 1 0 {1}",
+    metal: "atomic_fetch_min_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn min<T>(at: &T, other: T) -> T
+
+@instruction(
+    spirv: "OpAtomic?Max {0} 1 0 {1}",
+    metal: "atomic_fetch_max_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn max<T>(at: &T, other: T) -> T
+
+@instruction(
+    spirv: "OpAtomicAnd {0} 1 0 {1}",
+    metal: "atomic_fetch_and_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn and<T>(at: &T, bits: T) -> T
+
+@instruction(
+    spirv: "OpAtomicOr {0} 1 0 {1}",
+    metal: "atomic_fetch_or_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn or<T>(at: &T, bits: T) -> T
+
+@instruction(
+    spirv: "OpAtomicXor {0} 1 0 {1}",
+    metal: "atomic_fetch_xor_explicit({0}, {1}, memory_order_relaxed)",
+)
+gpu fn xor<T>(at: &T, bits: T) -> T
+
+@instruction(
+    spirv: "OpAtomicCompareExchange {0} 1 0 0 {2} {1}",
+    metal: "atomic_compare_swap({0}, {1}, {2})",
+)
+gpu fn compare_swap<T>(at: &T, expected: T, new: T) -> T

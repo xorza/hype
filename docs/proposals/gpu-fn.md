@@ -220,24 +220,16 @@ The inside of batch 1. It leaves with the batch.
 - **The writer is there**, [the package `shader`](../../compiler/hype/shader/AGENTS.md), seen by `check --dump spirv`. Both compilers hold what a dispatch starts to its form.
 - **The ten rows hold**, [each within 1.5% of its GLSL](../research/2027-01-01-gpu-fn-measured.md), on the one GPU that was at hand. So the work goes on. `Fixed` is not measured yet, as the library has none.
 - **The value `blur<33>` is there, and `ComputePipeline<R>` takes one**, with `Address`, `Read`, `Group` and `Thread`. `library/gpu/tests/numbers` runs shaders written in Hype, on the one GPU.
-- **What is left is the rest of the library**: `GpuAtomic`, `Subgroup`, `Fixed`, `@precise`, and `f16`, with the rows as its benches.
+- **What is left is the rest of the library**: `Fixed`, `@precise`, and `f16`, with the rows as its benches.
 
 What is left, in this order, each a commit:
 
-1. **`GpuAtomic` and `Subgroup`.**
-2. **`f16` as a feature, and `@precise`.**
-3. **`Fixed`**, and how fast it is.
-4. **A `Group` held in the check as a reference is**, so both compilers tell of one that an `if` chooses.
-5. **The rows as benches.**
+1. **`f16` as a feature, and `@precise`.**
+2. **`Fixed`**, and how fast it is.
+3. **A `Group` held in the check as a reference is**, so both compilers tell of one that an `if` chooses.
+4. **The rows as benches.**
 
 ```
-/// A number that threads change at once: `u32` or `i32`.
-export struct GpuAtomic<T> { value: T }                                     // no Copy, so reading one is said: `load()`
-impl GpuAtomic<u32> { export gpu fn add(self: &Self, by: u32) -> u32  … }
-
-@lang(gpu_subgroup)
-export struct Subgroup { export size: u32, export nth: u32 }
-
 @lang(gpu_fixed)
 export struct Fixed<C> { export value: C }
 export struct ComputeShader<R, F = ()> { forms: &ShaderForms, fixed: FixedWords }

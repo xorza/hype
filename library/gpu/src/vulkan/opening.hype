@@ -8,12 +8,13 @@ use platform.vulkan.{
     DeviceCommands, GlobalCommands, InstanceCommands, MeshCommands, RayCommands, SurfaceCommands,
     SwapchainCommands, VkApplicationInfo, VkDevice, VkDeviceCreateInfo, VkDeviceQueueCreateInfo,
     VkExtensionProperties, VkInstance, VkInstanceCreateInfo, VkPhysicalDevice,
-    VkPhysicalDeviceMemoryProperties, VkPhysicalDeviceProperties2, VkPipelineLayout,
-    VkPipelineLayoutCreateInfo, VkPushConstantRange, VkQueue, VkQueueFamilyProperties, VkSemaphore,
-    VkSemaphoreCreateInfo, VkSemaphoreTypeCreateInfo, WaylandCommands, Win32Commands,
+    VkPhysicalDeviceMemoryProperties, VkPhysicalDeviceProperties2,
+    VkPhysicalDeviceVulkan11Properties, VkPipelineLayout, VkPipelineLayoutCreateInfo,
+    VkPushConstantRange, VkQueue, VkQueueFamilyProperties, VkSemaphore, VkSemaphoreCreateInfo,
+    VkSemaphoreTypeCreateInfo, WaylandCommands, Win32Commands,
 }
 use platform.vulkan_loader.{LoadError, Loader, device_commands}
-use pointer.{at, link}
+use pointer.{at, link, link_mut}
 use vulkan.descriptor_table.DescriptorTable
 use vulkan.features.{Extras, Features}
 use vulkan.vulkan_driver.VulkanDriver
@@ -41,6 +42,13 @@ comptime RAY_EXTENSIONS: Array<&Str, 3> = [
     "VK_KHR_acceleration_structure\0",
     "VK_KHR_ray_query\0",
 ]
+
+/// What a [`Subgroup`](subgroup.Subgroup) is asked. Vulkan itself promises the first alone, and each device for a computer has all.
+comptime OF_SUBGROUPS = vulkan.VK_SUBGROUP_FEATURE_BASIC_BIT |
+    vulkan.VK_SUBGROUP_FEATURE_VOTE_BIT |
+    vulkan.VK_SUBGROUP_FEATURE_ARITHMETIC_BIT |
+    vulkan.VK_SUBGROUP_FEATURE_BALLOT_BIT |
+    vulkan.VK_SUBGROUP_FEATURE_SHUFFLE_BIT
 
 /// What a device that is not whole yet is asked by.
 @derive(Copy)
@@ -173,12 +181,14 @@ unsafe fn open_on(
         })?
         mut best: Option<(physical: VkPhysicalDevice, family: u32, rank: u32)> = None
         for physical in all.iter() {
-            mut properties = VkPhysicalDeviceProperties2()
+            mut of_1_1 = VkPhysicalDeviceVulkan11Properties()
+            mut properties = VkPhysicalDeviceProperties2(pNext: link_mut(&mut of_1_1))
             (commands.vkGetPhysicalDeviceProperties2)(*physical, &mut properties)
             if properties.properties.apiVersion < VERSION_1_4 {
                 continue
             }
-            if !Features.are_there(&commands, *physical) {
+            let asked = of_1_1.subgroupSupportedOperations & OF_SUBGROUPS
+            if asked != OF_SUBGROUPS || !Features.are_there(&commands, *physical) {
                 continue
             }
             let family = drawing_family(heap, &commands, *physical)? else { continue }

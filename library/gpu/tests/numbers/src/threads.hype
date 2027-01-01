@@ -1,0 +1,209 @@
+//! What the threads of a dispatch do together: they change one number at once, and ask each other.
+
+use checks.{Bench, same}
+use core.cmp.max
+use gpu.buffer.Buffer
+use gpu.compute_pipeline.ComputePipeline
+use gpu.compute_shader.Compute
+use gpu.data.{Address, GpuData}
+use gpu.gpu.Gpu
+use gpu.gpu_atomic.GpuAtomic
+use gpu.gpu_error.GpuError
+use gpu.group.Group
+use gpu.subgroup.Subgroup
+use gpu.thread.Thread
+use std.out.Out
+
+comptime GROUPS = 4_u32
+comptime IN_GROUP = 64_u32
+comptime THREADS = GROUPS * IN_GROUP
+
+@derive(Copy, GpuData)
+struct ChangeRoot {
+    to: Address<GpuAtomic<u32>>,
+    signed: Address<GpuAtomic<i32>>,
+    tickets: Address<GpuAtomic<u32>>,
+    taken: Address<u32>,
+}
+
+@Compute(group: [IN_GROUP, 1, 1])
+gpu fn change(root: ChangeRoot, thread: Thread, shared: Group<GpuAtomic<u32>, 1>) {
+    let nth = thread.at[0]
+    root.to[0].add(nth).drop()
+    root.to[1].sub(1).drop()
+    root.to[2].min(nth + 7).drop()
+    root.to[3].max(nth + 7).drop()
+    root.to[4].and(!(1_u32 << (nth & 15))).drop()
+    root.to[5].or(1_u32 << (nth & 15)).drop()
+    root.to[6].xor(nth + 1).drop()
+    root.to[7].add(root.to[8].swap(nth)).drop()
+    let by_threes = &root.to[9]
+    loop {
+        let was = by_threes.load()
+        if by_threes.compare_swap(was, was + 3) is Ok(_) {
+            break
+        }
+    }
+    if nth == 17 {
+        root.to[10].store(99)
+    }
+    root.signed[0].min(100 - i32.from(nth)).drop()
+    root.signed[1].max(-1 - i32.from(nth)).drop()
+    // Each thread is given another number.
+    root.taken[root.tickets[0].add(1)] = nth
+    shared[0].store(0)
+    thread.wait()
+    shared[0].add(2).drop()
+    thread.wait()
+    if thread.nth_in_group == 0 {
+        root.to[11].add(shared[0].load()).drop()
+    }
+}
+
+/// What a thread was told by those that it runs with.
+@derive(Copy, GpuData)
+struct Told {
+    size: u32,
+    first: u32,
+    is_first: u32,
+    sum: u32,
+    before: u32,
+    count: u32,
+    has_zero: u32,
+    are_all: u32,
+    of_lowest: u32,
+    least: i32,
+    most: f32,
+}
+
+@derive(Copy, GpuData)
+struct AskRoot { to: Address<Told> }
+
+gpu fn as_number(is_so: bool) -> u32 {
+    if is_so { 1 } else { 0 }
+}
+
+@Compute(group: [IN_GROUP, 1, 1])
+gpu fn ask(root: AskRoot, thread: Thread, subgroup: Subgroup) {
+    let nth = thread.at[0]
+    root.to[nth] = Told(
+        size: subgroup.size,
+        first: subgroup.first(nth),
+        is_first: as_number(subgroup.is_first()),
+        sum: subgroup.sum(nth),
+        before: subgroup.sum_before(1_u32),
+        count: subgroup.count(nth % 3 == 0),
+        has_zero: as_number(subgroup.any(nth == 0)),
+        are_all: as_number(subgroup.all(nth < IN_GROUP)),
+        of_lowest: subgroup.at(nth, subgroup.min(subgroup.nth)),
+        least: subgroup.min(-i32.from(nth)),
+        most: subgroup.max(f32.from(nth) * 0.5),
+    )
+}
+
+pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
+    changed(bench)?
+    asked(bench)?
+    Out.print("threads in Hype: ok")
+}
+
+fn changed{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(bench.device, change)?
+    let to: Buffer<GpuAtomic<u32>> = bench.buffer(12, .Gpu)?
+    let signed: Buffer<GpuAtomic<i32>> = bench.buffer(2, .Gpu)?
+    let tickets: Buffer<GpuAtomic<u32>> = bench.buffer(1, .Gpu)?
+    let taken: Buffer<u32> = bench.buffer(usize.from(THREADS), .Gpu)?
+    mut first = Vec<GpuAtomic<u32>>.new(bench.heap)
+    for value in &[0_u32, 1000, 0xffff_ffff, 0, 0xffff_ffff, 0, 0, 0, 0, 0, 0, 0] {
+        first.push(GpuAtomic.new(*value))?
+    }
+    bench.run(|commands| {
+        commands.write_buffer(&to, 0, &first)
+        commands.write_buffer(&signed, 0, &[GpuAtomic.new(5_i32), GpuAtomic.new(-300)])
+        commands.write_buffer(&tickets, 0, &[GpuAtomic.new(0_u32)])
+        let root = ChangeRoot(
+            to: to.address(),
+            signed: signed.address(),
+            tickets: tickets.address(),
+            taken: taken.address(),
+        )
+        commands.dispatch(&pipeline, &root, [GROUPS, 1, 1])
+    })?
+    let found = bench.atomics(&to, 12, 0)?
+    // The sum of 0 to 255, 1000 - 256, and the ends of 7 to 262.
+    assert(&found[..4] == [32640_u32, 744, 7, 262].as_slice())
+    // Each of 16 bits is taken, and set. That of 1 to 256 is 256, as that of 0 to 255 is 0.
+    assert(&found[4..7] == [0xffff_0000_u32, 0xffff, 256].as_slice())
+    // Each thread's number is given to another thread or is there at the end.
+    assert(found[7] + found[8] == 32640)
+    // 3 × 256, what one thread stored, and 2 × 64 of each of 4 groups.
+    assert(&found[9..] == [768_u32, 99, 512].as_slice())
+    // 100 - 255, and the first thread's.
+    same("signed numbers", &bench.atomics(&signed, 2, 0)?, &[-155, -1])
+    same("tickets", &bench.atomics(&tickets, 1, 0)?, &[THREADS])
+    let taken = bench.values(&taken, usize.from(THREADS), 0)?
+    mut is_taken = Array<bool, 256>.filled(false)
+    for nth in &taken {
+        assert(!is_taken[usize.from(*nth)])
+        is_taken[usize.from(*nth)] = true
+    }
+}
+
+/// What each thread was told is what the threads that were told of the same first one have. How many these are is the GPU's choice.
+fn asked{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(bench.device, ask)?
+    let to: Buffer<Told> = bench.buffer(usize.from(IN_GROUP * 2), .Gpu)?
+    bench.run(|commands| commands.dispatch(&pipeline, &AskRoot(to: to.address()), [2, 1, 1]))?
+    let empty = Told(
+        size: 0,
+        first: 0,
+        is_first: 0,
+        sum: 0,
+        before: 0,
+        count: 0,
+        has_zero: 0,
+        are_all: 0,
+        of_lowest: 0,
+        least: 0,
+        most: 0.0,
+    )
+    let told = bench.values(&to, usize.from(IN_GROUP * 2), empty)?
+    for nth in 0..IN_GROUP * 2 {
+        let of = told[usize.from(nth)]
+        mut sum = 0_u32
+        mut threads = 0_u32
+        mut count = 0_u32
+        mut firsts = 0_u32
+        mut most = 0_u32
+        mut are_before = 0_u32
+        for other in 0..IN_GROUP * 2 {
+            let it = told[usize.from(other)]
+            if it.first != of.first {
+                continue
+            }
+            threads += 1
+            sum += other
+            count += number(other % 3 == 0)
+            firsts += it.is_first
+            most = max(most, other)
+            // Each has a number of its own among them, so as many as it are below it.
+            are_before += number(it.before < of.before)
+        }
+        assert(threads <= of.size)
+        assert(of.is_first == number(nth == of.first))
+        assert(firsts == 1)
+        assert(of.sum == sum)
+        assert(of.before == are_before)
+        assert(of.count == count)
+        // The first group has the numbers below `IN_GROUP`, and each thread runs with others of its group alone.
+        assert(of.has_zero == number(of.first == 0))
+        assert(of.are_all == number(nth < IN_GROUP))
+        assert(of.of_lowest == of.first)
+        assert(of.least == -i32.wrapping_from(most))
+        assert(of.most == f32.from(most) * 0.5)
+    }
+}
+
+fn number(is_so: bool) -> u32 {
+    if is_so { 1 } else { 0 }
+}

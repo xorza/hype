@@ -58,6 +58,9 @@ export trait GpuValue {
 
 /// A struct that a shader reads as the program does, which `@derive(GpuData)` gives it. Each field stands at the next multiple of its
 /// largest number's size, as GLSL's `scalar` layout and C have it, wherever Hype keeps it.
+///
+/// A struct with a parameter for a field has it by `impl<T: GpuValue> GpuData for Pair<T> { }`, as a derive would ask for a `GpuData`
+/// there, which no number is.
 export trait GpuData {
     /// Writes each field where a shader has it, and 0 between two, so equal values are equal bytes.
     fn write_fields(self: &Self, to: &mut [u8]) {

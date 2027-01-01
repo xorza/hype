@@ -1,0 +1,88 @@
+//- package.hon
+Package(
+    name: "corpus.threads",
+    has_unsafe: true,
+)
+//- src/main.hype
+// Numbers that threads change at once, and what the threads that run as one ask each other.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+impl<T, N: usize> GpuIndex for Group<T, N> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_subgroup)
+@derive(Copy)
+struct Subgroup { size: u32, nth: u32 }
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+// No `Copy`, so nothing reads one but by its own function.
+struct Atomic<T> { value: T }
+@instruction(spirv: "OpAtomicLoad {0} 1 0", metal: "load")
+gpu fn load<T>(at: &T) -> T
+@instruction(spirv: "OpAtomicStore {0} 1 0 {1}", metal: "store")
+gpu fn store<T>(at: &T, value: T)
+@instruction(spirv: "OpAtomic?Min {0} 1 0 {1}", metal: "min")
+gpu fn least<T>(at: &T, value: T) -> T
+@instruction(spirv: "OpAtomicCompareExchange {0} 1 0 0 {2} {1}", metal: "compare_swap")
+gpu fn compare_swap<T>(at: &T, expected: T, new: T) -> T
+impl<T> Atomic<T> {
+    gpu fn min(self: &Self, value: T) -> T {
+        least(&self.value, value.move())
+    }
+}
+struct Counted { count: Atomic<u32>, least: Atomic<i32> }
+@derive(Copy)
+struct Root { to: Address<Counted> }
+@Compute(group: [64, 1, 1])
+gpu fn change(root: Root, held: Group<Atomic<u32>, 2>) {
+    let to = &root.to[1]
+    store(&held[1].value, load(&to.count.value))
+    to.least.min(-5).drop()
+    held[0].min(compare_swap(&to.count.value, 3, 4)).drop()
+}
+
+@instruction(spirv: "OpGroupNonUniform?Add 3 #0 {0}", metal: "sum")
+gpu fn sum<T>(value: T) -> T
+@instruction(spirv: "OpGroupNonUniform?Add 3 #2 {0}", metal: "before")
+gpu fn sum_before<T>(value: T) -> T
+@instruction(spirv: "OpGroupNonUniform?Max 3 #0 {0}", metal: "max")
+gpu fn most<T>(value: T) -> T
+@instruction(spirv: "OpGroupNonUniformAny 3 {0}", metal: "any")
+gpu fn any(is_so: bool) -> bool
+@instruction(spirv: "OpGroupNonUniformBroadcastFirst 3 {0}", metal: "first")
+gpu fn first<T>(value: T) -> T
+@instruction(spirv: "OpGroupNonUniformShuffle 3 {0} {1}", metal: "at")
+gpu fn at<T>(value: T, nth: u32) -> T
+@derive(Copy)
+struct Told { sum: f32, before: u32, most: i32, any: u32, first: f32, at: u32 }
+@derive(Copy)
+struct AskRoot { to: Address<Told> }
+@Compute(group: [64, 1, 1])
+gpu fn ask(root: AskRoot, subgroup: Subgroup) {
+    root.to[subgroup.nth] = Told(
+        sum: sum(0.5),
+        before: sum_before(subgroup.nth),
+        most: most(-1),
+        any: if any(subgroup.nth == 3) { 1 } else { 0 },
+        first: first(2.5),
+        at: at(subgroup.nth, subgroup.size - 1),
+    )
+}
+fn main() { }

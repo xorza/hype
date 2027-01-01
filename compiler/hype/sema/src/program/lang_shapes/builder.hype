@@ -748,6 +748,8 @@ impl ShapeBuilder {
             self.field("nth_in_group", .Int(U32))?,
         ]
         self.structure(.GpuThread, "gpu_thread", "Thread", &[], &thread)?
+        let subgroup = [self.field("size", .Int(U32))?, self.field("nth", .Int(U32))?]
+        self.structure(.GpuSubgroup, "gpu_subgroup", "Subgroup", &[], &subgroup)?
         let group = [self.field("group", .ArrayOf(elem: side, len: .Count(3)))?]
         self.structure(.GpuCompute, "gpu_compute", "Compute", &[], &group)?
         // What a pipeline is made of, which the compiler fills.

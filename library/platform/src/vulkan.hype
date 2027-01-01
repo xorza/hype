@@ -161,6 +161,11 @@ export comptime VK_SHADER_STAGE_MESH_BIT_EXT: u32 = 128
 export comptime VK_SHADER_STAGE_TASK_BIT_EXT: u32 = 64
 export comptime VK_SHADER_STAGE_VERTEX_BIT: u32 = 1
 export comptime VK_SHARING_MODE_EXCLUSIVE: i32 = 0
+export comptime VK_SUBGROUP_FEATURE_ARITHMETIC_BIT: u32 = 4
+export comptime VK_SUBGROUP_FEATURE_BALLOT_BIT: u32 = 8
+export comptime VK_SUBGROUP_FEATURE_BASIC_BIT: u32 = 1
+export comptime VK_SUBGROUP_FEATURE_SHUFFLE_BIT: u32 = 16
+export comptime VK_SUBGROUP_FEATURE_VOTE_BIT: u32 = 2
 export comptime VK_SUBOPTIMAL_KHR: i32 = 1000001003
 export comptime VK_SUCCESS: i32 = 0
 export comptime VK_WHOLE_SIZE: u64 = 18446744073709551615
@@ -1132,6 +1137,28 @@ export struct VkPhysicalDeviceVulkan11Features {
     export protectedMemory: u32 = 0,
     export samplerYcbcrConversion: u32 = 0,
     export shaderDrawParameters: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceVulkan11Properties {
+    export sType: i32 = 50,
+    export pNext: Option<*mut u8> = None,
+    export deviceUUID: Array<u8, 16> = Array.filled(0),
+    export driverUUID: Array<u8, 16> = Array.filled(0),
+    export deviceLUID: Array<u8, 8> = Array.filled(0),
+    export deviceNodeMask: u32 = 0,
+    export deviceLUIDValid: u32 = 0,
+    export subgroupSize: u32 = 0,
+    export subgroupSupportedStages: u32 = 0,
+    export subgroupSupportedOperations: u32 = 0,
+    export subgroupQuadOperationsInAllStages: u32 = 0,
+    export pointClippingBehavior: i32 = 0,
+    export maxMultiviewViewCount: u32 = 0,
+    export maxMultiviewInstanceIndex: u32 = 0,
+    export protectedNoFault: u32 = 0,
+    export maxPerSetDescriptors: u32 = 0,
+    export maxMemoryAllocationSize: u64 = 0,
 }
 
 @layout(c)

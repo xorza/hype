@@ -21,7 +21,8 @@ const char *calls_started(Arena *arena, const Function *f) {
                    "`, and nothing calls it: its name is the value that a pipeline is made of");
 }
 static bool is_given(Type type) {
-    return is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_GROUP);
+    return is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_SUBGROUP) ||
+           is_lang(type, LI_GPU_GROUP);
 }
 void hold_started(Checker *c, Function *f, const Constant *marker) {
     const Span at = marker->item->at->span;
@@ -61,7 +62,7 @@ void hold_started(Checker *c, Function *f, const Constant *marker) {
         }
         tell_start(c, f->params[i].at->span,
                    i ? "nothing gives this parameter: after the root, what a dispatch starts takes "
-                       "a `Thread` or a `Group`"
+                       "a `Thread`, a `Subgroup` or a `Group`"
                      : root);
     }
 }

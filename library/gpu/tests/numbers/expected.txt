@@ -1,6 +1,7 @@
 buffers: ok
 shaders in Hype: ok
 functions in Hype: ok
+threads in Hype: ok
 textures: ok
 passes: ok
 rays: ok
