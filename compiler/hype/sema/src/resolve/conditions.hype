@@ -126,16 +126,17 @@ fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> Result<ConditionI
     let module = resolver.scope.module
     let known = resolver.scope.known
     resolver.program.conditions.stated.push(StatedCondition(module:, node:, known:, of:))?
-    return implied(resolver, condition, .Word, 0)?.holds
+    return implied(resolver, condition, 0)?.holds
 }
 
-/// What `test` and `bench` are where something is asked.
-@derive(Copy, Eq)
-enum TestIs {
-    /// Whether those are built, in a condition.
-    Word,
-    /// A name like any other, in what a binding holds and what a `comptime match` is of.
-    Name,
+/// What is known of what stands under the condition at `node` in a place where `known` is.
+pub fn known_under(
+    resolver: &mut Resolver,
+    node: NodeId,
+    known: ConditionId,
+) -> Result<ConditionId, OutOfMemory> {
+    let holds = implied(resolver, node, 0)?.holds
+    return resolver.program.conditions.both(known, holds)?
 }
 
 /// What is known where the condition at `node` holds and where it does not, where `depth` bindings
@@ -143,23 +144,20 @@ enum TestIs {
 fn implied(
     resolver: &mut Resolver,
     node: NodeId,
-    test: TestIs,
     depth: u32,
 ) -> Result<ConditionSplit, OutOfMemory> {
     return match resolver.node(node) {
-        .Paren(inner) => implied(resolver, inner, test, depth)?,
-        .Unary(op: .Not, operand:) => implied(resolver, operand, test, depth)?.negated(),
+        .Paren(inner) => implied(resolver, inner, depth)?,
+        .Unary(op: .Not, operand:) => implied(resolver, operand, depth)?.negated(),
         .Binary(op:, lhs:, rhs:) if op is .And | .Or => {
-            let lhs = implied(resolver, lhs, test, depth)?
-            let rhs = implied(resolver, rhs, test, depth)?
+            let lhs = implied(resolver, lhs, depth)?
+            let rhs = implied(resolver, rhs, depth)?
             if op == .And {
                 resolver.program.conditions.split_both(lhs, rhs)?
             } else {
                 resolver.program.conditions.split_either(lhs, rhs)?
             }
         },
-        .Name if test == .Word && built_word(resolver, node) is Some(kind) =>
-            split(resolver, Some(.Built(kind)))?,
         .Name | .Field(..) => {
             if depth < BINDING_DEPTH_MAX && told_by_binding(resolver, node, depth)? is Some(told) {
                 return told
@@ -213,16 +211,12 @@ fn told_by_binding(
         return *told
     }
     let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
-    let split = resolver.away(scope.move(), |resolver| implied(resolver, value, .Name, depth + 1))?
+    let split = resolver.away(scope.move(), |resolver| implied(resolver, value, depth + 1))?
     let conditions = &mut resolver.program.conditions
     let fact_count = max(conditions.fact_count(split.holds), conditions.fact_count(split.fails))
     let told = (fact_count <= FACT_COUNT_MAX).then(|| split)
     conditions.followed.insert(followed, told)?
     return told
-}
-
-fn built_word(resolver: &Resolver, node: NodeId) -> Option<TestKind> {
-    return TestKind.of_word(resolver.token_text(resolver.first_token(node)))
 }
 
 /// The `comptime` binding of a module that `node` names, and what it holds.
@@ -315,7 +309,7 @@ pub fn known_where(
     node: NodeId,
     holds: bool,
 ) -> Result<ConditionId, OutOfMemory> {
-    let split = implied(resolver, node, .Word, 0)?
+    let split = implied(resolver, node, 0)?
     let implied = if holds { split.holds } else { split.fails }
     return resolver.program.conditions.both(resolver.scope.known, implied)?
 }
@@ -378,7 +372,7 @@ impl Matched {
         if self.told is Some(told) {
             return told
         }
-        let told = implied(resolver, self.node, .Name, self.depth)?
+        let told = implied(resolver, self.node, self.depth)?
         self.told = Some(told)
         return told
     }

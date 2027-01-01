@@ -15,6 +15,8 @@ use sema.code.form.{Form, form_of, held_by}
 use sema.code.tested.Fallible
 use sema.program.Program
 use sema.program.adt_region.region_count
+use sema.program.condition.is_for
+use sema.program.module.ModuleId
 use sema.program.ty.TyId
 use source.location.Location
 use source.source_file.FileId
@@ -182,6 +184,18 @@ impl House {
     }
 }
 
+/// The module of `core` that says what is built.
+fn built_facts(program: &Program) -> Option<ModuleId> {
+    let core = &program.sources.packages[program.sources.library(.Core)?]
+    for (key: path, value: module) in &core.modules {
+        let path = &program.paths[*path]
+        if path.len() == 1 && &program.symbols[path[0]] == "build" {
+            return Some(*module)
+        }
+    }
+    return None
+}
+
 fn push_condition(
     ast: &Ast,
     when: Option<NodeId>,
@@ -243,12 +257,18 @@ impl Taken {
                 return None
             }
         }
+        // What is there for a test or a bench alone says so, by a name that the file has for it or is given.
+        let of_test = match self.house.of_test {
+            Some(kind) if !is_for(self.program, self.module(), kind) =>
+                Some((self.fact(kind, rewrite)? else { return None })),
+            _ => None,
+        }
         let generics = self.generics(&types, &ret)?
         mut call = Vec<Piece>.new(heap)
         self.call(&generics, &types, own, &mut call)?
         rewrite.write(self.at, call.move())?
         mut written = Vec<Piece>.new(heap)
-        self.function(&generics, &types, &ret, &mut written)?
+        self.function(&generics, &types, &ret, of_test.as_ref(), &mut written)?
         let end = self.house.after.end()
         rewrite.write(Span.new(end, end), written.move())?
         return Some(())
@@ -476,12 +496,13 @@ impl Taken {
         generics: &[NodeId],
         types: &[String],
         ret: &Str,
+        of_test: Option<&String>,
         out: &mut Vec<Piece>,
     ) -> Result<(), OutOfMemory> {
         let heap = self.program.heap
         let text = self.text()
         out.push(self.word("\n\n")?)?
-        self.condition(out)?
+        self.condition(of_test, out)?
         out.push(
             self.word(match self.apart.stage {
                 .Any => "",
@@ -528,15 +549,15 @@ impl Taken {
         out.push(self.word("\n}")?)?
     }
 
-    /// Writes when it is there, which is as what holds the part is.
-    fn condition(self: &Self, out: &mut Vec<Piece>) -> Result<(), OutOfMemory> {
+    /// Writes when it is there, which is as what holds the part is, `of_test` among that.
+    fn condition(
+        self: &Self,
+        of_test: Option<&String>,
+        out: &mut Vec<Piece>,
+    ) -> Result<(), OutOfMemory> {
         let ast = self.ast()
         let whens = &self.house.whens
-        let word = match self.house.of_test {
-            Some(kind) if !self.is_all(kind)? => Some(kind.word()),
-            _ => None,
-        }
-        let is_one = whens.len() + (if word is Some(_) { 1 } else { 0 }) == 1
+        let is_one = whens.len() + (if of_test is Some(_) { 1 } else { 0 }) == 1
         mut before = "@when("
         for when in whens {
             out.push(self.word(before)?)?
@@ -546,9 +567,9 @@ impl Taken {
             out.push(self.kept(ast.span(self.text(), *when)))?
             out.push(self.word(if is_apart { ")" } else { "" })?)?
         }
-        if word is Some(word) {
+        if of_test is Some(of_test) {
             out.push(self.word(before)?)?
-            out.push(self.word(word)?)?
+            out.push(self.word(of_test)?)?
             before = " && "
         }
         if before == " && " {
@@ -556,19 +577,29 @@ impl Taken {
         }
     }
 
-    /// Whether the whole module is built for what runs `kind` alone.
-    fn is_all(self: &Self, kind: TestKind) -> Result<bool, OutOfMemory> {
-        let ast = self.ast()
-        mut whens = Vec<NodeId>.new(self.program.heap)
-        if ast.node(ast.root()) is .File(when:, ..) {
-            push_condition(ast, when, &mut whens)?
+    /// What the file calls that those of `kind` are built: a member of `core.build` where it brings that in, and else the binding,
+    /// which it is then given. `None` where it cannot be.
+    fn fact(
+        self: &Self,
+        kind: TestKind,
+        rewrite: &mut Rewrite,
+    ) -> Result<Option<String>, OutOfMemory> {
+        let program = self.program
+        let build = built_facts(program) else { return None }
+        for (key: name, value: import) in &program.sources.modules[self.module()].imports {
+            if import.target == Ok(.Module(build)) {
+                let name = &program.symbols[*name]
+                return Some(String.from(program.heap, "${name}.${kind.word()}")?)
+            }
         }
-        return whens
-            .iter()
-            .any(
-                |when| ast.node(*when) == .Name &&
-                    self.text_of(ast.first_token(*when)) == kind.word(),
-            )
+        let name = program.symbols.find(kind.word()) else { return None }
+        let binding = *(program.sources.modules[build].items.get(&name) else { return None })
+        let is_named = is_made(rewrite.name(binding))?
+        return if is_named { Some(String.from(program.heap, kind.word())?) } else { None }
+    }
+
+    fn module(self: &Self) -> ModuleId {
+        self.program.sources.module_of(self.file) else { panic("a manifest has no bodies") }
     }
 
     /// Writes what the result lives no longer than, where no rule of the language says it.

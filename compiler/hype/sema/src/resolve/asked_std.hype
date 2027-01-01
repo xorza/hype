@@ -1,20 +1,23 @@
 //! That a package has `std` by its manifest, and what has it without.
 
 use program.Program
+use program.condition.{ALWAYS, ConditionId, condition_of_impl}
 use program.def.DefId
 use program.error.SemaError
-use program.module.Module
+use program.impl_block.ImplBlock
+use program.module.{Module, ModuleId}
+use resolve.Resolver
+use resolve.conditions.known_under
 use source.location.Location
-use syntax.ast.Ast
 use syntax.node.NodeId
 use syntax.token.TokenId
-use syntax.tokens.token_text
 use value.symbol.Symbol
 
 /// Reports the first `use` of `std` in each file whose package does not ask for it, and each package that asks where there is
 /// none. What tests and benches alone read needs no asking, as no program that the package is in has it.
 pub fn hold_to_asked_std(program: &mut Program) -> Result<(), OutOfMemory> {
     mut errors = Vec<SemaError>.new(program.heap)
+    mut unasked = Vec<(module: ModuleId, brought: Vec<Brought>)>.new(program.heap)
     for package in program.sources.packages.ids() {
         if program.sources.library_of(package) is Some(_) || program.is_taken(package) {
             continue
@@ -28,7 +31,17 @@ pub fn hold_to_asked_std(program: &mut Program) -> Result<(), OutOfMemory> {
             continue
         }
         for (value: module, ..) in &program.sources.packages[package].modules {
-            if unasked(program, &program.sources.modules[*module])? is Some(token) {
+            let brought = brought_by(program, &program.sources.modules[*module])?
+            if !brought.is_empty() {
+                unasked.push((module: *module, brought: brought.move()))?
+            }
+        }
+    }
+    // Few programs have one, and each asks all that stands under a condition.
+    if !unasked.is_empty() {
+        for (module:, brought:) in &unasked {
+            let first = first_read(&mut Resolver.new(program, *module), brought)?
+            if first is Some(token) {
                 let at = program.token_location(program.sources.modules[*module].file(), token)
                 errors.push(.Package(.StdUnasked(at)))?
             }
@@ -54,9 +67,8 @@ impl Brought {
     }
 }
 
-/// The first name that the file of `module` brings in from `std` and reads outside its tests, its benches and what is there for
-/// those alone.
-fn unasked(program: &Program, module: &Module) -> Result<Option<TokenId>, OutOfMemory> {
+/// What the file of `module` brings in from `std`.
+fn brought_by(program: &Program, module: &Module) -> Result<Vec<Brought>, OutOfMemory> {
     mut brought = Vec<Brought>.new(program.heap)
     for (key: name, value: import) in &module.imports {
         let of = match import.target {
@@ -72,60 +84,90 @@ fn unasked(program: &Program, module: &Module) -> Result<Option<TokenId>, OutOfM
             brought.push(Brought(name: *name, token: import.name, of_trait:))?
         }
     }
-    if brought.is_empty() {
-        return None
-    }
-    let ast = program.sources.ast(module.file())
-    let text = program.sources.files()[module.file()].text()
+    return brought.move()
+}
+
+/// The first of `brought` that the file of `module` reads outside of what is there for tests and benches alone. That is told by what a
+/// condition says and not by how it is written, of each item that stands under one, whether or not it declares something.
+fn first_read(
+    resolver: &mut Resolver,
+    brought: &[Brought],
+) -> Result<Option<TokenId>, OutOfMemory> {
+    let tests = resolver.program.conditions.fact(.Built(.Test), true)?
+    let benches = resolver.program.conditions.fact(.Built(.Bench), true)?
+    let for_tests = resolver.program.conditions.either(tests, benches)?
     mut first: Option<TokenId> = None
-    mut left = Vec.from(program.heap, [ast.root()])?
-    while left.pop() is Some(node) {
-        match ast.node(node) {
+    mut left = Vec.from(
+        resolver.program.heap,
+        [Part(node: resolver.program.sources.ast(resolver.scope.file).root(), known: ALWAYS)],
+    )?
+    // One for a type of the tests is there with them, and says so nowhere.
+    mut blocks = Map<NodeId, ConditionId>.new(resolver.program.heap)
+    for block in resolver.program.defs.impls.ids() {
+        let ImplBlock(module:, node:, ..) = resolver.program.defs.impls[block]
+        if module == resolver.scope.module {
+            blocks.insert(node, condition_of_impl(resolver.program, block))?.drop()
+        }
+    }
+    mut children = Vec<NodeId>.new(resolver.program.heap)
+    while left.pop() is Some(Part(node:, known:)) {
+        match resolver.node(node) {
             .Use(..) | .Test(..) => continue,
-            .Name | .Field(..) => {
-                let token = match ast.node(node) {
-                    .Field(name:, ..) => name,
-                    _ => ast.first_token(node),
-                }
-                let is_member = ast.node(node) is .Field(..)
-                let name = program.symbols.find(token_text(ast.tokens(), text, token))
-                for one in &brought {
-                    let is_before = match first {
-                        Some(before) => one.token.index() < before.index(),
-                        None => true,
-                    }
-                    if is_before && name is Some(name) && one.is_read_by(program, name, is_member) {
-                        first = Some(one.token)
-                    }
-                }
-            },
+            .Name => first = before(
+                first,
+                read_by(resolver, brought, resolver.first_token(node), false),
+            ),
+            .Field(name:, ..) => first = before(first, read_by(resolver, brought, name, true)),
             _ => { },
         }
-        let start = left.len()
-        ast.children(node, &mut left)?
-        let is_for_tests = left[start..].iter().any(|child| match ast.node(*child) {
-            .When(condition) => asks_for_tests(ast, text, condition),
-            _ => false,
-        })
-        if is_for_tests {
-            left.truncate(start)
+        children.clear()
+        resolver.children(node, &mut children)?
+        mut known = match blocks.get(&node) {
+            Some(of_block) => resolver.program.conditions.both(known, *of_block)?,
+            None => known,
+        }
+        for child in &children {
+            if resolver.node(*child) is .When(condition) {
+                known = known_under(resolver, condition, known)?
+            }
+        }
+        if known != ALWAYS && resolver.program.conditions.implies(known, for_tests)? {
+            continue
+        }
+        for child in &children {
+            left.push(Part(node: *child, known:))?
         }
     }
     return first
 }
 
-/// Whether the condition `node` holds in no build but one of tests or of benches, as it is written.
-fn asks_for_tests(ast: &Ast, text: &Str, node: NodeId) -> bool {
-    match ast.node(node) {
-        .Name => {
-            let name = token_text(ast.tokens(), text, ast.first_token(node))
-            name == "test" || name == "bench"
-        },
-        .Paren(inner) => asks_for_tests(ast, text, inner),
-        .Binary(op: .And, lhs:, rhs:) =>
-            asks_for_tests(ast, text, lhs) || asks_for_tests(ast, text, rhs),
-        .Binary(op: .Or, lhs:, rhs:) =>
-            asks_for_tests(ast, text, lhs) && asks_for_tests(ast, text, rhs),
-        _ => false,
+/// A part of a file, and what is known where it stands.
+@derive(Copy)
+struct Part { node: NodeId, known: ConditionId }
+
+/// The first of `brought` that the name at `token` reads.
+fn read_by(
+    resolver: &Resolver,
+    brought: &[Brought],
+    token: TokenId,
+    is_member: bool,
+) -> Option<TokenId> {
+    let program: &Program = resolver.program
+    let name = program.symbols.find(resolver.token_text(token))?
+    mut first: Option<TokenId> = None
+    for one in brought {
+        if one.is_read_by(program, name, is_member) {
+            first = before(first, Some(one.token))
+        }
+    }
+    return first
+}
+
+/// The one that stands first.
+fn before(a: Option<TokenId>, b: Option<TokenId>) -> Option<TokenId> {
+    return match a, b {
+        Some(one), Some(other) if other.index() < one.index() => b,
+        None, _ => b,
+        _, _ => a,
     }
 }

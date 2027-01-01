@@ -43,6 +43,57 @@ test "a test is given what it takes" fn{Env, Out}() {
 }
 
 bench "a bench is as well" fn(bench: Bench) { bench.move().run(|| 1_u8)? }
+//- src/by_name.hype
+use core.build.{bench, test}
+use std.bench.hidden
+use std.env.Env
+use std.out.Out
+
+comptime IN_TESTS = test
+
+@when(IN_TESTS)
+fn of_tests{Env}() { Env.var("A").drop() }
+
+@when(IN_TESTS)
+struct Fake { }
+
+trait Told { fn tell(self: &Self) -> i32 }
+
+// It is there where its type is.
+impl Told for Fake { fn tell(self: &Self) -> i32 { hidden(1) } }
+
+@when(test || bench)
+fn twice() -> i32 { hidden(1) }
+// What is wrong in another way is told of for that alone.
+@when(test)
+fn twice() -> i32 { hidden(2) }
+
+comptime WIDTH = 8_i32
+
+struct Real { }
+
+@when(WIDTH > 4 || test)
+impl Real {
+    // Both conditions together leave the tests alone.
+    @when(!(WIDTH > 4))
+    fn narrow() -> i32 { hidden(1) }
+}
+
+impl Told for Real {
+    @when(test)
+    fn tell(self: &Self) -> i32 { hidden(1) }
+}
+
+@when(!IN_TESTS)
+fn of_program{Out}() { Out.print("a") }
+//- src/own_name.hype
+use std.out.Out
+
+comptime test = true
+
+// By a name of its own, which holds in every build.
+@when(test)
+fn always{Out}() { Out.print("a") }
 //- src/by_method.hype
 use std.log.logged.Logged
 use std.log.logged.Fields

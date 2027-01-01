@@ -2,13 +2,12 @@
 
 use check.Checker
 use check.captures.capture
-use check.comptime_value.{built_word, comptime_value}
+use check.comptime_value.comptime_value
 use check.construct.unit_variant
 use check.effects.reference_to_effect
 use check.expect.{Expect, StatedArgs, WrittenArgs}
 use check.function_value.function_value
 use check.generic_args.forget_ty
-use check.literal.constant
 use check.place.{library_variable, place}
 use check.reflection.reflected_value
 use hir.ExprId
@@ -20,13 +19,8 @@ use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
 use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use syntax.node.{NodeId, NodeList}
-use value.Value
 
 pub fn name(checker: &mut Checker, node: NodeId, expect: Expect) -> Result<ExprId, OutOfMemory> {
-    if built_word(checker, node) is Some(kind) {
-        let value = Value.Bool(checker.names.program.builds == Some(kind))
-        return constant(checker, value, checker.bool_ty, node)?
-    }
     let token = checker.names.first_token(node)
     let name = checker.names.symbol(token)?
     match checker.names.scope.local(name) {

@@ -409,6 +409,12 @@ pub fn is_test_there(program: &Program, def: DefId) -> bool {
         !absent.contains(&Absent(module:, of: .Def(def)))
 }
 
+/// Whether the file of `module` is under the condition that those of `kind` are built, and no other.
+export fn is_for(program: &Program, module: ModuleId, kind: TestKind) -> bool {
+    let conditions = &program.conditions
+    conditions.rows[conditions.of_module(module)] == .Fact(fact: .Built(kind), holds: true)
+}
+
 pub fn condition_of_impl(program: &Program, block: ImplId) -> ConditionId {
     match program.conditions.of_impl.get(&block) {
         Some(stated) => *stated,

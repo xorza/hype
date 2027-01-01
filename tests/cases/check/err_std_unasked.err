@@ -4,10 +4,25 @@ use std.log.logged.Logged
 src/by_method.hype:2:20: warning: nothing in this file reads `Fields`
 use std.log.logged.Fields
                    ^^^^^^
+src/by_name.hype:4:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
+use std.out.Out
+            ^^^
+src/by_name.hype:23:4: error: `twice` is already declared
+fn twice() -> i32 { hidden(2) }
+   ^^^^^
+src/by_name.hype:20:4: note: the first is here
+fn twice() -> i32 { hidden(1) }
+   ^^^^^
+src/by_name.hype:37:5: error: an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition
+    @when(test)
+    ^^^^^^^^^^^
 src/condition.hype:4:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
 use std.out.Out
             ^^^
 src/main.hype:3:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
+use std.out.Out
+            ^^^
+src/own_name.hype:1:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does
 use std.out.Out
             ^^^
 plain/src/lib.hype:1:13: error: `Out` is of `std`, which this package does not ask for: `dependencies: (std: Compiler)` in its manifest does

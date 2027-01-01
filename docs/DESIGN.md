@@ -2064,6 +2064,8 @@ fn icon() -> &[u8] { embed_bytes<"icons/logo.png">() }    // the program's data:
 ### Code under a condition
 
 ```
+use core.build.test
+
 @when(test)
 fn sample(heap: Heap) -> Map { ... }            // there for the tests alone
 
@@ -2079,12 +2081,15 @@ fn enter(map: &Map) {
 - **`@when(condition)` before an item says in which builds it is there, and all of it is checked in every build.** The condition is any `comptime` expression that is a `bool`. An item under one is named only where its condition is known to hold; anywhere else is an error, on every machine, as Swift has it of what a [system's version](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/controlflow/#Checking-API-Availability) brings. So one check covers every combination, and none has to be tried.
   - Refused: Rust's [`#[cfg]`](https://doc.rust-lang.org/reference/conditional-compilation.html), where what is off is not read, so an error in it waits for the build that turns it on.
 - **A condition is known in the item that states it, in the file that does, and in the branch of a `comptime if` or the arm of a `comptime match` that asks for it**, an `else` knowing that it does not hold.
-  - What follows is told through `!`, `&&`, `||`, `is`, a module's `comptime` binding, an [option](#options), `test`, and `target.os` and `target.arch`, each of which is one at a time. Any other expression holds where the same one is asked, name for name: `ROWS_MAX > 64` does not say `ROWS_MAX > 32`.
+  - What follows is told through `!`, `&&`, `||`, `is`, a module's `comptime` binding, an [option](#options), and `build.test`, `build.bench`, `target.os` and `target.arch`, each of which is one at a time. Any other expression holds where the same one is asked, name for name: `ROWS_MAX > 64` does not say `ROWS_MAX > 32`.
   - Sixteen names that lead one to another are followed, `target.os` as one of them, and what is past them is asked by its name. So is a binding that is written out by more than 256 facts, one counted wherever it stands. Of two conditions at once 16 such other expressions are told apart; past that, one is known under itself alone.
   - Refused: no bound, by which names in a circle would lead nowhere, and a few lines whose names double each time would keep a compiler busy for ever; a condition of flags alone, as Rust's, by which a number or a function of the program cannot ask; reasoning about numbers, whose limits nobody could tell from an error.
-- **`test` in a condition is whether the tests are built**, true in the whole of what `hype test` builds, its dependencies among it, so an `export` item under `@when(test)` is for the tests of every package. A `comptime if test` may ask for it in a body too, as Rust's [`cfg!(test)`](https://doc.rust-lang.org/std/macro.cfg.html). Anywhere else it is a name like any other.
-  - Cost: a test can pass on code that no user runs.
-- **`bench` in a condition is whether the benches are built**, as `test` is for `hype test`. In a build one of the two holds at most, so what both share is under `@when(test || bench)`.
+- **`build.test` and `build.bench` of `core` are whether the tests or the benches are built**, two `bool`s like any other: one stands in a condition, in plain code, in a default, in another binding. A file takes them by a `use`, `use core.build.test`, as it does `target`. At most one of them holds, so what both share is under `@when(test || bench)`.
+  - Each is true in the whole of what `hype test` or `hype bench` builds, its dependencies among it, so an `export` item under `@when(test)` is for the tests of every package.
+  - Refused: words that a condition alone knows, as Rust's [`cfg!(test)`](https://doc.rust-lang.org/std/macro.cfg.html), which no binding can hold; names that every file sees with no `use`, by which `for test in tests` would be [an error in every program](#enums); one type with the facts and the heap of the compiler in it, as the facts are of use while the program runs too.
+  - Cost: a line in each file that asks, and a test can pass on code that no user runs.
+- **Nothing tells whether code is run by the compiler**, as Zig's [`@inComptime`](https://ziglang.org/documentation/master/#inComptime) does: a function could give one result to a `comptime` value and another to the program.
+- **There is no fact for what is alike in every build**: each is optimized, and each target has 64 bits and the low byte first.
 - **An `impl` is there where all that its header names is**, and an inherent one may state more. An `impl` of a trait states none, nor does an item of a trait, so a bound never holds in one build and not in another.
   - Refused: a condition there, by which code that is checked once calls a function that is not there.
   - Cost: an `impl` for one build alone needs a type or a trait under that condition.
@@ -2356,7 +2361,7 @@ bench "a list is sorted" fn(heap: Heap, bench: Bench) {
 
 **Tests**
 
-- **A test is an item of any module, beside the code it tests**, and stands in no other item. Every command checks it, `hype test` alone runs it, and no program holds it. It fails by a panic or an error, and the tests after it still run. `test` is a word of the language only at the start of an item, before a text, and in a [condition](#code-under-a-condition), so a module `test` keeps its name.
+- **A test is an item of any module, beside the code it tests**, and stands in no other item. Every command checks it, `hype test` alone runs it, and no program holds it. It fails by a panic or an error, and the tests after it still run. `test` is a word of the language only at the start of an item, before a text, so a module `test` keeps its name, and so does [`build.test`](#code-under-a-condition).
 - **What a test takes and uses is written as a function's, after its name, and `fn` always is**: `fn()` where it is given nothing. It may take what `main` may, `heap: Heap` and effects that have a `@default`, and values made by chance. It may be an `async fn`.
   - Refused: `test "a row is read" { … }`, a second way to write `fn()`; `test "a row is read"(heap: Heap)`, as [MoonBit](https://docs.moonbitlang.com/en/latest/language/tests.html), which leaves out the word that says what it is; `test(heap: Heap) "a row is read"`, by which the names stand in different columns; no parameters, as [Zig](https://ziglang.org/documentation/master/#Zig-Test), by which a heap comes from nowhere.
 - **It states no result, and one that is written is an error**: an error that [leaves it](#errors) fails it, whatever its type. So a bare `return` ends one that has passed, and a `Result` that it ends in takes a `?`. `main` keeps its result, as what it returns is the program's status.

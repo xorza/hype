@@ -173,7 +173,7 @@ impl Reading {
     }
 
     /// Whether a package that is read may need `std`: its manifest asks for it, or a text of it has a word that a `use` of it
-    /// has, or a test or a bench, which it runs, or a condition that names those. What else has such a word costs time alone,
+    /// has, or a test or a bench, which it runs, or names whether those are built. What else has such a word costs time alone,
     /// as whether a program has `std` is known by the manifests.
     fn may_need_std(self: &Self, graph: &PackageGraph) -> bool {
         mut module = 0_usize

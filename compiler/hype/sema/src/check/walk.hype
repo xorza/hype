@@ -52,8 +52,6 @@ pub struct Walk {
     pub asked: Vec<AskedEffect>,
     /// The closure whose body is being checked.
     pub closure_frames: Vec<ClosureFrame>,
-    /// The condition of a `comptime if` or an `@when` that is being computed.
-    pub condition: Option<NodeId>,
 }
 
 impl Walk {
@@ -79,7 +77,6 @@ impl Walk {
             in_force: Vec.new(heap),
             asked: Vec.new(heap),
             closure_frames: Vec.new(heap),
-            condition: None,
         )
     }
 

@@ -8,6 +8,7 @@ Package(
 
 use core.build
 use core.build.{bench, test}
+use own
 use shipped.sent
 use std.out.Out
 
@@ -50,6 +51,7 @@ fn main{Out}() {
     Out.print("${test} ${bench} ${build.test || build.bench} ${SHIPPED} ${IS_MEASURED}")
     Out.print("${rows.len()} ${Kept(count: 2).is_checked} ${given(test)}")
     Out.print("${of_shipped()} ${by_match()} ${by_both()}")
+    Out.print("${own.of_module()} ${own.of_param<1>()} ${own.of_param<2>()} ${own.of_body()}")
     if test {
         Out.print("never")
     }
@@ -62,4 +64,26 @@ use core.build.test
 
 pub fn sent() -> i32 {
     9
+}
+//- src/own.hype
+//! What a program calls `test` itself is its own, in a condition too.
+
+comptime test = true
+
+@when(test)
+fn there() -> i32 {
+    1
+}
+
+pub fn of_module() -> i32 {
+    comptime if test { there() } else { 2 }
+}
+
+pub fn of_param<test: i32>() -> i32 {
+    comptime if test == 1 { 3 } else { 4 }
+}
+
+pub fn of_body() -> i32 {
+    comptime test = false
+    comptime if test { 5 } else { 6 }
 }

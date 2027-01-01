@@ -1,0 +1,22 @@
+//- package.hon
+Package(name: "corpus.err_build_unbrought")
+//- src/main.hype
+// `test` and `bench` are names that a file brings in, where a condition asks as where code does.
+
+@when(test)
+fn checked() { }
+
+@when(!bench)
+fn untimed() { }
+
+fn by_branch() -> i32 {
+    comptime if test { 1 } else { 2 }
+}
+
+fn in_code() -> bool { bench }
+
+fn main() { }
+//- src/of_file.hype
+@when(test) module
+
+fn of_tests() { }

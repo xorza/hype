@@ -49,7 +49,7 @@ comptime SHAPES: &Str = "
 /// What a module that uses all of these begins with.
 comptime USED: &Str = "use shapes.{Ends, Held, Part, change, ends, seen}\n"
 
-/// What the refactoring `title` makes of a text, less its first line where that stays, or why it makes nothing: what is wrong with
+/// What the refactoring `title` makes of a text, less [`USED`] where that stays, or why it makes nothing: what is wrong with
 /// the text, or that it is not offered.
 fn made(heap: Heap, text: &Str, title: &Str) -> Result<String, OutOfMemory> {
     let text = String.from(heap, "${USED}${text}")?
@@ -62,7 +62,10 @@ fn made(heap: Heap, text: &Str, title: &Str) -> Result<String, OutOfMemory> {
         return String.from(heap, "it is not offered")?
     }
     let made = asked.written(heap, SHAPES, title)?
-    return String.from(heap, made.as_str().strip_prefix(USED) else &made)?
+    // A line that is brought in may stand before it.
+    let made = made.as_str()
+    let at = made.find(USED) else { return String.from(heap, made)? }
+    return String.from(heap, "${&made[..at]}${&made[at + USED.len()..]}")?
 }
 
 /// Those of `texts` that the refactoring `title` is offered in, or that have an error, for which nothing is offered.
@@ -468,24 +471,31 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
             text:
                 "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a).drop() }\n",
             written:
-                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+                "use core.build.test\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
         ),
         (
             text:
                 "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { return 1 }\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a + g()?).drop() }\n",
             written:
-                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { return 1 }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a + g()?).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+                "use core.build.test\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@lang(test_failed)\nfn test_failed(place: &Str, error: &dyn Show) { }\nfn g() -> Result<u8, u8> { return 1 }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a + g()?).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
         ),
         (
-            text: "@when(test)\nfn f(a: u8) -> u8 { ‹a + 1› }\n",
+            text: "use core.build.test\n@when(test)\nfn f(a: u8) -> u8 { ‹a + 1› }\n",
             written:
-                "@when(test)\nfn f(a: u8) -> u8 {\n    taken_out(a)\n}\n\n@when(test)\nfn taken_out(a: u8) -> u8 {\n    a + 1\n}\n",
+                "use core.build.test\n@when(test)\nfn f(a: u8) -> u8 {\n    taken_out(a)\n}\n\n@when(test)\nfn taken_out(a: u8) -> u8 {\n    a + 1\n}\n",
         ),
         (
             text:
                 "comptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a).drop() }\n",
             written:
-                "comptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when((A || B) && test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+                "use core.build.test\ncomptime A = true\ncomptime B = false\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\n@when(A || B)\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when((A || B) && test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+        ),
+        // By what the file has for it.
+        (
+            text:
+                "use core.build\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" fn() { ‹let a = seen(1)›\n    seen(a).drop() }\n",
+            written:
+                "use core.build\n@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" fn() {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when(build.test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
         ),
         // Under what a method says.
         (

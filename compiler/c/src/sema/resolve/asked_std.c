@@ -1,5 +1,6 @@
 #include "asked_std.h"
 #include "base/arena.h"
+#include "condition.h"
 #include "manifest/manifest.h"
 #include "sema/program/checked.h"
 #include "sema/program/program.h"
@@ -8,58 +9,49 @@
 #include "syntax/node.h"
 #include "syntax/token.h"
 #include "warnings.h"
+#include "when.h"
 #include <string.h>
-
-// Whether the condition `n` holds in no build but one of tests or of benches, as it is written.
-static bool asks_for_tests(const Syntax *s, const Node *n) {
-    if (n->kind == N_NAME) {
-        const Text name = spelling(s, n->first);
-        return equals(name, "test") || equals(name, "bench");
-    }
-    if (n->kind == N_PAREN) {
-        return asks_for_tests(s, required(n, R_INNER));
-    }
-    if (n->kind != N_BINARY) {
-        return false;
-    }
-    const Node *lhs = required(n, R_LHS), *rhs = required(n, R_RHS);
-    switch (tag_of(n, R_OP)) {
-    case V_AND:
-        return asks_for_tests(s, lhs) || asks_for_tests(s, rhs);
-    case V_OR:
-        return asks_for_tests(s, lhs) && asks_for_tests(s, rhs);
-    default:
-        return false;
-    }
-}
 
 // The items of `std` that a file brings in, and the first of them that it reads for more than
 // tests.
 typedef struct {
-    const Syntax *syntax;
+    Module *module;
+    // That tests or benches are built.
+    const BuildCondition *for_tests;
     const Item **items;
     size_t count;
     const Item *first;
 } Brought;
 
+// Whether an item is there for tests and benches alone, by what its condition says and not by how
+// it is written. One that stands where none may is told of already, and counts here as written.
+static bool is_for_tests(const Brought *b, const Node *item) {
+    Module *m = b->module;
+    const BuildCondition *known = known_at(m, item->last);
+    const Node *when = child_if_any(item, R_WHEN);
+    if (when) {
+        const Checker of_module = {.module = m, .syntax = m->syntax, .arena = m->syntax->arena};
+        known = both(m, known, condition(&of_module, required(when, R_CONDITION)).taken);
+    }
+    return implies(known, b->for_tests);
+}
+
 static void find_read(Brought *b, const Node *n) {
-    if (n->kind == N_USE || n->kind == N_TEST) {
-        return;
-    }
-    const Node *when = child_if_any(n, R_WHEN);
-    if (when && asks_for_tests(b->syntax, required(when, R_CONDITION))) {
-        return;
-    }
     for (size_t i = 0; i < b->count; ++i) {
         const Item *item = b->items[i];
-        if ((!b->first || item->at < b->first->at) && is_read_by(b->syntax, item, n)) {
+        if ((!b->first || item->at < b->first->at) && is_read_by(b->module->syntax, item, n)) {
             b->first = item;
         }
     }
     for (size_t i = 0; i < n->count; ++i) {
         const Field field = n->fields[i];
-        if (field.kind == CHILD || field.kind == LIST) {
-            for (const Node *part = field.value.node; part; part = part->next) {
+        if (field.kind != CHILD && field.kind != LIST) {
+            continue;
+        }
+        for (const Node *part = field.value.node; part; part = part->next) {
+            const bool is_passed =
+                field.role == R_ITEMS && (part->kind == N_USE || is_for_tests(b, part));
+            if (!is_passed) {
                 find_read(b, part);
             }
         }
@@ -69,7 +61,9 @@ static void find_read(Brought *b, const Node *n) {
 static void hold_module(const Package *std, Module *m) {
     const Scope *scope = m->scope;
     Syntax *s = m->syntax;
-    Brought brought = {.syntax = s,
+    Brought brought = {.module = m,
+                       .for_tests =
+                           either(m, test_condition(m, V_TEST), test_condition(m, V_BENCH)),
                        .items = (const Item **)NEW(s->arena, const Item *, scope->capacity)};
     for (size_t i = 0; i < scope->capacity; ++i) {
         const Item *item = &scope->slots[i];

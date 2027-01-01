@@ -41,7 +41,7 @@ use resolve.scope.Scope
 use resolve.type_names.{head, is_wrong_type_name}
 use source.location.Location
 use std.lossy
-use syntax.node.{NodeId, NodeList, TestKind}
+use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 use types.ownership.is_copy
 use types.reflects.reflects
@@ -263,9 +263,6 @@ fn comptime_body(
         .Attribute(value) | .Labeled(value:, ..) => (value:, stated: None),
         _ => panic("it computes no comptime value"),
     }
-    if checker.names.node(node) is .Comptime(..) | .If(..) | .When(..) {
-        checker.walk.condition = Some(value)
-    }
     checker.flow.leaving = .Computed
     let root = match checker.names.node(node) {
         .Attribute(..) => marker_value(checker, value)?,
@@ -409,24 +406,6 @@ fn set_value(
         },
         // What is wrong with it is reported.
         _ => checker.error_expr(node)?,
-    }
-}
-
-/// Which the name at `node` asks for where it is the `test` or the `bench` of the condition being computed:
-/// the whole of it, or one side of an operator that a condition is told through.
-local fn built_word(checker: &Checker, node: NodeId) -> Option<TestKind> {
-    let condition = checker.walk.condition?
-    let kind = TestKind.of_word(checker.names.token_text(checker.names.first_token(node)))?
-    return is_told_through(checker, condition, node).then(|| kind)
-}
-
-fn is_told_through(checker: &Checker, at: NodeId, node: NodeId) -> bool {
-    match checker.names.node(at) {
-        _ if at == node => true,
-        .Paren(operand) | .Unary(op: .Not, operand:) => is_told_through(checker, operand, node),
-        .Binary(op: .And | .Or, lhs:, rhs:) =>
-            is_told_through(checker, lhs, node) || is_told_through(checker, rhs, node),
-        _ => false,
     }
 }
 

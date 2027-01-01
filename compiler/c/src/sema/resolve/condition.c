@@ -171,8 +171,7 @@ const BuildCondition *both(Module *m, const BuildCondition *left, const BuildCon
     }
     return pair(m, AND, left, right);
 }
-static const BuildCondition *either(Module *m, const BuildCondition *left,
-                                    const BuildCondition *right) {
+const BuildCondition *either(Module *m, const BuildCondition *left, const BuildCondition *right) {
     return left && right ? pair(m, OR, left, right) : NULL;
 }
 static BuildFacts atom(Module *m, const BuildCondition *term) {
@@ -422,36 +421,6 @@ static BuildFacts variant(const Checker *c, Lang which, const Node *n) {
     return nothing;
 }
 
-// Only the logical operators of a build condition give `test` and `bench` their special meaning.
-bool condition_operand(const Node *site, const Node *name) {
-    if (site->kind == N_COMPTIME) {
-        site = required(site, R_INNER);
-    }
-    if (site->kind != N_IF && site->kind != N_WHEN) {
-        return false;
-    }
-    const Node *n = required(site, R_CONDITION);
-    while (n != name) {
-        if (n->kind == N_PAREN) {
-            n = required(n, R_INNER);
-        } else if (n->kind == N_UNARY && tag_of(n, R_OP) == V_NOT) {
-            n = required(n, R_OPERAND);
-        } else if (n->kind == N_BINARY && (tag_of(n, R_OP) == V_AND || tag_of(n, R_OP) == V_OR)) {
-            const Node *right = required(n, R_RHS);
-            n = name->first->span.start < right->first->span.start ? required(n, R_LHS) : right;
-        } else {
-            return false;
-        }
-    }
-    return true;
-}
-
-typedef enum {
-    // Whether tests or benchmarks are built, where the condition itself is written.
-    BUILD_WORD,
-    // A name like any other, in what a constant holds and what a `comptime match` is of.
-    PLAIN_NAME
-} TestIs;
 static bool known(BuildFacts facts) {
     return facts.taken || facts.missed;
 }
@@ -465,19 +434,10 @@ typedef struct {
 } Matched;
 static BuildFacts pattern(const Checker *c, Matched *value, const Node *pat);
 // `names` is how many constants led to `n`.
-static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, size_t names) {
+static BuildFacts read_expression(const Checker *c, const Node *n, size_t names) {
     Module *m = c->module;
     if (n->kind == N_PAREN) {
-        return read_expression(c, required(n, R_INNER), test, names);
-    }
-    if (n->kind == N_NAME && test == BUILD_WORD) {
-        const Text name = spelling(c->syntax, n->first);
-        if (equals(name, "test")) {
-            return atom(m, test_condition(m, V_TEST));
-        }
-        if (equals(name, "bench")) {
-            return atom(m, test_condition(m, V_BENCH));
-        }
+        return read_expression(c, required(n, R_INNER), names);
     }
     const char *built = core_function(c, n);
     if (built && !strcmp(built, "builds_tests")) {
@@ -487,15 +447,15 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
         return atom(m, test_condition(m, V_BENCH));
     }
     if (n->kind == N_UNARY && tag_of(n, R_OP) == V_NOT) {
-        return negated(read_expression(c, required(n, R_OPERAND), test, names));
+        return negated(read_expression(c, required(n, R_OPERAND), names));
     }
     if (n->kind == N_BINARY) {
         const Tag op = tag_of(n, R_OP);
         const Node *left = required(n, R_LHS);
         const Node *right = required(n, R_RHS);
         if (op == V_AND || op == V_OR) {
-            const BuildFacts a = read_expression(c, left, test, names);
-            const BuildFacts b = read_expression(c, right, test, names);
+            const BuildFacts a = read_expression(c, left, names);
+            const BuildFacts b = read_expression(c, right, names);
             if (op == V_AND) {
                 return (BuildFacts){.taken = both(m, a.taken, b.taken),
                                     .missed = either(m, a.missed, b.missed)};
@@ -534,8 +494,7 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
         FollowedFacts *read = &value->facts[names];
         if (!read->known) {
             const Checker of_constant = in_module(c, item->module);
-            read->facts =
-                read_expression(&of_constant, required(item->node, R_VALUE), PLAIN_NAME, names + 1);
+            read->facts = read_expression(&of_constant, required(item->node, R_VALUE), names + 1);
             read->too_long = fact_count(read->facts.taken) > FACT_COUNT_MAX ||
                              fact_count(read->facts.missed) > FACT_COUNT_MAX;
             read->known = true;
@@ -545,7 +504,7 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
     return asked(c, n);
 }
 BuildFacts condition(const Checker *c, const Node *n) {
-    return read_expression(c, n, BUILD_WORD, 0);
+    return read_expression(c, n, 0);
 }
 
 static BuildFacts pattern(const Checker *c, Matched *value, const Node *pat) {
@@ -560,7 +519,7 @@ static BuildFacts pattern(const Checker *c, Matched *value, const Node *pat) {
     }
     if (pat->kind == N_TRUE || pat->kind == N_FALSE) {
         if (!value->is_read) {
-            value->facts = read_expression(c, value->node, PLAIN_NAME, value->names);
+            value->facts = read_expression(c, value->node, value->names);
             value->is_read = true;
         }
         return pat->kind == N_TRUE ? value->facts : negated(value->facts);

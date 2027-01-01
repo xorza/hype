@@ -1,6 +1,7 @@
 //- package.hon
 Package(name: "hype.core")
 //- src/main.hype
+use build.{bench, test}
 use limits
 use limits.WIDTH_MAX
 use target
@@ -30,14 +31,14 @@ fn unasked(fake: Fake) {
     comptime if test { shipped() } else { shipped() }
     comptime match target.os { .Macos => of_linux(), .Linux if ROWS_MAX > 1 => of_linux(), _ => of_linux() }
 }
-// A `test` that is matched on is a name like any other, and one in an arm's `comptime if` the word.
+// What a body declares as `test` is its own, and says nothing of the build.
 fn matched() {
     comptime test = false
     comptime match test { false => of_tests(), true => comptime if test { of_tests() } }
     comptime match !test { false => { }, true => of_tests() }
 }
 @when(test)
-fn of_tests() { }
+pub fn of_tests() { }
 fn counted<N: usize>() {
     let size = N
     // What the body declares is no other place's.
@@ -104,14 +105,15 @@ fn matched_wide() {
     comptime if target.os is Os.Linux | Os.Macos { of_linux() } else { of_linux() }
     comptime if 3_u8 is 3 { of_linux() }
 }
-// `test` is a name like any other in what a constant holds.
-comptime test = true
+// What a constant holds of it is known as it is.
 comptime ON = test
 @when(ON)
 fn named_test() { }
 @when(test)
-fn asks_word() { named_test() }
-test "a word" fn() { named_test() }
+fn asks_it() { named_test() }
+test "by another name" fn() { named_test() }
+@when(!bench)
+fn asks_other() { named_test() }
 @when(target.os == Os.Macos)
 fn wrong_system() { of_linux() }
 @when(test)
@@ -123,8 +125,8 @@ struct Held { fake: Fake }
 comptime ALIAS = Fake
 
 // A condition is a `bool` that is known as the program is compiled.
-@when(test.move()) fn moved_word() { }
-@when(bench == true) fn compared_word() { }
+@when(test.move()) fn moved() { }
+@when(bench == true) fn compared() { }
 @when(missing) fn a() { }
 @when(16) fn b() { }
 @when(divide(1, 0) == 1) fn c() { }
@@ -166,6 +168,24 @@ fn of_two_lines() { over_two_lines() }
 
 @when(!test)
 fn main() { }
+//- src/own.hype
+// A `test` of the module's own is another one, which a test does not know.
+use main.of_tests
+comptime test = true
+@when(test)
+fn own() { }
+@when(test)
+fn asks_own() { own() }
+@when(test)
+fn asks_other() { of_tests() }
+test "of no constant" fn() { own() }
+//- src/build.hype
+pub comptime test = builds_tests()
+pub comptime bench = builds_benches()
+@intrinsic
+fn builds_tests() -> bool
+@intrinsic
+fn builds_benches() -> bool
 //- src/windows.hype
 @when(target.os == Os.Windows) module
 use target

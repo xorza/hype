@@ -283,12 +283,6 @@ static Expr *field_value(Checker *c, const Node *n, Expect expect) {
 }
 static Expr *name_value(Checker *c, const Node *n, Expect expect) {
     const char *name = token_text(c->syntax, n->first);
-    if ((!strcmp(name, "test") || !strcmp(name, "bench")) && c->function->constant &&
-        condition_operand(c->function->node, n)) {
-        Expr *value = make_expr(c, n, LITERAL, primitive("bool"), NULL);
-        value->value.bits = 0;
-        return value;
-    }
     Binding *b = local_binding(c, name);
     const Parameter *param = parameter_named(c->generics, name);
     if (!b && param && param->node->kind == N_VALUE_PARAM) {

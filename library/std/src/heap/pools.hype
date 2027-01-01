@@ -13,11 +13,7 @@ use platform.{memory, program, threads}
 pub comptime COUNT = 64_usize
 
 /// Whether the heap counts what it gives.
-pub comptime IS_COUNTED = is_counted()
-
-fn is_counted() -> bool {
-    comptime if bench || test || options.counts_heap { true } else { false }
-}
+pub comptime IS_COUNTED = bench || test || options.counts_heap
 
 /// Every byte is zero where no pool has given a block yet.
 pub struct Pools { slots: Array<Slot, 64>, mapped: Mapped }

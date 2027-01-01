@@ -1,0 +1,20 @@
+src/main.hype:3:7: error: `test` is not declared
+@when(test)
+      ^^^^
+note: `use core.build.test` brings it
+src/main.hype:6:8: error: `bench` is not declared
+@when(!bench)
+       ^^^^^
+note: `use core.build.bench` brings it
+src/main.hype:10:17: error: `test` is not declared
+    comptime if test { 1 } else { 2 }
+                ^^^^
+note: `use core.build.test` brings it
+src/main.hype:13:24: error: `bench` is not declared
+fn in_code() -> bool { bench }
+                       ^^^^^
+note: `use core.build.bench` brings it
+src/of_file.hype:1:7: error: `test` is not declared
+@when(test) module
+      ^^^^
+note: `use core.build.test` brings it
