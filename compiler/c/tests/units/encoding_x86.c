@@ -1186,6 +1186,16 @@ static void starts(X86 *e) {
        "\xe8\x00\x00\x00\x00"         // call runtime
        "\xc9"                         // leave
        "\xc3");                       // ret
+    const Function text = {.intrinsic = PANIC_TEXT};
+    write_text(e, &text);
+    IS(e->code.out,
+       "\x48\x8b\x44\x24\x08" // mov rax, [rsp + 8]
+       "\x48\x8b\x30"         // mov rsi, [rax]
+       "\x48\x8b\x50\x08"     // mov rdx, [rax + 8]
+       "\xbf\x02\x00\x00\x00" // mov edi, 2
+       "\xb8\x01\x00\x00\x00" // mov eax, 1
+       "\x0f\x05"             // syscall
+       "\xc3");               // ret
     jumped(e, 0);
     IS(e->code.out,
        "\xe9\xfb\xff\xff\xff"); // jmp .

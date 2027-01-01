@@ -1,6 +1,9 @@
-package.hon:3:20: error: every package has `core` and `std` with no entry, and no other dependency is named so
-    dependencies: (core: Path("core"), std: Path("std")),
+package.hon:3:20: error: every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so
+    dependencies: (core: Path("core"), std: Path("std"), json: Compiler),
                    ^^^^
-package.hon:3:40: error: every package has `core` and `std` with no entry, and no other dependency is named so
-    dependencies: (core: Path("core"), std: Path("std")),
+package.hon:3:40: error: every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so
+    dependencies: (core: Path("core"), std: Path("std"), json: Compiler),
                                        ^^^
+package.hon:3:64: error: `Compiler` is where `std` is, and no other package
+    dependencies: (core: Path("core"), std: Path("std"), json: Compiler),
+                                                               ^^^^^^^^

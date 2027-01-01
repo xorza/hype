@@ -50,7 +50,7 @@ impl Show for EditError {
                 "`${Untrusted.of(label)}` is no name of a dependency: `--as` gives it one",
             ),
             .Library => out.put(
-                "every package has `core` and `std` with no entry, and no other dependency is named so",
+                "every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so",
             ),
             .NoVersion(repository) => out.write(
                 "`${Untrusted.of(repository)}` has no tag of a version, as `v1.4.0`: `--at` takes a commit",

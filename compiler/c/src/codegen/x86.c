@@ -834,6 +834,23 @@ static void heap_call(X86 *e, const Function *f, const Function *runtime) {
         frame(e, e->code.entries[f->index], e->windows->frame_info);
     }
 }
+// Writes the text that the first argument leads to, in a program where no package does.
+static void write_text(X86 *e, const Function *f) {
+    Buffer *out = e->code.out;
+    if (!e->windows) {
+        BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x30\x48\x8b\x50\x08"
+                   "\xbf\x02\0\0\0\xb8\x01\0\0\0\x0f\x05\xc3");
+        return;
+    }
+    prologue(out);
+    BYTES(out, "\x48\x83\xec\x30\xb9\xf4\xff\xff\xff\xff\x15");
+    relative(e, &e->code.sites.imports[STD_HANDLE]);
+    BYTES(out, "\x48\x89\xc1\x48\x8b\x45\x10\x48\x8b\x10\x4c\x8b\x40\x08"
+               "\x4c\x8d\x4c\x24\x28\x48\xc7\x44\x24\x20\0\0\0\0\xff\x15");
+    relative(e, &e->code.sites.imports[WRITE_FILE]);
+    epilogue(e);
+    frame(e, e->code.entries[f->index], e->windows->frame_info);
+}
 static bool primitive_body(X86 *e, const Function *f) {
     Buffer *out = e->code.out;
     const Function *runtime = runtime_function(e->code.link->checked, f->intrinsic);
@@ -937,6 +954,10 @@ static bool primitive_body(X86 *e, const Function *f) {
     case UNLOCK:
     case PANIC_TEXT:
     case START_THREAD:
+        if (!runtime) {
+            write_text(e, f);
+            break;
+        }
         BYTES(out, "\xe9");
         relative(e, &e->code.entries[runtime->index]);
         break;

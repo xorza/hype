@@ -15,8 +15,10 @@ export enum ManifestError {
     DuplicateField(at: Span),
     /// A name that stands in a list a second time. `at` is the second.
     DuplicateName(at: Span),
-    /// A dependency by the name of one of the library. `at` is the name.
+    /// A dependency by the name of one of the library, but for `std: Compiler` of a package. `at` is the name.
     LibraryDependency(at: Span),
+    /// `Compiler` in place of a source, of another package than `std`. `at` is the word.
+    OfCompiler(at: Span),
     /// A dependency of a package that every other one depends on. `at` is its name.
     DependencyOfLibrary(at: Span),
     /// A package of the library in a list of what packages may do. `at` is its name.
@@ -101,9 +103,10 @@ impl ManifestError {
             .DuplicateName(at) => (message: "this name stands here twice", at:),
             .LibraryDependency(at) => (
                 message:
-                    "every package has `core` and `std` with no entry, and no other dependency is named so",
+                    "every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so",
                 at:,
             ),
+            .OfCompiler(at) => (message: "`Compiler` is where `std` is, and no other package", at:),
             .DependencyOfLibrary(at) =>
                 (message: "every package depends on this one, so it depends on none", at:),
             .LibraryGrant(at) =>

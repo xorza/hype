@@ -18,6 +18,8 @@ pub enum Item {
     Start,
     /// What a failed check calls.
     Panic,
+    /// What writes the text of a panic, in a program where no package does.
+    PanicText,
     /// What the C library calls once it is set up, in a program for Linux that loads a library: it calls
     /// `main`.
     Main,

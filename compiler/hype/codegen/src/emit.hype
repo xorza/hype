@@ -268,6 +268,10 @@ impl<M: Machine> Emitter<M> {
                     let name = self.names.function(.Instance(callee))?
                     self.asm.call(name)?
                 },
+                .PanicText(..) => {
+                    let name = self.names.function(.PanicText)?
+                    self.asm.call(name)?
+                },
                 .Pointer(..) => {
                     let function = reads[0] else { panic("the address is in a register") }
                     self.asm.call_pointer(function.reg())?

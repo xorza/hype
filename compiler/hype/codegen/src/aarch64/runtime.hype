@@ -81,6 +81,16 @@ impl Runtime {
         self.end_panicked()
     }
 
+    /// Prints the text at `x0`, of the length in `x1`, to the standard error.
+    local fn panic_text(self: &mut Self) -> Result<(), OutOfMemory> {
+        let saved = [AnyReg.general(BYTES), AnyReg.general(LEN)]
+        self.asm.enter(&saved, 0)?
+        self.asm.push(mov(BYTES, X0))?
+        self.asm.push(mov(LEN, X1))?
+        self.write_panic()?
+        self.asm.leave(&saved, 0)
+    }
+
     /// Leaves the line at `x0` in the two registers that it is printed from, which a call keeps.
     fn read_line(self: &mut Self) -> Result<(), OutOfMemory> {
         self.asm.load(.W, .Zero, LEN, Mem(base: X0, offset: 0))?

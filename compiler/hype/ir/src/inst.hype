@@ -170,6 +170,8 @@ export enum Callee {
     Pointer(function: ValueId, ty: TyId),
     /// The one in a slot of the table at an address.
     Slot(table: ValueId, slot: u32),
+    /// What writes the text of a panic where no package has a `runtime_panic`, called as `panic_text`, this instance.
+    PanicText(instance: InstanceId),
 }
 
 impl Callee {
@@ -180,7 +182,7 @@ impl Callee {
         match self {
             .Slot(table:, slot:) => Ok(.Slot(table: now(table)?, slot:)),
             .Pointer(function:, ty:) => Ok(.Pointer(function: now(function)?, ty:)),
-            .Function(..) | .Extern(..) => Ok(self),
+            .Function(..) | .Extern(..) | .PanicText(..) => Ok(self),
         }
     }
 }
@@ -691,7 +693,7 @@ impl Op {
                 mut operands = match callee {
                     .Slot(table:, ..) => Operands.one(table),
                     .Pointer(function:, ..) => Operands.one(function),
-                    .Function(..) | .Extern(..) => Operands.none(),
+                    .Function(..) | .Extern(..) | .PanicText(..) => Operands.none(),
                 }
                 operands.listed = args
                 operands

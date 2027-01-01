@@ -802,6 +802,17 @@ static void arm_atomic(Arm *a, Intrinsic op) {
     inst(a, 0xd65f03c0);
     inst(a, 0xd5033f5f);
 }
+// Writes the text that the first argument leads to, in a program where no package does.
+static void write_text(Arm *a) {
+    inst(a, 0xa9bf7bfd);
+    inst(a, 0x910003fd);
+    inst(a, 0xf9400be9);
+    inst(a, 0xa9400921);
+    immediate(a, 0, 2);
+    service(a, SYSTEM_WRITE);
+    inst(a, 0xa8c17bfd);
+    inst(a, 0xd65f03c0);
+}
 static bool primitive_body(Arm *a, const Function *f) {
     const Function *runtime = runtime_function(a->code.link->checked, f->intrinsic);
     switch (f->intrinsic) {
@@ -869,6 +880,10 @@ static bool primitive_body(Arm *a, const Function *f) {
     case UNLOCK:
     case PANIC_TEXT:
     case START_THREAD:
+        if (!runtime) {
+            write_text(a);
+            return true;
+        }
         fix(a, (ArmFix){.base = &a->code.entries[runtime->index], .kind = JUMP_FIX});
         return true;
     default:

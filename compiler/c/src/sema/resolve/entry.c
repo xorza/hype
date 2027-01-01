@@ -148,12 +148,6 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     if (f->unread_signature || holds_unknown(f)) {
         return;
     }
-    if (f->waits && !require_lang(c->syntax, lang, LI_RUNTIME_RUN, at->span,
-                                  main    ? "a `main` that may wait is run by"
-                                  : bench ? "a bench that may wait is run by"
-                                          : "a test that may wait is run by")) {
-        return;
-    }
     f->start = NEW(c->arena, Start, 1);
     *f->start = (Start){0};
     Test *run = &f->start->test;
@@ -187,6 +181,18 @@ void check_entry(Checker *c, Function *f, const Token *at) {
     }
     if (ends && result) {
         main_error(c, at->span, record_of(f->result)->members[1].type);
+    }
+    const bool given = !heaps || require_lang(c->syntax, lang, LI_RUNTIME_ALLOC, at->span,
+                                              main    ? "the heap that `main` takes is given by"
+                                              : bench ? "the heap that a bench takes is given by"
+                                                      : "the heap that a test takes is given by");
+    const bool runs = !f->waits || require_lang(c->syntax, lang, LI_RUNTIME_RUN, at->span,
+                                                main    ? "a `main` that may wait is run by"
+                                                : bench ? "a bench that may wait is run by"
+                                                        : "a test that may wait is run by");
+    if (!given || !runs) {
+        f->start = NULL;
+        return;
     }
     const Function *cases = !main && !bench ? lang_function(c->checked, LI_TEST_CASES) : NULL;
     if (!defaults(c, f, entry, at->span, cases) || (!run->draws && !run->count)) {

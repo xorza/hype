@@ -115,6 +115,9 @@ impl LangError {
                     .AsyncEntry(.Main) => "a `main` that may wait is run by the item",
                     .AsyncEntry(.Test) => "a test that may wait is run by the item",
                     .AsyncEntry(.Bench) => "a bench that may wait is run by the item",
+                    .EntryHeap(.Main) => "the heap that `main` takes is given by the item",
+                    .EntryHeap(.Test) => "the heap that a test takes is given by the item",
+                    .EntryHeap(.Bench) => "the heap that a bench takes is given by the item",
                     .Test => "a run of the tests calls the item",
                     .Cases => "the cases of a test are run by the item",
                     .Bench => "what times a bench is made by the item",
@@ -214,6 +217,8 @@ pub enum LangUse {
     ComptimeError,
     /// A `main` or a test that may wait is run by it.
     AsyncEntry(entry: Entry),
+    /// The heap that a `main`, a test or a bench takes is made by it.
+    EntryHeap(entry: Entry),
     /// A run of tests asks it which one to run.
     Test,
     /// It makes the cases of a test, or a value one is given.

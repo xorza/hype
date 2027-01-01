@@ -243,7 +243,7 @@ impl Inliner {
                 }
                 let instance = match known {
                     .Function(instance) => instance,
-                    .Extern(..) | .Pointer(..) | .Slot(..) => continue,
+                    .Extern(..) | .Pointer(..) | .Slot(..) | .PanicText(..) => continue,
                 }
                 let place = finished.places.get(&instance) else { panic("what is called is built") }
                 let size_max = match finished.going[*place] {
@@ -474,7 +474,7 @@ fn known_callee(program: &Program, function: &Function, callee: Callee) -> Calle
             .Name(.Table(table)) => .Function(program.tables.slots(table)[usize.from(slot)]),
             _ => callee,
         },
-        .Function(..) | .Extern(..) | .Pointer(..) => callee,
+        .Function(..) | .Extern(..) | .Pointer(..) | .PanicText(..) => callee,
     }
 }
 

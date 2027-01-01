@@ -1211,6 +1211,17 @@ static void starts(Arm *a) {
        "\xa8\x0b\x80\xd2"   // mov x8, #93
        "\x01\x00\x00\xd4"   // svc #0
        "\x00\x00\x20\xd4"); // brk #0
+    write_text(a);
+    IS(a->code.out,
+       "\xfd\x7b\xbf\xa9"   // stp x29, x30, [sp, #-16]!
+       "\xfd\x03\x00\x91"   // mov x29, sp
+       "\xe9\x0b\x40\xf9"   // ldr x9, [sp, #16]
+       "\x21\x09\x40\xa9"   // ldp x1, x2, [x9]
+       "\x40\x00\x80\xd2"   // mov x0, #2
+       "\x08\x08\x80\xd2"   // mov x8, #64
+       "\x01\x00\x00\xd4"   // svc #0
+       "\xfd\x7b\xc1\xa8"   // ldp x29, x30, [sp], #16
+       "\xc0\x03\x5f\xd6"); // ret
     const Target macos = {.arch = ARCH_AARCH64, .os = OS_MACOS};
     const Link of_mac = {.checked = checked_with(a->code.out->arena, macos, &runtime)};
     a->code.link = &of_mac;

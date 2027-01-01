@@ -917,8 +917,8 @@ hype update                               # every entry with a tag to the newest
   - Refused: `std` in every package but one that says `std: false`, by which a package that only forgot to say so shuts out each program without it; `std` where some file names it and no manifest does, by which one `use` changes what a package can be used in and nothing tells of it; a package fetched at the compiler's version, by which the first build needs a network.
   - Cost: a line in the manifest of nearly every program.
 - **A program without `std` has what `core` has.** `main` takes no `Heap`, is no `async fn` and returns nothing or a `u8`, as `std` gives memory, runs what waits and prints an error: anything else is an error that shows the entry. It takes the effects that a package of the program has a `@default` for.
-  - A panic in it ends the program by the processor's trap and prints nothing, as there is nothing to print by. A package that stands in for `std` prints it by [`@lang(runtime_panic)`](#attributes).
-  - Refused: an error where such a program may panic, as nearly each does by an overflow.
+  - A panic in it prints its line and ends the program with the status 101, as in any other: where no package has a [`@lang(runtime_panic)`](#attributes), the text is written by the code that the compiler makes for a failed check.
+  - Refused: the processor's trap with nothing printed, by which a program says less of what went wrong for leaving `std` out.
   - Cost: a fix in `Vec` or in `File` comes with a compiler, which holds 1.2 MB of text more for `std`.
 - **`core` depends on nothing, and `std` on `core` alone**, so neither has `dependencies`.
 - **A name of the library has one home**, `core.vec.Vec`, and `std` exports none of `core` again.

@@ -764,6 +764,11 @@ impl Machine for X64Assembler {
         runtime.panic(lock)
     }
 
+    fn write_panic_text(self: &mut Self, names: &mut Names, system: Os) -> Result<(), OutOfMemory> {
+        mut runtime = Runtime(asm: self, names:, system:)
+        runtime.panic_text()
+    }
+
     fn write_thread_entry(
         self: &mut Self,
         names: &mut Names,

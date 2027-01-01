@@ -49,10 +49,13 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
         (text: "Package(has_unsafe: t|, name: \"a.b\")", names: "true:Word false:Word"),
         (text: "Package(options: (loud: |))", names: "true:Word false:Word"),
         (text: "Package(set_options: (json: (loud: |)))", names: "true:Word false:Word"),
-        (text: "Package(dependencies: (std: |", names: "Path:Fields Git:Fields Workspace:Variant"),
+        (
+            text: "Package(dependencies: (std: |",
+            names: "Path:Fields Git:Fields Workspace:Variant Compiler:Variant",
+        ),
         (
             text: "Package(dependencies: (std:\n    // Here.\n    |",
-            names: "Path:Fields Git:Fields Workspace:Variant",
+            names: "Path:Fields Git:Fields Workspace:Variant Compiler:Variant",
         ),
         (text: "Package(pins: (std: |))", names: of_source),
         (

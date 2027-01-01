@@ -459,13 +459,24 @@ static void dependencies(Manifest *m, const Node *value, Standing standing) {
             continue;
         }
         const Span at = token_of(f, R_NAME)->span;
-        if (library_labelled((Text){.data = name, .length = strlen(name)}) != LIBRARY_NONE) {
-            issue(s, at,
-                  "every package has `core` and `std` with no entry, and no other dependency is "
-                  "named so");
+        const Node *v = required(f, R_VALUE);
+        const Library library = library_labelled((Text){.data = name, .length = strlen(name)});
+        const bool of_compiler = standing != WORKSPACE && is_name(s, v, "Compiler");
+        if (of_compiler && library == LIBRARY_STD) {
+            m->uses_std = true;
+            m->std_span = at;
             continue;
         }
-        const Node *v = required(f, R_VALUE);
+        if (of_compiler) {
+            issue(s, span_of(v), "`Compiler` is where `std` is, and no other package");
+            continue;
+        }
+        if (library != LIBRARY_NONE) {
+            issue(s, at,
+                  "every package has `core` with no entry, and `std` by `std: Compiler`, and no "
+                  "other dependency is named so");
+            continue;
+        }
         const bool shared = standing != WORKSPACE && is_name(s, v, "Workspace");
         const char *path = shared ? NULL : source(s, v);
         if (shared || path) {
@@ -710,8 +721,9 @@ static void read_parts(Manifest *m, const Node *value, Standing standing,
     if (s->problems.error_count) {
         return;
     }
-    if (m->name && library_named(m->name) != LIBRARY_NONE && m->dependencies) {
-        issue(s, m->dependencies->at, "every package depends on this one, so it depends on none");
+    if (m->name && library_named(m->name) != LIBRARY_NONE && (m->uses_std || m->dependencies)) {
+        issue(s, m->uses_std ? m->std_span : m->dependencies->at,
+              "every package depends on this one, so it depends on none");
     }
     if (ws) {
         no_name_of_a_member(m);

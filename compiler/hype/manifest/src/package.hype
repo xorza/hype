@@ -38,6 +38,8 @@ export struct Manifest {
     macos: Option<FirstMacos>,
     /// `None` for a member, whose workspace states them.
     rules: Option<RootRules>,
+    /// Where the name of `std: Compiler` is written.
+    std_at: Option<Span>,
     dependencies: Vec<Dependency>,
     options: Vec<PackageOption>,
 }
@@ -140,15 +142,23 @@ impl Manifest {
             allow_effects:,
         ) = written.move()
         mut dependencies = Vec<Dependency>.new(heap)
+        mut std_at: Option<Span> = None
         for one in asked.move() {
-            if one.move().found(&mut reader, standing)? is Some(dependency) {
-                dependencies.push(dependency.move())?
+            match one.move().found(&mut reader, standing)? {
+                Some(.Std(at)) => std_at = Some(at),
+                Some(.Package(dependency)) => dependencies.push(dependency.move())?,
+                None => { },
             }
         }
         each_is_named(&mut reader, &set_options, &dependencies)?
-        if Library.named(&name.of.text) is Some(_) &&
-                dependencies.as_slice().get(0) is Some(dependency) {
-            reader.error(.DependencyOfLibrary(dependency.at))?
+        if Library.named(&name.of.text) is Some(_) {
+            let first = match std_at {
+                Some(at) => Some(at),
+                None => dependencies.as_slice().get(0).map(|dependency| dependency.at),
+            }
+            if first is Some(at) {
+                reader.error(.DependencyOfLibrary(at))?
+            }
         }
         let rules = RootRules(
             allow_unsafe: allow_unsafe.move(),
@@ -169,6 +179,7 @@ impl Manifest {
                     is_windowed:,
                     macos:,
                     rules: if standing is .Alone { Some(rules.move()) } else { None },
+                    std_at:,
                     dependencies: dependencies.move(),
                     options: options.move(),
                 ),
@@ -221,7 +232,12 @@ impl Manifest {
         self.rules.as_ref()
     }
 
-    /// The packages it depends on, in the order written.
+    /// Where it says that it uses `std`, where it does.
+    export fn std_at(self: &Self) -> Option<Span> {
+        self.std_at
+    }
+
+    /// The packages it depends on beside the library, in the order written.
     export fn dependencies(self: &Self) -> &[Dependency] {
         &self.dependencies
     }

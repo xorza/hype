@@ -1659,7 +1659,7 @@ fn a_package_that_cannot_be_added_changes_nothing() {
     refused(
         &["https://example.org/none", "--as", "core"],
         "",
-        "every package has `core` and `std` with no entry, and no other dependency is named so",
+        "every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so",
     );
     refused(
         &["https://example.org/untagged"],
@@ -1958,7 +1958,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     // Those that every package has are the compiler's.
     let refused = remotes.hype_in("app", &["add", "https://example.org/hype", "library/std"]);
     assert_eq!(refused.end, End::Status(1));
-    let says = "every package has `core` and `std` with no entry";
+    let says = "every package has `core` with no entry, and `std` by `std: Compiler`";
     assert!(refused.stderr.contains(says), "{}", refused.stderr);
 
     let run = remotes.hype_in(

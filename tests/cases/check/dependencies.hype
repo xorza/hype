@@ -1,7 +1,7 @@
 //- package.hon
 Package(
     name: "corpus.dependencies",
-    dependencies: (json: Path("json"), text: Path("text")),
+    dependencies: (json: Path("json"), std: Compiler, text: Path("text")),
 )
 //- src/main.hype
 use json.parse.Value

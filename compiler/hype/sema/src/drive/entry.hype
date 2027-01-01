@@ -237,9 +237,17 @@ fn entry_instance(
     } else {
         None
     }
-    if signature.asyncness == .Async && program.lang.get(.RuntimeRun) is None {
+    let has_heap = heap_count == 0 || program.lang.get(.RuntimeAlloc) is Some(_)
+    if !has_heap {
+        let by = LangUse.EntryHeap(entry)
+        program.report(.Lang(.LangMissing(item: .RuntimeAlloc, by:, at:)))?.drop()
+    }
+    let has_runner = signature.asyncness == .Plain || program.lang.get(.RuntimeRun) is Some(_)
+    if !has_runner {
         let by = LangUse.AsyncEntry(entry)
         program.report(.Lang(.LangMissing(item: .RuntimeRun, by:, at:)))?.drop()
+    }
+    if !has_heap || !has_runner {
         return Ok(None)
     }
     let (args:, is_drawn:, has_effects:) = (default_implementations(

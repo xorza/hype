@@ -1,0 +1,16 @@
+//- package.hon
+Package(name: "hype.std")
+//- src/main.hype
+// The package takes the place of `std`, and has nothing that runs what may wait, gives a heap or prints an error.
+// Each that a `main` needs is told of.
+enum Wrong { Bad }
+
+async fn main(heap: Heap) -> Result<(), Wrong> { fail .Bad }
+
+test "waits" async fn() { }
+
+test "takes a heap" fn(heap: Heap) { }
+
+test "both" async fn(heap: Heap) { }
+
+test "neither" fn() { }

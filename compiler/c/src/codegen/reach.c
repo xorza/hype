@@ -146,8 +146,9 @@ bool reachable_functions(const Checked *checked, Reached *reached, Runtime mode)
     }
     for (size_t i = 0; i < count; ++i) {
         const Intrinsic op_kind = queue[i]->intrinsic;
-        if (runtime_item(op_kind) != LI_NONE) {
-            const Function *runtime = runtime_function(checked, op_kind);
+        const Function *runtime = runtime_function(checked, op_kind);
+        // The backend writes the text of a panic where no package does.
+        if (runtime_item(op_kind) != LI_NONE && (runtime || op_kind != PANIC_TEXT)) {
             if (!runtime || runtime->index >= checked->count) {
                 Buffer *error = &checked->program->diagnostics;
                 write_string(error, "error: an executable's `");

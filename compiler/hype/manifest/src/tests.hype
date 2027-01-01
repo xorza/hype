@@ -55,6 +55,17 @@ fn release(heap: Heap, folder: &Str, at: At) -> Result<Source, OutOfMemory> {
     )
 }
 
+test "`std` is asked for by an entry that is no place" fn(heap: Heap) {
+    let text = "dependencies: (a: Path(\"a\"), std: Compiler, b: Path(\"b\"))"
+    let (manifest:, errors:) = read(heap, text)?
+    assert(errors.is_empty())
+    let manifest = manifest.move() else { panic("a manifest") }
+    assert(manifest.std_at() is Some(_))
+    assert(manifest.dependencies().len() == 2)
+    let (manifest: without, ..) = read(heap, "dependencies: (a: Path(\"a\"))")?
+    assert(without.as_ref() is Some(without) && without.std_at() is None)
+}
+
 test "an entry names a release of a repository" fn(heap: Heap) {
     let version = Version.new("1.4.0") else { panic("a version") }
     let commit = CommitId.new(COMMIT) else { panic("a commit") }
@@ -403,6 +414,7 @@ test "each error says what is written there" fn(heap: Heap) {
         "Workspace(members: [\"a\"], allow_unsafe: 1)",
         "Workspace(members: (a: \"a\", b: \"c\", b: \"b\"), allow_unsafe: [\"a.b\", \"a.b\"])",
         "Workspace(members: (a: \"a\"), dependencies: (a: Path(\"../a\"), b: Path(\"a\")))",
+        "Workspace(members: (a: \"a\"), dependencies: (std: Compiler, b: Compiler))",
         "Workspace(members: (a: \"a\"), allow_effects: [\"a.b\"])",
         "Workspace(members: (a: \"a\"), set_options: (a: (d: 1), c: (d: 1)))",
     ]
@@ -438,6 +450,12 @@ test "each error says what is written there" fn(heap: Heap) {
         "Package(name: \"a.b\", dependencies: (a: Workspace, b: Workspace()))",
         "Package(name: \"a.b\", dependencies: (a: Path(\"a\"), a: Path(\"b\")))",
         "Package(name: \"a.b\", dependencies: (core: Path(\"a\")))",
+        "Package(name: \"a.b\", dependencies: (std: Path(\"a\")))",
+        "Package(name: \"a.b\", dependencies: (std: Workspace))",
+        "Package(name: \"a.b\", dependencies: (std: Compiler, std: Compiler))",
+        "Package(name: \"a.b\", dependencies: (core: Compiler, b: Compiler, c: Compiler()))",
+        "Package(name: \"a.b\", pins: (std: Compiler))",
+        "Package(name: \"hype.core\", dependencies: (std: Compiler))",
         "Package(name: \"a.b\", dependencies: (a: Path(\"a\")), set_options: (a: 1))",
         // Only what is wrong with it is told of a dependency that is set too.
         "Package(name: \"a.b\", dependencies: (a: 2), set_options: (a: (c: 1)))",
@@ -478,6 +496,8 @@ test "each error says what is written there" fn(heap: Heap) {
         "a.b": this package is listed twice
         a: a member of the workspace has this name
         b: this folder has a name here already, or differs from one that has by its capitals alone
+        std: every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so
+        Compiler: expected where the package is, as `Path("../std")`
         ["a.b"]: expected effects by their names, each with the packages that may use it, as `(Fs: ["mona.toml"])`
         c: no dependency has this name
         pins: a workspace lists this package, and has this field for all it lists, in `workspace.hon`
@@ -519,7 +539,15 @@ test "each error says what is written there" fn(heap: Heap) {
         Workspace: no workspace lists this package, so it has no dependency to take from one
         Workspace(): expected where the package is, as `Path("../std")`
         a: this name stands here twice
-        core: every package has `core` and `std` with no entry, and no other dependency is named so
+        core: every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so
+        std: every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so
+        std: every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so
+        std: this name stands here twice
+        Compiler: `Compiler` is where `std` is, and no other package
+        Compiler: `Compiler` is where `std` is, and no other package
+        Compiler(): expected where the package is, as `Path("../std")`
+        std: every package has `core` with no entry, and `std` by `std: Compiler`, and no other dependency is named so
+        std: every package depends on this one, so it depends on none
         1: expected options by their names, as `(audio: false, tracks_max: 8_usize)`
         2: expected where the package is, as `Path("../std")`
         b: no dependency has this name

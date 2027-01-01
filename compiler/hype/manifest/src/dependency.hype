@@ -46,7 +46,16 @@ pub struct Asked { name: Id<Str>, at: Span, value_at: Span, from: AskedOf }
 enum AskedOf {
     /// `Workspace`: what the workspace has of the name.
     Workspace,
+    /// `Compiler`: what comes with the compiler, which is `std` alone.
+    Compiler,
     Source(source: Source),
+}
+
+/// What an entry of a package's `dependencies` asks for.
+pub enum Found {
+    /// `std`, which the build has with no place to look in. `at` is the name.
+    Std(at: Span),
+    Package(dependency: Dependency),
 }
 
 impl Entry for Dependency {
@@ -76,13 +85,22 @@ impl Entry for Asked {
         name: Id<Str>,
         field: &NamedField,
     ) -> Result<Option<Self>, OutOfMemory> {
-        (not_library(reader, field)? else { return Ok(None) })
-        let from = if reader.is_name(field.value, "Workspace") {
-            AskedOf.Workspace
-        } else {
-            AskedOf.Source((Source.read(reader, field.value)? else { return Ok(None) }))
-        }
         let value_at = reader.ast.span(reader.text, field.value)
+        let is_std = Library.labelled(reader.text_at(field.name_at)) == Some(.Std)
+        let from = if reader.is_name(field.value, "Compiler") {
+            if !is_std {
+                reader.error(.OfCompiler(value_at))?
+                return Ok(None)
+            }
+            AskedOf.Compiler
+        } else {
+            (not_library(reader, field)? else { return Ok(None) })
+            if reader.is_name(field.value, "Workspace") {
+                AskedOf.Workspace
+            } else {
+                AskedOf.Source((Source.read(reader, field.value)? else { return Ok(None) }))
+            }
+        }
         Ok(Some(Asked(name:, at: field.name_at, value_at:, from: from.move())))
     }
 
@@ -91,6 +109,7 @@ impl Entry for Asked {
         if cursor.is_here() {
             let about = "The package that the workspace has by this name."
             offers.add("Workspace", .Variant, about)?
+            offers.add("Compiler", .Variant, "What comes with the compiler, as `std` does.")?
         }
         Ok(())
     }
@@ -100,7 +119,7 @@ impl Entry for Asked {
     }
 }
 
-/// Reports an entry with a name that every package has with none.
+/// Reports an entry by the name of one of the library, which is no dependency with a place of its own.
 fn not_library(reader: &mut Reader, field: &NamedField) -> Result<Option<()>, OutOfMemory> {
     if Library.labelled(reader.text_at(field.name_at)) is Some(_) {
         reader.error(.LibraryDependency(field.name_at))?
@@ -110,13 +129,13 @@ fn not_library(reader: &mut Reader, field: &NamedField) -> Result<Option<()>, Ou
 }
 
 impl Asked {
-    /// Where the dependency is, of a package that stands as `standing`. `None` where that is wrong, which is
+    /// What is asked for, of a package that stands as `standing`. `None` where that is wrong, which is
     /// reported, or where the workspace that states it is.
     pub fn found(
         self: Self,
         reader: &mut Reader,
         standing: Standing,
-    ) -> Result<Option<Dependency>, OutOfMemory> {
+    ) -> Result<Option<Found>, OutOfMemory> {
         let Asked(name:, at:, value_at:, from:) = self.move()
         let shared = match standing {
             .Member(Some(workspace)) =>
@@ -124,12 +143,17 @@ impl Asked {
             _ => None,
         }
         match from.move() {
+            .Compiler => Ok(Some(.Std(at))),
             .Source(source) => {
                 if shared is Some(_) {
                     reader.error(.Restated(value_at))?
                     return Ok(None)
                 }
-                Ok(Some(Dependency(name:, source: source.move(), stated_by: .Itself, at:)))
+                Ok(
+                    Some(
+                        .Package(Dependency(name:, source: source.move(), stated_by: .Itself, at:)),
+                    ),
+                )
             },
             .Workspace => {
                 match standing {
@@ -139,7 +163,13 @@ impl Asked {
                     .Member(None) => { },
                 }
                 let source = (shared else { return Ok(None) }).source.copy(reader.heap)?
-                Ok(Some(Dependency(name:, source: source.move(), stated_by: .Workspace, at:)))
+                Ok(
+                    Some(
+                        .Package(
+                            Dependency(name:, source: source.move(), stated_by: .Workspace, at:),
+                        ),
+                    ),
+                )
             },
         }
     }

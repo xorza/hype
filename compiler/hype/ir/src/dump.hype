@@ -346,7 +346,7 @@ impl Dump {
             .Call(callee:, args:) => {
                 self.out.append("Call ")?
                 match callee {
-                    .Function(called) | .Extern(called) => self.path(called)?,
+                    .Function(called) | .Extern(called) | .PanicText(called) => self.path(called)?,
                     .Slot(table:, slot:) => {
                         self.out.append("slot ${slot} of ")?
                         self.value(table)?

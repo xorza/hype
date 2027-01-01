@@ -438,7 +438,7 @@ impl Selected {
         let args = function.list(args)
         mut size = 0_u64
         match callee {
-            .Function(..) | .Slot(..) => {
+            .Function(..) | .Slot(..) | .PanicText(..) => {
                 mut arguments = Arguments.of(&registers.hype)
                 for value in args {
                     let class = function.insts[*value].class

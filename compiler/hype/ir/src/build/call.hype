@@ -69,6 +69,11 @@ local fn call_any(
                 if instruction(b, called, intrinsic, args, dest)? {
                     return Ok(())
                 }
+                if intrinsic == .PanicText && program.runtime_function(intrinsic) is None {
+                    let (params:, ret:) = callee_types(program, callee)
+                    call(b, .PanicText(called), None, params, ret, args, dest)?
+                    return Ok(())
+                }
                 let runtime = runtime(program, called, intrinsic)?
                 let state = match intrinsic {
                     .HeapAlloc | .HeapFree => Some(Name.HeapState(runtime)),
@@ -208,7 +213,7 @@ fn call(
 ) -> Result<(), OutOfMemory> {
     let program = b.program
     let linkage = match callee {
-        .Function(..) | .Slot(..) => Linkage.Own,
+        .Function(..) | .Slot(..) | .PanicText(..) => Linkage.Own,
         .Extern(..) | .Pointer(..) => .Extern,
     }
     let start = b.by.values.len()

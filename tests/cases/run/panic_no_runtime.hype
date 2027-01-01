@@ -1,0 +1,25 @@
+//- package.hon
+Package(
+    name: "hype.std",
+    executable: "panic_no_runtime",
+)
+//- src/main.hype
+// A panic in a program where no package has a `runtime_panic`, as its `std` is this package: the code of the backend
+// writes its text, in as many pieces as it comes in.
+struct Level { n: usize }
+
+impl Show for Level {
+    fn show(self: &Self, out: &mut Writer) {
+        for _ in 0..self.n {
+            out.put("0123456789")
+        }
+    }
+}
+
+fn main() {
+    mut n = 50_usize
+    for _ in 0..10_usize {
+        n += 1
+    }
+    panic("no level ${Level(n:)}")
+}

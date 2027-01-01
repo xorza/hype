@@ -42,7 +42,9 @@ typedef struct {
     ManifestState state;
     const char *name, *executable;
     Span name_span, executable_span, unsafe_span, allow_span, effects_span;
-    bool unsafe_code, windowed;
+    // Where the name of `std: Compiler` is, of one that `uses_std`.
+    Span std_span;
+    bool unsafe_code, windowed, uses_std;
     uint16_t macos;
     Dependency *dependencies;
     EffectList *effects;

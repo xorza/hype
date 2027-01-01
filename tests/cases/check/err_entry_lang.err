@@ -1,0 +1,21 @@
+src/main.hype:5:10: error: a `main` that may wait is run by the item marked `@lang(runtime_run)`, which no package of the program declares
+async fn main(heap: Heap) -> Result<(), Wrong> { fail .Bad }
+         ^^^^
+src/main.hype:5:10: error: the error `main` returns is printed by the item marked `@lang(main_failed)`, which no package of the program declares
+async fn main(heap: Heap) -> Result<(), Wrong> { fail .Bad }
+         ^^^^
+src/main.hype:5:10: error: the heap that `main` takes is given by the item marked `@lang(runtime_alloc)`, which no package of the program declares
+async fn main(heap: Heap) -> Result<(), Wrong> { fail .Bad }
+         ^^^^
+src/main.hype:7:7: error: a test that may wait is run by the item marked `@lang(runtime_run)`, which no package of the program declares
+test "waits" async fn() { }
+      ^^^^^
+src/main.hype:9:7: error: the heap that a test takes is given by the item marked `@lang(runtime_alloc)`, which no package of the program declares
+test "takes a heap" fn(heap: Heap) { }
+      ^^^^^^^^^^^^
+src/main.hype:11:7: error: a test that may wait is run by the item marked `@lang(runtime_run)`, which no package of the program declares
+test "both" async fn(heap: Heap) { }
+      ^^^^
+src/main.hype:11:7: error: the heap that a test takes is given by the item marked `@lang(runtime_alloc)`, which no package of the program declares
+test "both" async fn(heap: Heap) { }
+      ^^^^

@@ -93,6 +93,17 @@ impl Runtime {
         self.end_panicked()
     }
 
+    /// Prints the text at `rdi`, of the length in `rsi`, to the standard error.
+    local fn panic_text(self: &mut Self) -> Result<(), OutOfMemory> {
+        let frame_size = self.frame_size()
+        let saved = [AnyReg.general(BYTES), AnyReg.general(LEN)]
+        self.asm.enter(&saved, frame_size)?
+        self.asm.mov(BYTES, RDI)?
+        self.asm.mov(LEN, RSI)?
+        self.write_panic()?
+        self.asm.leave(&saved, frame_size)
+    }
+
     /// Leaves the line at `rdi` in the two registers that it is printed from, which a call keeps.
     fn read_line(self: &mut Self) -> Result<(), OutOfMemory> {
         self.asm.load(.W, .Zero, LEN, Mem(base: RDI, offset: 0))?

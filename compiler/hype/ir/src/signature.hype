@@ -122,7 +122,7 @@ impl Shape {
         callee: Callee,
     ) -> Result<Option<Self>, OutOfMemory> {
         match callee {
-            .Function(called) | .Extern(called) =>
+            .Function(called) | .Extern(called) | .PanicText(called) =>
                 Ok(Some(Self.of_instance(heap, program, leaves, called)?)),
             .Pointer(ty:, ..) => {
                 let types = program.extern_fn_types(ty)

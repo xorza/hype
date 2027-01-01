@@ -1,9 +1,0 @@
-//- package.hon
-Package(name: "hype.std")
-//- src/main.hype
-// The package takes the place of `std`, and has nothing that runs these.
-async fn main() { }
-
-test "waits" async fn() { }
-
-test "does not" fn() { }
