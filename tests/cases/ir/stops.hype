@@ -1,0 +1,55 @@
+//- package.hon
+Package(name: "corpus.stops")
+//- src/main.hype
+// A block that leads only to a stop is written after all others.
+
+// A failed `assert` of an inner loop stands in neither.
+@cold fn rows(cells: &[u32], width: usize) -> u32 {
+    mut sum = 0_u32
+    for y in 0..width {
+        for x in 0..width {
+            assert(x != cells.len())
+            sum ^= cells[y] ^ u32.wrapping_from(x)
+        }
+        sum ^= 1
+    }
+    sum
+}
+
+// Both ways of the second test end in a panic, so its block does too.
+@cold fn named(kind: u32) -> u32 {
+    if kind > 7 {
+        if kind == 9 { panic("nine") } else { panic("more than seven") }
+    }
+    kind ^ 1
+}
+
+// It has one way, and no other block to come after.
+@cold fn never() -> u32 { panic("never") }
+
+@cold fn read() -> u32 { 7 }
+
+// A loop that no way leaves but a panic stays where it is, and what it panics by does not.
+@cold fn until(last: u32) -> u32 {
+    mut count = 0_u32
+    loop {
+        count ^= read()
+        if count == last { panic("the last") }
+    }
+}
+
+// The check that names its caller calls after that again.
+@cold @panics_at_caller fn checked(cells: &[u32], at: usize) -> u32 {
+    if at == 3 { panic("three") }
+    cells[at] ^ 1
+}
+
+fn main() {
+    rows(&[1, 2], 2).drop()
+    named(1).drop()
+    checked(&[1, 2], 1).drop()
+    if read() == 8 {
+        never().drop()
+        until(3).drop()
+    }
+}

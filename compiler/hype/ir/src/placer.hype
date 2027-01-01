@@ -1,10 +1,13 @@
-//! Has the checks of a function marked `@panics_at_caller` name the line that it is passed.
+//! Puts the blocks of a function in the order that they are written in, those that lead only to a stop after all others, and
+//! has the checks of one marked `@panics_at_caller` name the line that it is passed.
 //!
-//! Up to here a check is one instruction, as any other is, so that each pass does with it what it does with those: once
-//! the function is put in the place of a call, the check names that call, and passes nothing. What is left in the
-//! function itself calls `check_failed_at` of `core`.
+//! It is the last step that writes a function: an earlier one goes by dominators, and would have each block right after the
+//! one it branches from. Up to here a check is one instruction, as any other is, so that each pass does with it what it does
+//! with those: once the function is put in the place of a call, the check names that call, and passes nothing. What is left
+//! in the function itself calls `check_failed_at` of `core`.
 
 use collections.id.Run
+use core.iter.DoubleEndedIterator
 use function.{BlockId, ENTRY, Function, OWN}
 use inline.{NO_SHIFT, copied, copy_marks, ended, placed, start}
 use inst.{Class, Inst, Op, ValueId}
@@ -29,6 +32,10 @@ fn is_placed(program: &Program, function: &Function, inst: Inst) -> bool {
 }
 
 pub struct Placer {
+    /// Whether each block leads only to a stop, by its index.
+    is_ending: Vec<bool>,
+    /// The blocks as they are written.
+    order: Vec<BlockId>,
     /// Where each block goes.
     blocks: Vec<BlockId>,
     now: Vec<ValueId>,
@@ -41,6 +48,8 @@ pub struct Placer {
 impl Placer {
     pub fn new(heap: Heap) -> Self {
         Placer(
+            is_ending: Vec.new(heap),
+            order: Vec.new(heap),
             blocks: Vec.new(heap),
             now: Vec.new(heap),
             values: Vec.new(heap),
@@ -49,19 +58,51 @@ impl Placer {
         )
     }
 
-    /// Writes a function in the place of what `out` had, with a branch to a call for each such check, or says that it has none.
+    /// Finds the order of the blocks, and says whether it is another than theirs.
+    fn find_order(self: &mut Self, function: &Function) -> Result<bool, OutOfMemory> {
+        self.is_ending.refill(function.blocks.len(), false)?
+        // A block that leads back to a loop is met before the one that the loop begins with, so no loop is moved.
+        for nth in (0..function.blocks.len()).rev() {
+            let is_ending = |to: BlockId| self.is_ending[to.index()]
+            let is_ending = match function.blocks[BlockId.new(nth)].end {
+                .Stop => true,
+                .Return(..) => false,
+                .Jump(to:, ..) => is_ending(to),
+                .Branch(yes:, no:, ..) => is_ending(yes) && is_ending(no),
+            }
+            self.is_ending[nth] = is_ending
+        }
+        self.order.clear()
+        mut is_moved = false
+        for of_ending in &[false, true] {
+            for id in function.blocks.ids() {
+                if self.is_ending[id.index()] == *of_ending {
+                    is_moved = is_moved || id.index() != self.order.len()
+                    self.order.push(id)?
+                }
+            }
+        }
+        return is_moved
+    }
+
+    /// Writes a function in the place of what `out` had, its blocks in their order and with a branch to a call for each check that
+    /// names its caller, or says that it is so already.
     pub fn place(
         self: &mut Self,
         program: &Program,
         function: &Function,
         out: &mut Function,
     ) -> Result<bool, OutOfMemory> {
-        let callee = failed_at(program, function) else { return false }
-        self.blocks.clear()
+        let callee = failed_at(program, function)
+        if !self.find_order(function)? && callee is None {
+            return false
+        }
+        self.blocks.refill(function.blocks.len(), ENTRY)?
         self.failed.clear()
-        for block in &function.blocks {
-            self.blocks.push(BlockId.new(self.blocks.len() + self.failed.len()))?
-            for nth in block.insts {
+        for nth in 0..self.order.len() {
+            let id = self.order[nth]
+            self.blocks[id.index()] = BlockId.new(nth + self.failed.len())
+            for nth in function.blocks[id].insts {
                 let inst = function.insts[ValueId.new(nth)]
                 if is_placed(program, function, inst) {
                     self.failed.push(inst)?
@@ -78,8 +119,8 @@ impl Placer {
         out.variables.copy_from(&function.variables)?
         self.now.resize(function.insts.len(), ValueId.new(0))?
         mut next = 0_usize
-        for id in function.blocks.ids() {
-            let block = function.blocks[id]
+        for id in &self.order {
+            let block = function.blocks[*id]
             let started = start(&mut self.classes, &mut self.now, function, block, NO_SHIFT, out)?
             assert(started == self.blocks[id.index()])
             mut mark = block.marks.start()
@@ -107,6 +148,7 @@ impl Placer {
             out.variables[id] = placed(&self.now, function.variables[id], NO_SHIFT)
         }
 
+        let callee = callee else { return true }
         // The line is the last that the function is given, a text of two words.
         let given = out.blocks[ENTRY].params
         for inst in &self.failed {

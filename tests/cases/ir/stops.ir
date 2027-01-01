@@ -1,0 +1,130 @@
+main.main
+b0:
+    v3: word = Call main.rows(const Array<u32, 2> "0100000002000000", 2, 2)
+    v6: word = Call main.named(1)
+    v11: word = Call main.checked(const Array<u32, 2> "0100000002000000", 2, 1, "src/main.hype:47:5: panic: ", 27)
+    v13: word = Call main.read()
+    branch v13 != 8, b2, b1
+b1:
+    v17: word = Call main.never()
+    v20: word = Call main.until(3)
+    jump b2
+b2:
+    return
+main.rows
+    s0: 8 align 8
+    s1: 8 align 8
+b0(v0: word, v1: word, v2: word):
+    ; cells[0..8] = v0
+    ; cells[8..16] = v1
+    ; width = v2
+    ; sum = 0
+    jump b1(0, 0)
+b1(v4: word, v5: word):
+    ; sum = v5
+    branch v2 <=u v4, b2, b3
+b2:
+    return v5
+b3:
+    ; y = v4
+    v8: word = AddWrapping[usize](v4, 1)
+    jump b4(0, v5)
+b4(v9: word, v10: word):
+    ; sum = v10
+    branch v2 <=u v9, b5, b6
+b5:
+    v11: word = BitXor[u32](v10, 1)
+    ; sum = v11
+    jump b1(v8, v11)
+b6:
+    ; x = v9
+    v12: word = AddWrapping[usize](v9, 1)
+    branch v1 == v9, b8, b7
+b7:
+    Check(v1 >u v4, "index out of bounds")
+    v14: word = Extend[u32](v9)
+    v16: word = Shl[usize](v4, 2)
+    v17: word = AddWrapping[usize](v0, v16)
+    v18: word = Load[u32](v17)
+    v19: word = BitXor[u32](v18, v14)
+    v20: word = BitXor[u32](v10, v19)
+    ; sum = v20
+    jump b4(v12, v20)
+b8:
+    Store[word](s0, v9)
+    Store[word](s1, v1)
+    Call hype.core/panic.assert_failed_at("src/main.hype:8:13: panic: ", 27, "!=", 2, s0, table usize as dyn Show, s1, table usize as dyn Show)
+    stop
+main.named
+b0(v0: word):
+    ; kind = v0
+    branch v0 <=u 7, b1, b2
+b1:
+    v4: word = BitXor[u32](v0, 1)
+    return v4
+b2:
+    branch v0 != 9, b3, b4
+b3:
+    Call hype.core/panic.panic_at("src/main.hype:19:47: panic: ", 28, const Array<Piece, 1> "00000000000000000f0000000000000000000000000000000000000000000000" (0: "more than seven"), 1)
+    stop
+b4:
+    Call hype.core/panic.panic_at("src/main.hype:19:24: panic: ", 28, const Array<Piece, 1> "0000000000000000040000000000000000000000000000000000000000000000" (0: "nine"), 1)
+    stop
+main.checked
+b0(v0: word, v1: word, v2: word, v3: word, v4: word):
+    ; cells[0..8] = v0
+    ; cells[8..16] = v1
+    ; at = v2
+    branch v2 != 3, b1, b3
+b1:
+    branch v1 >u v2, b2, b4
+b2:
+    v9: word = Shl[usize](v2, 2)
+    v10: word = AddWrapping[usize](v0, v9)
+    v11: word = Load[u32](v10)
+    v12: word = BitXor[u32](v11, 1)
+    return v12
+b3:
+    Call hype.core/panic.panic_at(v3, v4, const Array<Piece, 1> "0000000000000000050000000000000000000000000000000000000000000000" (0: "three"), 1)
+    stop
+b4:
+    Call hype.core/panic.check_failed_at(v3, v4, "index out of bounds", 19)
+    stop
+main.read
+b0:
+    return 7
+main.never
+b0:
+    Call hype.core/panic.panic_at("src/main.hype:25:27: panic: ", 28, const Array<Piece, 1> "0000000000000000050000000000000000000000000000000000000000000000" (0: "never"), 1)
+    stop
+main.until
+b0(v0: word):
+    ; last = v0
+    ; count = 0
+    jump b1(0)
+b1(v2: word):
+    ; count = v2
+    v4: word = Call main.read()
+    v5: word = BitXor[u32](v2, v4)
+    ; count = v5
+    branch v0 != v5, b2, b3
+b2:
+    jump b1(v5)
+b3:
+    Call hype.core/panic.panic_at("src/main.hype:34:28: panic: ", 28, const Array<Piece, 1> "0000000000000000080000000000000000000000000000000000000000000000" (0: "the last"), 1)
+    stop
+hype.core/ptr.*mut T.drop_in_place<usize>
+b0(v0: word):
+    return
+hype.core/fmt.<T as hype.core/fmt.Show>.show<usize>
+b0(v0: word, v1: word):
+    ; self = v0
+    ; out = v1
+    v2: word = Load[word](v0)
+    ; value of parts_of = v2
+    ; bits of parts_of = v2
+    ; is_negative of parts_of = 0
+    ; is_negative = 0
+    ; magnitude = v2
+    Call hype.core/fmt.show_integer(v2, 0, 10, 0, 0, v1)
+    return

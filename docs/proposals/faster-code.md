@@ -1,56 +1,15 @@
-# Faster code: failing asserts, `le_each`, bytes read as words
+# Faster code: `le_each` and bytes read as words
 
-Three places where the compiler in Hype writes worse code than it could. Each was tried as a prototype first, and the numbers are [measured](../research/2027-01-01-faster-code-measured.md).
+Two places where the compiler in Hype writes worse code than it could. Each was tried as a prototype first, and the numbers are [measured](../research/2027-01-01-faster-code-measured.md).
 
 | | Today | What changes | What it brings |
 |---|---|---|---|
-| [Failing asserts](#failing-asserts) | their code stands inside the loop | it stands after the function | the compiler checks in 1.4% fewer cycles |
 | [`le_each`](#le_each) | a `<`, then an inversion | the `<=` of the processor | 6 instructions become 2 for `u8` on x86-64 |
 | [Bytes read as words](#bytes-read-as-words) | joined, but not at `b[at + 1]` | joined there too | a third less time in such a loop |
 
 All of it is in the compiler in Hype and in `core`. The bootstrap has no optimizer and stays as it is.
 
 ## Decisions
-
-### Failing asserts
-
-A failed check of an index is two instructions after the function. A failed `assert(a < b)` is a block, as it puts both sides into memory and calls what prints them. That block stands where the `assert` does, so each turn of a loop jumps over some 70 bytes.
-
-```
-b3: branch v2 <=u 2, b4, b5         b3: branch v2 <=u 2, b9, b4
-b4: Store…  Store…  Call  stop      b4: the rest of the loop
-b5: the rest of the loop            …
-                                    b9: Store…  Store…  Call  stop
-```
-
-**A block that leads only to a stop is written after all others.** The user's choice. It holds for `panic`, `unreachable` and `check_failed_at` as well, since the rule asks how a block ends and not what it calls. Go orders its [blocks](https://go.dev/src/cmd/compile/internal/ssa/layout.go) like this.
-
-**This takes back a refusal.** `codegen` refuses it "for no gain", by a measurement of 23 December. That one was 8.5 G cycles for 8.6, and it is 18.38 for 18.64 now, where two runs of one compiler differ by 0.3%. The instruction cache misses 9% less.
-
-- Cost: 0.17% more code on x86-64, where a jump to a far block takes 6 bytes and not 2. On AArch64 the size is the same.
-- Refused: such a block after the other way of its own branch alone. It is a smaller change, but the block may still stand in an outer loop, and it brings 1.0% in place of 1.4%.
-- What it does not bring: an asserted loop by itself is no faster. The gain is in large programs, whose code does not fit the cache.
-
-**`Placer` sets the order, as the last step that writes a function.** It already writes the calls of checks that name their caller "after all else". An earlier step can't: the rewriter walks by dominators, and would pull each block back to where it branches from.
-
-```
-pub struct Placer {
-    …
-    /// Whether each block leads only to a stop, by its index.
-    is_ending: Vec<bool>,
-    /// The blocks as they are written: first those that are not.
-    order: Vec<BlockId>,
-}
-
-program.finish
-    hoist, search, rewrite
-    Placer.place            writes the function anew where a check is placed or a block moves
-        Placer.find_order   one walk from the last block to the first
-    Sharer.share
-```
-
-- **A loop that ends only in a panic stays where it is**, as the walk has not met its first block when it comes to its last.
-- Refused: taking an `assert` that is the same in each turn before the loop. A loop of no turn would panic, and the processor guesses the jump right.
 
 ### `le_each`
 
@@ -104,12 +63,11 @@ The load is from the address of the piece that lies lowest, so no sum is made fo
 
 Each is a commit of its own, in this order, with `code_sizes.txt` and the dumps in `tests/cases/ir/` beside it. AArch64 has no times yet, so each is timed there before it lands.
 
-1. **Failing asserts.** Measured by a check and a build of the compiler, the kernels, `crypto` and the size. Cases in `tests/cases/ir/`: an `assert` in a loop in a loop, a `panic` behind two branches, a function that only panics, a loop that ends only in one. In `codegen/AGENTS.md` the half of the refusal that is about panics becomes the rule, and the half about a loop's test stays.
-2. **`le_each`.** `operator` in `build/vector.hype` has `.Le` for every type, and the comments "Of floats" on `VectorOp.Le` and `simd_le` go. `simd_instructions.hype` holds `<=` to every type already and gets `>=`. The encodings of `cmge` and `cmhs` go to the assembler's test. `Paeth` takes it, timed by the bench of `image` on AArch64.
-3. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
+1. **`le_each`.** `operator` in `build/vector.hype` has `.Le` for every type, and the comments "Of floats" on `VectorOp.Le` and `simd_le` go. `simd_instructions.hype` holds `<=` to every type already and gets `>=`. The encodings of `cmge` and `cmhs` go to the assembler's test. `Paeth` takes it, timed by the bench of `image` on AArch64.
+2. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
 
 The rule of joined loads goes to `ir/AGENTS.md`. The list "Faster code" in `todo.md` goes with the last.
 
 ## Found
 
-- **`run` takes 96 s where a suite may take 30**: `tests/cases/run/simd_instructions.hype` runs 87 s in the test interpreter that TinyCC builds, by itself once all else is done. It is settled before item 2 adds to that case.
+- **`run` takes 96 s where a suite may take 30**: `tests/cases/run/simd_instructions.hype` runs 87 s in the test interpreter that TinyCC builds, by itself once all else is done. It is settled before item 1 adds to that case.
