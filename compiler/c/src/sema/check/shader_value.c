@@ -35,9 +35,9 @@ static Type first_argument(Type type) {
 // What the type of the shader `f` is made of, by what is written: gives how many there are, or 0
 // where one is not known, which is told of where `f` is declared.
 static size_t shader_arguments(const Function *f, ShaderStage stage, Type of[4]) {
-    const size_t arity = written_arity(f);
+    const size_t least = stage == S_FRAGMENT ? 2 : 1;
     size_t count = 0;
-    if (arity < (stage == S_FRAGMENT ? 2 : 1)) {
+    if (written_arity(f) < least) {
         return 0;
     }
     of[count++] = f->params[0].type;
