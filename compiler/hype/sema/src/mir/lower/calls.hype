@@ -31,7 +31,7 @@ local fn lower_call(
         Some(Ok(intrinsic)) => Some(intrinsic),
         _ => None,
     }
-    if intrinsic == Some(.Assert) {
+    if intrinsic is Some(.Assert | .TestAssert) {
         lower_assert(lowerer, heap, args[0], expr)?
         lowerer.write_unit(dest, expr)?
         return

@@ -1,0 +1,30 @@
+//- package.hon
+Package(name: "corpus.test_assert")
+//- src/main.hype
+use core.panic.test_assert
+
+struct Names { all: Vec<i32>, count: i32 }
+
+// What begins and ends within the condition may change, and the rest is read.
+fn holds(names: &mut Names, found: Option<i32>, of: &[i32]) {
+    test_assert(names.count == 1)
+    test_assert(names.all.iter().all(|one| *one > 0))
+    test_assert(found is Some(one) && one > 1)
+    test_assert({
+        mut sum = 0_i32
+        for one in of {
+            if *one < 0 { break }
+            sum += *one
+        }
+        sum == names.count
+    })
+    names.count = 2
+}
+
+fn generic<T: Ord>(items: &[T]) {
+    test_assert(items.len() < 2 || items[0] <= items[1])
+}
+
+fn main() {
+    generic(&[1_i32, 2])
+}

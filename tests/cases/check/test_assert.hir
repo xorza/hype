@@ -1,0 +1,119 @@
+main.generic(items: &[T]) -> ()
+  Block: ()
+    value: Chosen 1: ()
+      Call test_assert: ()
+        Or: bool
+          Lt: bool
+            Call [T].len<T>: usize
+              Binding items: &[T]
+            Literal 2: usize
+          Call Ord.le<T>: bool
+            Ref: &T
+              Index: T
+                Deref: [T]
+                  Binding items: &[T]
+                index: Literal 0: usize
+            Ref: &T
+              Index: T
+                Deref: [T]
+                  Binding items: &[T]
+                index: Literal 1: usize
+      Literal (): ()
+main.holds(names: &mut Names, found: Option<i32>, of: &[i32]) -> ()
+  Block: ()
+    Chosen 1: ()
+      Call test_assert: ()
+        Eq: bool
+          Field count: i32
+            Deref: Names
+              Binding names: &mut Names
+          Literal 1: i32
+      Literal (): ()
+    Chosen 1: ()
+      Call test_assert: ()
+        Call Iterator.all<Iter<i32>>: bool
+          Ref mut: &mut Iter<i32>
+            Call Vec.iter<i32, Heap>: Iter<i32>
+              Ref: &Vec<i32, Heap>
+                Field all: Vec<i32, Heap>
+                  Deref: Names
+                    Binding names: &mut Names
+          Unsize: &mut fn(&i32) -> bool
+            Ref mut: &mut main.holds.{closure#0}
+              Closure: main.holds.{closure#0}
+      Literal (): ()
+    Chosen 1: ()
+      Call test_assert: ()
+        And: bool
+          Is: bool
+            Variant Some: Option<i32>
+              value: Binding one#1: i32
+            Binding found: Option<i32>
+          Gt: bool
+            Binding one#1: i32
+            Literal 1: i32
+      Literal (): ()
+    Chosen 1: ()
+      Call test_assert: ()
+        Block: bool
+          Let mut sum: i32
+            Literal 0: i32
+          Match: ()
+            Arm: ()
+              Binding for: &[i32]
+              Block: ()
+                Let mut for#1: usize
+                  Literal 0: usize
+                While: ()
+                  cond: Lt: bool
+                    Binding for#1: usize
+                    Len: usize
+                      Deref: [i32]
+                        Binding for: &[i32]
+                  body: Block: ()
+                    Let one#2: &i32
+                      Ref: &i32
+                        Index: i32
+                          Deref: [i32]
+                            Binding for: &[i32]
+                          index: Binding for#1: usize
+                    Assign Add: ()
+                      Binding for#1: usize
+                      Literal 1: usize
+                    Block: ()
+                      If: ()
+                        cond: Lt: bool
+                          Deref: i32
+                            Binding one#2: &i32
+                          Literal 0: i32
+                        then: Block: Never
+                          value: Break: Never
+                      value: Assign Add: ()
+                        Binding sum: i32
+                        Deref: i32
+                          Binding one#2: &i32
+            Binding of: &[i32]
+          value: Eq: bool
+            Binding sum: i32
+            Field count: i32
+              Deref: Names
+                Binding names: &mut Names
+      Literal (): ()
+    value: Assign: ()
+      Field count: i32
+        Deref: Names
+          Binding names: &mut Names
+      Literal 2: i32
+main.holds.{closure#0}(one: &i32) -> bool
+  Gt: bool
+    Deref: i32
+      Binding one: &i32
+    Literal 0: i32
+main.main() -> ()
+  Block: ()
+    value: Call generic<i32>: ()
+      Unsize: &[i32]
+        Ref: &Array<i32, 2>
+          Array: Array<i32, 2>
+            Literal 1: i32
+            Literal 2: i32

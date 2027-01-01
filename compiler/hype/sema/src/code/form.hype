@@ -140,7 +140,7 @@ pub fn expr_of(code: &Code, node: NodeId) -> Option<ExprId> {
 fn is_made_there(code: &Code, node: NodeId, expr: ExprId) -> Result<bool, OutOfMemory> {
     let hir = &code.body.hir
     mut parts = Vec<Part>.new(code.program.heap)
-    parts_of(hir, expr, &mut parts)?
+    parts_of(&hir.tables, expr, &mut parts)?
     // One that is moved by `place.move()` has the node of the place.
     return code.moved(node) is Some(_) || parts.iter().any(|one| hir.tables.nodes[one.part] == node)
 }

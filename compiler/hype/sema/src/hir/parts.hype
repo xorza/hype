@@ -2,7 +2,7 @@
 
 use collections.id.items_of
 use collections.list_pool.IdList
-use hir.{Expr, ExprId, Hir}
+use hir.{Expr, ExprId, HirTables}
 
 /// How often a part is evaluated as what holds it is.
 @derive(Copy, Eq)
@@ -17,8 +17,8 @@ pub enum Turn {
 pub struct Part { pub part: ExprId, pub turn: Turn }
 
 /// Pushes the parts of an expression, in the order they are evaluated.
-pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) -> Result<(), OutOfMemory> {
-    match hir.tables.exprs[expr] {
+pub fn parts_of(hir: &HirTables, expr: ExprId, out: &mut Vec<Part>) -> Result<(), OutOfMemory> {
+    match hir.exprs[expr] {
         .Literal(_) |
         .Binding(_) |
         .Function(_) |
@@ -47,7 +47,7 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) -> Result<(), OutO
             push(out, callee, .Once)?
             push_all(hir, out, args, .Once)?
         },
-        .Struct(inits) | .Variant(inits:, ..) => for init in items_of(&hir.tables.inits, inits) {
+        .Struct(inits) | .Variant(inits:, ..) => for init in items_of(&hir.inits, inits) {
             push(out, init.value, .Once)?
         },
         .ArrayOf(items) => push_all(hir, out, items, .Once)?,
@@ -101,7 +101,7 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec<Part>) -> Result<(), OutO
         .Loop(body) => push(out, body, .Maybe)?,
         .Match(scrutinees:, arms:) => {
             push_all(hir, out, scrutinees, .Once)?
-            for arm in items_of(&hir.tables.arms, arms) {
+            for arm in items_of(&hir.arms, arms) {
                 if arm.guard is Some(guard) {
                     push(out, guard, .Maybe)?
                 }
@@ -119,12 +119,12 @@ fn push(out: &mut Vec<Part>, part: ExprId, turn: Turn) -> Result<(), OutOfMemory
 }
 
 fn push_all(
-    hir: &Hir,
+    hir: &HirTables,
     out: &mut Vec<Part>,
     parts: IdList<Expr>,
     turn: Turn,
 ) -> Result<(), OutOfMemory> {
-    for part in hir.tables.lists.get(parts) {
+    for part in hir.lists.get(parts) {
         push(out, *part, turn)?
     }
 }

@@ -1,0 +1,95 @@
+//- package.hon
+Package(
+    name: "corpus.test_assert",
+)
+//- src/main.hype
+use core.panic.test_assert
+
+effect Count { fn next(self: &Self) -> i32 }
+
+struct Names { all: Vec<i32>, count: i32 }
+
+impl Names {
+    fn into_count(self: Self) -> i32 { self.count }
+}
+
+fn takes(names: Vec<i32>) -> bool { names.len() == 1 }
+fn grows(names: &mut Vec<i32>) -> bool { names.len() == 1 }
+fn steps{Count}() -> i32 { Count.next() }
+
+// Each changes something of the code around it, so a program without it would do another thing.
+fn gives(names: Vec<i32>, held: Names) {
+    test_assert(takes(names.move()))
+    test_assert(takes(held.all.move()))
+}
+fn changes(mut count: i32, names: &mut Names, mut of: Array<i32, 2>) {
+    test_assert({
+        count += 1
+        count == 1
+    })
+    test_assert(grows(&mut names.all))
+    test_assert(names.all.pop() == Some(1))
+    test_assert({
+        names.count = 2
+        true
+    })
+    test_assert({
+        of[0] = 3
+        true
+    })
+    mut within = || {
+        test_assert({
+            count = 2
+            true
+        })
+    }
+    within()
+}
+fn by_closure(names: Vec<i32>, mut count: i32) {
+    let all = [1_i32, 2]
+    test_assert(all.iter().all(|one| {
+        count += *one
+        true
+    }))
+    let take = move || names.len()
+    test_assert(take() == 1)
+}
+fn by_method(held: Names, mut more: Vec<i32>) {
+    test_assert(held.into_count() == 1)
+    test_assert({
+        for one in &mut more { *one = 1 }
+        true
+    })
+}
+fn uses{Count}() {
+    test_assert(Count.next() == 1)
+    test_assert(steps() == 1)
+    test_assert((|| Count.next())() == 1)
+}
+fn leaves(found: Option<i32>) -> Option<i32> {
+    test_assert(found? == 1)
+    test_assert(if found is Some(_) { true } else { return None })
+    loop {
+        test_assert(if found is Some(_) { true } else { break })
+    }
+    return found
+}
+
+// One that is no `bool`, one too many, and one that is no call.
+fn misused() {
+    test_assert(1_i32)
+    test_assert()
+    test_assert(true, false)
+    let check = test_assert
+    let held: &fn(bool) = &test_assert
+}
+
+fn main() { }
+
+// What is wrong with the condition is told of by itself.
+fn wrong_twice(mut small: u8, mut names: Names) {
+    test_assert(counts(&mut small))
+    test_assert(missing(&mut small))
+    test_assert(grows(names.count, &mut names.all))
+}
+fn counts(count: &mut i32) -> bool { *count == 1 }

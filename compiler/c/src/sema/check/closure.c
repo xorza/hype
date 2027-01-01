@@ -11,6 +11,7 @@
 #include "place.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
+#include "sema/program/intrinsic.h"
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
@@ -850,6 +851,12 @@ Expr *check_closure(Checker *c, const Node *n, Expect expect, Function *named) {
     if (named) {
         signature(c->checked, named);
         refuse_comptime_fn(c, n, named);
+        if (named->intrinsic == TEST_ASSERT) {
+            check_error(c, n,
+                        "`test_assert` is no value: what it is given is evaluated in the tests "
+                        "alone, where it is called");
+            return wrong_expr(c, n, NULL);
+        }
         const bool external = !target && c_function(named);
         if (external && variadic_function(named) && !is_misread(named)) {
             check_error(c, n,

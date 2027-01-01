@@ -162,6 +162,7 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     shapes.supplied(.Panic, module, "panic", SAFE, None, &message, never)?
     let holds = [stated("holds", .Bool)]
     shapes.supplied(.Assert, module, "assert", SAFE, None, &holds, .Unit)?
+    shapes.supplied(.TestAssert, module, "test_assert", SAFE, None, &holds, .Unit)?
     let texts = LangTy.Slice(shapes.push_ty(text)?)
     let texts = shapes.reference(.Shared, texts)?
     shapes.supplied(.LibraryFiles, module, "library_files", SAFE, None, &[], texts)?

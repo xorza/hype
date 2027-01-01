@@ -42,6 +42,11 @@ local fn function_value(
         return checker.error_expr(node)?
     }
     refuse_comptime_fn(checker, def, node)?
+    if checker.names.program.intrinsics.get(def) is Some(Ok(.TestAssert)) {
+        let at = checker.names.at(node)
+        checker.names.error(.Check(.TestAssertValue(at)))?.drop()
+        return checker.error_expr(node)?
+    }
     let stated = fn_taken(checker, expect)?
     let signature = or_reported(signature(&mut checker.names, def))? catch _ {
         return checker.error_expr(node)?

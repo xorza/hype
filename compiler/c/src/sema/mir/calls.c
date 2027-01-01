@@ -80,7 +80,8 @@ Operand *call_arguments(Lowering *l, const Expr *arg, size_t arity, Intrinsic op
 void lower_call(Lowering *l, const Expr *expr, size_t dest) {
     const Expr *arg = expr->first;
     const Function *callee = expr->value.callee;
-    if (callee->intrinsic == ASSERT_TRUE && lower_comparison_assertion(l, expr)) {
+    if ((callee->intrinsic == ASSERT_TRUE || callee->intrinsic == TEST_ASSERT) &&
+        lower_comparison_assertion(l, expr)) {
         write_unit(l, expr, dest);
         return;
     }
@@ -95,7 +96,8 @@ void lower_call(Lowering *l, const Expr *expr, size_t dest) {
     Operand *args = call_arguments(l, arg, arity, callee->intrinsic);
     if (callee->intrinsic != NO_INTRINSIC && lower_primitive(l, expr, dest, args)) {
         const Intrinsic op = callee->intrinsic;
-        if (op == ASSERT_TRUE || op == FORGET || op == PTR_DROP || op == PTR_WRITE) {
+        if (op == ASSERT_TRUE || op == TEST_ASSERT || op == FORGET || op == PTR_DROP ||
+            op == PTR_WRITE) {
             write_unit(l, expr, dest);
         }
         return;

@@ -248,7 +248,7 @@ impl Cut {
         while !self.roots.contains(&child) {
             let parent = self.code.parents[child] else { return false }
             parts.clear()
-            parts_of(self.hir(), parent, &mut parts)?
+            parts_of(&self.hir().tables, parent, &mut parts)?
             if parts.iter().any(|one| one.part == child && one.turn != .Once) {
                 return false
             }
@@ -432,7 +432,7 @@ impl Cut {
             _ => around,
         }
         mut parts = Vec<Part>.new(program.heap)
-        parts_of(hir, expr, &mut parts)?
+        parts_of(&hir.tables, expr, &mut parts)?
         return parts.iter().try_any(|one| self.leaves(one.part, around))?
     }
 
@@ -452,7 +452,7 @@ impl Cut {
             _ => false,
         }
         mut parts = Vec<Part>.new(program.heap)
-        parts_of(hir, expr, &mut parts)?
+        parts_of(&hir.tables, expr, &mut parts)?
         return is_own || parts.iter().try_any(|one| self.waits(one.part))?
     }
 }
@@ -465,7 +465,7 @@ fn push_parts(
     out: &mut Map<ExprId, NodeId>,
 ) -> Result<(), OutOfMemory> {
     mut parts = Vec<Part>.new(heap)
-    parts_of(hir, expr, &mut parts)?
+    parts_of(&hir.tables, expr, &mut parts)?
     for Part(part:, ..) in &parts {
         out.insert(*part, node)?
         push_parts(heap, hir, *part, node, out)?

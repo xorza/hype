@@ -628,6 +628,93 @@ export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
     );
 }
 
+/// `test_assert` is `assert` in what `hype test` builds, a dependency and a `comptime` value included, and nothing in any
+/// other program.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_tests_alone_hold_a_test_assert() {
+    const MAIN: &str = r#"use core.panic.test_assert
+use lib.half.half
+use std.out.Out
+
+@panics_at_caller
+fn narrow(count: i32) -> i32 {
+    test_assert(count < 10)
+    count
+}
+
+fn main{Out}() { Out.print("${half(3)} ${narrow(11)}") }
+
+test "is even" fn() { assert(half(4) == 2) }
+test "is odd" fn() { half(3).drop() }
+test "is wide" fn() { narrow(11).drop() }
+"#;
+    const HALF: &str = "\
+use core.panic.test_assert
+
+export fn half(count: i32) -> i32 {
+    test_assert(count % 2 == 0)
+    count / 2
+}
+";
+    let folder = SCRATCH.folder(
+        "tests-alone/app",
+        &[
+            (
+                "package.hon",
+                with_root(
+                    "Package(name: \"mona.app\", \
+                     dependencies: (std: Compiler, lib: Path(\"lib\")))",
+                )
+                .as_bytes(),
+            ),
+            ("src/main.hype", MAIN.as_bytes()),
+            ("lib/package.hon", b"Package(name: \"mona.lib\")"),
+            ("lib/src/half.hype", HALF.as_bytes()),
+        ],
+    );
+    assert_eq!(hype(&folder, &["run"]), printed("1 11\n"));
+    let told = "\
+test main: is even ... ok
+test main: is odd ... failed
+    mona.lib/src/half.hype:4:5: panic: assertion `left == right` failed
+      left:  1
+      right: 0
+test main: is wide ... failed
+    src/main.hype:15:23: panic: assertion `left < right` failed
+      left:  11
+      right: 10
+
+2 of 3 tests failed
+";
+    assert_eq!(tests_of(&folder, &[]), gave(1, told, ""));
+
+    // What is computed as a program is built is held where that is of the tests.
+    fs::write(
+        folder.join("src/main.hype"),
+        "use lib.half.half
+use std.out.Out
+
+comptime HALF: i32 = half(5)
+
+fn main{Out}() { Out.print(\"${HALF}\") }
+
+test \"is half\" fn() { assert(HALF == 2) }
+",
+    )
+    .unwrap();
+    assert_eq!(hype(&folder, &["run"]), printed("2\n"));
+    let told = "\
+src/main.hype:4:10: error: computing `HALF` panicked: assertion `left == right` failed, left:  1, right: 0
+comptime HALF: i32 = half(5)
+         ^^^^
+lib/src/half.hype:4:5: note: panicked here
+    test_assert(count % 2 == 0)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+";
+    assert_eq!(tests_of(&folder, &[]), gave(1, "", told));
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_workspace_runs_its_program_and_the_tests_of_its_members() {

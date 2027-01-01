@@ -26,6 +26,12 @@ export fn not_implemented() -> Never
 @prelude
 export fn assert(holds: bool)
 
+/// `assert` where the tests are built, `hype test`, and nothing in any other program, which does not evaluate `holds`.
+/// So what it is given may change nothing. It is for what the code itself has to hold, where a check in each run would
+/// cost too much: what a caller may get wrong, and what `unsafe` code rests on, is for `assert`.
+@intrinsic
+export fn test_assert(holds: bool)
+
 /// What tells of an error that leaves a `comptime` value. The compiler has the place of it.
 @lang(comptime_failed)
 fn comptime_failed(error: &dyn Show) -> Never {

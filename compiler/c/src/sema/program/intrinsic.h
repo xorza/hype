@@ -74,6 +74,7 @@ typedef enum {
     NOT_IMPLEMENTED,
     PANIC,
     ASSERT_TRUE,
+    TEST_ASSERT,
     LIBRARY_FILES,
     EMBED_BYTES,
     EMBED_TEXT,

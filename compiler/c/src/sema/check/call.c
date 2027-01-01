@@ -48,6 +48,7 @@
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
+#include "test_assert.h"
 #include "variant.h"
 #include <assert.h>
 #include <string.h>
@@ -289,6 +290,7 @@ void refuse_comptime_fn(Checker *c, const Node *n, const Function *f) {
     }
 }
 static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
+    const size_t error_count = c->syntax->problems.error_count;
     signature(c->checked, f);
     refuse_comptime_fn(c, n, f);
     if (f->trait && f->trait->lang == LI_DESTROY) {
@@ -482,7 +484,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         return e;
     }
     settle_callee(c, e, g, inference_site, valid_arguments);
-    return e;
+    return f->intrinsic == TEST_ASSERT ? only_in_tests(c, n, e, error_count) : e;
 }
 // What is written of the value a method is called on. One that is moved out is named by its place
 // alone, and what is lent is the value, `x.move()`.

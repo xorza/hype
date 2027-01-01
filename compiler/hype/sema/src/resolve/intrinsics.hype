@@ -95,7 +95,7 @@ fn has_library(
         },
         // What writes the message, and what prints the sides of a comparison.
         .Panic => resolver.program.lang.get(.PanicAt) is Some(_),
-        .Assert => resolver.program.lang.get(.AssertFailedAt) is Some(_),
+        .Assert | .TestAssert => resolver.program.lang.get(.AssertFailedAt) is Some(_),
         _ => true,
     }
 }

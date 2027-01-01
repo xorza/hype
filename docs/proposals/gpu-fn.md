@@ -1,6 +1,6 @@
 # `gpu fn`: functions for the GPU
 
-Shaders are written in `.hype` files as functions of a kind of their own, which hold to the rules of a GPU and not to those of the processor. Speed comes first. That is the user's choice, and takes the place of an earlier plan to compile ordinary Hype for the GPU. With it comes `test_assert`, a check that only the tests make, for the processor's code too. The facts are measured [here](../research/2026-12-26-gpu-rules-measured.md) and [here](../research/2026-12-26-shaders-in-hype.md).
+Shaders are written in `.hype` files as functions of a kind of their own, which hold to the rules of a GPU and not to those of the processor. Speed comes first. That is the user's choice, and takes the place of an earlier plan to compile ordinary Hype for the GPU. What its code has to hold is said by [`test_assert`](../DESIGN.md#tests-and-benches), which the tests alone make. The facts are measured [here](../research/2026-12-26-gpu-rules-measured.md) and [here](../research/2026-12-26-shaders-in-hype.md).
 
 ## Why
 
@@ -64,15 +64,7 @@ let options = DrawPipelineOptions(
 
 ## Decided
 
-Three are the user's: `gpu fn` with rules of its own, speed before convenience, and `test_assert` for what a check in the final program would cost. The others are mine.
-
-### `test_assert`
-
-- **`test_assert(condition)` is `assert` where the tests are built, and nothing anywhere else**: the condition is not evaluated in `hype build`, `hype run` or `hype bench`. It is a function of `core.panic` beside `assert`, which a file names by a `use`, prints as `assert` does, and follows [`test`](../DESIGN.md#code-under-a-condition), true in the whole of what `hype test` builds, `core` and every dependency among it.
-  - Refused: `comptime if test { assert(x) }`, which works today, at three lines for each.
-  - Cost: what no test runs is never checked.
-- **Its condition is checked in every build and may change nothing**: one that moves a value, takes a `&mut`, assigns or uses an effect is an error. So a program does the same with it and without.
-- **`assert` stays for what a caller may get wrong**, and `test_assert` is for what the code itself has to hold: an order that was just made, an index in a hot loop that the lines above bound. What `unsafe` code rests on is held by `assert`, as a `test_assert` there would leave the program that ships without it.
+Two are the user's: `gpu fn` with rules of its own, and speed before convenience. The others are mine.
 
 ### The function
 
@@ -156,7 +148,21 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 - **What is the same for all threads is found in `sema`**, as it makes errors that `hype check` and an editor show.
 - **The [compiler's cache](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 5.
 - **Metal gets text**, as now, for version 3.2, which the system compiles as the pipeline is made.
-- **Both compilers implement `test_assert` and `gpu fn`**, with the same cases and the same library, as [the language requires](../DESIGN.md#implementation).
+- **Both compilers implement `gpu fn`**, with the same cases and the same library, as [the language requires](../DESIGN.md#implementation).
+
+### The check
+
+Decided as batch 1 began:
+
+- **Where a function runs is one word with three values**, `Stage { Any, Comptime, Gpu }` of the syntax tree, so a `comptime gpu fn` cannot be held, and the one place that refuses a call of a `comptime fn` refuses these too.
+- **The body of a generic `gpu fn` is checked once for what is wrong with it, and again for each instance that a shader names**, by the way that a function that [reflects](../DESIGN.md#reflection) has. So the writer meets no parameter, no trait and no associated type.
+  - Refused: types put in as the writer reads. It would have to pick the impl of each call of a trait's method, which only the check does.
+  - Cost: such a body is checked twice. Shaders are few and short.
+- **A number has functions of its own in a `gpu fn`**, those of the blocks `@lang(gpu_number)`, `@lang(gpu_integer)` and `@lang(gpu_float) impl<T: …> T`, which `hype.gpu` holds as `core` holds the others. `x.sin()` is one name with two meanings, as `+` is: `core` has each result exact, which takes a loop of integers, and a GPU has an instruction.
+  - Refused: `core`'s functions called from a `gpu fn`, which no `gpu fn` may do, and which would need a list of those that a GPU has.
+- **The operators of `Lanes` and `Matrix` are the language's, as those of a number are**, so no trait's plain `fn` has to be called from a `gpu fn`.
+- **`for` in a `gpu fn` counts**: it takes a range of integers or an array, and is a loop with a step in the `Hir`. An `Iterator`'s `next` is no `gpu fn`.
+- **What a `gpu fn` needs of the library is looked up where the first one is met**, and a program with no such items says so there, as it does of a `Heap` without `std`.
 
 ## The library
 
@@ -201,14 +207,18 @@ export gpu fn uniform<T>(value: T) -> T
 
 - **How fast a discrete GPU and a Mac are by these rules.** Batch 3 measures the Mac.
 - **Which computers have no `shaderFloat16`.** It is looked up in the [reports of devices](https://vulkan.gpuinfo.org) before batch 2. If common ones have none, an `f16` is computed as an `f32` there.
-- **How the body of a generic `gpu fn` is given its arguments.** Today each instance has a `Mir` of its own and none has a `Hir`. Batch 1 picks between checking the body again for each instance, as for one that reflects, and types that are put in as the writer reads.
 
 ## The plan
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-0. **`test_assert`**, alone and first, as it is of use without the rest: `core`, both compilers, `DESIGN.md`, the completion and the hover. Cases: it panics in `hype test`, it is not evaluated in `hype run`, and each condition that changes something is an error.
-1. **`gpu fn` as far as the check**: the grammar, the formatter, the editors' grammars and the language server; the rules of the function, numbers, vectors, memory and of what is the same for all threads, each error with a case in `tests/cases/check`; the shader types as values; `DESIGN.md`.
+1. **`gpu fn` as far as the check**, each error with a case in `tests/cases/check`, and each part with its rules in `DESIGN.md`:
+   1. **The function**: `gpu` in the grammar, the formatter, the editors and the language server; who calls one; what none may hold; `has_unsafe`.
+   2. **Numbers**: the three blocks, `u32` for an index and a length, integers that wrap, `for` that counts, `precise { }`.
+   3. **Vectors**: `Lanes`, `Matrix`, `v.xyz`, `GpuForm`.
+   4. **Memory**: `Address`, `Read`, `Group` and `GpuAtomic` indexed, `&` and `&mut` as parameters alone.
+   5. **What starts**: the markers of a stage, what each may take, a shader as a value, `Fixed`.
+   6. **What is the same for all threads**, over the function that starts and all it calls.
 2. **Compute to SPIR-V**: the package `shader`, `ComputePipeline<R>`, `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. **It ends by the ten rows [measured](../research/2026-12-26-gpu-rules-measured.md#measured), written as `gpu fn`: none is more than 3% slower than its GLSL on either GPU**, in the median of runs taken in turn. If one is and stays so, the work stops there.
 3. **The same to Metal's text**, held to Metal's language by hand in the same way.
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.

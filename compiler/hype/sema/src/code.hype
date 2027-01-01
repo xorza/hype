@@ -150,7 +150,7 @@ impl Code {
         mut parts = Vec<Part>.new(self.program.heap)
         for expr in hir.tables.exprs.ids() {
             parts.clear()
-            parts_of(hir, expr, &mut parts)?
+            parts_of(&hir.tables, expr, &mut parts)?
             for Part(part:, ..) in &parts {
                 self.parents[*part] = Some(expr)
             }
@@ -243,7 +243,7 @@ impl Code {
         loop {
             let parent = self.parents[child] else { return None }
             parts.clear()
-            parts_of(hir, parent, &mut parts)?
+            parts_of(&hir.tables, parent, &mut parts)?
             if hir.tables.nodes[parent] == block && hir.tables.exprs[parent] is .Block(..) {
                 return self.is_in(hir.tables.nodes[child], statement).then(|| Named(ty:, read:))
             }
@@ -328,7 +328,7 @@ impl Code {
                 return None
             }
             parts.clear()
-            parts_of(hir, value, &mut parts)?
+            parts_of(&hir.tables, value, &mut parts)?
             mut next: Option<ExprId> = None
             for Part(part:, ..) in &parts {
                 if hir.tables.nodes[*part] == node {
@@ -370,7 +370,7 @@ impl Code {
             return true
         }
         mut parts = Vec<Part>.new(self.program.heap)
-        parts_of(hir, expr, &mut parts)?
+        parts_of(&hir.tables, expr, &mut parts)?
         return parts.iter().try_any(|one| self.gives_away(one.part))?
     }
 
@@ -381,7 +381,7 @@ impl Code {
         mut child = expr
         while self.parents[child] is Some(parent) {
             parts.clear()
-            parts_of(hir, parent, &mut parts)?
+            parts_of(&hir.tables, parent, &mut parts)?
             if parts.iter().any(|one| one.part == child && one.turn != .Once) {
                 return false
             }
@@ -403,7 +403,7 @@ impl Code {
         let hir = &self.body.hir
         mut weight = self.own_weight(expr)?
         mut parts = Vec<Part>.new(self.program.heap)
-        parts_of(hir, expr, &mut parts)?
+        parts_of(&hir.tables, expr, &mut parts)?
         for Part(part:, ..) in &parts {
             weight = weight.or(self.weight(*part)?)
         }
@@ -464,7 +464,7 @@ impl Code {
             _ => { },
         }
         mut parts = Vec<Part>.new(self.program.heap)
-        parts_of(hir, expr, &mut parts)?
+        parts_of(&hir.tables, expr, &mut parts)?
         return parts.iter().try_any(|one| self.reads_changing(one.part))?
     }
 
@@ -525,7 +525,7 @@ impl Code {
             out.push(def)?
         }
         mut parts = Vec<Part>.new(self.program.heap)
-        parts_of(hir, expr, &mut parts)?
+        parts_of(&hir.tables, expr, &mut parts)?
         for Part(part:, ..) in &parts {
             self.push_effects(*part, out)?
         }
@@ -576,7 +576,7 @@ impl Code {
     pub fn lends_ended(self: &Self, expr: ExprId) -> Result<bool, OutOfMemory> {
         let hir = &self.body.hir
         mut parts = Vec<Part>.new(self.program.heap)
-        parts_of(hir, expr, &mut parts)?
+        parts_of(&hir.tables, expr, &mut parts)?
         return parts.iter().try_any(|one| {
             return !is_place(hir, one.part) &&
                 is_named_by(hir, expr, one.part) &&
@@ -617,7 +617,7 @@ impl Code {
     fn lends_made(self: &Self, expr: ExprId) -> Result<bool, OutOfMemory> {
         let hir = &self.body.hir
         mut parts = Vec<Part>.new(self.program.heap)
-        parts_of(hir, expr, &mut parts)?
+        parts_of(&hir.tables, expr, &mut parts)?
         return parts.iter().try_any(|one| {
             return !is_place(hir, one.part) &&
                 !self.is_constant(one.part) &&

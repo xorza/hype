@@ -163,8 +163,13 @@ local fn lower_intrinsic(
         .LibraryFiles |
         .EmbedBytes |
         .EmbedText => unreachable(),
-        .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd =>
-            panic("what may panic ends its block"),
+        .OutOfMemory |
+        .Unreachable |
+        .NotImplemented |
+        .Panic |
+        .Assert |
+        .TestAssert |
+        .PanicEnd => panic("what may panic ends its block"),
         .DropInPlace => panic("a drop ends its block"),
         .Syscall |
         .AtomicLoad |

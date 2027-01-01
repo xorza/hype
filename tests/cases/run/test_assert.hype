@@ -1,0 +1,50 @@
+//- package.hon
+Package(
+    name: "corpus.test_assert",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+use core.panic.test_assert
+use std.out.Out
+
+effect Count {
+    fn next(self: &Self) -> i32
+}
+struct One { }
+impl Count for One {
+    fn next(self: &Self) -> i32 {
+        1
+    }
+}
+fn next{Count}() -> i32 {
+    Count.next()
+}
+
+@panics_at_caller
+fn held(n: i32) -> i32 {
+    test_assert(n < 3)
+    n
+}
+fn nested(names: &[i32]) {
+    test_assert({
+        test_assert(names.len() > 0)
+        with Count = One() { Count.next() == 1 && next() == 1 }
+    })
+}
+fn made(heap: Heap) {
+    test_assert({
+        let all = Vec.from_slice(heap, &[1_i32, 2]) catch _ { panic("no memory") }
+        let given = all.move()
+        given.len() == 2
+    })
+}
+// No program evaluates what `test_assert` is given, a `comptime` value neither.
+comptime LIMIT: i32 = {
+    test_assert(1_i32 == 2)
+    4
+}
+fn main{Out}(heap: Heap) {
+    nested(&[])
+    made(heap)
+    Out.print("${held(5)} ${LIMIT}")
+}

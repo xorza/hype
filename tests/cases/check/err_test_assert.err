@@ -1,0 +1,78 @@
+src/main.hype:17:23: error: what `test_assert` is given is evaluated in the tests alone, so it may not give away `names`
+    test_assert(takes(names.move()))
+                      ^^^^^
+src/main.hype:18:23: error: what `test_assert` is given is evaluated in the tests alone, so it may not give away `held`
+    test_assert(takes(held.all.move()))
+                      ^^^^^^^^
+src/main.hype:22:9: error: what `test_assert` is given is evaluated in the tests alone, so it may not change `count`
+        count += 1
+        ^^^^^^^^^^
+src/main.hype:25:23: error: what `test_assert` is given is evaluated in the tests alone, so it may not change `names`
+    test_assert(grows(&mut names.all))
+                      ^^^^^^^^^^^^^^
+src/main.hype:26:17: error: what `test_assert` is given is evaluated in the tests alone, so it may not change `names`
+    test_assert(names.all.pop() == Some(1))
+                ^^^^^^^^^
+src/main.hype:28:9: error: what `test_assert` is given is evaluated in the tests alone, so it may not change `names`
+        names.count = 2
+        ^^^^^^^^^^^^^^^
+src/main.hype:32:9: error: what `test_assert` is given is evaluated in the tests alone, so it may not change `of`
+        of[0] = 3
+        ^^^^^^^^^
+src/main.hype:37:13: error: what `test_assert` is given is evaluated in the tests alone, so it may not change `count`
+            count = 2
+            ^^^^^^^^^
+src/main.hype:46:9: error: what `test_assert` is given is evaluated in the tests alone, so it may not change `count`
+        count += *one
+        ^^^^^
+src/main.hype:53:17: error: `into_count` takes `Names`, which is not copyable: `held.move()` gives it away
+    test_assert(held.into_count() == 1)
+                ^^^^
+src/main.hype:55:20: error: what `test_assert` is given is evaluated in the tests alone, so it may not change `more`
+        for one in &mut more { *one = 1 }
+                   ^^^^^^^^^
+src/main.hype:60:17: error: what `test_assert` is given is evaluated in the tests alone, so it may not use `Count`
+    test_assert(Count.next() == 1)
+                ^^^^^^^^^^^^
+src/main.hype:61:17: error: what `test_assert` is given is evaluated in the tests alone, so it may not use `Count`
+    test_assert(steps() == 1)
+                ^^^^^^^
+src/main.hype:62:21: error: what `test_assert` is given is evaluated in the tests alone, so it may not use `Count`
+    test_assert((|| Count.next())() == 1)
+                    ^^^^^^^^^^^^
+src/main.hype:65:17: error: what `test_assert` is given is evaluated in the tests alone, so it may not leave the code around it
+    test_assert(found? == 1)
+                ^^^^^^
+src/main.hype:66:53: error: what `test_assert` is given is evaluated in the tests alone, so it may not leave the code around it
+    test_assert(if found is Some(_) { true } else { return None })
+                                                    ^^^^^^^^^^^
+src/main.hype:68:57: error: what `test_assert` is given is evaluated in the tests alone, so it may not leave the code around it
+        test_assert(if found is Some(_) { true } else { break })
+                                                        ^^^^^
+src/main.hype:75:17: error: expected `bool`, found `i32`
+    test_assert(1_i32)
+                ^^^^^
+src/main.hype:76:5: error: expected 1 argument, found 0
+    test_assert()
+    ^^^^^^^^^^^^^
+src/main.hype:77:5: error: expected 1 argument, found 2
+    test_assert(true, false)
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:78:17: error: `test_assert` is no value: what it is given is evaluated in the tests alone, where it is called
+    let check = test_assert
+                ^^^^^^^^^^^
+src/main.hype:79:28: error: `test_assert` is no value: what it is given is evaluated in the tests alone, where it is called
+    let held: &fn(bool) = &test_assert
+                           ^^^^^^^^^^^
+src/main.hype:86:24: error: expected `&mut i32`, found `&mut u8`
+    test_assert(counts(&mut small))
+                       ^^^^^^^^^^
+src/main.hype:87:17: error: `missing` is not declared
+    test_assert(missing(&mut small))
+                ^^^^^^^
+src/main.hype:88:17: error: expected 1 argument, found 2
+    test_assert(grows(names.count, &mut names.all))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:88:23: error: expected `&mut Vec<i32, Heap>`, found `i32`
+    test_assert(grows(names.count, &mut names.all))
+                      ^^^^^^^^^^^

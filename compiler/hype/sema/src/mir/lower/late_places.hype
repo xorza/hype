@@ -301,7 +301,7 @@ local fn is_used_in(
     rest.push(Part(part: value, turn: .Once))?
     while rest.pop() is Some(next) {
         if !is_path(lowerer, next.part) {
-            parts_of(lowerer.hir, next.part, &mut rest)?
+            parts_of(&lowerer.hir.tables, next.part, &mut rest)?
             continue
         }
         fields.clear()

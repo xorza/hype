@@ -26,13 +26,14 @@ use check.reflection.{
     Asked, field_by_name, holds_items, is_reflected, payload_field, reflected_len, variant_of_name,
 }
 use check.resolved.{behind_references, resolved}
+use check.test_assert.{Before, only_in_tests}
 use check.traits.{
     has_bound_method, infer_stated, may_have_method, no_method, number_owner, oblige, trait_call,
     trait_candidates, trait_method,
 }
 use check.walk.Called
 use core.mem.replace
-use hir.{Borrow, Expr, ExprId}
+use hir.{Borrow, ExprId}
 use program.def.DefId
 use program.error.{FieldsOwner, SemaError}
 use program.impl_block.{Owner, OwnerRef}
@@ -678,6 +679,7 @@ local fn call_function(
     node: NodeId,
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
+    let before = Before.now(checker)
     let signature = or_reported(signature(&mut checker.names, def))?
     refuse_comptime_fn(checker, def, node)?
     if is_destructor(checker.names.program, def) {
@@ -799,8 +801,11 @@ local fn call_function(
         // An argument too few, or what is wrong with its place, may be why nothing states one.
         forget_args(checker, stated)
     }
-    let call = Expr.Call(callee: def, generics: instance, args:)
-    return checker.push(call, ty, node)?
+    let call = checker.push(.Call(callee: def, generics: instance, args:), ty, node)?
+    if checker.names.program.intrinsics.get(def) is Some(Ok(.TestAssert)) {
+        return only_in_tests(checker, call, before)?
+    }
+    return call
 }
 
 /// Of the generic arguments `instance` of a call of `def` those that the call states or leaves open. The type

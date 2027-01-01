@@ -95,6 +95,7 @@ add_library(compiler OBJECT
     src/sema/check/place.c
     src/sema/check/reflection.c
     src/sema/check/statement.c
+    src/sema/check/test_assert.c
     src/sema/check/variant.c
     src/sema/drive/check.c
     src/sema/drive/compute.c

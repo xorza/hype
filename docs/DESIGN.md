@@ -49,7 +49,7 @@ src/main.hype:4:12: error: ...        # how an error starts; the source line fol
   - `Option` and `Result`, by `?`, `else`, `catch`, `fail`, `Some` and `Ok`, so an error is handled in one way everywhere. Rust's trait for `?` on other types is [still unstable](https://doc.rust-lang.org/std/ops/trait.Try.html).
   - The traits behind syntax: an operator's, `Index`, `Iterator`, `Destroy`, `View`, `Show` for `${x}` and `From` for an error that `?` turns into another, and `Range` for `a..b`. The numbers have the operators' from the language, as the operation is an instruction.
   - `Copy`, `Send` and `Sync`, which follow from what a type holds, as no body can say, with [`UnsafeCell`](#unsafe-code), and the [traits of the numbers](#numbers).
-  - `Fmt`, a text with `${ }`, which refers to the values of its literal, and `assert`, which [looks into the comparison](#tests-and-benches) written in it, as no other function does.
+  - `Fmt`, a text with `${ }`, which refers to the values of its literal, and `assert` and `test_assert`, which [look into the comparison](#tests-and-benches) written in them, as no other function does.
   - `.drop()`, `.move()` and `.await()`, forms of the language that look like methods, and what [reads a type](#reflection), as `T.fields`.
   - [`Box`](#destructors), which alone is reached through with nothing written. It is the clearest breach of the rule, and is revised once a second such type is wanted: by a marker on a struct that names the field it is reached through, which runs no code.
   - The `Heap`, the bench's timer and a test's cases, which `main`, `test` and `bench` are given, and what runs a program: the functions that start it, give memory and start threads.
@@ -2283,6 +2283,11 @@ bench "a list is sorted" fn(heap: Heap, bench: Bench) {
   - It does so for `!=`, `<`, `<=`, `>` and `>=` too, of whatever has the operator, a float among them. Any other condition, an `&&` of comparisons among them, panics with `assertion failed`.
   - A type with no `Show` is compared as well, and the panic names the type in the value's place, as a function of any `T` does that asks for no `Show`.
   - Refused: `assert_eq` and five functions like it for the other comparisons, as Rust and [`more-asserts`](https://docs.rs/more-asserts) have, where the shortest name says least and is reached for first.
+- **`test_assert(condition)` is `assert` where the tests are built, and nothing anywhere else**: no other program evaluates the condition, a `hype bench` neither. It is a function of `core.panic`, which a file names by a `use`, and follows [`test`](#code-under-a-condition), true in the whole of what `hype test` builds. It is for what the code itself has to hold, as an order that was just made, where a check in each run costs too much. `assert` stays for what a caller may get wrong, and for what `unsafe` code rests on, which a program is not to ship without.
+  - Refused: `comptime if test { assert(x) }` for each, which is three lines and may change what the program does.
+  - Cost: what no test runs is never checked.
+- **The condition of a `test_assert` is checked in every build and may change nothing around it**: it gives nothing away, takes no `&mut` and assigns to nothing of before, uses no effect and does not `return`, so a program does the same with it and without. What begins and ends within the condition may change, as a [paper on C++'s contracts](https://open-std.org/JTC1/sc22/WG21/docs/papers/2024/p3261r0.pdf) has it. So it is no value either, as what a value is called with is evaluated.
+  - Cost: what changes behind a `&`, as an `Atomic`, or within a `fn` that it calls, is not seen.
 - **`hype test` runs each test in a process of its own, with all its cases**; how, and what it prints, is in [the driver](../compiler/hype/testing/AGENTS.md#hype-test). With `hype`, a test that passed, that uses no effect but `Random` and of whose code nothing has changed is not run again, and is told as `ok (cached)`; `--rerun` runs it.
 
 **Benches**

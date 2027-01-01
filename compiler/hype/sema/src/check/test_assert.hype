@@ -1,0 +1,99 @@
+//! `test_assert`, whose condition the tests alone evaluate.
+
+use check.Checker
+use check.literal.constant
+use core.iter.DoubleEndedIterator
+use hir.ExprId
+use hir.parts.{Part, parts_of}
+use program.error.check_error.TestAssertWhy
+use value.symbol.Symbol
+
+/// What a body held, and what was told of, as the check of a call began.
+@derive(Copy)
+local struct Before { binding_count: usize, error_count: usize }
+
+impl Before {
+    local fn now(checker: &Checker) -> Self {
+        Before(
+            binding_count: checker.body.hir.bindings.len(),
+            error_count: checker.names.program.told.count_here(),
+        )
+    }
+}
+
+/// `called`, a call of `test_assert`, as a build has it: the call where the tests are built, and nothing elsewhere.
+/// Its condition, which is checked in both, may change nothing of what was there `before` it. One that is wrong in
+/// itself is told of by that alone.
+local fn only_in_tests(
+    checker: &mut Checker,
+    called: ExprId,
+    before: Before,
+) -> Result<ExprId, OutOfMemory> {
+    let node = checker.node(called)
+    let is_right = checker.names.program.told.count_here() == before.error_count
+    if is_right && first_change(checker, called, before.binding_count)? is Some((why:, expr:)) {
+        let at = checker.names.at(checker.node(expr))
+        checker.names.error(.Check(.TestAssertChanges(why:, at:)))?.drop()
+    }
+    let nothing = constant(checker, .Unit, checker.unit, node)?
+    let branches = checker.body.hir.lists.push(&[called, nothing])?
+    let nth = if checker.names.program.builds == Some(.Test) { 0_usize } else { 1 }
+    return checker.push(.Chosen(branches:, nth:), checker.unit, node)?
+}
+
+/// What in `of` changes something of the code around it, the first as it is evaluated.
+fn first_change(
+    checker: &Checker,
+    of: ExprId,
+    outside: usize,
+) -> Result<Option<(why: TestAssertWhy, expr: ExprId)>, OutOfMemory> {
+    mut left = Vec<(expr: ExprId, is_in_loop: bool)>.new(checker.heap)
+    mut parts = Vec<Part>.new(checker.heap)
+    left.push((expr: of, is_in_loop: false))?
+    while left.pop() is Some((expr:, is_in_loop:)) {
+        let why = match checker.body.hir.exprs[expr] {
+            .Move(place) =>
+                of_outside(checker, place, outside).map(|name| TestAssertWhy.Moves(name)),
+            .Assign(place:, ..) =>
+                of_outside(checker, place, outside).map(|name| TestAssertWhy.Changes(name)),
+            .Ref(borrow:, place:) if borrow.mutability() == .Mutable =>
+                of_outside(checker, place, outside).map(|name| TestAssertWhy.Changes(name)),
+            .Binding(binding) if binding.index() < outside =>
+                match checker.body.hir.bindings[binding].role {
+                    .Effect(def) => Some(.Uses(def)),
+                    _ => None,
+                },
+            .Return(_) => Some(.Leaves),
+            .Break | .Continue if !is_in_loop => Some(.Leaves),
+            _ => None,
+        }
+        if why is Some(why) {
+            return Some((why:, expr:))
+        }
+        let is_in_loop = is_in_loop || checker.body.hir.exprs[expr] is .While(..) | .Loop(_)
+        parts.clear()
+        parts_of(&checker.body.hir, expr, &mut parts)?
+        for part in parts.iter().rev() {
+            left.push((expr: part.part, is_in_loop:))?
+        }
+    }
+    return None
+}
+
+/// The name of the binding that `place` is in, or is reached through, where it is one of the first `outside` of the
+/// body.
+fn of_outside(checker: &Checker, mut place: ExprId, outside: usize) -> Option<Symbol> {
+    loop {
+        match checker.body.hir.exprs[place] {
+            .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => place = base,
+            .Deref(value) | .Unsize(value) | .Unmark(value) | .Pointer(value) => place = value,
+            .Ref(place: of, ..) => place = of,
+            .Binding(binding) => return if binding.index() < outside {
+                Some(checker.body.hir.bindings[binding].name)
+            } else {
+                None
+            },
+            _ => return None,
+        }
+    }
+}

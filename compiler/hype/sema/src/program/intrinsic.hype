@@ -149,6 +149,8 @@ export enum Intrinsic {
     /// Panics where it is called and `holds` is false. The library's `@lang(assert_failed_at)`, given the
     /// place, prints the sides of a comparison.
     Assert,
+    /// `Assert` where the tests are built, and nothing elsewhere.
+    TestAssert,
     /// The files of the library the program is compiled with, each one's path from the folder of the library before its text, the
     /// manifest first of each package.
     LibraryFiles,

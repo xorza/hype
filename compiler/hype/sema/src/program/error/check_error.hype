@@ -44,6 +44,10 @@ pub enum CheckError {
     GivenOtherwise(of: FallibleKind, how: ToGive, value: Location, at: Location),
     /// A call of a destructor by its name. `at` is the call.
     DestroyCalled(at: Location),
+    /// What in the condition of a `test_assert`, at `at`, changes something of the code around it.
+    TestAssertChanges(why: TestAssertWhy, at: Location),
+    /// `test_assert` named where a value is.
+    TestAssertValue(at: Location),
     /// A file that is embedded by a parameter, which stands for no one path. `at` is where it is named.
     EmbedsParam(at: Location),
     /// `path` is no file of the package's `assets/`.
@@ -316,6 +320,30 @@ impl CheckError {
                 message: String.from(
                     program.heap,
                     "a destructor is not called by its name: it runs where the value ends, as at `.drop()`",
+                )?,
+                location: at,
+            ),
+            .TestAssertChanges(why:, at:) => {
+                let why = match why {
+                    .Moves(name) =>
+                        String.from(program.heap, "give away `${program.symbols[name]}`")?,
+                    .Changes(name) =>
+                        String.from(program.heap, "change `${program.symbols[name]}`")?,
+                    .Uses(def) => String.from(program.heap, "use `${item_name(program, def)}`")?,
+                    .Leaves => String.from(program.heap, "leave the code around it")?,
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "what `test_assert` is given is evaluated in the tests alone, so it may not ${why}",
+                    )?,
+                    location: at,
+                )
+            },
+            .TestAssertValue(at) => (
+                message: String.from(
+                    program.heap,
+                    "`test_assert` is no value: what it is given is evaluated in the tests alone, where it is called",
                 )?,
                 location: at,
             ),
@@ -767,6 +795,19 @@ pub enum AwaitCallee {
     Function(def: DefId),
     /// What a `fn` holds or refers to.
     Fn,
+}
+
+/// How the condition of a `test_assert` changes something, so that a program without it does another thing.
+@derive(Copy, Eq)
+pub enum TestAssertWhy {
+    /// It gives away the binding of this name, or a part of it.
+    Moves(name: Symbol),
+    /// It changes the binding of this name, or what that refers to.
+    Changes(name: Symbol),
+    /// It uses this effect.
+    Uses(def: DefId),
+    /// It returns, or goes on with a loop around it.
+    Leaves,
 }
 
 /// Why a call may not wait where it is.

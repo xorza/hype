@@ -419,6 +419,7 @@ bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) 
         return true;
     }
     case ASSERT_TRUE:
+    case TEST_ASSERT:
         assert_true(l, expr, args[0], ASSERT_FAILED);
         return true;
     default:

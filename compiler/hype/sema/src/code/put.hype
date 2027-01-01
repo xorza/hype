@@ -100,7 +100,7 @@ fn is_reached(
             continue
         }
         parts.clear()
-        parts_of(hir, parent, &mut parts)?
+        parts_of(&hir.tables, parent, &mut parts)?
         // What is before the `let` is before both.
         mut is_after = parent != block
         for Part(part:, turn:) in &parts {
