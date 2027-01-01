@@ -102,7 +102,7 @@ static const Spec specs[LI_COUNT] = {
                                            "}"},
     [LI_ARCH] = {"arch", "enum Arch { Aarch64, X86_64 }"},
     [LI_OS] = {"os", "enum Os { Linux, Macos, Windows }"},
-    [LI_HEAP] = {"heap", "struct Heap { private: () }"},
+    [LI_HEAP] = {"heap", "struct Heap { }"},
     [LI_RUNTIME_ALLOC] =
         {"runtime_alloc",
          "fn runtime_alloc(state: *mut S, size: usize, align: usize) -> Option<*mut u8>"},
@@ -198,8 +198,8 @@ static const Spec specs[LI_COUNT] = {
                                    "}"},
     [LI_GPU_ADDRESS] = {"gpu_address", "struct Address<T> { number: u64 }"},
     [LI_GPU_READ] = {"gpu_read", "struct Read<T> { number: u64 }"},
-    [LI_GPU_GROUP] = {"gpu_group", "struct Group<T, N: usize> { private: () }"},
-    [LI_GPU_RAY_QUERY] = {"gpu_ray_query", "struct RayQuery { private: () }"},
+    [LI_GPU_GROUP] = {"gpu_group", "struct Group<T, N: usize> { }"},
+    [LI_GPU_RAY_QUERY] = {"gpu_ray_query", "struct RayQuery { }"},
     [LI_GPU_THREAD] = {"gpu_thread", "struct Thread { at: Array<u32, 3>, group: Array<u32, 3>, "
                                      "in_group: Array<u32, 3>, nth_in_group: u32 }"},
     [LI_GPU_SUBGROUP] = {"gpu_subgroup", "struct Subgroup { size: u32, nth: u32 }"},
@@ -215,7 +215,7 @@ static const Spec specs[LI_COUNT] = {
     [LI_GPU_VERTEX] = {"gpu_vertex", "struct Vertex { index: u32, instance: u32, draw: u32 }"},
     [LI_GPU_PIXEL] = {"gpu_pixel", "struct Pixel { place: Vec4<f32>, is_front: bool }"},
     [LI_GPU_CORNER] = {"gpu_corner", "struct Corner<V> { place: Vec4<f32>, given: V }"},
-    [LI_GPU_MESH] = {"gpu_mesh", "struct Mesh<V> { private: () }"},
+    [LI_GPU_MESH] = {"gpu_mesh", "struct Mesh<V> { }"},
     [LI_GPU_SHADER_FORMS] = {"gpu_shader_forms", "struct ShaderForms { spirv: &[u32], metal: &Str, "
                                                  "group: Array<u32, 3>, checks: &[&Str], "
                                                  "item_size_max: u32 }"},

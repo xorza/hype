@@ -5,10 +5,12 @@ use vertex_shader.Corner
 /// What a group of a mesh gives, a parameter of what a draw starts for one. [`sized`](Mesh.sized) says how many corners and
 /// triangles it has.
 @lang(gpu_mesh)
-export struct Mesh<V> { private: () }
+@sealed
+export struct Mesh<V> { }
 
 /// A mesh whose corners and triangles are counted, each of which one thread of its group sets, in any order.
-export struct SizedMesh<V> { private: () }
+@sealed
+export struct SizedMesh<V> { }
 
 impl<V> Copy for SizedMesh<V> { }
 

@@ -287,7 +287,7 @@ pub unsafe trait Sync { }
 pub enum Option<T> { Some(value: T), None }
 
 @derive(Copy)
-pub struct Heap { private: () }
+pub struct Heap { }
 
 @lang(copy)
 pub trait Copy { }

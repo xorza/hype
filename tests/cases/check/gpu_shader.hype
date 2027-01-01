@@ -35,7 +35,7 @@ export struct MeshStage { export group: Array<u32, 3>, export corners: u32, expo
 @lang(gpu_task_stage)
 export struct TaskStage { export group: Array<u32, 3> }
 @lang(gpu_mesh)
-export struct Mesh<V> { private: () }
+export struct Mesh<V> { }
 @derive(Copy)
 export struct Vec4 { export x: f32, export y: f32, export z: f32, export w: f32 }
 @lang(gpu_corner)

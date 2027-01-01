@@ -24,7 +24,7 @@ impl<T> GpuIndex for Read<T> {
     gpu fn place(self: Self, index: u32) -> *T
 }
 @lang(gpu_group)
-struct Group<T, N: usize> { private: () }
+struct Group<T, N: usize> { }
 impl<T, N: usize> Copy for Group<T, N> { }
 impl<T, N: usize> GpuIndex for Group<T, N> {
     type Pointer = *mut T
@@ -408,7 +408,7 @@ struct MeshStage { group: Array<u32, 3>, corners: u32, triangles: u32 }
 @lang(gpu_task_stage)
 struct TaskStage { group: Array<u32, 3> }
 @lang(gpu_mesh)
-struct Mesh<V> { private: () }
+struct Mesh<V> { }
 impl<V> Mesh<V> {
     @uniform(flow: group, takes: group)
     @instruction(spirv: "mesh_counts", metal: "mesh_counts")
@@ -478,7 +478,7 @@ trait Marked { @uniform(flow: group) gpu fn of_trait(self: Self) }
 struct Struct { }
 // A ray that is the same for all goes on by whoever asks.
 @lang(gpu_ray_query)
-struct RayQuery { private: () }
+struct RayQuery { }
 @instruction(spirv: "begin", metal: "begin")
 gpu fn begin(scene: u32) -> RayQuery
 @instruction(spirv: "next", metal: "next")

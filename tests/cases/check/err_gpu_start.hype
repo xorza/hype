@@ -6,7 +6,7 @@ Package(name: "corpus.err_gpu_start", has_unsafe: true)
 struct Address<T> { number: u64 }
 impl<T> Copy for Address<T> { }
 @lang(gpu_group)
-struct Group<T, N: usize> { private: () }
+struct Group<T, N: usize> { }
 impl<T, N: usize> Copy for Group<T, N> { }
 @lang(gpu_thread)
 @derive(Copy)
@@ -29,7 +29,7 @@ struct MeshStage { group: Array<u32, 3>, corners: u32, triangles: u32 }
 @lang(gpu_task_stage)
 struct TaskStage { group: Array<u32, 3> }
 @lang(gpu_mesh)
-struct Mesh<V> { private: () }
+struct Mesh<V> { }
 @lang(gpu_flat)
 struct Flat { }
 @lang(gpu_no_perspective)
@@ -291,7 +291,7 @@ gpu fn short(root: Root) { }
 gpu fn unknown(root: Missing, more: Missing) -> Missing { }
 // A ray starts where it is sent, and is given to nobody.
 @lang(gpu_ray_query)
-struct RayQuery { private: () }
+struct RayQuery { }
 @Compute(group: [1, 1, 1])
 gpu fn given_ray(root: Root, query: RayQuery) { }
 @Compute(group: [1, 1, 1])

@@ -26,7 +26,8 @@ export struct RaySceneAddress { export number: u64 }
 /// let hit = query.hit()
 /// ```
 @lang(gpu_ray_query)
-export struct RayQuery { private: () }
+@sealed
+export struct RayQuery { }
 
 /// `along` needs no length of 1: what it is long is what a distance of 1 is.
 @derive(Copy)

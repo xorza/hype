@@ -21,7 +21,7 @@ impl<T> GpuIndex for Address<T> {
 @lang(gpu_compute)
 struct Compute { group: Array<u32, 3> }
 @lang(gpu_ray_query)
-struct RayQuery { private: () }
+struct RayQuery { }
 
 @derive(Copy)
 struct Vec3 { x: f32, y: f32, z: f32 }

@@ -7,7 +7,7 @@ struct Address<T> { number: u32 }
 @lang(gpu_read)
 struct Read { number: u64 }
 @lang(gpu_group)
-struct Group<T, N: u32> { private: () }
+struct Group<T, N: u32> { }
 @lang(gpu_thread)
 struct Thread { at: Array<u32, 3>, in_group: Array<u32, 3>, group: Array<u32, 3>, nth_in_group: u32 }
 @lang(gpu_subgroup)
@@ -56,7 +56,7 @@ struct MeshStage { group: Array<u32, 3>, triangles: u32, corners: u32 }
 @lang(gpu_task_stage)
 struct TaskStage { group: u32 }
 @lang(gpu_mesh)
-struct Mesh { private: () }
+struct Mesh { }
 @lang(gpu_ray_query)
 struct RayQuery { number: u64 }
 fn main() { }

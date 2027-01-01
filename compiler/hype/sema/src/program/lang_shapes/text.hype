@@ -213,7 +213,7 @@ test "a shape is told from its parts" fn(heap: Heap) {
         ),
         (item: .Range, shape: "`Range<T>` is a struct with the fields `start: T` and `end: T`"),
         (item: .Simd, shape: "`Simd<T, N>` is a struct with the fields `parts: Array<T, N>`"),
-        (item: .Heap, shape: "`Heap` is a struct with the fields `private: ()`"),
+        (item: .Heap, shape: "`Heap` is a struct with no field"),
         (
             item: .RuntimeFree,
             shape:

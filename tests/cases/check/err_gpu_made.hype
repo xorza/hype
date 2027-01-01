@@ -1,12 +1,29 @@
+//- workspace.hon
+Workspace(
+    members: (here: ".", drawn: "drawn"),
+)
 //- package.hon
 Package(name: "corpus.err_gpu_made", has_unsafe: true)
+//- drawn/package.hon
+Package(name: "corpus.drawn", has_unsafe: true, dependencies: (here: Workspace))
+//- drawn/src/drawn.hype
+use here.main.{Group, RayQuery}
+
+// The seal is what is told of in another package, and it alone.
+gpu fn drawn() {
+    let a = RayQuery()
+    let b = Group<u32, 4>()
+    mut c = RayQuery()
+}
 //- src/main.hype
 // What only a GPU gives is made by no `gpu fn`, nor taken of a `comptime` value.
 @lang(gpu_group)
-struct Group<T, N: usize> { private: () }
+@sealed
+export struct Group<T, N: usize> { }
 impl<T, N: usize> Copy for Group<T, N> { }
 @lang(gpu_ray_query)
-struct RayQuery { private: () }
+@sealed
+export struct RayQuery { }
 @instruction(spirv: "begin", metal: "begin")
 gpu fn begin(scene: u64) -> RayQuery
 @instruction(spirv: "next", metal: "next")
@@ -16,24 +33,24 @@ gpu fn same<T>(x: T) -> T { x }
 struct Kept { query: RayQuery }
 // Each is told once, where it is made, and nothing around it again.
 gpu fn queries() {
-    let a = RayQuery(private: ())
-    let b = &RayQuery(private: ())
-    mut c = RayQuery(private: ())
-    let d = Kept(query: RayQuery(private: ()))
-    let e = same(RayQuery(private: ()))
-    let f = next(&RayQuery(private: ())) && next(&a) && next(b)
-    RayQuery(private: ()).drop()
+    let a = RayQuery()
+    let b = &RayQuery()
+    mut c = RayQuery()
+    let d = Kept(query: RayQuery())
+    let e = same(RayQuery())
+    let f = next(&RayQuery()) && next(&a) && next(b)
+    RayQuery().drop()
 }
-gpu fn gives() -> RayQuery { RayQuery(private: ()) }
+gpu fn gives() -> RayQuery { RayQuery() }
 gpu fn groups() {
-    let a = Group<u32, 4>(private: ())
-    takes(Group<u32, 4>(private: ()))
+    let a = Group<u32, 4>()
+    takes(Group<u32, 4>())
     takes(a)
 }
-gpu fn of_each<T>() { let a = Group<T, 4>(private: ()) }
+gpu fn of_each<T>() { let a = Group<T, 4>() }
 gpu fn within() {
-    let a = (group: Group<u32, 4>(private: ()), count: 1_u32)
-    let b = [Group<u32, 4>(private: ())]
+    let a = (group: Group<u32, 4>(), count: 1_u32)
+    let b = [Group<u32, 4>()]
 }
 // By reflection too, for the type of an `impl`.
 trait Again {
@@ -45,15 +62,15 @@ trait Again {
 }
 impl Again for Group<u32, 4> { }
 @derive(Again)
-struct Plain { private: () }
+struct Plain { }
 // Nor is one that was made as the program was compiled.
-comptime QUERY = RayQuery(private: ())
-comptime GROUP = Group<u32, 4>(private: ())
-comptime LENT: &Group<u32, 4> = &Group<u32, 4>(private: ())
-comptime ALL = [Group<u32, 4>(private: ())]
+comptime QUERY = RayQuery()
+comptime GROUP = Group<u32, 4>()
+comptime LENT: &Group<u32, 4> = &Group<u32, 4>()
+comptime ALL = [Group<u32, 4>()]
 struct Of<T> { of: T }
 impl<T> Of<T> {
-    comptime QUERY: RayQuery = RayQuery(private: ())
+    comptime QUERY: RayQuery = RayQuery()
     gpu fn own() { let a = Self.QUERY }
 }
 gpu fn constants() {
@@ -74,6 +91,6 @@ gpu fn names(scene: u64, group: Group<u32, 4>) -> RayQuery {
     query.move()
 }
 fn main() {
-    RayQuery(private: ()).drop()
-    Group<u32, 4>(private: ()).drop()
+    RayQuery().drop()
+    Group<u32, 4>().drop()
 }

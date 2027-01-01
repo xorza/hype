@@ -9,7 +9,7 @@ bench "takes a heap" fn(heap: Heap, bench: Bench) { }
 bench "fails" fn(bench: Bench) { fail 1_u8 }
 
 @lang(heap)
-struct Heap { private: () }
+struct Heap { }
 
 struct Bench {}
 

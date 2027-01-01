@@ -1,0 +1,12 @@
+src/main.hype:3:28: error: `Heap` is `@sealed`: its own package alone builds one
+    mut list = Vec<u8>.new(Heap())
+                           ^^^^^^
+hype.core/src/alloc.hype:LL:COL: note: declared here
+export struct Heap { }
+              ^^^^
+src/main.hype:8:28: error: `Heap` is `@sealed`: its own package alone takes one apart
+fn apart(heap: Heap) { let Heap() = heap }
+                           ^^^^^^
+hype.core/src/alloc.hype:LL:COL: note: declared here
+export struct Heap { }
+              ^^^^

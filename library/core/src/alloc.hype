@@ -47,14 +47,15 @@ export unsafe trait Alloc: Copy + Send + Sync {
 /// interpreter's, which finds a use of what was freed.
 @lang(heap)
 @prelude
-export struct Heap { private: () }
+@sealed
+export struct Heap { }
 
 impl Copy for Heap { }
 
 impl Heap {
     /// The heap of a `comptime` value, which no function gives it: `comptime SQUARES = squares(Heap.at_comptime(), 5)?`.
     export comptime fn at_comptime() -> Heap {
-        Heap(private: ())
+        Heap()
     }
 }
 

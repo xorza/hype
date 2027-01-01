@@ -22,7 +22,7 @@ impl<T> GpuIndex for Address<T> {
 struct Compute { group: Array<u32, 3> }
 
 @lang(gpu_group)
-struct Group<T, N: usize> { private: () }
+struct Group<T, N: usize> { }
 impl<T, N: usize> Copy for Group<T, N> { }
 
 @derive(Copy)

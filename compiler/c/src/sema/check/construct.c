@@ -52,6 +52,7 @@ bool may_use(Checker *c, Type type, SealedUse use, const Node *n) {
         return true;
     }
     const Item *item = named_record(type)->item;
+    assert(item);
     if (module_seeing(c, type)->scope->package == item->module->scope->package) {
         return true;
     }
@@ -241,7 +242,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
         return failed_call(c, n);
     }
     ctor.type = type;
-    (void)may_use(c, type, MAKES_ONE, n);
+    const bool usable = may_use(c, type, MAKES_ONE, n);
     const size_t length = variant ? variant->count : record->count;
     const UnrolledList fields = expand_list(c, written, R_FIELDS);
     const Type want = resolve_type(c->arena, expect.want);
@@ -322,7 +323,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
             }
         }
     }
-    if (broken || lacks) {
+    if (broken || lacks || !usable) {
         // What is wrong with them, or is left out, may be why nothing states one.
         abandon_arguments(g);
     }
@@ -362,6 +363,9 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Expect expect) {
             (*tail)->label = field;
             tail = &(*tail)->next;
         }
+    }
+    if (!usable) {
+        value->type = unknown_type();
     }
     return value;
 }

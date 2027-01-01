@@ -120,7 +120,7 @@ Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
   - `OpenFolder` is one, so `remove_tree` keeps its levels in a `Vec`, which ends them on every way out.
   - Refused: `@must_close` here too. No list holds such a value, so the levels would be numbers, and each call on a folder would make one of its number and take it apart again.
 - **Each effect has a type of its own.** So a socket is not closed as a watch. Refused: one `Open<E>` for all, which says no more and reads worse.
-- **Whoever can name the type can also take it apart and lose the number.** An implementation has to, and nobody else gets one, as the operations that open are not exported. Refused: [`@sealed`](sealed-structs.md), by which no program could write an implementation of its own.
+- **Whoever can name the type can also take it apart and lose the number.** An implementation has to, and nobody else gets one, as the operations that open are not exported. Refused: [`@sealed`](../DESIGN.md#modules), by which no program could write an implementation of its own.
 
 **Where a number stays**
 

@@ -1,72 +1,90 @@
-src/main.hype:16:13: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
-    let a = RayQuery(private: ())
-            ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:17:14: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
-    let b = &RayQuery(private: ())
-             ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:18:9: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: a parameter, a `let`, what a pattern binds or what a function gives by its last expression, and no `mut`, no type argument, no value of a `return`, an `=`, an `if` or a `match` and nothing that the sides of `|` bind
-    mut c = RayQuery(private: ())
-        ^
+drawn/src/drawn.hype:5:13: error: `RayQuery` is `@sealed`: its own package alone builds one
+    let a = RayQuery()
+            ^^^^^^^^^^
+src/main.hype:8:15: note: declared here
+export struct RayQuery { }
+              ^^^^^^^^
+drawn/src/drawn.hype:6:13: error: `Group` is `@sealed`: its own package alone builds one
+    let b = Group<u32, 4>()
+            ^^^^^^^^^^^^^^^
+src/main.hype:4:15: note: declared here
+export struct Group<T, N: usize> { }
+              ^^^^^
+drawn/src/drawn.hype:7:13: error: `RayQuery` is `@sealed`: its own package alone builds one
+    mut c = RayQuery()
+            ^^^^^^^^^^
+src/main.hype:8:15: note: declared here
+export struct RayQuery { }
+              ^^^^^^^^
 src/main.hype:18:13: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
-    mut c = RayQuery(private: ())
-            ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:19:25: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
-    let d = Kept(query: RayQuery(private: ()))
-                        ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:20:18: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
-    let e = same(RayQuery(private: ()))
-                 ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:21:19: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
-    let f = next(&RayQuery(private: ())) && next(&a) && next(b)
-                  ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:22:5: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
-    RayQuery(private: ()).drop()
-    ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:24:30: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
-gpu fn gives() -> RayQuery { RayQuery(private: ()) }
-                             ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:26:13: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
-    let a = Group<u32, 4>(private: ())
-            ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:27:11: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
-    takes(Group<u32, 4>(private: ()))
-          ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:30:31: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
-gpu fn of_each<T>() { let a = Group<T, 4>(private: ()) }
-                              ^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:32:21: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
-    let a = (group: Group<u32, 4>(private: ()), count: 1_u32)
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:33:14: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
-    let b = [Group<u32, 4>(private: ())]
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:39:21: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+    let a = RayQuery()
+            ^^^^^^^^^^
+src/main.hype:19:14: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+    let b = &RayQuery()
+             ^^^^^^^^^^
+src/main.hype:20:9: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: a parameter, a `let`, what a pattern binds or what a function gives by its last expression, and no `mut`, no type argument, no value of a `return`, an `=`, an `if` or a `match` and nothing that the sides of `|` bind
+    mut c = RayQuery()
+        ^
+src/main.hype:20:13: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+    mut c = RayQuery()
+            ^^^^^^^^^^
+src/main.hype:21:25: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+    let d = Kept(query: RayQuery())
+                        ^^^^^^^^^^
+src/main.hype:22:18: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+    let e = same(RayQuery())
+                 ^^^^^^^^^^
+src/main.hype:23:19: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+    let f = next(&RayQuery()) && next(&a) && next(b)
+                  ^^^^^^^^^^
+src/main.hype:24:5: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+    RayQuery().drop()
+    ^^^^^^^^^^
+src/main.hype:26:30: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+gpu fn gives() -> RayQuery { RayQuery() }
+                             ^^^^^^^^^^
+src/main.hype:28:13: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+    let a = Group<u32, 4>()
+            ^^^^^^^^^^^^^^^
+src/main.hype:29:11: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+    takes(Group<u32, 4>())
+          ^^^^^^^^^^^^^^^
+src/main.hype:32:31: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+gpu fn of_each<T>() { let a = Group<T, 4>() }
+                              ^^^^^^^^^^^^^
+src/main.hype:34:21: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+    let a = (group: Group<u32, 4>(), count: 1_u32)
+                    ^^^^^^^^^^^^^^^
+src/main.hype:35:14: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+    let b = [Group<u32, 4>()]
+             ^^^^^^^^^^^^^^^
+src/main.hype:41:21: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
             let a = v(comptime for f in v.fields { f.name: () })
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:43:6: note: found in the instance `Again.again<Group<u32, 4>>`
+src/main.hype:45:6: note: found in the instance `Again.again<Group<u32, 4>>`
 impl Again for Group<u32, 4> { }
      ^^^^^
-src/main.hype:54:28: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+src/main.hype:56:28: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
     gpu fn own() { let a = Self.QUERY }
                            ^^^^^^^^^^
-src/main.hype:57:13: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+src/main.hype:59:13: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
     let a = QUERY
             ^^^^^
-src/main.hype:58:14: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+src/main.hype:60:14: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
     let b = &QUERY
              ^^^^^
-src/main.hype:59:13: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+src/main.hype:61:13: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
     let c = GROUP
             ^^^^^
-src/main.hype:60:13: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+src/main.hype:62:13: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
     let d = LENT
             ^^^^
-src/main.hype:61:13: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
+src/main.hype:63:13: error: a `RayQuery` in a `gpu fn` is a name for the way of one ray: what sends the ray gives it, and no value that a program makes is one
     let e = Of<u32>.QUERY
             ^^^^^^^^^^^^^
-src/main.hype:62:12: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
+src/main.hype:64:12: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
     takes(*LENT)
            ^^^^
-src/main.hype:63:13: error: no `gpu fn` has `Array<Group<u32, 4>, 1>`, as it holds `Group<u32, 4>`
+src/main.hype:65:13: error: no `gpu fn` has `Array<Group<u32, 4>, 1>`, as it holds `Group<u32, 4>`
     let f = ALL[0]
             ^^^

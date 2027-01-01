@@ -6,13 +6,12 @@ struct A14;
 struct S23;
 struct S24;
 struct S31;
-struct S32;
-struct A54;
-struct S58;
+struct A53;
+struct S57;
+struct S72;
 struct S73;
-struct S74;
-struct S113;
-struct S115;
+struct S112;
+struct S114;
 struct A14 {
     float at[4];
 };
@@ -25,37 +24,35 @@ struct S24 {
 };
 struct S31 {
 };
-struct S32 {
-};
-struct A54 {
+struct A53 {
     uint at[3];
 };
-struct S58 {
-    A54 m0;
-    A54 m1;
-    A54 m2;
+struct S57 {
+    A53 m0;
+    A53 m1;
+    A53 m2;
     uint m3;
 };
-struct S73 {
+struct S72 {
     float m0;
     float m1;
     float m2;
     float m3;
 };
-struct S74 {
-    S73 m0;
-    S73 m1;
+struct S73 {
+    S72 m0;
+    S72 m1;
     float m2;
 };
-struct S113 {
-    S73 m0;
+struct S112 {
+    S72 m0;
     float m1;
 };
-struct S115 {
-    S73 m0;
-    S113 m1;
+struct S114 {
+    S72 m0;
+    S112 m1;
 };
-static_assert(sizeof(S74) == 36, "it lies as the program has it");
+static_assert(sizeof(S73) == 36, "it lies as the program has it");
 struct Out {
     float4 v12 [[position]];
     float4 v13 [[user(locn0)]];
@@ -64,110 +61,110 @@ struct Out {
 [[mesh]] void main0(
     mesh<Out, void, 4, 2, topology::triangle> made,
     constant S24& v27 [[buffer(0)]],
-    uint3 v35 [[thread_position_in_grid]],
-    uint3 v40 [[threadgroup_position_in_grid]],
-    uint3 v45 [[thread_position_in_threadgroup]],
-    uint v51 [[thread_index_in_threadgroup]]
+    uint3 v34 [[thread_position_in_grid]],
+    uint3 v39 [[threadgroup_position_in_grid]],
+    uint3 v44 [[thread_position_in_threadgroup]],
+    uint v50 [[thread_index_in_threadgroup]]
 ) {
     Out out;
-    S58 v61;
+    S57 v60;
     constant S24* v30 = &v27;
-    uint3 v36 = v35;
-    uint v37 = v36[0];
-    uint v38 = v36[1];
-    uint v39 = v36[2];
-    uint3 v41 = v40;
-    uint v42 = v41[0];
-    uint v43 = v41[1];
-    uint v44 = v41[2];
-    uint3 v46 = v45;
-    uint v47 = v46[0];
-    uint v48 = v46[1];
-    uint v49 = v46[2];
-    uint v52 = v51;
-    A54 v55 = A54{{v37, v38, v39}};
-    A54 v56 = A54{{v42, v43, v44}};
-    A54 v57 = A54{{v47, v48, v49}};
-    S58 v59 = S58{v55, v56, v57, v52};
-    v61 = v59;
+    uint3 v35 = v34;
+    uint v36 = v35[0];
+    uint v37 = v35[1];
+    uint v38 = v35[2];
+    uint3 v40 = v39;
+    uint v41 = v40[0];
+    uint v42 = v40[1];
+    uint v43 = v40[2];
+    uint3 v45 = v44;
+    uint v46 = v45[0];
+    uint v47 = v45[1];
+    uint v48 = v45[2];
+    uint v51 = v50;
+    A53 v54 = A53{{v36, v37, v38}};
+    A53 v55 = A53{{v41, v42, v43}};
+    A53 v56 = A53{{v46, v47, v48}};
+    S57 v58 = S57{v54, v55, v56, v51};
+    v60 = v58;
     made.set_primitive_count(2u);
-    constant S23* v63 = &v30->m0;
-    thread A54* v66 = &v61.m1;
-    thread uint* v68 = &v66->at[0u];
-    uint v69 = *v68;
-    constant ulong* v71 = &v63->m0;
-    ulong v72 = *v71;
-    device S74* v78 = reinterpret_cast<device S74*>(v72);
-    device S74* v80 = &v78[v69];
-    S74 v83 = *v80;
-    S74 v84 = v83;
-    thread uint* v85 = &v61.m3;
-    uint v86 = *v85;
-    uint v87 = v86 & 1u;
-    bool v89 = v87 == 0u;
-    float v97;
-    if (v89) {
-        S73 v93 = v84.m0;
-        float v94 = v93.m0;
-        v97 = v94;
+    constant S23* v62 = &v30->m0;
+    thread A53* v65 = &v60.m1;
+    thread uint* v67 = &v65->at[0u];
+    uint v68 = *v67;
+    constant ulong* v70 = &v62->m0;
+    ulong v71 = *v70;
+    device S73* v77 = reinterpret_cast<device S73*>(v71);
+    device S73* v79 = &v77[v68];
+    S73 v82 = *v79;
+    S73 v83 = v82;
+    thread uint* v84 = &v60.m3;
+    uint v85 = *v84;
+    uint v86 = v85 & 1u;
+    bool v88 = v86 == 0u;
+    float v96;
+    if (v88) {
+        S72 v92 = v83.m0;
+        float v93 = v92.m0;
+        v96 = v93;
     } else {
-        S73 v95 = v84.m0;
-        float v96 = v95.m2;
-        v97 = v96;
+        S72 v94 = v83.m0;
+        float v95 = v94.m2;
+        v96 = v95;
     }
-    uint v98 = v86 & 2u;
-    bool v99 = v98 == 0u;
-    float v107;
-    if (v99) {
-        S73 v103 = v84.m0;
-        float v104 = v103.m1;
-        v107 = v104;
+    uint v97 = v85 & 2u;
+    bool v98 = v97 == 0u;
+    float v106;
+    if (v98) {
+        S72 v102 = v83.m0;
+        float v103 = v102.m1;
+        v106 = v103;
     } else {
-        S73 v105 = v84.m0;
-        float v106 = v105.m3;
-        v107 = v106;
+        S72 v104 = v83.m0;
+        float v105 = v104.m3;
+        v106 = v105;
     }
-    float v108 = v84.m2;
-    S73 v110 = S73{v97, v107, v108, 1.0f};
-    S73 v111 = v84.m1;
-    S113 v114 = S113{v111, 0.5f};
-    S115 v116 = S115{v110, v114};
-    S73 v117 = v116.m0;
-    float v118 = v117.m0;
-    float v119 = v117.m1;
-    float v120 = v117.m2;
-    float v121 = v117.m3;
-    S113 v122 = v116.m1;
-    S73 v123 = v122.m0;
-    float v124 = v123.m0;
-    float v125 = v123.m1;
-    float v126 = v123.m2;
-    float v127 = v123.m3;
-    float v128 = v122.m1;
-    float4 v129 = float4(v118, v119, v120, v121);
-    out.v12 = v129;
-    float4 v132 = float4(v124, v125, v126, v127);
-    out.v13 = v132;
-    out.v16 = v128;
-    made.set_vertex(v86, out);
-    bool v136 = v86 < 2u;
-    if (v136) {
-        bool v139 = v86 == 0u;
-        A54 v145;
-        if (v139) {
-            A54 v143 = A54{{0u, 1u, 2u}};
-            v145 = v143;
+    float v107 = v83.m2;
+    S72 v109 = S72{v96, v106, v107, 1.0f};
+    S72 v110 = v83.m1;
+    S112 v113 = S112{v110, 0.5f};
+    S114 v115 = S114{v109, v113};
+    S72 v116 = v115.m0;
+    float v117 = v116.m0;
+    float v118 = v116.m1;
+    float v119 = v116.m2;
+    float v120 = v116.m3;
+    S112 v121 = v115.m1;
+    S72 v122 = v121.m0;
+    float v123 = v122.m0;
+    float v124 = v122.m1;
+    float v125 = v122.m2;
+    float v126 = v122.m3;
+    float v127 = v121.m1;
+    float4 v128 = float4(v117, v118, v119, v120);
+    out.v12 = v128;
+    float4 v131 = float4(v123, v124, v125, v126);
+    out.v13 = v131;
+    out.v16 = v127;
+    made.set_vertex(v85, out);
+    bool v135 = v85 < 2u;
+    if (v135) {
+        bool v138 = v85 == 0u;
+        A53 v144;
+        if (v138) {
+            A53 v142 = A53{{0u, 1u, 2u}};
+            v144 = v142;
         } else {
-            A54 v144 = A54{{2u, 1u, 3u}};
-            v145 = v144;
+            A53 v143 = A53{{2u, 1u, 3u}};
+            v144 = v143;
         }
-        uint v146 = v145.at[0];
-        uint v147 = v145.at[1];
-        uint v148 = v145.at[2];
-        uint3 v149 = uint3(v146, v147, v148);
-        made.set_index(v86 * 3 + 0, v149[0]);
-        made.set_index(v86 * 3 + 1, v149[1]);
-        made.set_index(v86 * 3 + 2, v149[2]);
+        uint v145 = v144.at[0];
+        uint v146 = v144.at[1];
+        uint v147 = v144.at[2];
+        uint3 v148 = uint3(v145, v146, v147);
+        made.set_index(v85 * 3 + 0, v148[0]);
+        made.set_index(v85 * 3 + 1, v148[1]);
+        made.set_index(v85 * 3 + 2, v148[2]);
     }
     return;
 }
@@ -357,13 +354,12 @@ struct A31;
 struct S34;
 struct S35;
 struct S38;
-struct S39;
-struct A61;
-struct S65;
+struct A60;
+struct S64;
+struct S100;
 struct S101;
-struct S102;
-struct S140;
-struct S142;
+struct S139;
+struct S141;
 struct A14 {
     float at[4];
 };
@@ -389,37 +385,35 @@ struct S35 {
 };
 struct S38 {
 };
-struct S39 {
-};
-struct A61 {
+struct A60 {
     uint at[3];
 };
-struct S65 {
-    A61 m0;
-    A61 m1;
-    A61 m2;
+struct S64 {
+    A60 m0;
+    A60 m1;
+    A60 m2;
     uint m3;
 };
-struct S101 {
+struct S100 {
     float m0;
     float m1;
     float m2;
     float m3;
 };
-struct S102 {
-    S101 m0;
-    S101 m1;
+struct S101 {
+    S100 m0;
+    S100 m1;
     float m2;
 };
-struct S140 {
-    S101 m0;
+struct S139 {
+    S100 m0;
     float m1;
 };
-struct S142 {
-    S101 m0;
-    S140 m1;
+struct S141 {
+    S100 m0;
+    S139 m1;
 };
-static_assert(sizeof(S102) == 36, "it lies as the program has it");
+static_assert(sizeof(S101) == 36, "it lies as the program has it");
 struct Out {
     float4 v12 [[position]];
     float4 v13 [[user(locn0)]];
@@ -429,131 +423,131 @@ struct Out {
     mesh<Out, void, 4, 2, topology::triangle> made,
     constant S24& v27 [[buffer(0)]],
     const object_data S35& v37 [[payload]],
-    uint3 v42 [[thread_position_in_grid]],
-    uint3 v47 [[threadgroup_position_in_grid]],
-    uint3 v52 [[thread_position_in_threadgroup]],
-    uint v58 [[thread_index_in_threadgroup]]
+    uint3 v41 [[thread_position_in_grid]],
+    uint3 v46 [[threadgroup_position_in_grid]],
+    uint3 v51 [[thread_position_in_threadgroup]],
+    uint v57 [[thread_index_in_threadgroup]]
 ) {
     Out out;
-    S65 v68;
+    S64 v67;
     constant S24* v30 = &v27;
-    uint3 v43 = v42;
-    uint v44 = v43[0];
-    uint v45 = v43[1];
-    uint v46 = v43[2];
-    uint3 v48 = v47;
-    uint v49 = v48[0];
-    uint v50 = v48[1];
-    uint v51 = v48[2];
-    uint3 v53 = v52;
-    uint v54 = v53[0];
-    uint v55 = v53[1];
-    uint v56 = v53[2];
-    uint v59 = v58;
-    A61 v62 = A61{{v44, v45, v46}};
-    A61 v63 = A61{{v49, v50, v51}};
-    A61 v64 = A61{{v54, v55, v56}};
-    S65 v66 = S65{v62, v63, v64, v59};
-    v68 = v66;
-    const object_data bool* v70 = &v37.m2;
-    bool v71 = *v70;
-    bool v80;
-    if (v71) {
-        const object_data S34* v75 = &v37.m3;
-        S34 v76 = *v75;
-        uint v77 = v76.m0;
-        bool v78 = v77 == 0u;
-        v80 = v78;
+    uint3 v42 = v41;
+    uint v43 = v42[0];
+    uint v44 = v42[1];
+    uint v45 = v42[2];
+    uint3 v47 = v46;
+    uint v48 = v47[0];
+    uint v49 = v47[1];
+    uint v50 = v47[2];
+    uint3 v52 = v51;
+    uint v53 = v52[0];
+    uint v54 = v52[1];
+    uint v55 = v52[2];
+    uint v58 = v57;
+    A60 v61 = A60{{v43, v44, v45}};
+    A60 v62 = A60{{v48, v49, v50}};
+    A60 v63 = A60{{v53, v54, v55}};
+    S64 v65 = S64{v61, v62, v63, v58};
+    v67 = v65;
+    const object_data bool* v69 = &v37.m2;
+    bool v70 = *v69;
+    bool v79;
+    if (v70) {
+        const object_data S34* v74 = &v37.m3;
+        S34 v75 = *v74;
+        uint v76 = v75.m0;
+        bool v77 = v76 == 0u;
+        v79 = v77;
     } else {
-        v80 = false;
+        v79 = false;
     }
-    uint v84;
-    if (v80) {
-        v84 = 4u;
+    uint v83;
+    if (v79) {
+        v83 = 4u;
     } else {
-        v84 = 3u;
+        v83 = 3u;
     }
     made.set_primitive_count(2u);
-    constant S23* v86 = &v30->m0;
-    const object_data A31* v88 = &v37.m0;
-    thread A61* v91 = &v68.m1;
-    thread uint* v93 = &v91->at[0u];
-    uint v94 = *v93;
-    const object_data uint* v96 = &v88->at[v94];
-    uint v97 = *v96;
-    constant ulong* v99 = &v86->m0;
-    ulong v100 = *v99;
-    device S102* v106 = reinterpret_cast<device S102*>(v100);
-    device S102* v108 = &v106[v97];
-    S102 v111 = *v108;
-    S102 v112 = v111;
-    thread uint* v113 = &v68.m3;
-    uint v114 = *v113;
-    uint v115 = v114 & 1u;
-    bool v116 = v115 == 0u;
-    float v124;
-    if (v116) {
-        S101 v120 = v112.m0;
-        float v121 = v120.m0;
-        v124 = v121;
+    constant S23* v85 = &v30->m0;
+    const object_data A31* v87 = &v37.m0;
+    thread A60* v90 = &v67.m1;
+    thread uint* v92 = &v90->at[0u];
+    uint v93 = *v92;
+    const object_data uint* v95 = &v87->at[v93];
+    uint v96 = *v95;
+    constant ulong* v98 = &v85->m0;
+    ulong v99 = *v98;
+    device S101* v105 = reinterpret_cast<device S101*>(v99);
+    device S101* v107 = &v105[v96];
+    S101 v110 = *v107;
+    S101 v111 = v110;
+    thread uint* v112 = &v67.m3;
+    uint v113 = *v112;
+    uint v114 = v113 & 1u;
+    bool v115 = v114 == 0u;
+    float v123;
+    if (v115) {
+        S100 v119 = v111.m0;
+        float v120 = v119.m0;
+        v123 = v120;
     } else {
-        S101 v122 = v112.m0;
-        float v123 = v122.m2;
-        v124 = v123;
+        S100 v121 = v111.m0;
+        float v122 = v121.m2;
+        v123 = v122;
     }
-    uint v125 = v114 & 2u;
-    bool v126 = v125 == 0u;
-    float v134;
-    if (v126) {
-        S101 v130 = v112.m0;
-        float v131 = v130.m1;
-        v134 = v131;
+    uint v124 = v113 & 2u;
+    bool v125 = v124 == 0u;
+    float v133;
+    if (v125) {
+        S100 v129 = v111.m0;
+        float v130 = v129.m1;
+        v133 = v130;
     } else {
-        S101 v132 = v112.m0;
-        float v133 = v132.m3;
-        v134 = v133;
+        S100 v131 = v111.m0;
+        float v132 = v131.m3;
+        v133 = v132;
     }
-    float v135 = v112.m2;
-    S101 v137 = S101{v124, v134, v135, 1.0f};
-    S101 v138 = v112.m1;
-    S140 v141 = S140{v138, 0.5f};
-    S142 v143 = S142{v137, v141};
-    S101 v144 = v143.m0;
-    float v145 = v144.m0;
-    float v146 = v144.m1;
-    float v147 = v144.m2;
-    float v148 = v144.m3;
-    S140 v149 = v143.m1;
-    S101 v150 = v149.m0;
-    float v151 = v150.m0;
-    float v152 = v150.m1;
-    float v153 = v150.m2;
-    float v154 = v150.m3;
-    float v155 = v149.m1;
-    float4 v156 = float4(v145, v146, v147, v148);
-    out.v12 = v156;
-    float4 v159 = float4(v151, v152, v153, v154);
-    out.v13 = v159;
-    out.v16 = v155;
-    made.set_vertex(v114, out);
-    bool v163 = v114 < 2u;
-    if (v163) {
-        bool v166 = v114 == 0u;
-        A61 v172;
-        if (v166) {
-            A61 v170 = A61{{0u, 1u, 2u}};
-            v172 = v170;
+    float v134 = v111.m2;
+    S100 v136 = S100{v123, v133, v134, 1.0f};
+    S100 v137 = v111.m1;
+    S139 v140 = S139{v137, 0.5f};
+    S141 v142 = S141{v136, v140};
+    S100 v143 = v142.m0;
+    float v144 = v143.m0;
+    float v145 = v143.m1;
+    float v146 = v143.m2;
+    float v147 = v143.m3;
+    S139 v148 = v142.m1;
+    S100 v149 = v148.m0;
+    float v150 = v149.m0;
+    float v151 = v149.m1;
+    float v152 = v149.m2;
+    float v153 = v149.m3;
+    float v154 = v148.m1;
+    float4 v155 = float4(v144, v145, v146, v147);
+    out.v12 = v155;
+    float4 v158 = float4(v150, v151, v152, v153);
+    out.v13 = v158;
+    out.v16 = v154;
+    made.set_vertex(v113, out);
+    bool v162 = v113 < 2u;
+    if (v162) {
+        bool v165 = v113 == 0u;
+        A60 v171;
+        if (v165) {
+            A60 v169 = A60{{0u, 1u, 2u}};
+            v171 = v169;
         } else {
-            A61 v171 = A61{{2u, 1u, 3u}};
-            v172 = v171;
+            A60 v170 = A60{{2u, 1u, 3u}};
+            v171 = v170;
         }
-        uint v173 = v172.at[0];
-        uint v174 = v172.at[1];
-        uint v175 = v172.at[2];
-        uint3 v176 = uint3(v173, v174, v175);
-        made.set_index(v114 * 3 + 0, v176[0]);
-        made.set_index(v114 * 3 + 1, v176[1]);
-        made.set_index(v114 * 3 + 2, v176[2]);
+        uint v172 = v171.at[0];
+        uint v173 = v171.at[1];
+        uint v174 = v171.at[2];
+        uint3 v175 = uint3(v172, v173, v174);
+        made.set_index(v113 * 3 + 0, v175[0]);
+        made.set_index(v113 * 3 + 1, v175[1]);
+        made.set_index(v113 * 3 + 2, v175[2]);
     }
     return;
 }
@@ -652,15 +646,14 @@ using namespace metal;
 struct S19;
 struct S20;
 struct S33;
-struct S34;
-struct S39;
-struct S41;
-struct A44;
-struct A67;
-struct S71;
+struct S38;
+struct S40;
+struct A43;
+struct A66;
+struct S70;
+struct S123;
 struct S124;
-struct S125;
-struct S138;
+struct S136;
 struct S19 {
     ulong m0;
 };
@@ -670,42 +663,40 @@ struct S20 {
 };
 struct S33 {
 };
-struct S34 {
-};
-struct S39 {
+struct S38 {
     uint m0;
     bool m1;
 };
-struct S41 {
-    S39 m0;
+struct S40 {
+    S38 m0;
 };
-struct A44 {
+struct A43 {
     uint at[8];
 };
-struct A67 {
+struct A66 {
     uint at[3];
 };
-struct S71 {
-    A67 m0;
-    A67 m1;
-    A67 m2;
+struct S70 {
+    A66 m0;
+    A66 m1;
+    A66 m2;
     uint m3;
 };
-struct S124 {
+struct S123 {
     float m0;
     float m1;
     float m2;
     float m3;
 };
-struct S125 {
-    S124 m0;
-    S124 m1;
+struct S124 {
+    S123 m0;
+    S123 m1;
     float m2;
 };
-struct S138 {
-    S124 m0;
+struct S136 {
+    S123 m0;
 };
-static_assert(sizeof(S125) == 36, "it lies as the program has it");
+static_assert(sizeof(S124) == 36, "it lies as the program has it");
 constant uint f0 [[function_constant(0)]];
 constant uint f1 [[function_constant(1)]];
 struct Out {
@@ -714,143 +705,143 @@ struct Out {
 [[mesh]] void main0(
     mesh<Out, void, 64, 32, topology::triangle> made,
     constant S20& v23 [[buffer(0)]],
-    uint3 v48 [[thread_position_in_grid]],
-    uint3 v53 [[threadgroup_position_in_grid]],
-    uint3 v58 [[thread_position_in_threadgroup]],
-    uint v64 [[thread_index_in_threadgroup]]
+    uint3 v47 [[thread_position_in_grid]],
+    uint3 v52 [[threadgroup_position_in_grid]],
+    uint3 v57 [[thread_position_in_threadgroup]],
+    uint v63 [[thread_index_in_threadgroup]]
 ) {
-    threadgroup A44 v46;
+    threadgroup A43 v45;
     Out out;
     S20 v32;
-    S71 v74;
-    uint v107;
+    S70 v73;
+    uint v106;
     constant S20* v26 = &v23;
     S20 v29 = *v26;
     S20 v30 = v29;
     v32 = v30;
-    S39 v40 = S39{uint(f0), (f1 != 0u)};
-    S41 v42 = S41{v40};
-    uint3 v49 = v48;
-    uint v50 = v49[0];
-    uint v51 = v49[1];
-    uint v52 = v49[2];
-    uint3 v54 = v53;
-    uint v55 = v54[0];
-    uint v56 = v54[1];
-    uint v57 = v54[2];
-    uint3 v59 = v58;
-    uint v60 = v59[0];
-    uint v61 = v59[1];
-    uint v62 = v59[2];
-    uint v65 = v64;
-    A67 v68 = A67{{v50, v51, v52}};
-    A67 v69 = A67{{v55, v56, v57}};
-    A67 v70 = A67{{v60, v61, v62}};
-    S71 v72 = S71{v68, v69, v70, v65};
-    v74 = v72;
-    thread uint* v77 = &v32.m1;
-    S39 v78 = v42.m0;
-    uint v79 = v78.m0;
-    uint v80 = *v77;
-    uint v81 = v80 + v79;
-    *v77 = v81;
-    thread uint* v82 = &v74.m3;
-    uint v83 = *v82;
-    threadgroup uint* v85 = &v46.at[v83];
-    thread uint* v86 = &v74.m3;
-    uint v87 = *v86;
-    uint v89 = v87 * 2u;
-    *v85 = v89;
-    S71 v90 = v74;
+    S38 v39 = S38{uint(f0), (f1 != 0u)};
+    S40 v41 = S40{v39};
+    uint3 v48 = v47;
+    uint v49 = v48[0];
+    uint v50 = v48[1];
+    uint v51 = v48[2];
+    uint3 v53 = v52;
+    uint v54 = v53[0];
+    uint v55 = v53[1];
+    uint v56 = v53[2];
+    uint3 v58 = v57;
+    uint v59 = v58[0];
+    uint v60 = v58[1];
+    uint v61 = v58[2];
+    uint v64 = v63;
+    A66 v67 = A66{{v49, v50, v51}};
+    A66 v68 = A66{{v54, v55, v56}};
+    A66 v69 = A66{{v59, v60, v61}};
+    S70 v71 = S70{v67, v68, v69, v64};
+    v73 = v71;
+    thread uint* v76 = &v32.m1;
+    S38 v77 = v41.m0;
+    uint v78 = v77.m0;
+    uint v79 = *v76;
+    uint v80 = v79 + v78;
+    *v76 = v80;
+    thread uint* v81 = &v73.m3;
+    uint v82 = *v81;
+    threadgroup uint* v84 = &v45.at[v82];
+    thread uint* v85 = &v73.m3;
+    uint v86 = *v85;
+    uint v88 = v86 * 2u;
+    *v84 = v88;
+    S70 v89 = v73;
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    thread uint* v92 = &v32.m1;
-    uint v93 = *v92;
-    bool v94 = v93 > 32u;
-    uint v100;
-    if (v94) {
-        v100 = 0u;
+    thread uint* v91 = &v32.m1;
+    uint v92 = *v91;
+    bool v93 = v92 > 32u;
+    uint v99;
+    if (v93) {
+        v99 = 0u;
     } else {
-        thread uint* v98 = &v32.m1;
-        uint v99 = *v98;
-        v100 = v99;
+        thread uint* v97 = &v32.m1;
+        uint v98 = *v97;
+        v99 = v98;
     }
-    uint v101 = v100 * 2u;
-    made.set_primitive_count(v100);
-    bool v102 = v100 == 0u;
-    if (v102) {
+    uint v100 = v99 * 2u;
+    made.set_primitive_count(v99);
+    bool v101 = v99 == 0u;
+    if (v101) {
         return;
     }
-    thread uint* v105 = &v74.m3;
-    uint v106 = *v105;
-    v107 = v106;
+    thread uint* v104 = &v73.m3;
+    uint v105 = *v104;
+    v106 = v105;
     while (true) {
-        uint v112 = v107;
-        thread uint* v113 = &v32.m1;
-        uint v114 = *v113;
-        bool v115 = v112 < v114;
-        if (!v115) {
+        uint v111 = v106;
+        thread uint* v112 = &v32.m1;
+        uint v113 = *v112;
+        bool v114 = v111 < v113;
+        if (!v114) {
             break;
         }
-        uint v117 = v107;
-        uint v118 = v117 * 2u;
-        thread S19* v120 = &v32.m0;
-        S19 v121 = *v120;
-        uint v122 = v107;
-        ulong v123 = v121.m0;
-        device S125* v129 = reinterpret_cast<device S125*>(v123);
-        device S125* v131 = &v129[v122];
-        device S124* v133 = &v131->m0;
-        S124 v135 = *v133;
-        S124 v136 = v135;
-        S138 v139 = S138{v136};
-        S124 v140 = v139.m0;
-        float v141 = v140.m0;
-        float v142 = v140.m1;
-        float v143 = v140.m2;
-        float v144 = v140.m3;
-        float4 v146 = float4(v141, v142, v143, v144);
-        out.v12 = v146;
-        made.set_vertex(v118, out);
-        uint v149 = v107;
-        uint v150 = v149 * 2u;
-        uint v151 = v150 + 1u;
-        thread S19* v152 = &v32.m0;
-        S19 v153 = *v152;
-        uint v154 = v107;
-        ulong v155 = v153.m0;
-        device S125* v156 = reinterpret_cast<device S125*>(v155);
-        device S125* v157 = &v156[v154];
-        device S124* v158 = &v157->m1;
-        S124 v159 = *v158;
-        S124 v160 = v159;
-        S138 v161 = S138{v160};
-        S124 v162 = v161.m0;
-        float v163 = v162.m0;
-        float v164 = v162.m1;
-        float v165 = v162.m2;
-        float v166 = v162.m3;
-        float4 v168 = float4(v163, v164, v165, v166);
-        out.v12 = v168;
-        made.set_vertex(v151, out);
-        uint v170 = v107;
-        uint v171 = v170 + 8u;
-        v107 = v171;
-        uint v172 = v107;
-        uint v173 = v107;
-        uint v174 = v107;
-        uint v175 = v174 + 1u;
-        uint v176 = v107;
-        uint v177 = v176 % 8u;
-        threadgroup uint* v178 = &v46.at[v177];
-        uint v179 = *v178;
-        A67 v180 = A67{{v173, v175, v179}};
-        uint v181 = v180.at[0];
-        uint v182 = v180.at[1];
-        uint v183 = v180.at[2];
-        uint3 v184 = uint3(v181, v182, v183);
-        made.set_index(v172 * 3 + 0, v184[0]);
-        made.set_index(v172 * 3 + 1, v184[1]);
-        made.set_index(v172 * 3 + 2, v184[2]);
+        uint v116 = v106;
+        uint v117 = v116 * 2u;
+        thread S19* v119 = &v32.m0;
+        S19 v120 = *v119;
+        uint v121 = v106;
+        ulong v122 = v120.m0;
+        device S124* v128 = reinterpret_cast<device S124*>(v122);
+        device S124* v130 = &v128[v121];
+        device S123* v132 = &v130->m0;
+        S123 v134 = *v132;
+        S123 v135 = v134;
+        S136 v137 = S136{v135};
+        S123 v138 = v137.m0;
+        float v139 = v138.m0;
+        float v140 = v138.m1;
+        float v141 = v138.m2;
+        float v142 = v138.m3;
+        float4 v144 = float4(v139, v140, v141, v142);
+        out.v12 = v144;
+        made.set_vertex(v117, out);
+        uint v147 = v106;
+        uint v148 = v147 * 2u;
+        uint v149 = v148 + 1u;
+        thread S19* v150 = &v32.m0;
+        S19 v151 = *v150;
+        uint v152 = v106;
+        ulong v153 = v151.m0;
+        device S124* v154 = reinterpret_cast<device S124*>(v153);
+        device S124* v155 = &v154[v152];
+        device S123* v156 = &v155->m1;
+        S123 v157 = *v156;
+        S123 v158 = v157;
+        S136 v159 = S136{v158};
+        S123 v160 = v159.m0;
+        float v161 = v160.m0;
+        float v162 = v160.m1;
+        float v163 = v160.m2;
+        float v164 = v160.m3;
+        float4 v166 = float4(v161, v162, v163, v164);
+        out.v12 = v166;
+        made.set_vertex(v149, out);
+        uint v168 = v106;
+        uint v169 = v168 + 8u;
+        v106 = v169;
+        uint v170 = v106;
+        uint v171 = v106;
+        uint v172 = v106;
+        uint v173 = v172 + 1u;
+        uint v174 = v106;
+        uint v175 = v174 % 8u;
+        threadgroup uint* v176 = &v45.at[v175];
+        uint v177 = *v176;
+        A66 v178 = A66{{v171, v173, v177}};
+        uint v179 = v178.at[0];
+        uint v180 = v178.at[1];
+        uint v181 = v178.at[2];
+        uint3 v182 = uint3(v179, v180, v181);
+        made.set_index(v170 * 3 + 0, v182[0]);
+        made.set_index(v170 * 3 + 1, v182[1]);
+        made.set_index(v170 * 3 + 2, v182[2]);
     }
     return;
 }

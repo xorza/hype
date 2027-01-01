@@ -29,7 +29,7 @@ impl<T> GpuIndex for Read<T> {
     gpu fn place(self: Self, index: u32) -> *T
 }
 @lang(gpu_group)
-struct Group<T, N: usize> { private: () }
+struct Group<T, N: usize> { }
 impl<T, N: usize> Copy for Group<T, N> { }
 impl<T, N: usize> GpuIndex for Group<T, N> {
     type Pointer = *mut T

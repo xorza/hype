@@ -7,9 +7,8 @@ struct S17;
 struct S39;
 struct S40;
 struct S46;
-struct S47;
-struct S86;
-struct A115;
+struct S84;
+struct A113;
 struct S16 {
     ulong m0;
 };
@@ -30,12 +29,10 @@ struct S40 {
 };
 struct S46 {
 };
-struct S47 {
-};
-struct S86 {
+struct S84 {
     S39 m0;
 };
-struct A115 {
+struct A113 {
     uint at[3];
 };
 static_assert(sizeof(S17) == 16, "it lies as the program has it");
@@ -59,129 +56,129 @@ struct Out {
     device S17* v21 = reinterpret_cast<device S17*>(v15);
     device S17* v24 = &v21[0u];
     constant S40* v45 = &v43;
-    constant uint* v50 = &v45->m0;
-    uint v51 = *v50;
-    constant uint* v52 = &v45->m0;
-    uint v53 = *v52;
-    uint v56 = v53 + 1u;
-    bool v57 = v51 <= 8u;
-    bool v58 = !(v57);
-    if (v58) {
-        device uint* v62 = &v24->m0;
-        *v62 = uint(f18);
-        device uint* v63 = &v24->m1;
-        uint v64 = v51 / 8u;
-        uint v65 = 0u + v64;
-        *v63 = v65;
+    constant uint* v49 = &v45->m0;
+    uint v50 = *v49;
+    constant uint* v51 = &v45->m0;
+    uint v52 = *v51;
+    uint v55 = v52 + 1u;
+    bool v56 = v50 <= 8u;
+    bool v57 = !(v56);
+    if (v57) {
+        device uint* v61 = &v24->m0;
+        *v61 = uint(f18);
+        device uint* v62 = &v24->m1;
+        uint v63 = v50 / 8u;
+        uint v64 = 0u + v63;
+        *v62 = v64;
     }
-    uint v66 = v57 ? v51 : 0u;
-    bool v67 = v56 <= 2u;
-    bool v68 = !(v67);
-    if (v68) {
-        device uint* v71 = &v24->m0;
-        *v71 = uint(f18);
-        device uint* v72 = &v24->m1;
-        uint v73 = v56 / 2u;
-        uint v74 = 1u + v73;
-        *v72 = v74;
+    uint v65 = v56 ? v50 : 0u;
+    bool v66 = v55 <= 2u;
+    bool v67 = !(v66);
+    if (v67) {
+        device uint* v70 = &v24->m0;
+        *v70 = uint(f18);
+        device uint* v71 = &v24->m1;
+        uint v72 = v55 / 2u;
+        uint v73 = 1u + v72;
+        *v71 = v73;
     }
-    uint v75 = v67 ? v56 : 0u;
-    v37 = v66;
-    v38 = v75;
-    bool v76 = v66 != 0u;
-    uint v77 = v76 ? v75 : 0u;
-    made.set_primitive_count(v77);
-    constant uint* v78 = &v45->m0;
-    uint v79 = *v78;
-    constant S39* v81 = &v45->m1;
-    S39 v83 = *v81;
-    S39 v84 = v83;
-    S86 v87 = S86{v84};
-    uint v88 = v37;
-    bool v89 = v79 < v88;
-    bool v90 = !(v89);
-    if (v90) {
-        device uint* v93 = &v24->m0;
-        *v93 = uint(f18);
-        device uint* v94 = &v24->m1;
-        uint v95 = v79 / v88;
-        uint v96 = 2u + v95;
-        *v94 = v96;
+    uint v74 = v66 ? v55 : 0u;
+    v37 = v65;
+    v38 = v74;
+    bool v75 = v65 != 0u;
+    uint v76 = v75 ? v74 : 0u;
+    made.set_primitive_count(v76);
+    constant uint* v77 = &v45->m0;
+    uint v78 = *v77;
+    constant S39* v80 = &v45->m1;
+    S39 v82 = *v80;
+    S39 v83 = v82;
+    S84 v85 = S84{v83};
+    uint v86 = v37;
+    bool v87 = v78 < v86;
+    bool v88 = !(v87);
+    if (v88) {
+        device uint* v91 = &v24->m0;
+        *v91 = uint(f18);
+        device uint* v92 = &v24->m1;
+        uint v93 = v78 / v86;
+        uint v94 = 2u + v93;
+        *v92 = v94;
     }
-    uint v97 = v89 ? v79 : 0u;
-    bool v98 = v79 < v88;
-    if (v98) {
-        S39 v101 = v87.m0;
-        float v102 = v101.m0;
-        float v103 = v101.m1;
-        float v104 = v101.m2;
-        float v105 = v101.m3;
-        float4 v107 = float4(v102, v103, v104, v105);
-        out.v30 = v107;
-        made.set_vertex(v79, out);
+    uint v95 = v87 ? v78 : 0u;
+    bool v96 = v78 < v86;
+    if (v96) {
+        S39 v99 = v85.m0;
+        float v100 = v99.m0;
+        float v101 = v99.m1;
+        float v102 = v99.m2;
+        float v103 = v99.m3;
+        float4 v105 = float4(v100, v101, v102, v103);
+        out.v30 = v105;
+        made.set_vertex(v78, out);
     }
+    constant uint* v108 = &v45->m0;
+    uint v109 = *v108;
     constant uint* v110 = &v45->m0;
     uint v111 = *v110;
-    constant uint* v112 = &v45->m0;
-    uint v113 = *v112;
-    A115 v116 = A115{{0u, 1u, v113}};
-    uint v117 = v116.at[0];
-    uint v118 = v116.at[1];
-    uint v119 = v116.at[2];
-    uint v120 = v38;
-    bool v121 = v111 < v120;
-    bool v122 = !(v121);
-    if (v122) {
-        device uint* v125 = &v24->m0;
-        *v125 = uint(f18);
-        device uint* v126 = &v24->m1;
-        uint v127 = v111 / v120;
-        uint v128 = 3u + v127;
-        *v126 = v128;
+    A113 v114 = A113{{0u, 1u, v111}};
+    uint v115 = v114.at[0];
+    uint v116 = v114.at[1];
+    uint v117 = v114.at[2];
+    uint v118 = v38;
+    bool v119 = v109 < v118;
+    bool v120 = !(v119);
+    if (v120) {
+        device uint* v123 = &v24->m0;
+        *v123 = uint(f18);
+        device uint* v124 = &v24->m1;
+        uint v125 = v109 / v118;
+        uint v126 = 3u + v125;
+        *v124 = v126;
     }
-    uint v129 = v121 ? v111 : 0u;
-    uint v130 = v37;
-    bool v131 = v117 < v130;
-    bool v133 = !(v131);
-    if (v133) {
-        device uint* v136 = &v24->m0;
-        *v136 = uint(f18);
-        device uint* v137 = &v24->m1;
-        uint v138 = v117 / v130;
-        uint v139 = 4u + v138;
-        *v137 = v139;
+    uint v127 = v119 ? v109 : 0u;
+    uint v128 = v37;
+    bool v129 = v115 < v128;
+    bool v131 = !(v129);
+    if (v131) {
+        device uint* v134 = &v24->m0;
+        *v134 = uint(f18);
+        device uint* v135 = &v24->m1;
+        uint v136 = v115 / v128;
+        uint v137 = 4u + v136;
+        *v135 = v137;
     }
-    uint v140 = v131 ? v117 : 0u;
-    bool v141 = v118 < v130;
-    bool v142 = !(v141);
-    if (v142) {
-        device uint* v145 = &v24->m0;
-        *v145 = uint(f18);
-        device uint* v146 = &v24->m1;
-        uint v147 = v118 / v130;
-        uint v148 = 4u + v147;
-        *v146 = v148;
+    uint v138 = v129 ? v115 : 0u;
+    bool v139 = v116 < v128;
+    bool v140 = !(v139);
+    if (v140) {
+        device uint* v143 = &v24->m0;
+        *v143 = uint(f18);
+        device uint* v144 = &v24->m1;
+        uint v145 = v116 / v128;
+        uint v146 = 4u + v145;
+        *v144 = v146;
     }
-    uint v149 = v141 ? v118 : 0u;
-    bool v150 = v119 < v130;
-    bool v151 = !(v150);
-    if (v151) {
-        device uint* v154 = &v24->m0;
-        *v154 = uint(f18);
-        device uint* v155 = &v24->m1;
-        uint v156 = v119 / v130;
-        uint v157 = 4u + v156;
-        *v155 = v157;
+    uint v147 = v139 ? v116 : 0u;
+    bool v148 = v117 < v128;
+    bool v149 = !(v148);
+    if (v149) {
+        device uint* v152 = &v24->m0;
+        *v152 = uint(f18);
+        device uint* v153 = &v24->m1;
+        uint v154 = v117 / v128;
+        uint v155 = 4u + v154;
+        *v153 = v155;
     }
-    uint v158 = v150 ? v119 : 0u;
-    bool v159 = v111 < v120;
-    bool v160 = v130 != 0u;
-    bool v161 = v159 && v160;
-    if (v161) {
-        uint3 v164 = uint3(v140, v149, v158);
-        made.set_index(v111 * 3 + 0, v164[0]);
-        made.set_index(v111 * 3 + 1, v164[1]);
-        made.set_index(v111 * 3 + 2, v164[2]);
+    uint v156 = v148 ? v117 : 0u;
+    bool v157 = v109 < v118;
+    bool v158 = v128 != 0u;
+    bool v159 = v157 && v158;
+    if (v159) {
+        uint3 v162 = uint3(v138, v147, v156);
+        made.set_index(v109 * 3 + 0, v162[0]);
+        made.set_index(v109 * 3 + 1, v162[1]);
+        made.set_index(v109 * 3 + 2, v162[2]);
     }
     return;
 }
@@ -199,9 +196,8 @@ struct S17;
 struct S39;
 struct S40;
 struct S46;
-struct S47;
-struct S60;
-struct A85;
+struct S58;
+struct A83;
 struct S16 {
     ulong m0;
 };
@@ -222,12 +218,10 @@ struct S40 {
 };
 struct S46 {
 };
-struct S47 {
-};
-struct S60 {
+struct S58 {
     S39 m0;
 };
-struct A85 {
+struct A83 {
     uint at[3];
 };
 static_assert(sizeof(S17) == 16, "it lies as the program has it");
@@ -253,94 +247,94 @@ struct Out {
     constant S40* v45 = &v43;
     v37 = 3u;
     v38 = 2u;
-    bool v51 = 3u != 0u;
-    uint v52 = v51 ? 2u : 0u;
-    made.set_primitive_count(v52);
-    constant S39* v55 = &v45->m1;
-    S39 v57 = *v55;
-    S39 v58 = v57;
-    S60 v61 = S60{v58};
-    uint v62 = v37;
-    bool v63 = 2u < v62;
-    bool v64 = !(v63);
-    if (v64) {
-        device uint* v68 = &v24->m0;
-        *v68 = uint(f18);
-        device uint* v69 = &v24->m1;
-        uint v70 = 2u / v62;
-        uint v71 = 0u + v70;
-        *v69 = v71;
+    bool v50 = 3u != 0u;
+    uint v51 = v50 ? 2u : 0u;
+    made.set_primitive_count(v51);
+    constant S39* v54 = &v45->m1;
+    S39 v56 = *v54;
+    S39 v57 = v56;
+    S58 v59 = S58{v57};
+    uint v60 = v37;
+    bool v61 = 2u < v60;
+    bool v62 = !(v61);
+    if (v62) {
+        device uint* v66 = &v24->m0;
+        *v66 = uint(f18);
+        device uint* v67 = &v24->m1;
+        uint v68 = 2u / v60;
+        uint v69 = 0u + v68;
+        *v67 = v69;
     }
-    uint v72 = v63 ? 2u : 0u;
-    bool v73 = 2u < v62;
-    if (v73) {
-        S39 v76 = v61.m0;
-        float v77 = v76.m0;
-        float v78 = v76.m1;
-        float v79 = v76.m2;
-        float v80 = v76.m3;
-        float4 v82 = float4(v77, v78, v79, v80);
-        out.v30 = v82;
+    uint v70 = v61 ? 2u : 0u;
+    bool v71 = 2u < v60;
+    if (v71) {
+        S39 v74 = v59.m0;
+        float v75 = v74.m0;
+        float v76 = v74.m1;
+        float v77 = v74.m2;
+        float v78 = v74.m3;
+        float4 v80 = float4(v75, v76, v77, v78);
+        out.v30 = v80;
         made.set_vertex(2u, out);
     }
-    A85 v86 = A85{{0u, 1u, 2u}};
-    uint v87 = v86.at[0];
-    uint v88 = v86.at[1];
-    uint v89 = v86.at[2];
-    uint v90 = v38;
-    bool v91 = 1u < v90;
-    bool v92 = !(v91);
-    if (v92) {
-        device uint* v95 = &v24->m0;
-        *v95 = uint(f18);
-        device uint* v96 = &v24->m1;
-        uint v97 = 1u / v90;
-        uint v98 = 1u + v97;
-        *v96 = v98;
+    A83 v84 = A83{{0u, 1u, 2u}};
+    uint v85 = v84.at[0];
+    uint v86 = v84.at[1];
+    uint v87 = v84.at[2];
+    uint v88 = v38;
+    bool v89 = 1u < v88;
+    bool v90 = !(v89);
+    if (v90) {
+        device uint* v93 = &v24->m0;
+        *v93 = uint(f18);
+        device uint* v94 = &v24->m1;
+        uint v95 = 1u / v88;
+        uint v96 = 1u + v95;
+        *v94 = v96;
     }
-    uint v99 = v91 ? 1u : 0u;
-    uint v100 = v37;
-    bool v101 = v87 < v100;
-    bool v102 = !(v101);
-    if (v102) {
-        device uint* v105 = &v24->m0;
-        *v105 = uint(f18);
-        device uint* v106 = &v24->m1;
-        uint v107 = v87 / v100;
-        uint v108 = 2u + v107;
-        *v106 = v108;
+    uint v97 = v89 ? 1u : 0u;
+    uint v98 = v37;
+    bool v99 = v85 < v98;
+    bool v100 = !(v99);
+    if (v100) {
+        device uint* v103 = &v24->m0;
+        *v103 = uint(f18);
+        device uint* v104 = &v24->m1;
+        uint v105 = v85 / v98;
+        uint v106 = 2u + v105;
+        *v104 = v106;
     }
-    uint v109 = v101 ? v87 : 0u;
-    bool v110 = v88 < v100;
-    bool v111 = !(v110);
-    if (v111) {
-        device uint* v114 = &v24->m0;
-        *v114 = uint(f18);
-        device uint* v115 = &v24->m1;
-        uint v116 = v88 / v100;
-        uint v117 = 2u + v116;
-        *v115 = v117;
+    uint v107 = v99 ? v85 : 0u;
+    bool v108 = v86 < v98;
+    bool v109 = !(v108);
+    if (v109) {
+        device uint* v112 = &v24->m0;
+        *v112 = uint(f18);
+        device uint* v113 = &v24->m1;
+        uint v114 = v86 / v98;
+        uint v115 = 2u + v114;
+        *v113 = v115;
     }
-    uint v118 = v110 ? v88 : 0u;
-    bool v119 = v89 < v100;
-    bool v120 = !(v119);
-    if (v120) {
-        device uint* v123 = &v24->m0;
-        *v123 = uint(f18);
-        device uint* v124 = &v24->m1;
-        uint v125 = v89 / v100;
-        uint v126 = 2u + v125;
-        *v124 = v126;
+    uint v116 = v108 ? v86 : 0u;
+    bool v117 = v87 < v98;
+    bool v118 = !(v117);
+    if (v118) {
+        device uint* v121 = &v24->m0;
+        *v121 = uint(f18);
+        device uint* v122 = &v24->m1;
+        uint v123 = v87 / v98;
+        uint v124 = 2u + v123;
+        *v122 = v124;
     }
-    uint v127 = v119 ? v89 : 0u;
-    bool v128 = 1u < v90;
-    bool v129 = v100 != 0u;
-    bool v130 = v128 && v129;
-    if (v130) {
-        uint3 v133 = uint3(v109, v118, v127);
-        made.set_index(1u * 3 + 0, v133[0]);
-        made.set_index(1u * 3 + 1, v133[1]);
-        made.set_index(1u * 3 + 2, v133[2]);
+    uint v125 = v117 ? v87 : 0u;
+    bool v126 = 1u < v88;
+    bool v127 = v98 != 0u;
+    bool v128 = v126 && v127;
+    if (v128) {
+        uint3 v131 = uint3(v107, v116, v125);
+        made.set_index(1u * 3 + 0, v131[0]);
+        made.set_index(1u * 3 + 1, v131[1]);
+        made.set_index(1u * 3 + 2, v131[2]);
     }
     return;
 }

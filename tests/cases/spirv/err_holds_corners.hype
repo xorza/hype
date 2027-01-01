@@ -19,7 +19,7 @@ impl<T> GpuIndex for Address<T> {
     gpu fn place(self: Self, index: u32) -> *mut T
 }
 @lang(gpu_group)
-struct Group<T, N: usize> { private: () }
+struct Group<T, N: usize> { }
 impl<T, N: usize> Copy for Group<T, N> { }
 impl<T, N: usize> GpuIndex for Group<T, N> {
     type Pointer = *mut T
@@ -57,8 +57,8 @@ struct Vec4<T = f32> { x: T, y: T, z: T, w: T }
 @derive(Copy)
 struct Corner<V> { place: Vec4, given: V }
 @lang(gpu_mesh)
-struct Mesh<V> { private: () }
-struct SizedMesh<V> { private: () }
+struct Mesh<V> { }
+struct SizedMesh<V> { }
 impl<V> Copy for SizedMesh<V> { }
 impl<V> Mesh<V> {
     @uniform(flow: group, takes: group)

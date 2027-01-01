@@ -8,7 +8,7 @@ Package(
 @lang(gpu_compute)
 struct Compute { group: Array<u32, 3> }
 @lang(gpu_ray_query)
-struct RayQuery { private: () }
+struct RayQuery { }
 @derive(Copy)
 struct Scene { number: u32 }
 @instruction(

@@ -154,7 +154,7 @@ pub trait Destroy { fn destroy(self: Self) }
 src/other.hype:64:10: error: `@lang(arch)` marks an item of another shape: `Arch` has the variants `Aarch64`, with none, and `X86_64`, with none
 pub enum Arch { Aarch64, Riscv64 }
          ^^^^
-src/other.hype:70:12: error: `@lang(heap)` marks an item of another shape: `Heap` is a struct with the fields `private: ()`
+src/other.hype:70:12: error: `@lang(heap)` marks an item of another shape: `Heap` is a struct with no field
 pub struct Heap { size: usize }
            ^^^^
 src/other.hype:74:4: error: `@lang(runtime_alloc)` marks an item of another shape: `runtime_alloc` is the function `fn runtime_alloc(state: *mut S, size: usize, align: usize) -> Option<*mut u8>`

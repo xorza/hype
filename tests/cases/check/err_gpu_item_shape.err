@@ -4,8 +4,8 @@ struct Address<T> { number: u32 }
 src/main.hype:5:8: error: `@lang(gpu_read)` marks an item of another shape: `Read<T>` is a struct with the fields `number: u64`
 struct Read { number: u64 }
        ^^^^
-src/main.hype:7:8: error: `@lang(gpu_group)` marks an item of another shape: `Group<T, N>` is a struct with the fields `private: ()`
-struct Group<T, N: u32> { private: () }
+src/main.hype:7:8: error: `@lang(gpu_group)` marks an item of another shape: `Group<T, N>` is a struct with no field
+struct Group<T, N: u32> { }
        ^^^^^
 src/main.hype:9:8: error: `@lang(gpu_thread)` marks an item of another shape: `Thread` is a struct with the fields `at: Array<u32, 3>`, `group: Array<u32, 3>`, `in_group: Array<u32, 3>` and `nth_in_group: u32`
 struct Thread { at: Array<u32, 3>, in_group: Array<u32, 3>, group: Array<u32, 3>, nth_in_group: u32 }
@@ -70,9 +70,9 @@ struct MeshStage { group: Array<u32, 3>, triangles: u32, corners: u32 }
 src/main.hype:54:8: error: `@lang(gpu_task_stage)` marks an item of another shape: `TaskStage` is a struct with the fields `group: Array<u32, 3>`
 struct TaskStage { group: u32 }
        ^^^^^^^^^
-src/main.hype:56:8: error: `@lang(gpu_mesh)` marks an item of another shape: `Mesh<V>` is a struct with the fields `private: ()`
-struct Mesh { private: () }
+src/main.hype:56:8: error: `@lang(gpu_mesh)` marks an item of another shape: `Mesh<V>` is a struct with no field
+struct Mesh { }
        ^^^^
-src/main.hype:58:8: error: `@lang(gpu_ray_query)` marks an item of another shape: `RayQuery` is a struct with the fields `private: ()`
+src/main.hype:58:8: error: `@lang(gpu_ray_query)` marks an item of another shape: `RayQuery` is a struct with no field
 struct RayQuery { number: u64 }
        ^^^^^^^^

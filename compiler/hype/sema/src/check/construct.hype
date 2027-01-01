@@ -583,11 +583,12 @@ local fn struct_value(
         arguments_alone(checker, args)?
         return checker.error_expr(node)?
     }
+    let may_make = may_use(checker, of, .Made, node)?
     let (inits:, is_known:) = inits(checker, of, args, node)?
     if has_wrong_field(checker.names.program, def) {
         forget_args(checker, adt_args)
     }
-    let ty = if is_known {
+    let ty = if is_known && may_make {
         checker.names.intern(.Adt(def:, args: adt_args))?
     } else {
         forget_args(checker, adt_args)
@@ -672,7 +673,11 @@ local fn reflected_variant_value(
         arguments_alone(checker, args)?
         return checker.error_expr(node)?
     }
+    let may_make = may_use(checker, fields, .Made, node)?
     let (inits:, ..) = named_inits(checker, fields, args, node)?
+    if !may_make {
+        return checker.error_expr(node)?
+    }
     let value = match of {
         .Variant(nth: variant, ..) => Expr.Variant(variant:, inits:),
         .Ty(ty) if ty == checker.unit => return constant(checker, .Unit, ty, node)?,
@@ -718,7 +723,6 @@ fn named_inits(
     args: NodeList,
     node: NodeId,
 ) -> Result<(inits: Run, is_known: bool), OutOfMemory> {
-    may_use(checker, of, .Made, node)?.drop()
     let field_count = fields_len(checker, of)?
     let set_mark = checker.walk.set_fields.len()
     checker.walk.set_fields.resize(set_mark + (field_count else 0), false)?

@@ -511,8 +511,7 @@ impl ShapeBuilder {
         self.variant("Macos", &[])?
         self.variant("Windows", &[])?
         // What `main` is given, which no other package can make.
-        let fields = [self.field("private", .Unit)?]
-        self.structure(.Heap, "heap", "Heap", &[], &fields)?
+        self.structure(.Heap, "heap", "Heap", &[], &[])?
         // What an executable's heap allocates and frees with, given the one block of `S` the
         // runtime keeps, all its bytes zero before the first call.
         let state = LangTy.Any(self.shapes.names.intern("S")?)
@@ -753,9 +752,8 @@ impl ShapeBuilder {
         self.structure(.GpuAddress, "gpu_address", "Address", &["T"], &number)?
         self.structure(.GpuRead, "gpu_read", "Read", &["T"], &number)?
         // What only a shader has a value of.
-        let private = [self.field("private", .Unit)?]
-        self.structure(.GpuGroup, "gpu_group", "Group", &["T", "N"], &private)?
-        self.structure(.GpuRayQuery, "gpu_ray_query", "RayQuery", &[], &private)?
+        self.structure(.GpuGroup, "gpu_group", "Group", &["T", "N"], &[])?
+        self.structure(.GpuRayQuery, "gpu_ray_query", "RayQuery", &[], &[])?
         let side = self.shapes.tys.push(.Int(U32))?
         let sides = LangTy.ArrayOf(elem: side, len: .Count(3))
         let thread = [
@@ -790,7 +788,7 @@ impl ShapeBuilder {
         self.structure(.GpuPixel, "gpu_pixel", "Pixel", &[], &pixel)?
         let corner = [place, self.field("given", .Param(0))?]
         self.structure(.GpuCorner, "gpu_corner", "Corner", &["V"], &corner)?
-        self.structure(.GpuMesh, "gpu_mesh", "Mesh", &["V"], &private)?
+        self.structure(.GpuMesh, "gpu_mesh", "Mesh", &["V"], &[])?
         // What a pipeline is made of, which the compiler fills.
         let words = self.reference(.Shared, .Slice(side))?
         let text = self.reference(.Shared, .StrTy)?
