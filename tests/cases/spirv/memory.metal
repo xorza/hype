@@ -658,3 +658,122 @@ kernel void main0(
     *v112 = v134;
     return;
 }
+// main.numbers
+#include <metal_stdlib>
+#pragma METAL fp math_mode(fast)
+using namespace metal;
+struct S9;
+struct S13;
+struct S38;
+struct P6;
+struct P6 {
+    device uint* at;
+};
+struct S9 {
+    device uint* m0;
+    const device S13* m1;
+    device P6* m2;
+};
+struct S13 {
+    uint m0;
+    uint m1;
+    const device S13* m2;
+};
+struct S38 {
+    uint m0;
+    uint m1;
+};
+static_assert(sizeof(S13) == 16, "it lies as the program has it");
+kernel void main0(
+    constant S9& v20 [[buffer(0)]]
+) {
+    S13 v34;
+    uint v36;
+    S38 v42;
+    device uint* v83;
+    constant S9* v23 = &v20;
+    const device S13* constant* v26 = &v23->m1;
+    const device S13* v27 = *v26;
+    const device S13* v29 = &v27[0u];
+    S13 v31 = *v29;
+    S13 v32 = v31;
+    v34 = v32;
+    v36 = 1u;
+    S38 v39 = S38{0u, 9u};
+    v42 = v39;
+    while (true) {
+        thread uint* v47 = &v42.m0;
+        uint v48 = *v47;
+        thread uint* v49 = &v42.m1;
+        uint v50 = *v49;
+        bool v51 = v48 < v50;
+        if (!v51) {
+            break;
+        }
+        thread uint* v53 = &v42.m0;
+        uint v54 = *v53;
+        thread uint* v55 = &v42.m0;
+        uint v56 = *v55;
+        uint v57 = v56 + 1u;
+        *v55 = v57;
+        const device S13* thread* v60 = &v34.m2;
+        const device S13* v61 = *v60;
+        ulong v63 = reinterpret_cast<ulong>(v61);
+        bool v65 = v63 == ulong(0ul);
+        if (v65) {
+            break;
+        }
+        const device S13* thread* v68 = &v34.m2;
+        const device S13* v69 = *v68;
+        const device S13* v70 = &v69[0u];
+        S13 v71 = *v70;
+        S13 v72 = v71;
+        v34 = v72;
+        uint v73 = v36;
+        uint v74 = v73 + 1u;
+        v36 = v74;
+    }
+    device uint* constant* v76 = &v23->m0;
+    device uint* v77 = *v76;
+    ulong v78 = reinterpret_cast<ulong>(v77);
+    ulong v80 = v78 + ulong(4ul);
+    device uint* v81 = reinterpret_cast<device uint*>(v80);
+    v83 = v81;
+    device uint* v84 = v83;
+    ulong v85 = reinterpret_cast<ulong>(v84);
+    ulong v86 = v85 + ulong(4ul);
+    device uint* v87 = reinterpret_cast<device uint*>(v86);
+    v83 = v87;
+    device uint* v89 = v83;
+    ulong v90 = reinterpret_cast<ulong>(v89);
+    ulong v91 = v90 + ulong(8ul);
+    device uint* v92 = reinterpret_cast<device uint*>(v91);
+    v83 = v92;
+    device uint* v93 = v83;
+    ulong v94 = reinterpret_cast<ulong>(v93);
+    device uint* v95 = v83;
+    device uint* v97 = &v95[0u];
+    uint v98 = v36;
+    uint v99 = uint(v94);
+    uint v100 = v98 + v99;
+    *v97 = v100;
+    device P6* constant* v102 = &v23->m2;
+    device P6* v103 = *v102;
+    device uint* device* v105 = &v103[0u].at;
+    device uint* constant* v106 = &v23->m0;
+    device uint* v107 = *v106;
+    ulong v108 = reinterpret_cast<ulong>(v107);
+    device uint* v109 = reinterpret_cast<device uint*>(v108);
+    *v105 = v109;
+    device P6* constant* v110 = &v23->m2;
+    device P6* v111 = *v110;
+    device uint* device* v112 = &v111[1u].at;
+    device uint* v113 = reinterpret_cast<device uint*>(ulong(0ul));
+    *v112 = v113;
+    device P6* constant* v114 = &v23->m2;
+    device P6* v115 = *v114;
+    device uint* device* v116 = &v115[2u].at;
+    device uint* v117 = reinterpret_cast<device uint*>(v94);
+    *v116 = v117;
+    return;
+}

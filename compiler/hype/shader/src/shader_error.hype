@@ -22,6 +22,8 @@ export enum ShaderError {
     InRoot(ty: TyId, started: DefId),
     /// What is set as the pipeline of the shader that `started` starts is made, a `ty`, is no few numbers of 32 bits.
     InFixed(ty: TyId, started: DefId),
+    /// An address, a `ty`, in a constant that the shader that `started` starts reads. SPIR-V has no constant of one, not even of 0.
+    InData(ty: TyId, started: DefId),
 }
 
 impl From<OutOfMemory> for ShaderError {
@@ -70,6 +72,14 @@ impl ShaderError {
                 String.from(
                     heap,
                     "`${def_path(program, started)}` is given a `${ty_name(program, ty)}` in its root, where not every GPU reads one of 8 or 16 bits: it is a wider one there, or stands behind an address",
+                )?,
+            ),
+            .InData(ty:, started:) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` reads a constant that holds a `${ty_name(program, ty)}`, and no address is one: it is made where the shader runs",
                 )?,
             ),
             .InFixed(ty:, started:) => Diagnostic.error(

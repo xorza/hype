@@ -132,6 +132,10 @@ gpu fn swap(a: &mut u32, b: &mut u32) {
     *b = held
 }
 
+gpu fn skip_node(number: &mut u64) {
+    *number += 16
+}
+
 /// One number for each form of the language, all found by one thread.
 @Compute(group: [1, 1, 1])
 gpu fn wide(root: WideRoot, thread: Thread, held: Group<u32, 64>) {
@@ -198,6 +202,16 @@ gpu fn wide(root: WideRoot, thread: Thread, held: Group<u32, 64>) {
         }
     }
     root.to[29] = thread.at[0] + 31
+    mut node = root.nodes
+    node.number += 16
+    root.to[30] = node[0].value
+    skip_node(&mut node.number)
+    let Address(number:, ..) = node
+    root.to[31] = node[0].value * 100 + u32.wrapping_from(number - root.nodes.number)
+    let made = Address<u32>(number: root.to.number + 128)
+    made[0] = 7
+    root.nodes[2].next.number = root.nodes[0].next.number
+    root.to[33] = node[0].next[0].value
 }
 
 pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
@@ -246,10 +260,10 @@ fn sums{Gpu}(bench: &Bench) -> Result<(), GpuError> {
 
 fn gives_each_form{Gpu}(bench: &Bench) -> Result<(), GpuError> {
     let pipeline = ComputePipeline.new(bench.device, wide)?
-    let to: Buffer<u32> = bench.buffer(30, .Gpu)?
+    let to: Buffer<u32> = bench.buffer(34, .Gpu)?
     let nodes: Buffer<Node> = bench.buffer(3, .Gpu)?
     bench.run(|commands| {
-        commands.write_buffer(&to, 0, &Array<u32, 30>.filled(0))
+        commands.write_buffer(&to, 0, &Array<u32, 34>.filled(0))
         let first = nodes.address()
         // Each of them leads to the next: 1, 2 and 3.
         commands.write_buffer(
@@ -274,10 +288,10 @@ fn gives_each_form{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         root.count = 3
         commands.dispatch(&pipeline, &root, [1, 1, 1])
     })?
-    same("each form of the language", &bench.values(&to, 30, 0)?, &WIDE)
+    same("each form of the language", &bench.values(&to, 34, 0)?, &WIDE)
 }
 
-comptime WIDE: Array<u32, 30> = [
+comptime WIDE: Array<u32, 34> = [
     // 7 × 3, a dot, 2 × 5, 9 × 3
     21, 0, 10, 27,
     // 5 + 100, 6 + 100, 6 + 7
@@ -308,4 +322,6 @@ comptime WIDE: Array<u32, 30> = [
     58, 260,
     // n is 3, and not 4
     2, 12, 31,
+    // The nodes 1 and 2, which lie 16 bytes apart, and what the last leads to once it leads where the first does
+    2, 332, 7, 2,
 ]

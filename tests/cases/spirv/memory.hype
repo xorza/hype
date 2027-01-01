@@ -173,4 +173,32 @@ gpu fn parts(root: PartRoot, thread: Thread, held: Group<Held, 2>) {
         i32.from(-small.parts[1]) +
         held[0].b
 }
+@derive(Copy)
+struct List { value: u32, pad: u32, next: Read<List> }
+@derive(Copy)
+struct NumberRoot { to: Address<u32>, all: Read<List>, kept: Address<Address<u32>> }
+gpu fn skip(number: &mut u64) {
+    *number += 8
+}
+// An address and its number: read, made, matched, and changed in a variable, by a reference and in memory.
+@Compute(group: [1, 1, 1])
+gpu fn numbers(root: NumberRoot) {
+    mut at = root.all[0]
+    mut count = 1_u32
+    for _ in 0_u32..9 {
+        if at.next.number == 0 {
+            break
+        }
+        at = at.next[0]
+        count += 1
+    }
+    mut to = Address<u32>(number: root.to.number + 4)
+    to.number += 4
+    skip(&mut to.number)
+    let Address(number:) = to
+    to[0] = count + u32.wrapping_from(number)
+    root.kept[0].number = root.to.number
+    root.kept[1] = Address(number: 0)
+    root.kept[2].number = number
+}
 fn main() { }

@@ -194,13 +194,77 @@ export struct NoPerspective { }
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.
+5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew. [Its inside](#the-inside-of-batch-5) is below.
 6. **Meshes, tasks and rays.**
 7. **The shaders by hand go**, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
 
-## Found
+## The inside of batch 5
 
-- **The number of an address in a shader is written wrong.** `root.to.number`, `Address(number: n)` and a pattern `Address(number:)` in a `gpu fn` give SPIR-V that is not valid, and a driver crashes.
+Three commits, each with its cases: the stages and what goes between them, then the textures, then what tests check of both and the examples.
+
+### Stages
+
+```
+// sema/program/gpu: what a marker of hype.gpu says of a function, in place of `ComputeMark`
+enum Stage { Compute(group: Array<u32, 3>), Vertex, Fragment }
+struct StageMark { marker: DefId, stage: Stage }
+
+// sema/drive/shaders
+struct Started { of: Instance, runs: DefId, stage: Stage }
+
+// @lang items of hype.gpu
+VertexStage  FragmentStage  Flat  NoPerspective     // markers
+Vertex  Pixel  Corner<V>                            // what a stage is given, and gives
+VertexShader<R, V, F>  FragmentShader<R, V, C, F>   // what the names are
+```
+
+```
+hold_started ─ stage_mark ─┬─ Compute:  Root, then Thread | Subgroup | Group | Fixed, gives nothing
+                           ├─ Vertex:   Root, then Vertex | Fixed, gives Corner<V>
+                           └─ Fragment: Root, V, then Pixel | Fixed, gives C or Option<C>
+shader_value ─ stage_mark ─ the type of the name, by its stage
+write_body ─ entry.start ─┬─ given (by stage) ─ places of the parameters
+                          └─ leave (by stage) ─ what the value of the function is written to
+```
+
+- **The fragment's second parameter is what the corners give**, always there, as the root is. One that takes nothing has `_given: ()`. So no rule has to tell a struct of the program from a root by its place.
+- **What is given between two stages is taken apart into parts**: a struct or an array into what it holds, down to a number or a struct of two to four equal ones, each at a location of its own. There are 16 at most, by the 64 numbers that each device of Vulkan 1.4 [hands on](https://docs.vulkan.org/spec/latest/chapters/limits.html).
+  - `f32`, `u32` and `i32` go between them. An integer needs `@Flat` on its field, or on one around it: none is blended.
+- **A `None` ends the thread** where the function gives it, by `OpTerminateInvocation`, and `discard_fragment` on Metal.
+- **A picture takes a struct of four equal numbers**, `Vec4`, of `f32`, `f16`, `u32` or `i32`. An `f16` is widened as it is given, since not each device has outputs of 16 bits.
+- **The pipeline holds the kinds of numbers of its fragment shader to its formats**, with a panic, as formats are known as the program runs.
+
+### Textures
+
+```
+export struct Texture2d<T = f32> { number: u32 }        // and Texture2dArray, TextureCube, Texture3d
+export struct DepthTexture2d { number: u32 }
+export struct Image2d<T = f32> { number: u32 }
+
+impl Texture {
+    export fn as_2d<T: Texel>(self: &Self) -> Texture2d<T>      // and its like
+    export fn as_image<T: Texel>(self: &Self) -> Image2d<T>
+}
+
+impl<T: Texel> Texture2d<T> {
+    gpu fn sample(self, sampler: SamplerIndex, at: Vec2) -> Vec4<T>                     // flow: quad
+    gpu fn sample_level(self, sampler: SamplerIndex, at: Vec2, level: f32) -> Vec4<T>
+    gpu fn sample_slopes(self, sampler: SamplerIndex, at: Vec2, x: Vec2, y: Vec2) -> Vec4<T>
+    gpu fn load(self, at: Vec2<u32>, level: u32) -> Vec4<T>
+    gpu fn size(self, level: u32) -> Vec2<u32>
+}
+```
+
+- **The functions are on `Texture` and not on its `TextureIndex`**, other than was planned: 4 bytes say nothing of a shape, so the index has nothing to hold a wrong one to.
+- **They are `@instruction`s.** What is new in the writer is one rule: an argument that is a texture, an image or a sampler stands for what the table has at its number, and a texture with a sampler beside it, `{0}{1}`, for the two as one. Which shape a type is of is said by its `@lang` item, `gpu_texture` with a parameter for the shape.
+- **An `Image2d` is written to and never read.** Its format is not stated, for which a device has to have `shaderStorageImageWriteWithoutFormat`: what Direct3D 12 is run on by [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton) has it too. To be read it is a `Texture2d`.
+  - Refused: the format as a type argument. The device that the work is done on writes without one, and a shader would be made for each format.
+- **`Level` has a fourth, `Quad`**, between a subgroup and nothing: the four neighbors by which a level is found. What is `@Flat`, and whether a pixel is in front, is the same for those. `sample` asks it of who comes, `@uniform(flow: quad)`, and a function that leads to one is started for pixels alone.
+- **A texture's number is marked where the writer finds it differs**: the check of uniformity keeps the spread of each argument, and the writer, which writes each call out in its caller, puts in what the parameters are there.
+
+### Who owns what
+
+`DrawPipeline<R>` owns its handle and borrows its device, as now. A `VertexShader` and a `FragmentShader` are `Copy` and borrow their `ShaderForms`, which lie in the executable. `DrawPipelineOptions<R, P, V, C>` is taken apart in `DrawPipeline.new`, and the drivers read a `Shader` of each stage, which knows none of the four types.
 
 ## Decisions
 
@@ -219,6 +283,7 @@ Taken as the work went on, and there in the code.
 - **The C compiler checks such a value and builds none**: a build that reaches one says so. What it builds is `hype`, which has none.
 - **`Thread` holds its places as arrays**, as the compiler fills them and knows no type of `hype.linear`.
 - **`ComputeShader.by_hand` takes what is written in GLSL**, until batch 7.
+- **An address is no constant of a shader**, also the one of 0, as SPIR-V has none behind a pointer of this kind. One in a table that `comptime` code made is an error there, and one that is made where the shader runs is right.
 - **What a dispatch gives holds no number of 8 or 16 bits**, which is an error of the compiler: a device of Vulkan 1.4 need not read one there, and GLSL's shaders have the same limit. Behind an address each width may stand.
 - **The address of a scene of rays is a type of its own**, `RaySceneAddress`, as what lies there has no form in Hype: an `Address<RayScene>` could be indexed.
 - **What is the same for all threads is told by one marker, `@uniform`**, with `flow`, `takes` and `gives`, and found from a summary of each function, read once.

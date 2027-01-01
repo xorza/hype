@@ -17,7 +17,10 @@ use spirv.module.{Module, Word}
 use spirv.number.{binary, convert, data, literal, unary}
 use spirv.op.Op
 use spirv.pattern.{bind, is_sure, matches}
-use spirv.place.{Lying, Place, bare, first_of, is_named, lend, place_of, read, refer, write}
+use spirv.place.{
+    Lying, Place, address_of, bare, first_of, is_address, is_named, lend, place_of, read, refer,
+    write,
+}
 use spirv.types.Types
 
 /// [`FloatControls2`](https://github.khronos.org/SPIRV-Registry/extensions/KHR/SPV_KHR_float_controls2.html) and `FPFastMathMode`, which
@@ -615,6 +618,9 @@ impl Body {
         }
         if self.is_empty(ty) {
             return None
+        }
+        if is_address(self.program, ty) {
+            return Some(address_of(self, ty, Word(number: parts[0]))?)
         }
         return Some(self.made(ty, &parts)?)
     }

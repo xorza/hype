@@ -1,0 +1,3 @@
+err_in_data/src/main.hype:22:8: error: `main.reads` reads a constant that holds a `Address<u32>`, and no address is one: it is made where the shader runs
+gpu fn reads(root: Root) {
+       ^^^^^

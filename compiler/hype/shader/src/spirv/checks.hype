@@ -18,11 +18,11 @@ use spirv.body.{Body, Frame, body_of}
 use spirv.call.call_with
 use spirv.entry.set
 use spirv.module.Word
-use spirv.number.{convert, float_bits, number}
+use spirv.number.{convert, float_bits, number, u64_ty}
 use spirv.op.Op
 use spirv.place.{Place, bare}
-use spirv.types.{float_ty, int_ty, lies}
-use syntax.number_type.{BitWidth, FloatType}
+use spirv.types.{float_ty, lies}
+use syntax.number_type.FloatType
 
 /// The constants that say where the library's struct is, the low half first, and by which number it knows the shader: those after
 /// what is set by a program.
@@ -412,9 +412,4 @@ fn ask(body: &mut Body, def: DefId, args: &[Word]) -> Result<Option<Word>, Shade
     let value = call_with(body, def, &places, of.tables.tys[of.root])?
     body.checks = Some(checks.move())
     return value
-}
-
-fn u64_ty(body: &mut Body) -> Result<Word, OutOfMemory> {
-    let width = BitWidth.new(64) else { unreachable() }
-    return int_ty(&mut body.module, .Bits(signedness: .Unsigned, width:))?
 }

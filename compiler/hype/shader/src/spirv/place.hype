@@ -11,7 +11,7 @@ use shader_error.ShaderError
 use spirv.body.{Body, Frame}
 use spirv.checks
 use spirv.module.Word
-use spirv.number.data
+use spirv.number.{data, u64_ty}
 use spirv.types.{ALIASED_POINTER, Storage, is_whole, lies}
 use syntax.node.Mutability
 
@@ -25,6 +25,9 @@ pub enum Place {
     Value(word: Word),
     /// Behind a pointer.
     Behind(pointer: Word, storage: Storage),
+    /// The number of the address, an `of`, that is behind a pointer. To a shader that address is a pointer itself, so its number is
+    /// made of it as it is read, and it of the number as that is written.
+    Number(pointer: Word, storage: Storage, of: TyId),
     /// The type has one value alone.
     Nothing,
 }
@@ -68,6 +71,11 @@ pub fn read(body: &mut Body, place: Place, ty: TyId) -> Result<Option<Word>, Sha
     match place {
         .Nothing => return None,
         .Value(word) => return Some(word),
+        .Number(pointer:, storage:, of:) => {
+            let address = read(body, .Behind(pointer:, storage:), of)?
+            let address = body.held(address, of)?
+            return Some(number_of(body, address)?)
+        },
         .Behind(storage:, ..) => {
             let word = body.types.of(&mut body.module, body.program, ty)?
             if !storage.is_laid() {
@@ -91,7 +99,7 @@ pub fn read_as(
 ) -> Result<Word, ShaderError> {
     match place {
         .Value(word) => return word,
-        .Nothing => panic("a type with one value is not read"),
+        .Nothing | .Number(..) => panic("it is no value that is read as another type"),
         .Behind(pointer:, storage:) => {
             if storage == .Behind && ty is Some(ty) {
                 let align = lies(body.program, ty).align
@@ -103,6 +111,11 @@ pub fn read_as(
 }
 
 pub fn write(body: &mut Body, place: Place, ty: TyId, value: Word) -> Result<(), ShaderError> {
+    if place is .Number(pointer:, storage:, of:) {
+        let address = address_of(body, of, value)?
+        write(body, .Behind(pointer:, storage:), of, address)?
+        return
+    }
     let .Behind(pointer:, storage:) = place else {
         if body.is_empty(ty) || body.at is None {
             return
@@ -137,6 +150,13 @@ pub fn part(
     if body.is_empty(of) {
         return .Nothing
     }
+    if is_address(body.program, ty) {
+        return match place {
+            .Value(address) => .Value(number_of(body, address)?),
+            .Behind(pointer:, storage:) => .Number(pointer:, storage:, of: ty),
+            .Nothing | .Number(..) => panic("an address is somewhere"),
+        }
+    }
     let word = if place is .Behind(storage:, ..) && storage.is_laid() {
         body.types.laid(&mut body.module, body.program, of)?
     } else {
@@ -154,6 +174,7 @@ pub fn part_as(
 ) -> Result<Place, ShaderError> {
     match place {
         .Nothing => return .Nothing,
+        .Number(..) => panic("a number has no parts"),
         .Value(whole) => return .Value(body.value(.CompositeExtract, word, &[whole.number, nth])?),
         .Behind(pointer:, storage:) => {
             let nth = body.u32_of(nth)?
@@ -323,11 +344,11 @@ pub fn lend(body: &mut Body, frame: &mut Frame, expr: ExprId) -> Result<Place, S
     if is_place(hir, expr) {
         let place = place_of(body, frame, expr)?
         return match place {
-            .Behind(storage:, ..) if storage != .Root => match read(body, place, ty)? {
+            .Value(_) | .Nothing | .Behind(storage: .Root, ..) => place,
+            .Behind(..) | .Number(..) => match read(body, place, ty)? {
                 Some(word) => .Value(word),
                 None => .Nothing,
             },
-            _ => place,
         }
     }
     return match body.expr(frame, expr)? {
@@ -408,8 +429,23 @@ fn data_variable(body: &mut Body, lying: Lying) -> Result<Word, ShaderError> {
 fn is_pointer(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .ArrayTy(..) => is_pointer(program, elem(program, ty)),
-        _ => gpu_ty(program, ty) is Some(.Address(_) | .Read(_)),
+        _ => is_address(program, ty),
     }
+}
+
+pub fn is_address(program: &Program, ty: TyId) -> bool {
+    gpu_ty(program, ty) is Some(.Address(_) | .Read(_))
+}
+
+fn number_of(body: &mut Body, address: Word) -> Result<Word, ShaderError> {
+    let ty = u64_ty(body)?
+    return body.value(.ConvertPtrToU, ty, &[address.number])?
+}
+
+/// The address, a `ty`, whose number is `number`.
+pub fn address_of(body: &mut Body, ty: TyId, number: Word) -> Result<Word, ShaderError> {
+    let word = body.types.of(&mut body.module, body.program, ty)?
+    return body.value(.ConvertUToPtr, word, &[number.number])?
 }
 
 /// Whether the value of `expr` lies somewhere, and is not made by it.
