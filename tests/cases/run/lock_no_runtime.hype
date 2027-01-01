@@ -1,0 +1,19 @@
+//- package.hon
+Package(
+    name: "hype.std",
+    executable: "lock_no_runtime",
+)
+//- src/main.hype
+// A lock in a program where no package has a `runtime_lock`, as its `std` is this package: `core` has one of its own.
+use core.sync.{Mutex, Once}
+
+fn main() -> u8 {
+    let count = Mutex.new(1_u8)
+    for _ in 0..3_usize {
+        count.lock(|count| *count += 2)
+    }
+    let made = Once<u8>.new()
+    let first = *made.get_or_make(|| count.lock(|count| *count))
+    let again = *made.get_or_make(|| 100)
+    first * 10 + again
+}

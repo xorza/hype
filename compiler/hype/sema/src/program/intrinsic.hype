@@ -163,6 +163,15 @@ impl Intrinsic {
         }
     }
 
+    /// The function of `core` that a call of it runs in an executable that has no [`runtime`](Self.runtime) for it.
+    pub fn of_core(self: Self) -> Option<LangItem> {
+        match self {
+            .Lock => Some(.CoreLock),
+            .Unlock => Some(.CoreUnlock),
+            _ => None,
+        }
+    }
+
     /// Whether its first argument, which `is_moved` where it is written `.move()`, is evaluated to a
     /// local of its own, as what the call is lowered to does not tell what becomes of it.
     pub fn holds_first(self: Self, is_moved: bool) -> bool {

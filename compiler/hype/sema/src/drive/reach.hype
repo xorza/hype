@@ -539,11 +539,14 @@ impl Reach {
     ) -> Result<(), Refused> {
         let instance = match program.intrinsic_of(reached) {
             Some(intrinsic) => {
-                let runtime = match self.run_by {
-                    .Compiler => None,
-                    .Executable => intrinsic.runtime(),
+                if self.run_by == .Compiler {
+                    return Ok(())
                 }
-                let runtime = program.lang.get(runtime else { return Ok(()) })
+                if intrinsic.of_core() is Some(item) && program.lang.get(item) is Some(def) {
+                    let of_core = reached_by(program, Instance(def:, args: NO_ARGS), caller, node)?
+                    self.enqueue(program, caller, depth, of_core, node)?
+                }
+                let runtime = program.lang.get(intrinsic.runtime() else { return Ok(()) })
                 let runtime = Instance(def: runtime else { return Ok(()) }, args: NO_ARGS)
                 reached_by(program, runtime, caller, node)?
             },

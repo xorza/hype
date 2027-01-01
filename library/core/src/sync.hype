@@ -8,6 +8,17 @@ use marker.{Send, Sync}
 use ops.{AddAssign, SubAssign}
 use shared.Shared
 
+/// What `lock` runs in a program with no `std`, whose system nothing here can ask to wait by: it tries until it has it.
+@lang(core_lock)
+fn core_lock(word: *mut u64) {
+    while unsafe { atomic_compare_swap(word, 0, 1) } != 0 { }
+}
+
+@lang(core_unlock)
+fn core_unlock(word: *mut u64) {
+    unsafe { atomic_store(word, 0) }
+}
+
 /// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that
 /// locks the `Mutex` it is called by never returns, or ends the program.
 export struct Mutex<@exact T> {

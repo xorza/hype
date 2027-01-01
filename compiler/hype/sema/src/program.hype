@@ -824,7 +824,10 @@ impl Program {
     /// The instance of the library's function that a call of an intrinsic runs in an executable,
     /// where the library declares it and a call of the intrinsic reached it.
     export fn runtime_function(self: &Self, intrinsic: Intrinsic) -> Option<InstanceId> {
-        self.lang_instance(intrinsic.runtime()?)
+        match self.lang_instance(intrinsic.runtime()?) {
+            Some(runtime) => Some(runtime),
+            None => self.lang_instance(intrinsic.of_core()?),
+        }
     }
 
     /// The instance of what an executable's panic calls before it prints, where the library

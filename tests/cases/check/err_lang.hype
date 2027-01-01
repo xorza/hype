@@ -136,6 +136,10 @@ fn runtime_copy(from: *mut u8, to: *mut u8, size: usize) { }
 // The lock's of a narrower word, and one that returns.
 @lang(runtime_lock)
 fn runtime_lock(word: *mut u32) { }
+@lang(core_lock)
+fn core_lock(word: *mut u32) { }
+@lang(core_unlock)
+fn core_unlock(word: *mut u32) { }
 @lang(runtime_unlock)
 fn runtime_unlock(word: *mut u64) -> bool { false }
 // A thread's start that says nothing, what it and a child run given a number, and a lock that is

@@ -47,7 +47,11 @@ static Lang runtime_item(Intrinsic op) {
     }
 }
 const Function *runtime_function(const Checked *checked, Intrinsic op) {
-    return language_function(checked, runtime_item(op));
+    const Function *runtime = language_function(checked, runtime_item(op));
+    if (runtime || (op != LOCK && op != UNLOCK)) {
+        return runtime;
+    }
+    return language_function(checked, op == LOCK ? LI_CORE_LOCK : LI_CORE_UNLOCK);
 }
 
 void tell_function(Program *p, const Function *of, const char *level, Text message) {

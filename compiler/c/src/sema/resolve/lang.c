@@ -115,6 +115,8 @@ static const Spec specs[LI_COUNT] = {
     [LI_RUNTIME_PANIC] = {"runtime_panic", "fn runtime_panic(text: &Str)"},
     [LI_RUNTIME_LOCK] = {"runtime_lock", "fn runtime_lock(word: *mut u64)"},
     [LI_RUNTIME_UNLOCK] = {"runtime_unlock", "fn runtime_unlock(word: *mut u64)"},
+    [LI_CORE_LOCK] = {"core_lock", "fn core_lock(word: *mut u64)"},
+    [LI_CORE_UNLOCK] = {"core_unlock", "fn core_unlock(word: *mut u64)"},
     [LI_RUNTIME_START_THREAD] =
         {"runtime_start_thread",
          "fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool"},

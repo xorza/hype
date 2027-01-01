@@ -918,6 +918,7 @@ hype update                               # every entry with a tag to the newest
   - Cost: a line in the manifest of nearly every program.
 - **A program without `std` has what `core` has.** `main` takes no `Heap`, is no `async fn` and returns nothing or a `u8`, as `std` gives memory, runs what waits and prints an error: anything else is an error that shows the entry. It takes the effects that a package of the program has a `@default` for.
   - A panic in it prints its line and ends the program with the status 101, as in any other: where no package has a [`@lang(runtime_panic)`](#attributes), the text is written by the code that the compiler makes for a failed check.
+  - A `Mutex` and a `Once` work in it too: who waits for one tries until it has it, as nothing in `core` asks the system to wait.
   - Refused: the processor's trap with nothing printed, by which a program says less of what went wrong for leaving `std` out.
   - Cost: a fix in `Vec` or in `File` comes with a compiler, which holds 1.2 MB of text more for `std`.
 - **`core` depends on nothing, and `std` on `core` alone**, so neither has `dependencies`.
