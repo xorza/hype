@@ -504,11 +504,11 @@ static Spread walk_match(Walk *w, const Expr *e) {
     Spread result = same;
     size_t given = 0;
     for (const Expr *arm = e->first; arm != values; arm = arm->next) {
-        const Expr *part = arm->first, *value = values;
-        for (nth = 0; nth < e->value.arity; ++nth) {
-            bind(w, part, spreads[nth], place_of(w, value));
+        const Expr *part = arm->first;
+        nth = 0;
+        for (const Expr *value = values; value; value = value->next) {
+            bind(w, part, spreads[nth++], place_of(w, value));
             part = part->next;
-            value = value->next;
         }
         if (arm->value.arm->guard) {
             chosen = join(chosen, within(w, chosen, arm->value.arm->guard));
@@ -630,6 +630,7 @@ static Spread walk(Walk *w, const Expr *e) {
         return walk_match(w, e);
     case BREAK:
     case CONTINUE:
+        assert(w->turns);
         leave(w, w->turns->condition);
         return same;
     case RETURN: {

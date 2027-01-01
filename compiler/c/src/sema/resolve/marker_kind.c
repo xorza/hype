@@ -246,7 +246,7 @@ bool says_uniform(const Syntax *s, const Node *attr) {
         }
         said[nth] = true;
     }
-    return first;
+    return first != NULL;
 }
 
 void place_markers(Syntax *s, const Node *n, const Node *parent) {
