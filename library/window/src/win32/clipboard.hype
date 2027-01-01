@@ -2,7 +2,8 @@
 
 @when(target.os == .Windows) module
 
-use core.mem.replace
+use core.mem.{forget, replace}
+use core.ops.Destroy
 use core.{slice, target}
 use event.Event
 use platform.windows.{kernel32, user32}
@@ -93,17 +94,30 @@ unsafe fn use_open(
 unsafe fn give(heap: Heap, text: &Str) -> Result<(), OutOfMemory> {
     let units = wide(heap, &with_returns(heap, text)?)?
     unsafe {
-        let memory = GlobalAlloc(kernel32.GMEM_MOVEABLE, units.len() * 2)
-        let to = GlobalLock(memory) else { return }
+        let handle = GlobalAlloc(kernel32.GMEM_MOVEABLE, units.len() * 2)
+        if handle == 0 {
+            return
+        }
+        let memory = Moveable(handle:)
+        let to = GlobalLock(memory.handle) else { return }
         for (at:, item:) in units.iter().enumerate() {
             to.add(at).write(*item)
         }
-        GlobalUnlock(memory).drop()
+        GlobalUnlock(memory.handle).drop()
         EmptyClipboard().drop()
         // It is the system's once it took it.
-        if SetClipboardData(user32.CF_UNICODETEXT, memory) == 0 {
-            GlobalFree(memory).drop()
+        if SetClipboardData(user32.CF_UNICODETEXT, memory.handle) != 0 {
+            forget(memory.move())
         }
+    }
+}
+
+/// Memory of the system's, as a clipboard takes it.
+struct Moveable { handle: isize }
+
+impl Destroy for Moveable {
+    fn destroy(self: &mut Self) {
+        unsafe { GlobalFree(self.handle) }.drop()
     }
 }
 

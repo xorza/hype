@@ -1,7 +1,5 @@
 # Open issues
 
-- **A text for the clipboard of Windows keeps its memory where that can't be locked.** In `give` of `hype.window`, `win32/clipboard.hype`, a `GlobalLock` that fails returns with no `GlobalFree`.
-
 - **A GPU's device stays open where its driver finds no memory.** `open` in `system.hype` of `hype.gpu` opens the device and then asks for the `Box` that holds its driver, on each system.
 
 - **An instance or a device of Vulkan stays open where one of its functions is missing.** In `vulkan/opening.hype` of `hype.gpu`, `open` and `open_on` each make one and then load its functions, and the `?` of that leaves with nothing destroyed.
