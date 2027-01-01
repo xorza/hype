@@ -111,6 +111,7 @@ impl Canvas {
         if self.sheets.len() == PICTURES_MAX {
             return None
         }
+        self.sheets.reserve(1)?
         let sheet = unsafe { (self.new_sheet(len) else { return None }) }
         self.sheets.push(sheet.move())?
         return self.sheets.last_mut()
