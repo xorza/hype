@@ -81,10 +81,10 @@ struct DestroyedMove {
     Type owner;
     const DestroyedMove *next;
 };
-// A call of a `gpu fn` in another one.
 // What starts a `gpu fn` that no other calls: a dispatch, or a draw for each corner or each pixel.
 typedef enum { NOT_STARTED, S_COMPUTE, S_VERTEX, S_FRAGMENT } ShaderStage;
 
+// A call of a `gpu fn` in another one.
 typedef struct GpuCall GpuCall;
 struct GpuCall {
     Function *callee;

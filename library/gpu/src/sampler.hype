@@ -23,7 +23,7 @@ export enum Filter { Nearest, Linear }
 @derive(Copy, Eq)
 export enum Wrap { Clamp, Repeat, Mirror }
 
-/// The number by which a shader names a sampler, in the table of `Texture.index`, as `sampler samplers[]` at binding 2.
+/// The number by which a shader names a sampler, which the functions of a [`Texture2d`](gpu_texture.Texture2d) take.
 @derive(Copy, Eq, GpuData)
 export struct SamplerIndex { export number: u32 }
 

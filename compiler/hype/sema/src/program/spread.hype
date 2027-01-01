@@ -11,6 +11,8 @@ pub enum Level {
     Group,
     /// Each of a subgroup.
     Subgroup,
+    /// The four pixels of a square, by whose places the level of a texture is found.
+    Quad,
     Differs,
 }
 
@@ -41,8 +43,8 @@ pub struct Spread {
     at: Span,
     /// The parameters of the function that it is made of, a [bit](param_bit) each, and [`FLOW`].
     params: u64,
-    /// Where it holds a `Thread` or a `Subgroup`, each of whose fields has a level of its own, as the GPU gave it: where that is
-    /// named. Anything but a field of one differs.
+    /// Where it holds what the GPU gave, a `Thread` or what a pixel has of its corners, each of whose fields has a level of its own:
+    /// where that is named. Anything but a field of one differs.
     own: Option<Span>,
 }
 
@@ -86,9 +88,15 @@ impl Spread {
         return (level: .Differs, at: if self.level == .Differs { first(self.at, own) } else { own })
     }
 
-    /// That it holds a `Thread` or a `Subgroup` that is named at `own`, or none.
+    /// That it holds what the GPU gave, which is named at `own`, or none.
     pub fn with_own(self: Self, own: Option<Span>) -> Self {
         Spread(level: self.level, at: self.at, params: self.params, own:)
+    }
+
+    /// Without what is known of its fields: it differs where one of them may.
+    pub fn whole(self: Self) -> Self {
+        let (level:, at:) = self.level()
+        return Spread(level:, at:, params: self.params, own: None)
     }
 
     /// The same where the body that it is of is called `at`, without the parameters that it is made of.
@@ -112,8 +120,8 @@ pub struct Uniformity {
     pub result: Spread,
     /// What each parameter that is a `&mut` refers to after it, and `SAME` for any other.
     pub written: Vec<Spread>,
-    /// The parameters and [`FLOW`], a bit each, that have to be the same for a group, and for a subgroup.
-    pub asked: Array<u64, 2>,
+    /// The parameters and [`FLOW`], a bit each, that have to be the same for a group, for a subgroup and for a quad.
+    pub asked: Array<u64, 3>,
 }
 
 /// What is known of each `gpu fn` that was asked of so far.
@@ -140,6 +148,8 @@ test "what is made of two values is the same for whom both are" fn() {
     assert(Spread.of(.Group, a) == group)
     assert(subgroup.join(group) == subgroup && group.join(subgroup) == subgroup)
     assert(subgroup.join(differs) == differs && differs.join(subgroup) == differs)
+    let quad = Spread.of(.Quad, a)
+    assert(subgroup.join(quad) == quad && quad.join(differs) == differs)
     // The first of two causes is told of, in whichever order they are met.
     let first = Spread.of(.Differs, b)
     assert(differs.join(first) == first && first.join(differs) == first)
@@ -148,6 +158,7 @@ test "what is made of two values is the same for whom both are" fn() {
     assert(own.level().level == .Differs)
     assert(own.level().at == a)
     assert(own.with_own(None).level().level == .Group)
+    assert(own.whole() == Spread.of_param(1).join(Spread.of(.Differs, a)))
     assert(own.join(Spread.of_param(62)).join(Spread.of_param(70)).params() == 2 | 1 << 62)
     assert(own.called(b) == SAME.with_own(Some(b)))
 }

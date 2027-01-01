@@ -4,7 +4,7 @@ use core.mem.replace
 use metal.body.Body
 use metal.listing.{Instruction, Listing}
 use metal.types.Types
-use metal.value.plain
+use metal.value.{plain, table_name}
 use shader_code.ShaderCode
 use spirv.types.Storage
 
@@ -35,10 +35,19 @@ export fn write_metal(heap: Heap, code: &ShaderCode, out: &mut String) -> Result
         out.append("\n    Given given [[stage_in]]")?
         is_first = false
     }
+    mut tables = Vec<&Str>.new(heap)
     for input in &listing.inputs {
         if storage(&listing, *input) == Storage.Workgroup.code() ||
                 !listing.holder(*input).is_empty() {
             continue
+        }
+        if listing.is_table(*input) {
+            // Those of all types are one in Metal.
+            let name = table_name(&listing, listing.of(held(&listing, *input)).operands[1])
+            if tables.contains(&name) {
+                continue
+            }
+            tables.push(name)?
         }
         out.append(if is_first { "\n    " } else { ",\n    " })?
         is_first = false
@@ -130,6 +139,12 @@ fn between(
 /// A parameter of the shader.
 fn given(listing: &Listing, types: &Types, word: u32, out: &mut String) -> Result<(), OutOfMemory> {
     let ty = held(listing, word)
+    if listing.is_table(word) {
+        let name = table_name(listing, listing.of(ty).operands[1])
+        let nth = if name == "samplers" { 2_u32 } else { 1 }
+        out.append("constant ulong* ${name} [[buffer(${nth})]]")?
+        return
+    }
     if storage(listing, word) == Storage.Root.code() {
         let root = listing.of(ty).operands[1]
         out.append("constant ")?

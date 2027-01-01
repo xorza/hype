@@ -234,7 +234,8 @@ bool says_uniform(const Syntax *s, const Node *attr) {
         }
         const Node *value = required(arg, R_VALUE);
         const Text level = span_text(s, span_of(value));
-        if (value->kind != N_NAME || !(equals(level, "group") || equals(level, "subgroup"))) {
+        if (value->kind != N_NAME ||
+            !(equals(level, "group") || equals(level, "subgroup") || equals(level, "quad"))) {
             return false;
         }
         size_t nth = 0;
@@ -309,12 +310,13 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
                                 "texts with no `${}`: `@instruction(spirv: \"…\", metal: \"…\")`"});
             }
             if (kind == MARK_UNIFORM && !says_uniform(s, a)) {
-                diagnose(s, (Problem){.span = span,
-                                      .text = "`@uniform` says what is the same for all threads of "
-                                              "a `group` or of a `subgroup`: that they come to the "
-                                              "function, by `flow`, each argument, by `takes`, or "
-                                              "the result, by `gives`, as in `@uniform(flow: "
-                                              "group)`"});
+                diagnose(s,
+                         (Problem){.span = span,
+                                   .text = "`@uniform` says what is the same for all threads of "
+                                           "a `group`, a `subgroup` or a `quad`: that they come to "
+                                           "the function, by `flow`, each argument, by `takes`, "
+                                           "or the result, by `gives`, as in `@uniform(flow: "
+                                           "group)`"});
             }
         }
     }

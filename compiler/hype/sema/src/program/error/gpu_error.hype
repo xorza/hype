@@ -34,6 +34,8 @@ pub enum GpuError {
     /// What `def`, called at `at` or with what stands there, needs to be the same for `needed` is so for `found` alone, by what stands
     /// at `by`.
     Differs(what: Differing, def: DefId, needed: Level, found: Level, at: Location, by: Location),
+    /// `def`, called at `at` in what starts `stage`, needs the three pixels beside the one that it is for.
+    NoQuad(def: DefId, stage: ShaderStage, at: Location),
 }
 
 /// What is not the same for each of some threads.
@@ -180,12 +182,16 @@ impl GpuError {
             },
             .Differs(what:, def:, needed:, found:, at:, by:) => {
                 let name = item_name(program, def)
-                let threads = if needed == .Group { "group" } else { "subgroup" }
+                let threads = match needed {
+                    .Group => "group",
+                    .Subgroup => "subgroup",
+                    .Quad | .Differs => "quad",
+                }
                 if by != at {
-                    let differs = if found == .Subgroup {
-                        "this may differ from one subgroup to the next"
-                    } else {
-                        "this may differ from one thread to the next"
+                    let differs = match found {
+                        .Subgroup => "this may differ from one subgroup to the next",
+                        .Quad => "this may differ from one quad to the next",
+                        .Group | .Differs => "this may differ from one thread to the next",
                     }
                     notes.push(
                         Note(message: String.from(program.heap, differs)?, location: Some(by)),
@@ -202,6 +208,20 @@ impl GpuError {
                     )?,
                 }
                 (message: message.move(), location: at)
+            },
+            .NoQuad(def:, stage:, at:) => {
+                let name = item_name(program, def)
+                let threads = match stage {
+                    .Compute(_) => "the threads of a dispatch",
+                    .Vertex | .Fragment => "the corners of a draw",
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` goes by the pixels beside the one that it is for, and ${threads} have none",
+                    )?,
+                    location: at,
+                )
             },
         }
         return told(message.move(), location, notes.move())

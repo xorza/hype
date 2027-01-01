@@ -67,6 +67,10 @@ struct VertexStage { }
 struct FragmentStage { }
 @derive(Copy)
 struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+@lang(gpu_flat)
+struct Flat { }
+@lang(gpu_no_perspective)
+struct NoPerspective { }
 @lang(gpu_vertex)
 @derive(Copy)
 struct Vertex { index: u32, instance: u32, draw: u32 }
@@ -341,6 +345,62 @@ gpu fn pixel(root: Root, given: Given, pixel: Pixel) -> Option<Vec4> {
 }
 @FragmentStage
 gpu fn bare_pixel(root: Root, _given: ()) { together() }
+
+// The four pixels of a square are of one triangle, so they have one of what it has one of.
+@uniform(flow: quad)
+gpu fn blended(at: f32) -> f32 { at }
+@uniform(takes: quad)
+gpu fn of_quad(value: u32) { }
+@uniform(gives: quad)
+gpu fn for_quad(value: u32) -> u32 { value }
+gpu fn by_front(pixel: Pixel) -> f32 { if pixel.is_front { blended(1.0) } else { 0.0 } }
+gpu fn by_place(pixel: Pixel) -> f32 { if pixel.place.x > 1.0 { blended(1.0) } else { 0.0 } }
+gpu fn by_given(given: Marked4) -> f32 { if given.id == 1 { blended(1.0) } else { 0.0 } }
+gpu fn in_helper(at: f32) -> f32 { blended(at) }
+@derive(Copy)
+struct Held { @Flat kind: u32, other: u32 }
+@derive(Copy)
+struct Marked4 { @Flat id: u32, @NoPerspective share: f32, held: Held, @Flat whole: Pair, each: Array<Held, 2> }
+@FragmentStage
+gpu fn quads(root: Root, given: Marked4, pixel: Pixel) {
+    of_quad(root.count)
+    of_quad(given.id)
+    of_quad(given.held.kind)
+    of_quad(given.whole.left)
+    of_quad(given.each[root.count].kind)
+    if given.id == 1 && pixel.is_front { in_helper(given.share).drop() }
+    let Marked4(id:, held:, ..) = given
+    of_quad(id + held.kind)
+    by_front(pixel).drop()
+    of_quad(for_quad(given.held.other))
+    // Each of these differs within a quad.
+    of_quad(given.held.other)
+    of_quad(given.each[given.held.other].kind)
+    of_quad(held.other)
+    if given.share > 0.5 { in_helper(given.share).drop() }
+    by_given(given).drop()
+    // And what is one for a quad is none for a group or a subgroup.
+    same(given.id)
+    let first = given.id
+    uniform(first)
+}
+// One that the program makes is as what it is made of.
+@FragmentStage
+gpu fn made(root: Root, given: Marked4, pixel: Pixel) {
+    of_quad(Held(kind: root.count, other: 1).other)
+    of_quad(Held(kind: given.held.other, other: 1).kind)
+    by_place(pixel).drop()
+}
+@Compute(group: [8, 1, 1])
+gpu fn has_no_quad(root: Root) {
+    of_quad(root.count)
+    blended(1.0).drop()
+}
+@VertexStage
+gpu fn corner_has_none(root: Root) -> Corner<()> {
+    in_helper(1.0).drop()
+    Corner(place: Vec4(x: 0.0, y: 0.0, z: 0.0, w: 1.0), given: ())
+}
 
 // What the marker says, each once and for one of the two.
 @uniform

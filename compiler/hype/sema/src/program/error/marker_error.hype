@@ -100,7 +100,7 @@ impl MarkerError {
             .UniformForm(at) => (
                 message: String.from(
                     program.heap,
-                    "`@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`",
+                    "`@uniform` says what is the same for all threads of a `group`, a `subgroup` or a `quad`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`",
                 )?,
                 location: at,
             ),

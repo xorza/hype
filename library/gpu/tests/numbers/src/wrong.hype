@@ -10,6 +10,7 @@ use gpu.draw_pass.Draw
 use gpu.format.Format
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
+use gpu.gpu_texture.{Image2d, Texture2d}
 use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
 use gpu.texture.{Texture, TextureOptions}
 use linear.vec4.Vec4
@@ -64,6 +65,23 @@ pub fn run{Gpu}(bench: &Bench, name: &Str) -> Result<(), GpuError> {
                 bench,
                 ColorTarget(picture: numbers.picture(0, 0), load: .Clear([0.5, 0.0, 0.0, 0.0])),
             )?
+        },
+        "a cube as a flat one" => {
+            let read: Texture2d = texture(bench, |options| { options.shape = .Cube })?.as_2d()
+            read.drop()
+        },
+        "numbers as floats" => {
+            let read: Texture2d = texture(bench, |options| { options.format = .R32Uint })?.as_2d()
+            read.drop()
+        },
+        "depths as colors" => {
+            let read: Texture2d = texture(bench, |options| { options.format = .Depth32 })?.as_2d()
+            read.drop()
+        },
+        "colors as depths" => texture(bench, |_| { })?.as_depth_2d().drop(),
+        "an image that nobody writes" => {
+            let written: Image2d = texture(bench, |_| { })?.as_image()
+            written.drop()
         },
         "elsewhere: a buffer" |
         "elsewhere: a texture" |

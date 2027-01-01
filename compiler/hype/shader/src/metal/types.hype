@@ -125,6 +125,8 @@ impl Types {
                 self.push(listing, operands[1], out)?
                 out.append(operands[2])?
             },
+            .TypeImage => self.push_texture(listing, operands, out)?,
+            .TypeSampler => out.append("sampler")?,
             .TypeStruct => out.append("S${self.same(ty)}")?,
             .TypeArray => out.append("A${self.same(ty)}")?,
             .TypePointer => {
@@ -139,6 +141,36 @@ impl Types {
             },
             _ => panic("no value has the type"),
         }
+    }
+
+    /// Appends the type of a texture, by the operands that [it has](spirv.image.ImageShape).
+    fn push_texture(
+        self: &Self,
+        listing: &Listing,
+        operands: &[u32],
+        out: &mut String,
+    ) -> Result<(), OutOfMemory> {
+        let (dim:, is_depth:, has_layers:) = (
+            dim: operands[2],
+            is_depth: operands[3] == 1,
+            has_layers: operands[4] == 1,
+        )
+        out.append(
+            if is_depth {
+                "depth2d"
+            } else if has_layers {
+                "texture2d_array"
+            } else {
+                match dim {
+                    1 => "texture2d",
+                    2 => "texture3d",
+                    _ => "texturecube",
+                }
+            },
+        )?
+        out.append('<')?
+        self.push(listing, operands[1], out)?
+        out.append(if operands[6] == 2 { ", access::write>" } else { ">" })?
     }
 
     pub fn push_pointer(
@@ -216,6 +248,17 @@ impl Types {
             out.append("};\n")?
         }
         self.hold_sizes(listing, out)?
+        // What a table has of each texture and each sampler is a struct that holds it.
+        mut start = listing.start()
+        while start < listing.len() {
+            let Instruction(op:, operands:) = listing.at(start)
+            start = listing.after(start)
+            if op is .TypeImage | .TypeSampler {
+                out.append("struct T${operands[0]} { ")?
+                self.push(listing, operands[0], out)?
+                out.append(" it; };\n")?
+            }
+        }
     }
 
     /// Has Metal's compiler hold each type that an address leads to to the size that the processor has it in.

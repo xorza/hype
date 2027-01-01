@@ -1,0 +1,3 @@
+err_instruction_of_shape/src/main.hype:13:8: error: the SPIR-V of `main.load` is no instruction
+gpu fn load(texture: Texture, at: Vec2, level: u32) -> Vec4
+       ^^^^

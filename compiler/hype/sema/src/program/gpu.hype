@@ -83,6 +83,13 @@ export fn gpu_ty(program: &Program, ty: TyId) -> Option<GpuTy> {
     })
 }
 
+/// The type that a struct `ty` is given first, as the `u32` of a `Texture2d<u32>`.
+export fn first_argument(program: &Program, ty: TyId) -> Option<TyId> {
+    let .Adt(args:, ..) = program.types[ty] else { return None }
+    let .Ty(first) = *program.types.args[args].first()? else { return None }
+    return Some(first)
+}
+
 fn ty_of(arg: Arg) -> TyId {
     match arg {
         .Ty(ty) => ty,

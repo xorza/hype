@@ -9,8 +9,10 @@ use sema.program.intrinsic.Intrinsic
 use sema.program.marker.{Instruction, instruction_of, is_precise}
 use sema.program.ty.{ArgsId, TyId}
 use shader_error.ShaderError
+use spirv.between.{vector, vector_of}
 use spirv.body.{Body, Frame, body_of}
 use spirv.checks.{Behind, asserted, behind, converted, index}
+use spirv.image.{ImageOperand, Numbered, Picked, pick}
 use spirv.instruction.Operand
 use spirv.module.Word
 use spirv.number.{Kind, array_of, binary, convert, unary}
@@ -207,6 +209,9 @@ fn call_instruction(
         )?
         let first = body.u32_of(0)?
         let to = body.types.pointer(&mut body.module, body.program, .Behind, of)?
+        if gpu_ty(body.program, base_ty) is Some(.Read(_)) && body.module.is_same(base) {
+            body.module.keep_fixed(base)?
+        }
         let chain = [base.number, first.number, index.number]
         return Some(body.value(.AccessChain, to, &chain)?)
     }
@@ -217,45 +222,97 @@ fn call_instruction(
     let (op:, operands:) = (Operand.read(body.program.heap, text, kind)? else {
         fail .Instruction(def)
     })
-    mut given = Vec<u32>.new(body.program.heap)
+    mut given = Vec<Numbered>.new(body.program.heap)
     for arg in args {
-        let word = if body.program.types[hir.tables.tys[*arg]] is .Ref(..) {
+        let ty = hir.tables.tys[*arg]
+        let value = if body.program.types[ty] is .Ref(..) {
             let .Behind(pointer:, ..) = refer(body, frame, *arg)? else { fail .Instruction(def) }
             pointer
         } else {
             body.need(frame, *arg)?
         }
-        given.push(word.number)?
+        given.push(Numbered(ty:, value:))?
+    }
+    if body.at is None {
+        return None
     }
     if Operand.capability(op) is Some(capability) {
         for one in capability {
             body.module.need(*one)?
         }
     }
+    mut picture: Option<(named: ImageOperand, picked: Picked)> = None
+    for operand in &operands {
+        let .Image(named) = *operand else { continue }
+        let ImageOperand(shape:, texture:, sampler:) = named
+        if picture is Some(_) ||
+                texture >= given.len() ||
+                sampler is Some(nth) && nth >= given.len() {
+            fail .Instruction(def)
+        }
+        let found = pick(body, shape, given[texture], sampler.map(|nth| given[nth]))?
+        let picked = found else { fail .Instruction(def) }
+        picture = Some((named:, picked:))
+    }
+    // As the two texts name them.
+    mut values = Vec<u32>.new(body.program.heap)
+    for nth in 0..given.len() {
+        let value = match picture {
+            Some((named:, picked:)) if named.texture == nth => picked.texture,
+            Some((named:, picked: Picked(sampler: Some(sampler), ..))) if named.sampler ==
+                    Some(nth) => sampler,
+            _ => as_vector(body, given[nth])?,
+        }
+        values.push(value.number)?
+    }
     mut words = Vec<u32>.new(body.program.heap)
     for operand in &operands {
         match *operand {
             .Argument(nth) => {
-                if nth >= given.len() {
+                if nth >= values.len() {
                     fail .Instruction(def)
                 }
-                words.push(given[nth])?
+                words.push(values[nth])?
             },
-            .Arguments => words.push_all(&given)?,
+            .Arguments => words.push_all(&values)?,
             .Number(number) => words.push(body.u32_of(number)?.number)?,
             .Bare(number) => words.push(number)?,
             .Functions => words.push(body.functions.number)?,
+            .Image(_) => {
+                let (picked:, ..) = (picture else { unreachable() })
+                words.push(picked.taken.number)?
+            },
         }
     }
-    if body.at is Some(_) {
-        body.module.say(metal, &given)?
-    }
+    body.module.say(metal, &values)?
     if body.is_empty(ty) {
         body.emit(op, &words)?
         return None
     }
+    if vector_of(body, ty) is Some((number:, count:)) {
+        let number = body.types.of(&mut body.module, body.program, number)?
+        let whole = vector(body, number, count)?
+        let found = body.value(op, whole, &words)?
+        mut parts = Vec<u32>.new(body.program.heap)
+        for nth in 0..count {
+            parts.push(body.value(.CompositeExtract, number, &[found.number, nth])?.number)?
+        }
+        return Some(body.made(ty, &parts)?)
+    }
     let word = body.types.of(&mut body.module, body.program, ty)?
     return Some(body.value(op, word, &words)?)
+}
+
+/// What an instruction takes for `of`: a struct of two to four like numbers as a vector, and any other value as it is.
+fn as_vector(body: &mut Body, of: Numbered) -> Result<Word, ShaderError> {
+    let (number:, count:) = (vector_of(body, of.ty) else { return of.value })
+    let number = body.types.of(&mut body.module, body.program, number)?
+    let whole = vector(body, number, count)?
+    mut parts = Vec<u32>.new(body.program.heap)
+    for nth in 0..count {
+        parts.push(body.value(.CompositeExtract, number, &[of.value.number, nth])?.number)?
+    }
+    return body.value(.CompositeConstruct, whole, &parts)?
 }
 
 /// A value of `ty`, made of the parts of the one in `args`, which have the same types in the same order.

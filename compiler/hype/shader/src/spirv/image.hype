@@ -1,0 +1,177 @@
+//! The textures and samplers of a program, each of which a shader names by its number in a table.
+
+use sema.program.Program
+use sema.program.adt.{field_count, field_ty}
+use sema.program.gpu.first_argument
+use sema.program.ty.TyId
+use shader_error.ShaderError
+use spirv.body.Body
+use spirv.module.Word
+use spirv.types.Storage
+
+comptime BINDING = 33_u32
+comptime DESCRIPTOR_SET = 34_u32
+comptime NON_UNIFORM = 5300_u32
+
+/// What a GPU has that reads at any number in a table with no end, each of these `…ArrayDynamicIndexing` and
+/// `…ArrayNonUniformIndexing`.
+comptime RUNTIME_TABLE = 5302_u32
+comptime SAMPLED_DYNAMIC = 29_u32
+comptime STORAGE_DYNAMIC = 31_u32
+comptime SHADER_NON_UNIFORM = 5301_u32
+comptime SAMPLED_NON_UNIFORM = 5307_u32
+comptime STORAGE_NON_UNIFORM = 5309_u32
+
+/// Where a library finds each table, all in the set 0.
+comptime SAMPLED_TABLE = 0_u32
+comptime STORAGE_TABLE = 1_u32
+comptime SAMPLER_TABLE = 2_u32
+
+/// What the number of a texture stands for, by the name that the text of an `@instruction` gives it.
+@derive(Copy, Eq)
+pub enum ImageShape {
+    Flat,
+    Layers,
+    Cube,
+    Volume,
+    /// One of depths, which are compared.
+    Depth,
+    /// A flat one that is written to.
+    Written,
+}
+
+impl ImageShape {
+    pub fn named(name: &Str) -> Option<ImageShape> {
+        return Some(match name {
+            "2d" => .Flat,
+            "2d_array" => .Layers,
+            "cube" => .Cube,
+            "3d" => .Volume,
+            "depth2d" => .Depth,
+            "image2d" => .Written,
+            _ => return None,
+        })
+    }
+
+    /// What its [type](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html#OpTypeImage) has after that of its numbers:
+    /// its dimensions, whether it is of depths, has layers and has samples, how it is used and its format, which none states.
+    fn operands(self: Self) -> Array<u32, 6> {
+        match self {
+            .Flat => [1, 0, 0, 0, 1, 0],
+            .Layers => [1, 0, 1, 0, 1, 0],
+            .Cube => [3, 0, 0, 0, 1, 0],
+            .Volume => [2, 0, 0, 0, 1, 0],
+            .Depth => [1, 1, 0, 0, 1, 0],
+            .Written => [1, 0, 0, 0, 2, 0],
+        }
+    }
+}
+
+/// What a text takes that names a texture: the `shape` of the one that the argument `texture` holds the number of, read by the
+/// sampler that the argument `sampler` holds that of.
+@derive(Copy, Eq)
+pub struct ImageOperand { pub shape: ImageShape, pub texture: usize, pub sampler: Option<usize> }
+
+/// An argument that holds a number of a table: its type and its value.
+@derive(Copy)
+pub struct Numbered { pub ty: TyId, pub value: Word }
+
+/// A texture, its sampler, and the two as the one thing that an instruction takes.
+@derive(Copy)
+pub struct Picked { pub texture: Word, pub sampler: Option<Word>, pub taken: Word }
+
+/// What `texture` and `sampler` stand for, or none where they are no structs of one `u32`.
+pub fn pick(
+    body: &mut Body,
+    shape: ImageShape,
+    texture: Numbered,
+    sampler: Option<Numbered>,
+) -> Result<Option<Picked>, ShaderError> {
+    let number = (number_in(body, texture)? else { return None })
+    let number_ty = (number_ty(body, texture.ty)? else { return None })
+    let operands = shape.operands()
+    mut made: Array<u32, 7> = [number_ty.number, 0, 0, 0, 0, 0, 0]
+    for nth in 0..operands.len() {
+        made[nth + 1] = operands[nth]
+    }
+    let image_ty = body.module.ty(.TypeImage, &made)?
+    let table = if shape == .Written { STORAGE_TABLE } else { SAMPLED_TABLE }
+    let image = element(body, image_ty, table, number)?
+    let sampler = (sampler else {
+        return Some(Picked(texture: image, sampler: None, taken: image))
+    })
+    let sampler_number = (number_in(body, sampler)? else { return None })
+    let sampler_ty = body.module.ty(.TypeSampler, &[])?
+    let sampler = element(body, sampler_ty, SAMPLER_TABLE, sampler_number)?
+    let both_ty = body.module.ty(.TypeSampledImage, &[image_ty.number])?
+    let both = body.value(.SampledImage, both_ty, &[image.number, sampler.number])?
+    if !body.module.is_same(number) || !body.module.is_same(sampler_number) {
+        body.module.decorate(.Decorate, &[both.number, NON_UNIFORM])?
+    }
+    return Some(Picked(texture: image, sampler: Some(sampler), taken: both))
+}
+
+/// What stands at `number` in the table of each `ty` at `binding`.
+fn element(body: &mut Body, ty: Word, binding: u32, number: Word) -> Result<Word, ShaderError> {
+    let storage = Storage.Table.code()
+    let table = if body.tables.get(&ty) is Some(found) {
+        *found
+    } else {
+        body.module.need(RUNTIME_TABLE)?
+        let all = body.module.ty(.TypeRuntimeArray, &[ty.number])?
+        let pointer = body.module.ty(.TypePointer, &[storage, all.number])?
+        let made = body.module.declare(.Variable, Some(pointer), &[storage])?
+        body.module.decorate(.Decorate, &[made.number, DESCRIPTOR_SET, 0])?
+        body.module.decorate(.Decorate, &[made.number, BINDING, binding])?
+        body.inputs.push(made)?
+        body.tables.insert(ty, made)?
+        made
+    }
+    let is_storage = binding == STORAGE_TABLE
+    body.module.need(if is_storage { STORAGE_DYNAMIC } else { SAMPLED_DYNAMIC })?
+    let to = body.module.ty(.TypePointer, &[storage, ty.number])?
+    let place = body.value(.AccessChain, to, &[table.number, number.number])?
+    let found = body.value(.Load, ty, &[place.number])?
+    if !body.module.is_same(number) {
+        body.module.need(SHADER_NON_UNIFORM)?
+        body.module.need(if is_storage { STORAGE_NON_UNIFORM } else { SAMPLED_NON_UNIFORM })?
+        // Each that leads to what is read, as some drivers look at the first and others at the last.
+        for word in &[place, found] {
+            body.module.decorate(.Decorate, &[word.number, NON_UNIFORM])?
+        }
+    }
+    return found
+}
+
+/// The number that `of`, a struct of one `u32`, holds.
+fn number_in(body: &mut Body, of: Numbered) -> Result<Option<Word>, ShaderError> {
+    let program = body.program
+    if !(program.types[of.ty] is .Adt(..)) ||
+            field_count(program, of.ty) != 1 ||
+            !is_u32(program, field_ty(program, of.ty, 0)) {
+        return None
+    }
+    let ty = body.types.u32_ty(&mut body.module)?
+    return Some(body.value(.CompositeExtract, ty, &[of.value.number, 0])?)
+}
+
+/// The type of the numbers in a texture that a `ty` names: what the first argument of that is, and an `f32` where it has none.
+fn number_ty(body: &mut Body, ty: TyId) -> Result<Option<Word>, ShaderError> {
+    let program = body.program
+    let number = (first_argument(program, ty) else {
+        return Some(body.module.ty(.TypeFloat, &[32])?)
+    })
+    let is_read = match program.types[number] {
+        .Float(.F32) => true,
+        .Int(int) => int is .Bits(..) && int.bits() == 32,
+        _ => false,
+    }
+    if !is_read {
+        return None
+    }
+    return Some(body.types.of(&mut body.module, program, number)?)
+}
+
+fn is_u32(program: &Program, ty: TyId) -> bool {
+    program.types[ty] is .Int(int) && int is .Bits(..) && int.bits() == 32 && !int.is_signed()
+}

@@ -1,14 +1,14 @@
 //! What a program starts on a GPU, and each `gpu fn` that runs there, checked for its arguments.
 
-use check.comptime_value.comptime_of
+use check.blend.{Blend, read_blends}
 use check.definition.check_body
-use check.started.{StageMark, lang_of, stage_mark}
+use check.started.{StageMark, stage_mark}
 use check.uniformity.hold_uniform
 use collections.interner.StrInterner
 use drive.instantiate.{check_own, declare_own, instantiate, signature_with}
 use hir.Hir
 use program.Program
-use program.adt.{field_count, field_key, field_ty, is_enum}
+use program.adt.field_key
 use program.comptime_value.Constant
 use program.def.DefId
 use program.gpu.ShaderStage
@@ -23,7 +23,7 @@ use resolve.Resolver
 use resolve.signatures.signature
 use types.called.instance_of
 use types.fill.fill
-use types.layouts.{elem, field_slot, layout}
+use types.layouts.{field_slot, layout}
 
 /// A function that a pipeline starts.
 @derive(Copy)
@@ -35,15 +35,6 @@ export struct Started {
     export stage: ShaderStage,
     /// What it gives.
     export ret: TyId,
-}
-
-/// How what a field holds goes from the corners of a triangle to a pixel in it.
-@derive(Copy)
-export struct Blend {
-    /// As the first corner has it, and no blend at all.
-    export is_flat: bool,
-    /// By how far the pixel is from each as it is seen, and not as it lies in the world.
-    export is_straight: bool,
 }
 
 /// The functions of the library that a shader which is built for tests calls where it checks something.
@@ -126,7 +117,7 @@ impl Shaders {
             let signature = signature(&mut Resolver.new(program, module), runs)?
             if stage == .Fragment {
                 let from_corners = program.types.lists[signature.params][1]
-                shaders.read_blends(program, from_corners)?
+                read_blends(program, from_corners, &mut shaders.blends)?
             }
             shaders.started.push(Started(of: *of, runs:, stage:, ret: signature.ret))?
             open.push(runs)?
@@ -151,34 +142,6 @@ impl Shaders {
         }
         shaders.hold_uniform(program)?
         return shaders
-    }
-
-    /// Finds how each field in a `ty` is blended.
-    fn read_blends(self: &mut Self, program: &mut Program, ty: TyId) -> Result<(), Stopped> {
-        if program.types[ty] is .ArrayTy(..) {
-            self.read_blends(program, elem(program, ty))?
-            return
-        }
-        // Nothing else of what it may hold has fields. One that is an enum is told of as the shader is written.
-        if !(program.types[ty] is .Adt(..) | .Tuple(_)) || is_enum(program, ty) {
-            return
-        }
-        for nth in 0..field_count(program, ty) {
-            self.read_blends(program, field_ty(program, ty, nth))?
-            let of = (field_key(program, ty, nth) else { continue })
-            mut blend = Blend(is_flat: false, is_straight: false)
-            for at in program.markers.of(of) {
-                let marker = program.markers.get(at)
-                let location = program.def_location(marker)
-                let computed = comptime_of(program, marker, location, &[])?
-                match lang_of(program, computed.ty) {
-                    Some(.GpuFlat) => blend.is_flat = true,
-                    Some(.GpuNoPerspective) => blend.is_straight = true,
-                    _ => continue,
-                }
-                self.blends.insert(of, blend)?.drop()
-            }
-        }
     }
 
     /// What the field `field` of a `ty` says of how it is blended.

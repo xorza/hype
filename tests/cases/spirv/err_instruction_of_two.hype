@@ -1,0 +1,26 @@
+//- package.hon
+Package(
+    name: "corpus.err_instruction_of_two",
+    has_unsafe: true,
+)
+//- src/main.hype
+// A text names one texture.
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@derive(Copy)
+struct Vec2 { x: u32, y: u32 }
+@derive(Copy)
+struct Vec4 { x: f32, y: f32, z: f32, w: f32 }
+@derive(Copy)
+struct Texture { number: u32 }
+struct Of<T> { number: u32 }
+impl<T> Copy for Of<T> { }
+@instruction(spirv: "OpImageFetch {2d:0} {2d:0} {1}", metal: "{0}.read({1}, {2})")
+gpu fn load(texture: Texture, at: Vec2, level: u32) -> Vec4
+@derive(Copy)
+struct Root { count: u32 }
+@Compute(group: [1, 1, 1])
+gpu fn run(root: Root) {
+    load(Texture(number: 1), Vec2(x: 0, y: 0), 0).x.drop()
+}
+fn main() { }

@@ -108,19 +108,10 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 - **`GpuAtomic<T>` is a number that threads change at once**, of `u32` or `i32`, in a `Group` or behind an `Address`: `counts[at].add(1)`. Each operation is relaxed, which is all that [Metal](https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf) has for one.
 - **The writer puts a function that takes a `&` or a `&mut` into its caller.** So nothing is copied in and out, and a `&` to an atomic, to what an `Address` leads to or to what a group shares is that place.
 
-### The same for all threads
-
-- **A texture's index is marked as differing where it is not the same for the subgroup, by the compiler**, which works that out for each value.
-- **A texture read whose level is found from its neighbors, where not all of them come, is an error**, as in WGSL. `sample_level` and `sample_slopes` need no neighbors.
-
 ### Known early
 
 - **What decides the shape of the code is a value parameter**, `blur<33>`: how many, which kind, a type with its trait, as `shade<M: Material>`.
 - **What a player sets is `Fixed<C>`**, a struct of numbers and `bool`s that is given as the pipeline is made: `paint.fixed(Quality(shadows: 4))`. The driver compiles with it, by specialization constants and Metal's function constants. A pipeline takes no shader whose `Fixed` was not given, as its type says. Values known so made a loop 3.7 times as fast on one GPU and 2.0 on the other, against the same values in the root.
-
-### Pictures
-
-- **An index in the table says what it is of**: `Texture2d<T>`, `Texture2dArray<T>`, `TextureCube<T>`, `Texture3d<T>`, `DepthTexture2d`, and `Image2d<T>` for one that shaders write, each of 4 bytes. `texture.index()` gives a `TextureIndex` as now, and `.as_2d()` and its like turn it into one, with a panic where the texture has another shape.
 
 ### Checks in tests
 
@@ -191,41 +182,11 @@ Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests
 
 ## The inside of batch 5
 
-Two commits, each with its cases: the textures, then what tests check of them and of what a draw starts.
+What is left is what tests check of textures and of what a draw starts.
 
-### Textures
+### The checks
 
-```
-export struct Texture2d<T = f32> { number: u32 }        // and Texture2dArray, TextureCube, Texture3d
-export struct DepthTexture2d { number: u32 }
-export struct Image2d<T = f32> { number: u32 }
-
-impl Texture {
-    export fn as_2d<T: Texel>(self: &Self) -> Texture2d<T>      // and its like
-    export fn as_image<T: Texel>(self: &Self) -> Image2d<T>
-}
-
-impl<T: Texel> Texture2d<T> {
-    @uniform(flow: quad)
-    @instruction(spirv: "ImageSampleImplicitLod {2d:0:1} {2}", metal: "{0}.sample({1}, {2})")
-    gpu fn sample(self, sampler: SamplerIndex, at: Vec2) -> Vec4<T>
-
-    gpu fn sample_level(self, sampler: SamplerIndex, at: Vec2, level: f32) -> Vec4<T>
-    gpu fn sample_slopes(self, sampler: SamplerIndex, at: Vec2, x: Vec2, y: Vec2) -> Vec4<T>
-    gpu fn load(self, at: Vec2<u32>, level: u32) -> Vec4<T>
-    gpu fn size(self, level: u32) -> Vec2<u32>
-}
-```
-
-- **The text of an instruction says what a number stands for.** `{2d:0}` is the texture that the table has at the number which the first argument holds, `{2d:0:1}` that with a sampler, and `{image2d:0}` what is written to. The compilers know no texture, and a package that wants another instruction of one declares it.
-  - Refused: a `@lang` item with its shape as a parameter, as was planned. Each operation would be known by that type, and both checkers would hold a shape that only the writer reads.
-- **An instruction takes and gives a struct of two to four numbers of one type as a vector.** None of them has a struct.
-- **The functions are on `Texture` and not on its `TextureIndex`**, other than was planned: 4 bytes say nothing of a shape, so the index has nothing to hold a wrong one to.
-- **An `Image2d` is written to and never read.** Its format is not stated, for which a device has to have `shaderStorageImageWriteWithoutFormat`. To be read it is a `Texture2d`.
-  - Refused: the format as a type argument. A shader would be made for each format.
-- **`Level` has a fourth, `Quad`**, between a subgroup and nothing: the four neighbors by which a level is found. What is `@Flat`, and whether a pixel is in front, is the same for those. `sample` asks it of who comes, and a dispatch or a corner that leads to one is an error, as it has no neighbors.
-- **A number that is not made of constants and the root alone is marked as one that may differ**, by the writer, which has the whole shader as one function. A mark where nothing differs is right and a lack of one where something does reads another texture, so what is not known is marked.
-  - Refused: the spreads that the check of uniformity finds. It says nothing of what only an instance knows.
+- **The checks of a texture's number** are functions of `gpu_checks.hype` that the compiler calls where a text names a texture, as it does for an address.
 
 ### Who owns what
 
@@ -234,6 +195,13 @@ impl<T: Texel> Texture2d<T> {
 ## Decisions
 
 Taken as the work went on, and there in the code.
+
+- **The text of an instruction says what a texture's number stands for**, `{2d:0:1}`, and no `@lang` item with a shape as was planned. Each operation would be known by that type, and both checkers would hold a shape that only the writer reads.
+- **`as_2d` and its like are functions of `Texture`**, and there is no `TextureIndex` any more: 4 bytes say nothing of a shape, so it had nothing to hold a wrong one to.
+- **A `Texel` is an `f32` or a `u32`**, without the `i32` that was planned, as no `Format` holds one.
+- **`DepthTexture2d` has `load` too**, which was not planned: nothing else reads a depth, as it is given as no `Texture2d`.
+- **A number that is not made of constants and the root alone is marked as one that may differ**, by the writer, which has the whole shader as one function. A mark where nothing differs is right, and a lack of one where something does reads another texture, so what is not known is marked.
+  - Refused: the spreads that the check of uniformity finds, which say nothing of what only an instance knows.
 
 - **The library's check of an address is given the start, the index and the size**, and not the item's place as was planned: it alone says what is in a buffer, and reads the index as the GPU's own instruction does, as one that may be below 0.
 - **The checks' texts and the largest item's size are two fields of `ShaderForms`**, and no struct of their own, which would be one more item that the compiler knows by name.

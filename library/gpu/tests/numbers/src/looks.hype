@@ -1,0 +1,190 @@
+//! The shaders that read and write textures.
+
+use gpu.compute_shader.Compute
+use gpu.data.{Address, GpuData, GpuValue}
+use gpu.fragment_shader.FragmentStage
+use gpu.gpu_texture.{DepthTexture2d, Image2d, Texture2d, Texture2dArray, Texture3d, TextureCube}
+use gpu.gpu_vector.GpuVec3
+use gpu.sampler.SamplerIndex
+use gpu.thread.Thread
+use gpu.vertex_shader.{Corner, Vertex, VertexStage}
+use linear.vec2.Vec2
+use linear.vec3.Vec3
+use linear.vec4.Vec4
+
+/// What a [`Look`] is at: a texture of any shape.
+pub trait Looked: Copy + GpuValue {
+    /// What is there. What a shape has no use for is not read.
+    gpu fn look(self: Self, reader: SamplerIndex, at: Vec3, level: f32) -> Vec4
+}
+
+impl Looked for Texture2d {
+    gpu fn look(self: Self, reader: SamplerIndex, at: Vec3, level: f32) -> Vec4 {
+        self.sample_level(reader, at.xy(), level)
+    }
+}
+
+/// The last part of the place is the layer, 0 or above.
+impl Looked for Texture2dArray {
+    gpu fn look(self: Self, reader: SamplerIndex, at: Vec3, level: f32) -> Vec4 {
+        self.sample_level(reader, at.xy(), u32.from(at.z), level)
+    }
+}
+
+impl Looked for TextureCube {
+    gpu fn look(self: Self, reader: SamplerIndex, at: Vec3, level: f32) -> Vec4 {
+        self.sample_level(reader, at, level)
+    }
+}
+
+impl Looked for Texture3d {
+    gpu fn look(self: Self, reader: SamplerIndex, at: Vec3, level: f32) -> Vec4 {
+        self.sample_level(reader, at, level)
+    }
+}
+
+/// The last part of the place is the depth to compare with.
+impl Looked for DepthTexture2d {
+    gpu fn look(self: Self, reader: SamplerIndex, at: Vec3, level: f32) -> Vec4 {
+        let part = self.compare_level(reader, at.xy(), at.z, level)
+        Vec4(x: part, y: part, z: part, w: part)
+    }
+}
+
+pub struct Look<S> { pub texture: S, pub reader: SamplerIndex, pub level: f32, pub at: Vec3 }
+
+impl<S: Copy> Copy for Look<S> { }
+
+impl<S: GpuValue> GpuData for Look<S> { }
+
+pub struct LookRoot<S> { pub looks: Address<Look<S>>, pub seen: Address<Array<f32, 4>> }
+
+impl<S> Copy for LookRoot<S> { }
+
+impl<S: GpuValue> GpuData for LookRoot<S> { }
+
+/// Each thread has a look of its own, of any texture.
+gpu fn see<S: Looked>(root: LookRoot<S>, thread: Thread) {
+    let nth = thread.at[0]
+    let Look(texture:, reader:, level:, at:) = root.looks[nth]
+    let seen = texture.look(reader, at, level)
+    root.seen[nth] = [seen.x, seen.y, seen.z, seen.w]
+}
+
+@Compute(group: [1, 1, 1])
+pub gpu fn look_flat(root: LookRoot<Texture2d>, thread: Thread) {
+    see(root, thread)
+}
+
+@Compute(group: [1, 1, 1])
+pub gpu fn look_at_layers(root: LookRoot<Texture2dArray>, thread: Thread) {
+    see(root, thread)
+}
+
+@Compute(group: [1, 1, 1])
+pub gpu fn look_at_sides(root: LookRoot<TextureCube>, thread: Thread) {
+    see(root, thread)
+}
+
+@Compute(group: [1, 1, 1])
+pub gpu fn look_within(root: LookRoot<Texture3d>, thread: Thread) {
+    see(root, thread)
+}
+
+@Compute(group: [1, 1, 1])
+pub gpu fn look_at_depths(root: LookRoot<DepthTexture2d>, thread: Thread) {
+    see(root, thread)
+}
+
+@derive(Copy, GpuData)
+pub struct PaintRoot { pub image: Image2d, pub blue: f32 }
+
+/// Red is how far right a pixel is, and green how far down.
+@Compute(group: [8, 8, 1])
+pub gpu fn paint_places(root: PaintRoot, thread: Thread) {
+    let at = Vec2(x: thread.at[0], y: thread.at[1])
+    root.image.write(
+        at,
+        Vec4(x: f32.from(at.x) / 255.0, y: f32.from(at.y) / 255.0, z: root.blue, w: 1.0),
+    )
+}
+
+@derive(Copy, GpuData)
+pub struct LoadRoot {
+    pub ids: Texture2d<u32>,
+    pub doubled: Image2d<u32>,
+    pub layered: Texture2dArray,
+    pub volume: Texture3d,
+    pub cube: TextureCube,
+    pub depths: DepthTexture2d,
+    pub sizes: Address<u32>,
+    pub loaded: Address<f32>,
+}
+
+/// Writes twice each number of `ids`, and how large each texture is, and a pixel of each with no sampler.
+@Compute(group: [1, 1, 1])
+pub gpu fn load_all(root: LoadRoot) {
+    let size = root.ids.size(0)
+    let image = root.doubled.size()
+    for y in 0_u32..size.y {
+        for x in 0_u32..size.x {
+            let at = Vec2(x:, y:)
+            let id = root.ids.load(at, 0).x
+            root.doubled.write(at, Vec4(x: id * 2, y: 0, z: 0, w: 0))
+        }
+    }
+    let layered = root.layered.size(1)
+    let volume = root.volume.size(0)
+    let cube = root.cube.size(0)
+    let depths = root.depths.size(0)
+    let sizes = [
+        size.x,
+        size.y,
+        image.x,
+        image.y,
+        layered.x,
+        layered.y,
+        layered.z,
+        volume.x,
+        volume.y,
+        volume.z,
+        cube.x,
+        cube.y,
+        depths.x,
+        depths.y,
+    ]
+    for nth in 0_u32..14 {
+        root.sizes[nth] = sizes[nth]
+    }
+    root.loaded[0] = root.layered.load(Vec2(x: 1, y: 0), 2, 0).x
+    root.loaded[1] = root.volume.load(Vec3(x: 0, y: 0, z: 1), 0).x
+    root.loaded[2] = root.depths.load(Vec2(x: 1, y: 1), 0)
+}
+
+@derive(Copy, GpuData)
+pub struct LevelRoot { pub texture: Texture2d, pub reader: SamplerIndex, pub has_slopes: u32 }
+
+@derive(Copy)
+pub struct Place { at: Vec2 }
+
+/// Of a triangle that covers all.
+@VertexStage
+pub gpu fn cover(root: LevelRoot, vertex: Vertex) -> Corner<Place> {
+    let x = if vertex.index == 1 { 2.0_f32 } else { 0.0 }
+    let y = if vertex.index == 2 { 2.0_f32 } else { 0.0 }
+    Corner(
+        place: Vec4(x: x * 2.0 - 1.0, y: y * 2.0 - 1.0, z: 0.0, w: 1.0),
+        given: Place(at: Vec2(x:, y:)),
+    )
+}
+
+/// In the level that fits, or by slopes of a pixel of the first one.
+@FragmentStage
+pub gpu fn show(root: LevelRoot, given: Place) -> Vec4 {
+    if root.has_slopes != 0 {
+        let along_x = Vec2(x: 0.25_f32, y: 0.0)
+        let along_y = Vec2(x: 0.0_f32, y: 0.25)
+        return root.texture.sample_slopes(root.reader, given.at, along_x, along_y)
+    }
+    root.texture.sample(root.reader, given.at)
+}

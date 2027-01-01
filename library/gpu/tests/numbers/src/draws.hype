@@ -4,7 +4,7 @@ use checks.{Bench, same}
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, DepthTarget, DispatchArguments, Load, Region, Targets}
 use gpu.compute_pipeline.ComputePipeline
-use gpu.compute_shader.{Compute, ComputeShader}
+use gpu.compute_shader.Compute
 use gpu.data.{Address, GpuData}
 use gpu.draw_pass.{
     DRAWS_MAX, Draw, DrawArguments, DrawList, DrawPass, IndexedDraw, IndexedDrawArguments,
@@ -21,8 +21,8 @@ use linear.quat.Quat
 use linear.vec3.Vec3
 use linear.vec4.Vec4
 use linear.view.View
+use looks.{PaintRoot, paint_places}
 use numbers.ROUNDS
-use pixels.PaintRoot
 use platform.surface.Pixels
 use rects.{CornerRoot, Rect, Root, Tint, corner, paint, paint_projected, projected}
 use shaders
@@ -68,10 +68,7 @@ pub fn run{Gpu, Out, Threads}(bench: &Bench) -> Result<(), GpuError> {
     draws_to_layers(bench)?
     clears_numbers(bench)?
     overlaps(bench)?
-    let paint = ComputePipeline.new(bench.device, unsafe {
-        ComputeShader<PaintRoot>.by_hand(&shaders.PAINT_COMP)
-    })?
-    draws_in_parts(bench, &paint)?
+    draws_in_parts(bench)?
     if bench.may(.MeshShaders) {
         draws_meshes(bench)?
     }
@@ -586,10 +583,8 @@ fn clears_numbers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
 }
 
 /// Each of 64 parts covers all from the pixel of its number on, so each pixel shows the last part that drew it.
-fn draws_in_parts{Gpu, Threads}(
-    bench: &Bench,
-    paint: &ComputePipeline<PaintRoot>,
-) -> Result<(), GpuError> {
+fn draws_in_parts{Gpu, Threads}(bench: &Bench) -> Result<(), GpuError> {
+    let paint = ComputePipeline.new(bench.device, paint_places)?
     let colors = [Format.Rgba8]
     let drawing = pipeline(bench, "in parts", &colors, |_| { })?
     let texture = canvas(bench, 64, 1)?
@@ -616,7 +611,7 @@ fn draws_in_parts{Gpu, Threads}(
         }
         commands.draw_pass_in_parts{Threads}(&Targets(colors: &[target]), 64, &draw)
         // What comes after finds the table still.
-        commands.dispatch(paint, &PaintRoot(texture: painted.index(), blue: 1.0), [1, 1, 1])
+        commands.dispatch(&paint, &PaintRoot(image: painted.as_image(), blue: 1.0), [1, 1, 1])
     })?
     mut want = Vec<u32>.new(bench.heap)
     for at in 0_u32..64 {

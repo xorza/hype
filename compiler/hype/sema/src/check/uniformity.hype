@@ -1,6 +1,7 @@
 //! Holds each `gpu fn` to what has to be the same for a group or a subgroup of threads, as
 //! [WGSL](https://www.w3.org/TR/WGSL/#uniformity) does: a function is read once, with its parameters standing for themselves.
 
+use check.blend.{Blend, read_blends}
 use check.definition.check_body
 use check.started.{StageMark, stage_mark}
 use collections.id.items_of
@@ -9,17 +10,20 @@ use core.mem.replace
 use hir.{Arm, BindingId, ExprId, Hir, PatId}
 use hir.parts.{Part, parts_of}
 use program.Program
+use program.adt.{field_count, field_key, field_ty, is_enum}
 use program.def.DefId
 use program.error.gpu_error.{Differing, GpuError}
 use program.gpu.{ShaderStage, gpu_ty}
 use program.instance.{Instance, InstanceId}
 use program.marker.uniform_mark
+use program.member_key.NodeKey
 use program.reported.or_reported
 use program.spread.{FLOW, Level, SAME, Spread, UniformMark, Uniformity, param_bit}
 use program.ty.{ArgsId, TyId}
 use source.location.Location
 use source.span.Span
 use types.called.instance_of
+use types.layouts.elem
 
 /// Reports what is not the same where it has to be in `def`, a `gpu fn`, and in each that calls of it lead to and that was not asked
 /// of yet. Nothing is told of one that leads to what has another error, or back to itself: what that gives is not known.
@@ -82,7 +86,16 @@ fn runs(program: &mut Program, call: Instance) -> Result<Option<DefId>, OutOfMem
 fn walk(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
     let marked = or_reported(stage_mark(program, def))? catch _ { None }
     let stage = if marked is Some(StageMark(stage:, ..)) { Some(stage) } else { None }
-    let (found:, errors:) = gone_through(program, def, stage)?
+    mut blends = Map<NodeKey, Blend>.new(program.heap)
+    if stage == Some(.Fragment) {
+        let params = program.signature(def).params
+        if program.types.lists[params].len() > 1 {
+            let given = program.types.lists[params][1]
+            // What is wrong with a marker is told of with the others.
+            or_reported(read_blends(program, given, &mut blends))?.drop()
+        }
+    }
+    let (found:, errors:) = gone_through(program, def, stage, blends.move())?
     program.uniformities.of.insert(def, found.move())?
     let start = program.told.errors().len()
     for error in &errors {
@@ -98,9 +111,10 @@ fn gone_through(
     program: &Program,
     def: DefId,
     stage: Option<ShaderStage>,
+    blends: Map<NodeKey, Blend>,
 ) -> Result<(found: Uniformity, errors: Vec<GpuError>), OutOfMemory> {
     let hir = body_of(program, def) else { panic("its calls were read from it") }
-    return Walk.new(program, def, hir, stage)?.run()?
+    return Walk.new(program, def, hir, stage, blends.move())?.run()?
 }
 
 /// A function that is asked of, and then again once what it calls was.
@@ -146,24 +160,40 @@ fn calls_of(program: &Program, hir: &Hir) -> Result<Vec<Instance>, OutOfMemory> 
     return calls
 }
 
+/// The levels that something may have to be the same for, where [`Uniformity.asked`] has each.
+comptime ASKED: Array<Level, 3> = [.Group, .Subgroup, .Quad]
+
 /// What a function asks as [`Uniformity.asked`] has it, by its `mark`.
-fn asked_by(mark: UniformMark) -> Array<u64, 2> {
-    mut asked: Array<u64, 2> = [0, 0]
-    if mark.flow is Some(level) {
-        asked[if level == .Group { 0 } else { 1 }] |= FLOW
+fn asked_by(mark: UniformMark) -> Array<u64, 3> {
+    mut asked: Array<u64, 3> = [0, 0, 0]
+    for nth in 0..ASKED.len() {
+        if mark.flow == Some(ASKED[nth]) {
+            asked[nth] |= FLOW
+        }
+        if mark.takes == Some(ASKED[nth]) {
+            asked[nth] |= FLOW - 1
+        }
     }
-    if mark.takes is Some(level) {
-        asked[if level == .Group { 0 } else { 1 }] |= FLOW - 1
-    }
-    return asked
+    asked
 }
 
-/// For whom what `bit` stands for has to be the same. What is so for a group is for its subgroups.
-fn level_asked(asked: Array<u64, 2>, bit: u64) -> Option<Level> {
-    return if asked[0] & bit != 0 {
-        Some(.Group)
-    } else {
-        if asked[1] & bit != 0 { Some(.Subgroup) } else { None }
+/// For whom what `bit` stands for has to be the same. What is so for a group is for its subgroups, and for their quads.
+fn level_asked(asked: Array<u64, 3>, bit: u64) -> Option<Level> {
+    for nth in 0..ASKED.len() {
+        if asked[nth] & bit != 0 {
+            return Some(ASKED[nth])
+        }
+    }
+    return None
+}
+
+/// Where [`Uniformity.asked`] has what is asked for `level`.
+fn place_of_asked(level: Level) -> usize {
+    match level {
+        .Group => 0,
+        .Subgroup => 1,
+        .Quad => 2,
+        .Differs => panic("nothing is asked to differ"),
     }
 }
 
@@ -183,6 +213,10 @@ struct Walk {
     /// The function.
     def: DefId,
     hir: &Hir,
+    /// What starts it, where something does.
+    stage: Option<ShaderStage>,
+    /// How each field of what the corners give it goes to its pixel, where one says so.
+    blends: Map<NodeKey, Blend>,
     /// The types of its parameters.
     params: &[TyId],
     bounds: Vec<Bound>,
@@ -194,7 +228,7 @@ struct Walk {
     /// What each loop's condition was found to be.
     loop_conditions: Map<ExprId, Spread>,
     result: Spread,
-    asked: Array<u64, 2>,
+    asked: Array<u64, 3>,
     parts: Vec<Part>,
     has_changed: bool,
     /// What is told, once all is known.
@@ -207,6 +241,7 @@ impl Walk {
         def: DefId,
         hir: &Hir,
         stage: Option<ShaderStage>,
+        blends: Map<NodeKey, Blend>,
     ) -> Result<Walk, OutOfMemory> from (program, hir) {
         let params = &program.types.lists[program.signature(def).params]
         mut bounds = Vec<Bound>.new(program.heap)
@@ -217,10 +252,10 @@ impl Walk {
             let at = program.token_location(program.def_file(def), hir.tables.binding_tokens[nth])
             let spread = if stage is Some(_) { SAME } else { Spread.of_param(nth) }
             bounds[nth].spread = match gpu_ty(program, params[nth]) {
-                Some(.Thread | .Subgroup) => spread.with_own(Some(at.span)),
-                // The threads of a draw are each for another corner or pixel. What is given after the root is of it.
-                Some(.Vertex | .Pixel) => Spread.of(.Differs, at.span),
-                _ if stage == Some(.Fragment) && nth == 1 => Spread.of(.Differs, at.span),
+                Some(.Thread | .Subgroup | .Pixel) => spread.with_own(Some(at.span)),
+                // The threads of a draw are each for another corner.
+                Some(.Vertex) => Spread.of(.Differs, at.span),
+                _ if stage == Some(.Fragment) && nth == 1 => spread.with_own(Some(at.span)),
                 _ => spread,
             }
             // A change of what a reference is to is seen by who calls, whoever returned before it.
@@ -230,6 +265,8 @@ impl Walk {
             program:,
             def:,
             hir:,
+            stage:,
+            blends: blends.move(),
             params:,
             bounds: bounds.move(),
             conditions: Vec.new(program.heap),
@@ -565,10 +602,42 @@ impl Walk {
             Some(.Thread) if nth == 1 => Level.Group,
             // How many threads it has.
             Some(.Subgroup) if nth == 0 => Level.Subgroup,
-            Some(.Thread | .Subgroup) => Level.Differs,
-            _ => return spread,
+            // Whether its triangle is seen from the front.
+            Some(.Pixel) if nth == 1 => Level.Quad,
+            Some(.Thread | .Subgroup | .Pixel) => Level.Differs,
+            // All four pixels are of one triangle.
+            _ if self.is_flat(ty, nth) => Level.Quad,
+            _ if self.holds_own(field_ty(self.program, ty, nth)) => return spread,
+            _ => Level.Differs,
         }
         return spread.with_own(None).join(Spread.of(level, at))
+    }
+
+    /// Whether the field `nth` of a `ty` is as the first corner has it.
+    fn is_flat(self: &Self, ty: TyId, nth: usize) -> bool {
+        field_key(self.program, ty, nth) is Some(of) &&
+            self.blends.get(&of) is Some(blend) &&
+            blend.is_flat
+    }
+
+    /// Whether a part of a `ty` has a level of its own.
+    fn holds_own(self: &Self, ty: TyId) -> bool {
+        let program = self.program
+        if program.types[ty] is .ArrayTy(..) {
+            return self.holds_own(elem(program, ty))
+        }
+        if gpu_ty(program, ty) is Some(kind) {
+            return kind is .Thread | .Subgroup | .Pixel
+        }
+        if !(program.types[ty] is .Adt(..) | .Tuple(_)) || is_enum(program, ty) {
+            return false
+        }
+        for nth in 0..field_count(program, ty) {
+            if self.is_flat(ty, nth) || self.holds_own(field_ty(program, ty, nth)) {
+                return true
+            }
+        }
+        return false
     }
 
     fn call(
@@ -601,6 +670,14 @@ impl Walk {
         }
         if level_asked(asked, FLOW) is Some(level) {
             self.need(self.under(0), FLOW, .Flow, expr, callee, level)?
+        }
+        if asked[place_of_asked(.Quad)] & FLOW != 0 &&
+                self.stage is Some(stage) &&
+                stage != .Fragment &&
+                &mut self.errors is Some(errors) {
+            let file = program.def_file(self.def)
+            let at = program.node_location(file, self.hir.tables.nodes[expr])
+            errors.push(.NoQuad(def: callee, stage:, at:))?
         }
         for nth in 0..args.len() {
             if level_asked(asked, param_bit(nth)) is Some(level) {
@@ -650,15 +727,16 @@ impl Walk {
         self.program.types[self.hir.tables.tys[arg]] is .Ref(mutability: .Mutable, ..)
     }
 
-    /// `spread`, of the argument `arg`, as a body has it that reads the fields of a `Thread` and a `Subgroup` itself.
+    /// `spread`, of the argument `arg`, as a body has it that reads the fields of a `Thread`, a `Subgroup` and a `Pixel` itself, and
+    /// knows nothing of those of another type.
     fn passed(self: &Self, spread: Spread, arg: ExprId) -> Spread {
         mut ty = self.hir.tables.tys[arg]
         while self.program.types[ty] is .Ref(pointee:, ..) {
             ty = pointee
         }
         return match gpu_ty(self.program, ty) {
-            Some(.Thread | .Subgroup) => spread.with_own(None),
-            _ => spread,
+            Some(.Thread | .Subgroup | .Pixel) => spread.with_own(None),
+            _ => spread.whole(),
         }
     }
 
@@ -695,7 +773,7 @@ impl Walk {
         }
         let (level: found, at:) = spread.level()
         if found <= level {
-            self.asked[if level == .Group { 0 } else { 1 }] |= spread.params() | more
+            self.asked[place_of_asked(level)] |= spread.params() | more
             return
         }
         let file = self.program.def_file(self.def)

@@ -270,14 +270,18 @@ fn uniform_form(ast: &Ast, text: &Str, attribute: NodeId) -> Option<UniformMark>
     mut mark = UniformMark(flow: None, takes: None, gives: None)
     for arg in args {
         let .Labeled(name:, value:) = ast.node(*arg) else { return None }
-        let level = if is_name(ast, text, value, "group") {
-            Level.Group
-        } else {
-            if !is_name(ast, text, value, "subgroup") {
-                return None
+        let levels = [
+            (name: "group", level: Level.Group),
+            (name: "subgroup", level: Level.Subgroup),
+            (name: "quad", level: Level.Quad),
+        ]
+        mut level: Option<Level> = None
+        for one in &levels {
+            if is_name(ast, text, value, one.name) {
+                level = Some(one.level)
             }
-            Level.Subgroup
         }
+        let level = level?
         let said = match token_text(ast.tokens(), text, name) {
             "flow" => &mut mark.flow,
             "takes" => &mut mark.takes,

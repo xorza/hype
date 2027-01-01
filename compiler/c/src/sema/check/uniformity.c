@@ -4,7 +4,9 @@
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/ty.h"
+#include "sema/resolve/marker.h"
 #include "sema/resolve/marker_kind.h"
+#include "sema/types/instance.h"
 #include "sema/types/method.h"
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
@@ -18,8 +20,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// For which threads a value is the same: those of a group, those of a subgroup, or none.
-typedef enum { OF_GROUP, OF_SUBGROUP, DIFFERS } Level;
+// For which threads a value is the same: those of a group, those of a subgroup, the four pixels of
+// a square, by whose places the level of a texture is found, or none.
+typedef enum { OF_GROUP, OF_SUBGROUP, OF_QUAD, DIFFERS } Level;
 
 // The bit of `params` for who calls the function. Each parameter has one, and those from 62 on
 // share theirs.
@@ -32,8 +35,8 @@ typedef struct {
     // The first thing in the body by which it is not the same for a group.
     Span at;
     uint64_t params;
-    // Whether it holds a `Thread` or a `Subgroup`, each of whose fields has a level of its own, as
-    // the GPU gave it, and where that is named.
+    // Whether it holds what the GPU gave, a `Thread` or what a pixel has of its corners, each of
+    // whose fields has a level of its own, and where that is named.
     bool own;
     Span own_at;
 } Spread;
@@ -45,7 +48,7 @@ struct Uniformity {
     Spread result;
     // What each parameter that is a `&mut` refers to after it.
     Spread *written;
-    // What has to be the same for a group, and what for a subgroup.
+    // What has to be the same for a group, for a subgroup and for a quad.
     uint64_t asked[DIFFERS];
 };
 
@@ -126,12 +129,14 @@ static Spread without_own(Spread s) {
     s.own_at = same.own_at;
     return s;
 }
-// What it is by this body alone: a `Thread` and a `Subgroup` differ as a whole.
+// Without what is known of its fields: it differs where one of them may.
 static Spread as_whole(Spread s) {
     if (!s.own) {
         return s;
     }
-    return spread_of(DIFFERS, s.level == DIFFERS ? first(s.at, s.own_at) : s.own_at);
+    Spread out = spread_of(DIFFERS, s.level == DIFFERS ? first(s.at, s.own_at) : s.own_at);
+    out.params = s.params;
+    return out;
 }
 
 static UniformMark mark_of(const Function *f) {
@@ -147,9 +152,10 @@ static UniformMark mark_of(const Function *f) {
         }
         const Node *value = required(a, R_VALUE);
         for (const Node *arg = child_if_any(value, R_ARGS); arg; arg = arg->next) {
-            const Level level = equals(span_text(s, span_of(required(arg, R_VALUE))), "group")
-                                    ? OF_GROUP
-                                    : OF_SUBGROUP;
+            const Text said = span_text(s, span_of(required(arg, R_VALUE)));
+            const Level level = equals(said, "group")      ? OF_GROUP
+                                : equals(said, "subgroup") ? OF_SUBGROUP
+                                                           : OF_QUAD;
             const Text name = spelling(s, token_of(arg, R_NAME));
             if (equals(name, "flow")) {
                 mark.flow = true;
@@ -265,17 +271,60 @@ static Binding *place_of(Walk *w, const Expr *e) {
     }
 }
 
+// Whether the GPU gives a value of `type`, whose fields have levels of their own in each body.
+static bool is_given(Type type) {
+    return is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_SUBGROUP) ||
+           is_lang(type, LI_GPU_PIXEL);
+}
+static bool has_fields(Type type) {
+    return type.kind == STRUCT_TYPE || type.kind == TUPLE_TYPE;
+}
+// Whether the field `nth` of a `type`, of what the corners give a pixel, is as the first has it.
+static bool is_flat(const Walk *w, Type type, size_t nth) {
+    return w->function->started == S_FRAGMENT && type.kind == STRUCT_TYPE &&
+           is_field_marked(type, nth, LI_GPU_FLAT);
+}
+// Whether a part of a `type` has a level of its own.
+static bool holds_own(const Walk *w, Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    if (is_given(type)) {
+        return true;
+    }
+    if (!has_fields(type)) {
+        return false;
+    }
+    const Record *r = record_of(type);
+    for (size_t i = 0; i < r->count; ++i) {
+        if (is_flat(w, type, i) || holds_own(w, r->members[i].type)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The field `nth` of a value of `type` that is `spread`, read at `at`.
-static Spread field_of(Spread spread, Type type, size_t nth, Span at) {
+static Spread field_of(const Walk *w, Spread spread, Type type, size_t nth, Span at) {
     if (!spread.own) {
         return spread;
     }
-    const bool thread = is_lang(type, LI_GPU_THREAD);
-    if (!thread && !is_lang(type, LI_GPU_SUBGROUP)) {
+    Level level = DIFFERS;
+    if (is_lang(type, LI_GPU_THREAD)) {
+        // Its group's place among the groups.
+        level = nth == 1 ? OF_GROUP : DIFFERS;
+    } else if (is_lang(type, LI_GPU_SUBGROUP)) {
+        // How many threads it has.
+        level = nth == 0 ? OF_SUBGROUP : DIFFERS;
+    } else if (is_lang(type, LI_GPU_PIXEL)) {
+        // Whether its triangle is seen from the front.
+        level = nth == 1 ? OF_QUAD : DIFFERS;
+    } else if (is_flat(w, type, nth)) {
+        // All four pixels are of one triangle.
+        level = OF_QUAD;
+    } else if (!has_fields(type) || holds_own(w, record_of(type)->members[nth].type)) {
         return spread;
     }
-    // Its group's place among the groups, and how many threads a subgroup has.
-    const Level level = thread ? (nth == 1 ? OF_GROUP : DIFFERS) : nth == 0 ? OF_SUBGROUP : DIFFERS;
     return join(without_own(spread), spread_of(level, at));
 }
 
@@ -295,7 +344,7 @@ static void bind(Walk *w, const Expr *pattern, Spread spread, Binding *place) {
     case STRUCT: {
         size_t nth = 0;
         for (const Expr *part = pattern->first; part; part = part->next) {
-            bind(w, part, field_of(spread, pattern->type, nth++, spread.own_at), place);
+            bind(w, part, field_of(w, spread, pattern->type, nth++, spread.own_at), place);
         }
         break;
     }
@@ -351,7 +400,7 @@ static void need(Walk *w, Spread spread, uint64_t more, const Expr *e, const Fun
     }
     Syntax *s = w->function->module->syntax;
     const Span at = span_of(e->node);
-    const char *threads = level == OF_GROUP ? "group" : "subgroup";
+    const char *threads = level == OF_GROUP ? "group" : level == OF_SUBGROUP ? "subgroup" : "quad";
     const Problem problem = {
         .span = at,
         .text = COMBINE(s->arena, "`", (callee->origin ? callee->origin : callee)->name,
@@ -366,11 +415,13 @@ static void need(Walk *w, Spread spread, uint64_t more, const Expr *e, const Fun
                                 note_at(s, found.at,
                                         found.level == OF_SUBGROUP
                                             ? "this may differ from one subgroup to the next"
+                                        : found.level == OF_QUAD
+                                            ? "this may differ from one quad to the next"
                                             : "this may differ from one thread to the next")));
 }
 static void need_bit(Walk *w, const uint64_t *asked, uint64_t bit, Spread spread, const Expr *e,
                      const Function *callee) {
-    // What is the same for a group is so for its subgroups.
+    // What is the same for a group is so for its subgroups, and for their quads.
     for (Level level = OF_GROUP; level < DIFFERS; ++level) {
         if (asked[level] & bit) {
             need(w, spread, bit == FLOW ? FLOW : 0, e, callee, level);
@@ -379,15 +430,14 @@ static void need_bit(Walk *w, const uint64_t *asked, uint64_t bit, Spread spread
     }
 }
 
-// `spread`, of the argument `arg`, as a body has it that reads the fields of a `Thread` and a
-// `Subgroup` itself.
+// `spread`, of the argument `arg`, as a body has it that reads the fields of a `Thread`, a
+// `Subgroup` and a `Pixel` itself, and knows nothing of those of another type.
 static Spread passed(Spread spread, const Expr *arg) {
     Type type = arg->type;
     while (reference(type)) {
         type = *element_of(type);
     }
-    return is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_SUBGROUP) ? without_own(spread)
-                                                                          : spread;
+    return is_given(type) ? without_own(spread) : as_whole(spread);
 }
 
 // What `spread` of a function is where the call `e` gives its parameters `given`.
@@ -411,6 +461,22 @@ static Spread put_in(Spread spread, const Expr *e, const Spread *given) {
 // to. What a `Read` leads to stays as it is.
 static bool leads_to_shared(const Expr *e) {
     return pointer(e->type) && !is_lang(e->first->type, LI_GPU_READ);
+}
+
+// Tells of the call `e` of `callee`, which needs the pixels beside its own, in what has none.
+static void hold_to_pixels(const Walk *w, const Expr *e, const Function *callee) {
+    const ShaderStage stage = w->function->started;
+    if (!w->telling || stage == NOT_STARTED || stage == S_FRAGMENT) {
+        return;
+    }
+    Syntax *s = w->function->module->syntax;
+    diagnose(
+        s, (Problem){.span = span_of(e->node),
+                     .text = COMBINE(
+                         s->arena, "`", (callee->origin ? callee->origin : callee)->name,
+                         "` goes by the pixels beside the one that it is for, and ",
+                         stage == S_COMPUTE ? "the threads of a dispatch" : "the corners of a draw",
+                         " have none")});
 }
 
 static Spread walk_call(Walk *w, const Expr *e) {
@@ -440,6 +506,9 @@ static Spread walk_call(Walk *w, const Expr *e) {
     ask_by(by_mark, mark);
     const uint64_t *asked = found ? found->asked : by_mark;
     need_bit(w, asked, FLOW, under(w, 0), e, callee);
+    if (asked[OF_QUAD] & FLOW) {
+        hold_to_pixels(w, e, callee);
+    }
     nth = 0;
     for (const Expr *arg = e->first; arg; arg = arg->next, ++nth) {
         need_bit(w, asked, param_bit(nth), found ? passed(given[nth], arg) : given[nth], arg,
@@ -587,7 +656,7 @@ static Spread walk(Walk *w, const Expr *e) {
     case CALL:
         return walk_call(w, e);
     case PROJECT:
-        return field_of(walk(w, part), part->type, e->value.member->index, span_of(e->node));
+        return field_of(w, walk(w, part), part->type, e->value.member->index, span_of(e->node));
     case IS: {
         const Spread spread = walk(w, part->next);
         bind(w, part, spread, place_of(w, part->next));
@@ -669,14 +738,12 @@ static void go_through(Checked *checked, Function *f) {
         if (f->started == NOT_STARTED) {
             bound->spread.params = param_bit(i);
         }
-        // The threads of a draw are each for another corner or pixel. What is given after the root
-        // is of it.
-        if (is_lang(type, LI_GPU_VERTEX) || is_lang(type, LI_GPU_PIXEL) ||
-            (f->started == S_FRAGMENT && i == 1)) {
+        // The threads of a draw are each for another corner.
+        if (is_lang(type, LI_GPU_VERTEX)) {
             bound->spread.level = DIFFERS;
             bound->spread.at = f->params[i].at->span;
         }
-        if (is_lang(type, LI_GPU_THREAD) || is_lang(type, LI_GPU_SUBGROUP)) {
+        if (is_given(type) || (f->started == S_FRAGMENT && i == 1)) {
             bound->spread.own = true;
             bound->spread.own_at = f->params[i].at->span;
         }

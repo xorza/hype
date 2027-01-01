@@ -2,11 +2,11 @@
 
 use core.cmp.max
 use core.ops.Destroy
-use data.GpuData
 use device.Device
 use driver.{ImageHandle, ViewHandle}
 use format.Format
 use gpu_error.GpuError
+use gpu_texture.{DepthTexture2d, Image2d, Texel, Texture2d, Texture2dArray, Texture3d, TextureCube}
 use memory.Place
 use picture.{Picture, Samples}
 use platform.surface.Pixels
@@ -17,8 +17,8 @@ export comptime TEXTURE_SIDE_MAX = 8192_u32
 export comptime TEXTURE_DEPTH_MAX = 512_u32
 export comptime TEXTURE_LAYERS_MAX = 2048_u32
 
-/// A picture, or several in one. Shaders read it by its `index`, and a pass draws to a `picture` of it. What it holds at first is
-/// anything. Once it is let go of its memory is used again when the GPU is done with all commands that were begun before.
+/// A picture, or several in one. Shaders are given it `as_2d` or as what else its shape is, and a pass draws to a `picture` of it.
+/// What it holds at first is anything. Once it is let go of its memory is used again when the GPU is done with all commands that were begun before.
 export struct Texture {
     pub device: &Device,
     pub label: &Str,
@@ -27,6 +27,7 @@ export struct Texture {
     pub shape: Shape,
     levels: u32,
     pub samples: Samples,
+    is_written: bool,
     pub parts: TextureParts,
     /// Of each level of the first layer, then of those of the second, where a pass draws to it.
     pictures: Vec<Picture>,
@@ -49,7 +50,7 @@ export struct TextureOptions {
     export is_written: bool = false,
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, Show)
 export enum Shape {
     Flat,
     /// So many of one size.
@@ -59,11 +60,6 @@ export enum Shape {
     /// So many on top of each other, with something between them too.
     Volume(depth: u32),
 }
-
-/// The number by which shaders name a texture. The table is descriptor set 0: `texture2D textures[]` at binding 0, or whatever the
-/// shape is, and at binding 1 `image2D images[]` for those that shaders write.
-@derive(Copy, Eq, GpuData)
-export struct TextureIndex { export number: u32 }
 
 /// What has to be given back of one.
 @derive(Copy)
@@ -96,6 +92,7 @@ impl Texture {
             shape: options.shape,
             levels: options.levels,
             samples: options.samples,
+            is_written: options.is_written,
             parts: TextureParts(image: ImageHandle(), place: None, view: ViewHandle(), index: None),
             pictures: Vec.new(device.heap),
         )
@@ -115,10 +112,79 @@ impl Texture {
         self.levels
     }
 
-    /// What shaders name it by, of what is submitted while this is there.
-    export fn index(self: &Self) -> TextureIndex {
-        let number = self.parts.index else { panic("the texture is not whole") }
-        TextureIndex(number:)
+    /// What a shader reads it by, in what is submitted while this is there. It is flat, of one sample and of no depths, and `T` is what
+    /// its format holds.
+    export fn as_2d<T: Texel>(self: &Self) -> Texture2d<T> {
+        self.hold_to("as_2d", self.shape is .Flat)
+        self.hold_to_colors<T>("as_2d")
+        Texture2d(number: self.number())
+    }
+
+    /// As `as_2d`, of one in `Layers`.
+    export fn as_2d_array<T: Texel>(self: &Self) -> Texture2dArray<T> {
+        self.hold_to("as_2d_array", self.shape is .Layers(_))
+        self.hold_to_colors<T>("as_2d_array")
+        Texture2dArray(number: self.number())
+    }
+
+    /// As `as_2d`, of a `Cube`.
+    export fn as_cube<T: Texel>(self: &Self) -> TextureCube<T> {
+        self.hold_to("as_cube", self.shape is .Cube)
+        self.hold_to_colors<T>("as_cube")
+        TextureCube(number: self.number())
+    }
+
+    /// As `as_2d`, of a `Volume`.
+    export fn as_3d<T: Texel>(self: &Self) -> Texture3d<T> {
+        self.hold_to("as_3d", self.shape is .Volume(_))
+        self.hold_to_colors<T>("as_3d")
+        Texture3d(number: self.number())
+    }
+
+    /// As `as_2d`, of one of depths.
+    export fn as_depth_2d(self: &Self) -> DepthTexture2d {
+        self.hold_to("as_depth_2d", self.shape is .Flat)
+        if !self.format.is_depth() {
+            panic(
+                "the texture `${self.label}` is in `${self.format}`, and no depths as `as_depth_2d` has",
+            )
+        }
+        DepthTexture2d(number: self.number())
+    }
+
+    /// What a shader writes its first level by. It is flat, and made to be written.
+    export fn as_image<T: Texel>(self: &Self) -> Image2d<T> {
+        self.hold_to("as_image", self.shape is .Flat)
+        self.hold_to_colors<T>("as_image")
+        if !self.is_written {
+            panic("the texture `${self.label}` is not written to, as its options do not say so")
+        }
+        Image2d(number: self.number())
+    }
+
+    fn number(self: &Self) -> u32 {
+        self.parts.index else { panic("the texture is not whole") }
+    }
+
+    fn hold_to(self: &Self, name: &Str, is_shape: bool) {
+        if !is_shape {
+            panic("the texture `${self.label}` is `${self.shape}`, which `${name}` does not give")
+        }
+        if self.samples != .One {
+            panic("the texture `${self.label}` has several samples, which no shader reads")
+        }
+    }
+
+    fn hold_to_colors<T: Texel>(self: &Self, name: &Str) {
+        let format = self.format
+        if format.is_depth() {
+            panic("the texture `${self.label}` is of depths: `as_depth_2d` gives it, not `${name}`")
+        }
+        if format.traits().is_integer != T.is_integer() {
+            panic(
+                "the texture `${self.label}` is in `${format}`, which a shader has no `${T.name}` of",
+            )
+        }
     }
 
     /// A level of a layer, 0 of 0 for the whole of one that is flat, to draw to.

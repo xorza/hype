@@ -77,6 +77,8 @@ pub struct Body {
     pub is_precise: bool,
     /// The variable of each constant that is indexed.
     pub globals: Map<Lying, Word>,
+    /// The table of each type of texture or sampler.
+    pub tables: Map<Word, Word>,
     /// What it checks, where it is built for tests, but for what the library's functions do that are told of it.
     pub checks: Option<Checks>,
 }

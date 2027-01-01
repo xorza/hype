@@ -9,6 +9,7 @@
 #include "sema/program/program.h"
 #include "sema/program/reflected.h"
 #include "sema/program/ty.h"
+#include "sema/types/instance.h"
 #include "sema/types/type.h"
 #include "source/diagnostic.h"
 #include "source/text.h"
@@ -220,6 +221,20 @@ ShaderStage started_by(Checker *c, const Function *f, const Node *at, bool *unre
         }
     }
     return NOT_STARTED;
+}
+
+bool is_field_marked(Type type, size_t nth, Lang lang) {
+    const Item *item = named_record(type)->item;
+    if (!item) {
+        return false;
+    }
+    const Token *name = record_of(type)->members[nth].at;
+    for (const Marker *m = item->module->scope->markers; m; m = m->next) {
+        if (m->owner == name && m->value->value && is_lang(m->value->type, lang)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // The marker of the type `wanted`, or NULL. One of its place that is wrong may be of it, and says

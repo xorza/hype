@@ -1,0 +1,310 @@
+//! The textures that a shader reads and writes, each by its number in the table of the device.
+
+use core.simd.Part
+use data.GpuData
+use gpu_vector.GpuVec2
+use linear.vec2.Vec2
+use linear.vec3.Vec3
+use linear.vec4.Vec4
+use sampler.SamplerIndex
+
+/// What a shader is given for each channel of a pixel: a `u32` where its format holds whole numbers, and an `f32` of any other.
+@sealed
+export trait Texel: Part {
+    fn is_integer() -> bool
+}
+
+impl Texel for f32 {
+    fn is_integer() -> bool {
+        false
+    }
+}
+
+impl Texel for u32 {
+    fn is_integer() -> bool {
+        true
+    }
+}
+
+/// A flat texture, which [`Texture.as_2d`](texture.Texture.as_2d) gives.
+///
+/// A place that a sampler reads at goes from 0 to 1 over the width and the height of it, from its upper left corner. One of `load` is
+/// that of a pixel, and where the level has none there, what is read is anything.
+export struct Texture2d<T: Texel = f32> { pub number: u32 }
+
+/// Flat textures of one size, which [`Texture.as_2d_array`](texture.Texture.as_2d_array) gives.
+export struct Texture2dArray<T: Texel = f32> { pub number: u32 }
+
+/// Six sides around a place, which [`Texture.as_cube`](texture.Texture.as_cube) gives. It is read in a direction, of any length.
+export struct TextureCube<T: Texel = f32> { pub number: u32 }
+
+/// A volume, which [`Texture.as_3d`](texture.Texture.as_3d) gives. A place in it goes from 0 to 1 over its depth too.
+export struct Texture3d<T: Texel = f32> { pub number: u32 }
+
+/// A flat texture of depths, which [`Texture.as_depth_2d`](texture.Texture.as_depth_2d) gives. Its sampler is one that
+/// [compares](sampler.SamplerOptions.compare).
+@derive(Copy, GpuData)
+export struct DepthTexture2d { pub number: u32 }
+
+/// The first level of a flat texture, to write to, which [`Texture.as_image`](texture.Texture.as_image) gives.
+export struct Image2d<T: Texel = f32> { pub number: u32 }
+
+impl<T: Texel> Copy for Texture2d<T> { }
+impl<T: Texel> Copy for Texture2dArray<T> { }
+impl<T: Texel> Copy for TextureCube<T> { }
+impl<T: Texel> Copy for Texture3d<T> { }
+impl<T: Texel> Copy for Image2d<T> { }
+
+impl<T: Texel> GpuData for Texture2d<T> { }
+impl<T: Texel> GpuData for Texture2dArray<T> { }
+impl<T: Texel> GpuData for TextureCube<T> { }
+impl<T: Texel> GpuData for Texture3d<T> { }
+impl<T: Texel> GpuData for Image2d<T> { }
+
+impl<T: Texel> Texture2d<T> {
+    /// The pixel at `at` of `level`.
+    @instruction(spirv: "OpImageFetch {2d:0} {1} #2 {2}", metal: "{0}.read({1}, {2})")
+    export gpu fn load(self: Self, at: Vec2<u32>, level: u32) -> Vec4<T>
+
+    /// The width and the height of `level`.
+    @instruction(
+        spirv: "OpImageQuerySizeLod {2d:0} {1}",
+        metal: "uint2({0}.get_width({1}), {0}.get_height({1}))",
+    )
+    export gpu fn size(self: Self, level: u32) -> Vec2<u32>
+}
+
+impl Texture2d<f32> {
+    /// What the sampler finds at `at`, in the level that fits how far `at` is from that of the pixels beside this one.
+    @uniform(flow: quad)
+    @instruction(spirv: "OpImageSampleImplicitLod {2d:0:1} {2}", metal: "{0}.sample({1}, {2})")
+    export gpu fn sample(self: Self, sampler: SamplerIndex, at: Vec2) -> Vec4
+
+    /// What the sampler finds in `level`, and between two of them where that is no whole number.
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {2d:0:1} {2} #2 {3}",
+        metal: "{0}.sample({1}, {2}, level({3}))",
+    )
+    export gpu fn sample_level(self: Self, sampler: SamplerIndex, at: Vec2, level: f32) -> Vec4
+
+    /// What the sampler finds in the level that fits a pixel over which `at` changes by `along_x` and by `along_y`.
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {2d:0:1} {2} #4 {3} {4}",
+        metal: "{0}.sample({1}, {2}, gradient2d({3}, {4}))",
+    )
+    export gpu fn sample_slopes(
+        self: Self,
+        sampler: SamplerIndex,
+        at: Vec2,
+        along_x: Vec2,
+        along_y: Vec2,
+    ) -> Vec4
+}
+
+impl<T: Texel> Texture2dArray<T> {
+    /// The pixel at `at` of `level` of a layer.
+    export gpu fn load(self: Self, at: Vec2<u32>, layer: u32, level: u32) -> Vec4<T> {
+        self.load_at(at.with_z(layer), level)
+    }
+
+    /// The width and the height of `level`, and how many layers there are.
+    @instruction(
+        spirv: "OpImageQuerySizeLod {2d_array:0} {1}",
+        metal: "uint3({0}.get_width({1}), {0}.get_height({1}), {0}.get_array_size())",
+    )
+    export gpu fn size(self: Self, level: u32) -> Vec3<u32>
+
+    @instruction(
+        spirv: "OpImageFetch {2d_array:0} {1} #2 {2}",
+        metal: "{0}.read({1}.xy, {1}.z, {2})",
+    )
+    gpu fn load_at(self: Self, at: Vec3<u32>, level: u32) -> Vec4<T>
+}
+
+// The layer is the last part of the place, which SPIR-V rounds to a whole number.
+impl Texture2dArray<f32> {
+    /// As [`Texture2d.sample`], of a layer.
+    export gpu fn sample(self: Self, sampler: SamplerIndex, at: Vec2, layer: u32) -> Vec4 {
+        self.sample_at(sampler, at.with_z(f32.from(layer)))
+    }
+
+    /// As [`Texture2d.sample_level`], of a layer.
+    export gpu fn sample_level(
+        self: Self,
+        sampler: SamplerIndex,
+        at: Vec2,
+        layer: u32,
+        level: f32,
+    ) -> Vec4 {
+        self.sample_level_at(sampler, at.with_z(f32.from(layer)), level)
+    }
+
+    /// As [`Texture2d.sample_slopes`], of a layer.
+    export gpu fn sample_slopes(
+        self: Self,
+        sampler: SamplerIndex,
+        at: Vec2,
+        layer: u32,
+        along_x: Vec2,
+        along_y: Vec2,
+    ) -> Vec4 {
+        self.sample_slopes_at(sampler, at.with_z(f32.from(layer)), along_x, along_y)
+    }
+
+    @uniform(flow: quad)
+    @instruction(
+        spirv: "OpImageSampleImplicitLod {2d_array:0:1} {2}",
+        metal: "{0}.sample({1}, {2}.xy, uint(rint({2}.z)))",
+    )
+    gpu fn sample_at(self: Self, sampler: SamplerIndex, at: Vec3) -> Vec4
+
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {2d_array:0:1} {2} #2 {3}",
+        metal: "{0}.sample({1}, {2}.xy, uint(rint({2}.z)), level({3}))",
+    )
+    gpu fn sample_level_at(self: Self, sampler: SamplerIndex, at: Vec3, level: f32) -> Vec4
+
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {2d_array:0:1} {2} #4 {3} {4}",
+        metal: "{0}.sample({1}, {2}.xy, uint(rint({2}.z)), gradient2d({3}, {4}))",
+    )
+    gpu fn sample_slopes_at(
+        self: Self,
+        sampler: SamplerIndex,
+        at: Vec3,
+        along_x: Vec2,
+        along_y: Vec2,
+    ) -> Vec4
+}
+
+impl<T: Texel> TextureCube<T> {
+    /// The width and the height of `level` of a side.
+    @instruction(
+        spirv: "OpImageQuerySizeLod {cube:0} {1}",
+        metal: "uint2({0}.get_width({1}), {0}.get_height({1}))",
+    )
+    export gpu fn size(self: Self, level: u32) -> Vec2<u32>
+}
+
+impl TextureCube<f32> {
+    /// As [`Texture2d.sample`], in a direction.
+    @uniform(flow: quad)
+    @instruction(spirv: "OpImageSampleImplicitLod {cube:0:1} {2}", metal: "{0}.sample({1}, {2})")
+    export gpu fn sample(self: Self, sampler: SamplerIndex, to: Vec3) -> Vec4
+
+    /// As [`Texture2d.sample_level`], in a direction.
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {cube:0:1} {2} #2 {3}",
+        metal: "{0}.sample({1}, {2}, level({3}))",
+    )
+    export gpu fn sample_level(self: Self, sampler: SamplerIndex, to: Vec3, level: f32) -> Vec4
+
+    /// As [`Texture2d.sample_slopes`], in a direction.
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {cube:0:1} {2} #4 {3} {4}",
+        metal: "{0}.sample({1}, {2}, gradientcube({3}, {4}))",
+    )
+    export gpu fn sample_slopes(
+        self: Self,
+        sampler: SamplerIndex,
+        to: Vec3,
+        along_x: Vec3,
+        along_y: Vec3,
+    ) -> Vec4
+}
+
+impl<T: Texel> Texture3d<T> {
+    /// The pixel at `at` of `level`.
+    @instruction(spirv: "OpImageFetch {3d:0} {1} #2 {2}", metal: "{0}.read({1}, {2})")
+    export gpu fn load(self: Self, at: Vec3<u32>, level: u32) -> Vec4<T>
+
+    /// The width, the height and the depth of `level`.
+    @instruction(
+        spirv: "OpImageQuerySizeLod {3d:0} {1}",
+        metal: "uint3({0}.get_width({1}), {0}.get_height({1}), {0}.get_depth({1}))",
+    )
+    export gpu fn size(self: Self, level: u32) -> Vec3<u32>
+}
+
+impl Texture3d<f32> {
+    /// As [`Texture2d.sample`], in a volume.
+    @uniform(flow: quad)
+    @instruction(spirv: "OpImageSampleImplicitLod {3d:0:1} {2}", metal: "{0}.sample({1}, {2})")
+    export gpu fn sample(self: Self, sampler: SamplerIndex, at: Vec3) -> Vec4
+
+    /// As [`Texture2d.sample_level`], in a volume.
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {3d:0:1} {2} #2 {3}",
+        metal: "{0}.sample({1}, {2}, level({3}))",
+    )
+    export gpu fn sample_level(self: Self, sampler: SamplerIndex, at: Vec3, level: f32) -> Vec4
+
+    /// As [`Texture2d.sample_slopes`], in a volume.
+    @instruction(
+        spirv: "OpImageSampleExplicitLod {3d:0:1} {2} #4 {3} {4}",
+        metal: "{0}.sample({1}, {2}, gradient3d({3}, {4}))",
+    )
+    export gpu fn sample_slopes(
+        self: Self,
+        sampler: SamplerIndex,
+        at: Vec3,
+        along_x: Vec3,
+        along_y: Vec3,
+    ) -> Vec4
+}
+
+impl DepthTexture2d {
+    /// Which part of the depths around `at` `depth` compares with as the sampler asks, from 0 to 1. The level is found as by
+    /// [`Texture2d.sample`].
+    @uniform(flow: quad)
+    @instruction(
+        spirv: "OpImageSampleDrefImplicitLod {depth2d:0:1} {2} {3}",
+        metal: "{0}.sample_compare({1}, {2}, {3})",
+    )
+    export gpu fn compare(self: Self, sampler: SamplerIndex, at: Vec2, depth: f32) -> f32
+
+    /// As `compare`, in `level`.
+    @instruction(
+        spirv: "OpImageSampleDrefExplicitLod {depth2d:0:1} {2} {3} #2 {4}",
+        metal: "{0}.sample_compare({1}, {2}, {3}, level({4}))",
+    )
+    export gpu fn compare_level(
+        self: Self,
+        sampler: SamplerIndex,
+        at: Vec2,
+        depth: f32,
+        level: f32,
+    ) -> f32
+
+    /// The depth of the pixel at `at` of `level`.
+    export gpu fn load(self: Self, at: Vec2<u32>, level: u32) -> f32 {
+        self.load_all(at, level).x
+    }
+
+    /// The width and the height of `level`.
+    @instruction(
+        spirv: "OpImageQuerySizeLod {depth2d:0} {1}",
+        metal: "uint2({0}.get_width({1}), {0}.get_height({1}))",
+    )
+    export gpu fn size(self: Self, level: u32) -> Vec2<u32>
+
+    // SPIR-V reads four channels of it, and Metal one.
+    @instruction(
+        spirv: "OpImageFetch {depth2d:0} {1} #2 {2}",
+        metal: "float4({0}.read({1}, {2}), 0, 0, 1)",
+    )
+    gpu fn load_all(self: Self, at: Vec2<u32>, level: u32) -> Vec4
+}
+
+impl<T: Texel> Image2d<T> {
+    /// Writes the pixel at `at`, of which the format takes the channels that it has. Where there is none, nothing is written.
+    @instruction(spirv: "OpImageWrite {image2d:0} {1} {2}", metal: "{0}.write({2}, {1})")
+    export gpu fn write(self: Self, at: Vec2<u32>, color: Vec4<T>)
+
+    /// Its width and its height.
+    @instruction(
+        spirv: "OpImageQuerySize {image2d:0}",
+        metal: "uint2({0}.get_width(), {0}.get_height())",
+    )
+    export gpu fn size(self: Self) -> Vec2<u32>
+}

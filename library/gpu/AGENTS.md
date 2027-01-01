@@ -38,7 +38,12 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **The front of a triangle that a ray meets is where its corners go against the clock**, as in a pass, and a mirror changes nothing of it. Both drivers have it so.
 - **The program is 64 submissions ahead at most**, and waits in `submit` past that, so what is recorded and what waits to be freed is bounded.
 - **A wrong use is a panic that names the object, and what a program cannot know is an error.** A pipeline of another format than its pass is a bug, and a device that is gone is none.
-- **Shaders are written in Hype**, as [`gpu fn`](../../docs/DESIGN.md#functions-for-the-gpu), so a struct is declared once for both sides. Those of meshes, tasks, textures and rays [are to come](../../docs/proposals/gpu-fn.md), and until then a tool from outside makes them.
+- **Shaders are written in Hype**, as [`gpu fn`](../../docs/DESIGN.md#functions-for-the-gpu), so a struct is declared once for both sides. Those of meshes, tasks and rays [are to come](../../docs/proposals/gpu-fn.md), and until then a tool from outside makes them.
+- **What a shader has of a texture says its shape and its numbers**: `Texture2d<u32>`, `TextureCube`, `DepthTexture2d`. `Texture.as_2d` and its like give one, and panic where the texture is another or holds other numbers, so what the GPU would read wrong without a word is told of by the program.
+  - Refused: one type of number for all, as GLSL's table has it, by which the shader picks the shape.
+- **An `Image2d` is written to and never read.** No shader states its format, for which the device has to have `shaderStorageImageWriteWithoutFormat`. To be read it is a `Texture2d`.
+  - Refused: the format as a type argument, as a shader would be made for each.
+- **A sampler reads floats alone**: whole numbers are not blended, and are there by `load`.
 - **A `Shader` is one program in the form of each driver**, `ShaderForms`: SPIR-V, and text in Metal's language. A program names it once and never asks which system it is on, as with [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.ShaderModuleDescriptorPassthrough.html). `hype` writes both for a `gpu fn`, and `scripts/compile_shaders.py` for the rest, from the GLSL and the Metal file beside it.
   - Cost: a Mac compiles the text as the pipeline is made.
 - **Its groups are stated beside Metal's text**, as Metal's compiler says no more than how many threads a group has. The script takes them from the SPIR-V.

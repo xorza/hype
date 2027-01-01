@@ -1,6 +1,7 @@
 //! What the text of an `@instruction` says: the name of an instruction, and what it takes.
 
 use core.number.Parse
+use spirv.image.{ImageOperand, ImageShape}
 use spirv.number.Kind
 use spirv.op.Op
 
@@ -61,6 +62,9 @@ pub enum Operand {
     Bare(number: u32),
     /// The set that the functions are of.
     Functions,
+    /// `{2d:0:1}`: the flat texture whose number the function is given first, read by the sampler whose number it is given second.
+    /// `{2d:0}` is the texture alone.
+    Image(of: ImageOperand),
 }
 
 impl Operand {
@@ -85,8 +89,12 @@ impl Operand {
                 let number = function_named(heap, word, kind)? else { return None }
                 operands.push(.Bare(number))?
             } else if word.strip_prefix("{") is Some(rest) {
-                let nth = rest.strip_suffix("}") else { return None }
-                operands.push(.Argument((usize.parse(nth) catch _ { return None })))?
+                let inside = rest.strip_suffix("}") else { return None }
+                if usize.parse(inside) is Ok(nth) {
+                    operands.push(.Argument(nth))?
+                } else {
+                    operands.push(.Image((image_operand(inside) else { return None })))?
+                }
             } else if word.strip_prefix("#") is Some(number) {
                 operands.push(.Bare((u32.parse(number) catch _ { return None })))?
             } else {
@@ -116,9 +124,26 @@ impl Operand {
             .GroupNonUniformFMax => Some(&[SUBGROUPS, 63]),
             .GroupNonUniformBroadcastFirst => Some(&[SUBGROUPS, 64]),
             .GroupNonUniformShuffle => Some(&[SUBGROUPS, 65]),
+            .ImageQuerySize | .ImageQuerySizeLod => Some(&[50]),
+            .ImageWrite => Some(&[56]),
             _ => None,
         }
     }
+}
+
+/// What `text`, as `2d:0:1`, says: a shape, an argument, and for what is read by a sampler another.
+fn image_operand(text: &Str) -> Option<ImageOperand> {
+    mut parts = text.split(":")
+    let shape = ImageShape.named(parts.next()?)?
+    let texture = (usize.parse(parts.next()?) catch _ { return None })
+    mut sampler: Option<usize> = None
+    if parts.next() is Some(nth) {
+        sampler = Some((usize.parse(nth) catch _ { return None }))
+    }
+    if parts.next() is Some(_) {
+        return None
+    }
+    return Some(ImageOperand(shape:, texture:, sampler:))
 }
 
 fn op_named(heap: Heap, name: &Str, kind: Option<Kind>) -> Result<Option<Op>, OutOfMemory> {

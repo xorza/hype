@@ -2,7 +2,7 @@
 
 use core.float.f32_of
 use metal.body.{Body, Pointer}
-use metal.listing.Instruction
+use metal.listing.{Instruction, Listing}
 use metal.types.Lead
 
 /// Appends the value `word`: a number, or the name of what gave it.
@@ -12,6 +12,10 @@ pub fn value(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
     if body.types.is_empty(ty) {
         body.types.push(body.listing, ty, &mut body.out)?
         body.out.append("{}")?
+        return
+    }
+    if op == .Load && body.listing.is_picture(ty) {
+        picture(body, ty, operands[2])?
         return
     }
     match op {
@@ -43,6 +47,19 @@ pub fn value(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
             body.name(word)?
         },
     }
+}
+
+/// Appends the texture or the sampler, a `ty`, that `place` is the place of in its table.
+fn picture(body: &mut Body, ty: u32, place: u32) -> Result<(), OutOfMemory> {
+    let Instruction(operands:, ..) = body.listing.of(place)
+    body.out.append("reinterpret_cast<constant T${ty}*>(${table_name(body.listing, ty)})[")?
+    value(body, operands[3])?
+    body.out.append("].it")?
+}
+
+/// The name of the table that a `ty`, a texture or a sampler, is in.
+pub fn table_name(listing: &Listing, ty: u32) -> &Str {
+    if listing.of(ty).op == .TypeSampler { "samplers" } else { "textures" }
 }
 
 /// Appends the constant `word` as what it is, and not by its name.

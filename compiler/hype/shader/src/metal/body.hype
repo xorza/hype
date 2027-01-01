@@ -83,7 +83,9 @@ impl Body {
         self.written.clear()
         let listing = self.listing
         for input in &listing.inputs {
-            self.variable(*input)?
+            if !listing.is_table(*input) {
+                self.variable(*input)?
+            }
         }
         self.open()?
         self.blocks(self.listing.first, None)?
@@ -273,6 +275,9 @@ impl Body {
                 self.variable(operands[1])?
                 return
             },
+            // No value is a texture or a sampler in Metal. Each is written where it is asked for.
+            .AccessChain if self.listing.is_table(operands[2]) => return,
+            .Load | .SampledImage if self.listing.is_picture(operands[0]) => return,
             .AccessChain => {
                 self.chain(operands)?
                 return
@@ -288,7 +293,7 @@ impl Body {
                 self.out.append(";\n")?
                 return
             },
-            .ControlBarrier | .MemoryBarrier | .AtomicStore => {
+            .ControlBarrier | .MemoryBarrier | .AtomicStore | .ImageWrite => {
                 let text = text else { panic("Metal has a text for each instruction of a library") }
                 self.line("")?
                 said(self, op, text.text, text.args)?

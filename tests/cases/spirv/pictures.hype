@@ -1,0 +1,216 @@
+//- package.hon
+Package(
+    name: "corpus.pictures",
+    has_unsafe: true,
+)
+//- src/main.hype
+// Textures and samplers, which a shader has by their numbers, and instructions that take and give vectors.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_read)
+struct Read<T> { number: u64 }
+impl<T> Copy for Read<T> { }
+impl<T> GpuIndex for Read<T> {
+    type Pointer = *T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *T
+}
+@lang(gpu_thread)
+struct Thread {
+    at: Array<u32, 3>,
+    group: Array<u32, 3>,
+    in_group: Array<u32, 3>,
+    nth_in_group: u32,
+}
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@lang(gpu_flat)
+struct Flat { }
+@lang(gpu_no_perspective)
+struct NoPerspective { }
+@derive(Copy)
+struct Vec2<T = f32> { x: T, y: T }
+@derive(Copy)
+struct Vec3<T = f32> { x: T, y: T, z: T }
+@derive(Copy)
+struct Vec4<T = f32> { x: T, y: T, z: T, w: T }
+@lang(gpu_vertex)
+@derive(Copy)
+struct Vertex { index: u32, instance: u32, draw: u32 }
+@lang(gpu_pixel)
+@derive(Copy)
+struct Pixel { place: Vec4, is_front: bool }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+
+@derive(Copy)
+struct Reader { number: u32 }
+struct Texture2d<T = f32> { number: u32 }
+impl<T> Copy for Texture2d<T> { }
+@derive(Copy)
+struct Layers { number: u32 }
+@derive(Copy)
+struct Cube { number: u32 }
+@derive(Copy)
+struct Volume { number: u32 }
+@derive(Copy)
+struct Depths { number: u32 }
+struct Image2d<T = f32> { number: u32 }
+impl<T> Copy for Image2d<T> { }
+
+@uniform(flow: quad)
+@instruction(spirv: "OpImageSampleImplicitLod {2d:0:1} {2}", metal: "{0}.sample({1}, {2})")
+gpu fn sample(texture: Texture2d, reader: Reader, at: Vec2) -> Vec4
+@instruction(
+    spirv: "OpImageSampleExplicitLod {2d:0:1} {2} #2 {3}",
+    metal: "{0}.sample({1}, {2}, level({3}))",
+)
+gpu fn sample_level(texture: Texture2d, reader: Reader, at: Vec2, level: f32) -> Vec4
+@instruction(
+    spirv: "OpImageSampleExplicitLod {2d:0:1} {2} #4 {3} {4}",
+    metal: "{0}.sample({1}, {2}, gradient2d({3}, {4}))",
+)
+gpu fn sample_slopes(
+    texture: Texture2d,
+    reader: Reader,
+    at: Vec2,
+    along_x: Vec2,
+    along_y: Vec2,
+) -> Vec4
+@instruction(
+    spirv: "OpImageSampleExplicitLod {2d_array:0:1} {2} #2 {3}",
+    metal: "{0}.sample({1}, {2}.xy, uint(rint({2}.z)), level({3}))",
+)
+gpu fn of_layers(texture: Layers, reader: Reader, at: Vec3, level: f32) -> Vec4
+@instruction(
+    spirv: "OpImageSampleExplicitLod {cube:0:1} {2} #2 {3}",
+    metal: "{0}.sample({1}, {2}, level({3}))",
+)
+gpu fn of_cube(texture: Cube, reader: Reader, at: Vec3, level: f32) -> Vec4
+@instruction(
+    spirv: "OpImageSampleExplicitLod {3d:0:1} {2} #2 {3}",
+    metal: "{0}.sample({1}, {2}, level({3}))",
+)
+gpu fn of_volume(texture: Volume, reader: Reader, at: Vec3, level: f32) -> Vec4
+@instruction(
+    spirv: "OpImageSampleDrefExplicitLod {depth2d:0:1} {2} {3} #2 {4}",
+    metal: "{0}.sample_compare({1}, {2}, {3}, level({4}))",
+)
+gpu fn compare(texture: Depths, reader: Reader, at: Vec2, depth: f32, level: f32) -> f32
+@instruction(spirv: "OpImageFetch {2d:0} {1} #2 {2}", metal: "{0}.read({1}, {2})")
+gpu fn load<T>(texture: Texture2d<T>, at: Vec2<u32>, level: u32) -> Vec4<T>
+@instruction(
+    spirv: "OpImageQuerySizeLod {2d:0} {1}",
+    metal: "uint2({0}.get_width({1}), {0}.get_height({1}))",
+)
+gpu fn size<T>(texture: Texture2d<T>, level: u32) -> Vec2<u32>
+@instruction(spirv: "OpImageWrite {image2d:0} {1} {2}", metal: "{0}.write({2}, {1})")
+gpu fn write<T>(image: Image2d<T>, at: Vec2<u32>, color: Vec4<T>)
+@instruction(spirv: "OpExtInst Fract {0}", metal: "fract({0})")
+gpu fn fract(of: Vec3) -> Vec3
+
+@derive(Copy)
+struct Look { texture: Texture2d, reader: Reader, at: Vec3, level: f32 }
+@derive(Copy)
+struct Root {
+    texture: Texture2d,
+    reader: Reader,
+    looks: Address<Look>,
+    fixed: Read<Look>,
+    seen: Address<Vec4>,
+    ids: Texture2d<u32>,
+    signed: Texture2d<i32>,
+    image: Image2d,
+    marks: Image2d<u32>,
+    layers: Layers,
+    cube: Cube,
+    volume: Volume,
+    depths: Depths,
+}
+@derive(Copy)
+struct Chosen { nth: u32 }
+
+// A number that the root, a constant and what never changes behind it lead to is the same for all threads: no other says so.
+@Compute(group: [8, 8, 1])
+gpu fn alike(root: Root, chosen: Fixed<Chosen>, thread: Thread) {
+    let at = Vec2(x: 0.5_f32, y: 0.25)
+    mut sum = sample_level(root.texture, root.reader, at, 0.0)
+    sum.x += sample_level(Texture2d(number: root.texture.number + 1), root.reader, at, 0.0).x
+    sum.y += sample_level(Texture2d(number: chosen.value.nth), Reader(number: 3), at, 0.0).y
+    let look = root.fixed[chosen.value.nth]
+    sum.z += sample_slopes(look.texture, look.reader, at, at, at).z
+    root.seen[thread.at[0]] = sum
+}
+// Any other may differ: one behind an address that is written to, one by the thread, and one of a loop.
+@Compute(group: [1, 1, 1])
+gpu fn differing(root: Root, thread: Thread) {
+    let look = root.looks[0]
+    let at = Vec2(x: look.at.x, y: look.at.y)
+    mut sum = sample_level(look.texture, root.reader, at, look.level)
+    sum.x += sample_level(root.texture, look.reader, at, look.level).x
+    sum.y += sample_level(root.fixed[thread.at[0]].texture, root.reader, at, look.level).y
+    mut nth = 0_u32
+    while nth < 2 {
+        sum.z += sample_level(Texture2d(number: nth), root.reader, at, 0.0).z
+        nth += 1
+    }
+    write(Image2d<f32>(number: thread.at[1]), Vec2(x: 0, y: 1), sum)
+}
+@Compute(group: [1, 1, 1])
+gpu fn shapes(root: Root, thread: Thread) {
+    let look = root.looks[thread.at[0]]
+    let at = fract(look.at)
+    root.seen[0] = of_layers(root.layers, look.reader, at, look.level)
+    root.seen[1] = of_cube(root.cube, look.reader, at, look.level)
+    root.seen[2] = of_volume(root.volume, look.reader, at, look.level)
+    let flat = Vec2(x: at.x, y: at.y)
+    root.seen[3].x = compare(root.depths, look.reader, flat, at.z, look.level)
+}
+@Compute(group: [8, 8, 1])
+gpu fn numbers(root: Root, thread: Thread) {
+    let at = Vec2(x: thread.at[0], y: thread.at[1])
+    let size = size(root.ids, 0)
+    if at.x < size.x && at.y < size.y {
+        let id = load(root.ids, at, 0)
+        let by = load(root.signed, at, 1)
+        write(root.marks, at, Vec4(x: id.x, y: u32.wrapping_from(by.y), z: 0, w: 1))
+        write(root.image, at, load(root.texture, at, 0))
+    }
+}
+
+@derive(Copy)
+struct Given { at: Vec2, @Flat nth: u32 }
+@VertexStage
+gpu fn corner(root: Root, vertex: Vertex) -> Corner<Given> {
+    Corner(
+        place: root.seen[vertex.index],
+        given: Given(at: Vec2(x: 0.0, y: 1.0), nth: vertex.instance),
+    )
+}
+@FragmentStage
+gpu fn pixel(root: Root, given: Given) -> Vec4 {
+    if given.nth == 0 {
+        return sample(root.texture, root.reader, given.at)
+    }
+    sample(Texture2d(number: given.nth), root.reader, given.at)
+}
+fn main() { }

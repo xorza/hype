@@ -16,4 +16,6 @@ void attach_marker(Module *m, const Node *declaration, const Node *attribute);
 // What starts the function `f`, as its marker says. Where a marker or its head is wrong nothing
 // says so, which `unread` tells of.
 ShaderStage started_by(Checker *c, const Function *f, const Node *at, bool *unread);
+// Whether the field `nth` of the struct `type` has a marker of the type `lang`. Each is computed.
+bool is_field_marked(Type type, size_t nth, Lang lang);
 Constant *attached(Checker *c, Reflected target, Type wanted, const Node *at, bool *unread);

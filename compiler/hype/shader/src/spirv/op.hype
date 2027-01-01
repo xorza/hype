@@ -17,6 +17,9 @@ pub enum Op {
     TypeInt,
     TypeFloat,
     TypeVector,
+    TypeImage,
+    TypeSampler,
+    TypeSampledImage,
     TypeArray,
     TypeRuntimeArray,
     TypeStruct,
@@ -40,6 +43,15 @@ pub enum Op {
     MemberDecorate,
     CompositeConstruct,
     CompositeExtract,
+    SampledImage,
+    ImageSampleImplicitLod,
+    ImageSampleExplicitLod,
+    ImageSampleDrefImplicitLod,
+    ImageSampleDrefExplicitLod,
+    ImageFetch,
+    ImageWrite,
+    ImageQuerySizeLod,
+    ImageQuerySize,
     ConvertFToU,
     ConvertFToS,
     ConvertSToF,
@@ -171,6 +183,9 @@ impl Op {
             .TypeInt => 21,
             .TypeFloat => 22,
             .TypeVector => 23,
+            .TypeImage => 25,
+            .TypeSampler => 26,
+            .TypeSampledImage => 27,
             .TypeArray => 28,
             .TypeRuntimeArray => 29,
             .TypeStruct => 30,
@@ -194,6 +209,15 @@ impl Op {
             .MemberDecorate => 72,
             .CompositeConstruct => 80,
             .CompositeExtract => 81,
+            .SampledImage => 86,
+            .ImageSampleImplicitLod => 87,
+            .ImageSampleExplicitLod => 88,
+            .ImageSampleDrefImplicitLod => 89,
+            .ImageSampleDrefExplicitLod => 90,
+            .ImageFetch => 95,
+            .ImageWrite => 99,
+            .ImageQuerySizeLod => 103,
+            .ImageQuerySize => 104,
             .ConvertFToU => 109,
             .ConvertFToS => 110,
             .ConvertSToF => 111,
@@ -307,6 +331,54 @@ impl Op {
                 .FOrdGreaterThanEqual
     }
 
+    /// Whether what it gives is made of the values that it takes, and of nothing else.
+    pub fn is_of_values(self: Self) -> bool {
+        self.is_of_floats() ||
+            self is
+                .CompositeConstruct |
+                    .ConvertFToU |
+                    .ConvertFToS |
+                    .ConvertSToF |
+                    .ConvertUToF |
+                    .UConvert |
+                    .SConvert |
+                    .FConvert |
+                    .Bitcast |
+                    .SNegate |
+                    .IAdd |
+                    .ISub |
+                    .IMul |
+                    .UDiv |
+                    .SDiv |
+                    .UMod |
+                    .SRem |
+                    .LogicalEqual |
+                    .LogicalNotEqual |
+                    .LogicalOr |
+                    .LogicalAnd |
+                    .LogicalNot |
+                    .Select |
+                    .IEqual |
+                    .INotEqual |
+                    .UGreaterThan |
+                    .SGreaterThan |
+                    .UGreaterThanEqual |
+                    .SGreaterThanEqual |
+                    .ULessThan |
+                    .SLessThan |
+                    .ULessThanEqual |
+                    .SLessThanEqual |
+                    .ShiftRightLogical |
+                    .ShiftRightArithmetic |
+                    .ShiftLeftLogical |
+                    .BitwiseOr |
+                    .BitwiseXor |
+                    .BitwiseAnd |
+                    .Not |
+                    .BitCount |
+                    .CopyLogical
+    }
+
     /// The one that an `@instruction` names, as `OpIAdd`.
     pub fn from_name(name: &Str) -> Option<Op> {
         return Some(match name.strip_prefix("Op")? {
@@ -324,6 +396,9 @@ impl Op {
             "TypeInt" => .TypeInt,
             "TypeFloat" => .TypeFloat,
             "TypeVector" => .TypeVector,
+            "TypeImage" => .TypeImage,
+            "TypeSampler" => .TypeSampler,
+            "TypeSampledImage" => .TypeSampledImage,
             "TypeArray" => .TypeArray,
             "TypeRuntimeArray" => .TypeRuntimeArray,
             "TypeStruct" => .TypeStruct,
@@ -347,6 +422,15 @@ impl Op {
             "MemberDecorate" => .MemberDecorate,
             "CompositeConstruct" => .CompositeConstruct,
             "CompositeExtract" => .CompositeExtract,
+            "SampledImage" => .SampledImage,
+            "ImageSampleImplicitLod" => .ImageSampleImplicitLod,
+            "ImageSampleExplicitLod" => .ImageSampleExplicitLod,
+            "ImageSampleDrefImplicitLod" => .ImageSampleDrefImplicitLod,
+            "ImageSampleDrefExplicitLod" => .ImageSampleDrefExplicitLod,
+            "ImageFetch" => .ImageFetch,
+            "ImageWrite" => .ImageWrite,
+            "ImageQuerySizeLod" => .ImageQuerySizeLod,
+            "ImageQuerySize" => .ImageQuerySize,
             "ConvertFToU" => .ConvertFToU,
             "ConvertFToS" => .ConvertFToS,
             "ConvertSToF" => .ConvertSToF,

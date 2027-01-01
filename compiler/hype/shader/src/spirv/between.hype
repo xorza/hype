@@ -1,6 +1,6 @@
 //! What goes between the stages of a draw and out of it: each part at a location of its own.
 
-use sema.drive.shaders.Blend
+use sema.check.blend.Blend
 use sema.program.Program
 use sema.program.adt.{field_count, field_ty, is_enum, option_inner, option_variants}
 use sema.program.ty.TyId
@@ -307,7 +307,7 @@ fn push_parts(
 }
 
 /// The numbers of a struct that holds two to four of one type, where none of them says how it is blended.
-fn vector_of(body: &Body, ty: TyId) -> Option<(number: TyId, count: u32)> {
+pub fn vector_of(body: &Body, ty: TyId) -> Option<(number: TyId, count: u32)> {
     let program = body.program
     if !is_whole(program, ty) || array_of(program, ty) is Some(_) || is_enum(program, ty) {
         return None

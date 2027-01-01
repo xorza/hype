@@ -182,6 +182,17 @@ impl Listing {
         ""
     }
 
+    /// Whether `word` is the table of the textures of a type, or that of the samplers.
+    pub fn is_table(self: &Self, word: u32) -> bool {
+        let Instruction(op:, operands:) = self.of(word)
+        op == .Variable && operands[2] == Storage.Table.code()
+    }
+
+    /// Whether a value of `ty` is a texture or a sampler, or the two in one.
+    pub fn is_picture(self: &Self, ty: u32) -> bool {
+        self.of(ty).op is .TypeImage | .TypeSampler | .TypeSampledImage
+    }
+
     /// The number that the constant `word`, of 32 bits at most, is.
     pub fn number(self: &Self, word: u32) -> u32 {
         let Instruction(op:, operands:) = self.of(word)
@@ -208,6 +219,7 @@ fn gives(op: Op) -> Gives {
         .TypeForwardPointer |
         .FunctionEnd |
         .Store |
+        .ImageWrite |
         .Decorate |
         .MemberDecorate |
         .ControlBarrier |
@@ -227,6 +239,9 @@ fn gives(op: Op) -> Gives {
         .TypeInt |
         .TypeFloat |
         .TypeVector |
+        .TypeImage |
+        .TypeSampler |
+        .TypeSampledImage |
         .TypeArray |
         .TypeRuntimeArray |
         .TypeStruct |

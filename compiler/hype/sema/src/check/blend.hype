@@ -1,0 +1,54 @@
+//! How what the corners of a triangle give goes to the pixels in it, as the markers of its fields say.
+
+use check.comptime_value.comptime_of
+use check.started.lang_of
+use program.Program
+use program.adt.{field_count, field_key, field_ty, is_enum}
+use program.layouts.NO_BOUNDS
+use program.member_key.NodeKey
+use program.reported.Stopped
+use program.ty.TyId
+use types.fill.fill
+use types.layouts.elem
+
+/// How what a field holds goes from the corners of a triangle to a pixel in it.
+@derive(Copy)
+export struct Blend {
+    /// As the first corner has it, and no blend at all.
+    export is_flat: bool,
+    /// By how far the pixel is from each as it is seen, and not as it lies in the world.
+    export is_straight: bool,
+}
+
+/// Adds to `blends` how each field in a `ty` is blended that says so.
+pub fn read_blends(
+    program: &mut Program,
+    ty: TyId,
+    blends: &mut Map<NodeKey, Blend>,
+) -> Result<(), Stopped> {
+    if program.types[ty] is .ArrayTy(..) {
+        read_blends(program, elem(program, ty), blends)?
+        return
+    }
+    // Nothing else of what it may hold has fields. One that is an enum is told of as the shader is written.
+    if !(program.types[ty] is .Adt(..) | .Tuple(_)) || is_enum(program, ty) {
+        return
+    }
+    fill(program, ty, &NO_BOUNDS)?
+    for nth in 0..field_count(program, ty) {
+        read_blends(program, field_ty(program, ty, nth), blends)?
+        let of = (field_key(program, ty, nth) else { continue })
+        mut blend = Blend(is_flat: false, is_straight: false)
+        for at in program.markers.of(of) {
+            let marker = program.markers.get(at)
+            let location = program.def_location(marker)
+            let computed = comptime_of(program, marker, location, &[])?
+            match lang_of(program, computed.ty) {
+                Some(.GpuFlat) => blend.is_flat = true,
+                Some(.GpuNoPerspective) => blend.is_straight = true,
+                _ => continue,
+            }
+            blends.insert(of, blend)?.drop()
+        }
+    }
+}

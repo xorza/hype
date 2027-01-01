@@ -56,6 +56,7 @@ pub fn write_body(
         leaving: Leaving.none(heap),
         is_precise: is_precise(program, started.runs),
         globals: Map.new(heap),
+        tables: Map.new(heap),
         checks: None,
     )
     start(&mut body, started)?
@@ -143,6 +144,7 @@ fn root(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
     let pointer = body.module.ty(.TypePointer, &[storage.code(), block.number])?
     let word = body.module.declare(.Variable, Some(pointer), &[storage.code()])?
     body.inputs.push(word)?
+    body.module.keep_fixed(word)?
     let whole = Place.Behind(pointer: word, storage:)
     return part_as(body, whole, 0, laid, Some(ty))?
 }
@@ -203,6 +205,7 @@ pub fn set(body: &mut Body, op: Op, ty: Word, id: u32) -> Result<Word, ShaderErr
     let start: &[u32] = if op == .SpecConstant { &[0] } else { &[] }
     let word = body.module.declare(op, Some(ty), start)?
     body.module.decorate(.Decorate, &[word.number, SPEC_ID, id])?
+    body.module.keep_same(word)?
     return word
 }
 
