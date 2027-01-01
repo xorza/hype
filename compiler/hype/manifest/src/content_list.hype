@@ -7,7 +7,7 @@ export struct ContentFile {
     export bytes: Vec<u8>,
 }
 
-/// The `.hype` and `.hon` files of a repository at one commit, each with the hash of its bytes, as
+/// The files of a repository at one commit that are its packages', each with the hash of its bytes, as
 /// [Go's `h1:`](https://pkg.go.dev/golang.org/x/mod/sumdb/dirhash) has them: a line for each,
 /// `<digits>  <path>`, in the order of the paths.
 export struct ContentList {

@@ -963,8 +963,9 @@ hype update                               # every entry with a tag to the newest
   - Refused: a service that gives out names and keeps copies, as SwiftPM's [registry](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0292-package-registry-service.md).
   - Cost: a repository deleted breaks a build where no cache holds it, and two packages may claim one name.
 - **When a package is missing, `hype` runs the machine's `git`**, checks the content against the entry's hash and keeps it in a cache of the user's, once. It uses the credentials already set up for `git` and refuses content that differs. The [C compiler](#implementation) requires local sources.
-- **The hash covers the repository's `.hype` and `.hon` files**, each one's path and SHA-256 in the order of the paths, as [Go's `h1:`](https://pkg.go.dev/golang.org/x/mod/sumdb/dirhash). The form's name stands first, `h2:`, so another can follow. A link and a submodule are no files, nor is one with a name in its path that starts with a `.`, and a name that some system does not hold, or takes for another's, is an error.
-  - Refused: git's own ids, SHA-1 in most repositories; every file, by which a changed picture is another package.
+- **The hash covers the repository's `.hype` and `.hon` files, and every file of an [`assets/`](#files-that-become-data) that lies beside a manifest**, each one's path and SHA-256 in the order of the paths, as [Go's `h1:`](https://pkg.go.dev/golang.org/x/mod/sumdb/dirhash). The form's name stands first, `h2:`, so another can follow. A link and a submodule are no files, nor is one with a name in its path that starts with a `.`, and a name that some system does not hold, or takes for another's, is an error.
+  - Refused: git's own ids, SHA-1 in most repositories; every file, by which a changed picture that no program can embed is another package.
+  - Cost: a file in `assets/` that nothing embeds counts too, as a module that nothing names does.
 - **A fetched package reaches its neighbours by `Path`**, in its own repository at the same commit, and a path that leaves the repository is an error. Where it says `Workspace`, the repository's `workspace.hon` is read for its `members` and its `dependencies`, never for its pins.
 - **One name comes from one place in a build**: a repository's address as it is written, with a folder in it, or a local folder. Two are an error, whichever has the higher version, until a pin names one.
   - Refused: the higher version from either, by which who takes a name for another repository is built.
@@ -1939,7 +1940,7 @@ fn icon() -> &[u8] { embed_bytes<"icons/logo.png">() }    // the program's data:
 - **The files are those of `assets/`, beside `src/`, and a path starts there**, with a `/` between names on every system.
   - Refused: a path from the source file on, as [Rust](https://doc.rust-lang.org/std/macro.include_bytes.html) and [Zig](https://ziglang.org/documentation/0.17.1/#embedFile) have it, which breaks as the source moves, and by which only a read of all the code tells which files are the package's.
 - **The path is of the package in whose source the call stands**, so a library embeds its own files and no others'. It is known there: a parameter of a generic is an error, as is a file that is not there, in a branch for another system too.
-- **`embed_text` holds the file to UTF-8.** The bytes are the file's, with no line end changed, and 256 MiB at most.
+- **`embed_text` holds the file to UTF-8.** The bytes are the file's, with no line end changed, 256 MiB at most, and they stand at any address: what is read as larger numbers the program puts together.
 - **No effect is asked for**, in comptime code or elsewhere, as the files are the package's as its source is: compiling still touches nothing else on the machine.
 
 ### Code under a condition

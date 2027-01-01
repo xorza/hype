@@ -71,7 +71,7 @@ impl Show for ReleaseError {
             ),
             .NameNotText(shown) =>
                 out.write("holds the file `${Untrusted.of(shown)}`, whose name is not UTF-8"),
-            .TooLarge => out.write("holds more than 64 MiB of `.hype` and `.hon` files"),
+            .TooLarge => out.write("holds more than 64 MiB of packages' files"),
             .TooManyNames => out.write("has more files or tags than `git` lists in 64 MiB"),
             .NotKept => out.write("is not fetched: `hype check` fetches it"),
             .OutOfMemory => OutOfMemory().show(out),
@@ -88,7 +88,7 @@ impl From<OutOfMemory> for ReleaseError {
 test "each error says what is wrong with the release" fn(heap: Heap) {
     let text = |text: &Str| String.from(heap, text)
     let cases = [
-        (error: ReleaseError.TooLarge, shown: "holds more than 64 MiB of `.hype` and `.hon` files"),
+        (error: ReleaseError.TooLarge, shown: "holds more than 64 MiB of packages' files"),
         (error: .TooManyNames, shown: "has more files or tags than `git` lists in 64 MiB"),
         (
             error: .GitListing,

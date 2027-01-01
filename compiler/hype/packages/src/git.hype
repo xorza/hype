@@ -5,6 +5,7 @@ use child.end
 use core.number.Parse
 use load_error.LoadError
 use manifest.content_list.ContentFile
+use manifest.package.MANIFEST_FILE
 use manifest.portable_name.PortableNames
 use manifest.release.{At, CommitId}
 use manifest.repository.Repository
@@ -65,7 +66,7 @@ comptime OF_A_REPOSITORY: &[&Str] = &[
     "GIT_WORK_TREE",
 ]
 
-/// What the name of a file that is kept ends with, one of these.
+/// What the name of a file that is kept ends with, one of these, unless a package [may embed it](is_asset).
 comptime ENDINGS: &[&Str] = &[".hype", ".hon"]
 
 /// Every branch and every tag.
@@ -74,8 +75,8 @@ comptime ALL: &[&Str] = &["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/
 /// Of a history the commits alone, where the server can.
 comptime COMMITS_ALONE: &Str = "--filter=tree:0"
 
-/// Of a commit's files those that are not large, where the server can: no source is as large, and pictures and sounds are. What
-/// is read without being there, `git` fetches by itself.
+/// Of a commit's files those that are not large, where the server can: few files of a package are as large, and the pictures and
+/// sounds beside them are. What is read without being there, `git` fetches by itself.
 comptime SMALL_FILES: &Str = "--filter=blob:limit=1m"
 
 /// The most bytes that `git cat-file --batch` prints beside those of a file: `0a1b… blob 12`, and the end of two lines.
@@ -93,7 +94,7 @@ pub struct Git {
     is_ssh_free: bool,
 }
 
-/// The `.hype` and `.hon` files of a commit, and which commit that is.
+/// The files of a commit that are its packages', and which commit that is.
 pub struct CommitFiles { pub commit: CommitId, pub files: Vec<ContentFile> }
 
 /// What a command gave.
@@ -127,9 +128,9 @@ impl Git {
         )
     }
 
-    /// The `.hype` and `.hon` files of a repository at a commit, by way of a new repository at `scratch`. The
-    /// bytes are those of the commit: a checkout's, and an archive's, depend on the machine. A link and a
-    /// submodule are no files.
+    /// The `.hype` and `.hon` files of a repository at a commit and what lies in the `assets` of its packages, by way of a new
+    /// repository at `scratch`. The bytes are those of the commit: a checkout's, and an archive's, depend on the machine. A link
+    /// and a submodule are no files.
     pub fn files{Processes}(
         self: &Self,
         scratch: &Str,
@@ -397,8 +398,9 @@ impl Given {
     }
 }
 
-/// The `.hype` and `.hon` files of what `ls-tree` prints: `100644 blob 0a1b…\tsrc/a.hype` and a zero byte, for each.
+/// The files that are packages' of what `ls-tree` prints: `100644 blob 0a1b…\tsrc/a.hype` and a zero byte, for each.
 fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
+    let packages = package_folders(heap, output)?
     mut files = Vec<Listed>.new(heap)
     mut names = PortableNames.new(heap)
     mut start = 0_usize
@@ -408,7 +410,8 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
         }
         let line = &output[start..end]
         start = end + 1
-        if !ENDINGS.iter().any(|ending| line.ends_with(ending.as_bytes())) {
+        let is_source = ENDINGS.iter().any(|ending| line.ends_with(ending.as_bytes()))
+        if !is_source && !is_asset(path_of(line), &packages) {
             continue
         }
         let line = Str.from_bytes(line) else {
@@ -433,6 +436,45 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result<Vec<Listed>, ReleaseError> {
         files.push(Listed(object: String.from(heap, object)?, path: String.from(heap, path)?))?
     }
     return files.move()
+}
+
+/// The path of a file in the line that `ls-tree` prints of it.
+fn path_of(line: &[u8]) -> &[u8] {
+    let tab = line.iter().position(|byte| *byte == 0x09) else { return &line[line.len()..] }
+    &line[tab + 1..]
+}
+
+/// The folder of each package among the files that `ls-tree` prints the lines of, with the `/` after it: nothing where it is the
+/// repository's root.
+fn package_folders(heap: Heap, output: &[u8]) -> Result<Map<&Str, ()>, OutOfMemory> {
+    mut folders = Map<&Str, ()>.new(heap)
+    mut start = 0_usize
+    for end in 0..output.len() {
+        if output[end] != 0 {
+            continue
+        }
+        let line = &output[start..end]
+        start = end + 1
+        // One in a folder whose name is no text is an error, as every manifest is listed.
+        let path = Str.from_bytes(path_of(line)) else ""
+        let folder = path.strip_suffix(MANIFEST_FILE) else { continue }
+        if line.starts_with("100".as_bytes()) && (folder.is_empty() || folder.ends_with('/')) {
+            folders.insert(folder, ())?.drop()
+        }
+    }
+    return folders.move()
+}
+
+/// Whether the file at `path` lies in the `assets` beside the manifest of one of `packages`.
+fn is_asset(path: &[u8], packages: &Map<&Str, ()>) -> bool {
+    let assets = "assets/".as_bytes()
+    for at in 0..path.len() {
+        let is_folder = (at == 0 || path[at - 1] == 0x2f) && path[at..].starts_with(assets)
+        if is_folder && Str.from_bytes(&path[..at]) is Some(folder) && packages.contains(folder) {
+            return true
+        }
+    }
+    false
 }
 
 /// Appends the files `listed` with their bytes, which `cat-file` prints in turn, each after a line `0a1b… blob 12` and
@@ -545,11 +587,40 @@ test "the files of a list are those of code whose names every system can have" f
     ]
     assert(paths_in(heap, &some) is Ok(paths) && paths.as_str() == "a.hype package.hon src/b.hype ")
     assert(paths_in(heap, &[]) is Ok(paths) && paths.is_empty())
+    let assets = [
+        (mode: "100644", path: "a/assets/.old/a.png"),
+        (mode: "100755", path: "a/assets/a.png"),
+        (mode: "100644", path: "a/assets/in/assets/b"),
+        (mode: "120000", path: "a/assets/link.png"),
+        (mode: "100644", path: "a/b/assets/a.png"),
+        (mode: "100644", path: "a/my-assets/a.png"),
+        (mode: "100644", path: "a/package.hon"),
+        (mode: "100644", path: "a/src/assets/a.png"),
+        (mode: "100644", path: "assets/a.png"),
+        (mode: "100644", path: "b/assets"),
+        (mode: "100644", path: "b/package.hon"),
+        (mode: "100644", path: "c/assets/a.png"),
+        (mode: "120000", path: "c/package.hon"),
+        (mode: "100644", path: "d/assets/a.png"),
+        (mode: "100644", path: "d/old-package.hon"),
+    ]
+    let counted =
+        "a/assets/a.png a/assets/in/assets/b a/package.hon b/package.hon d/old-package.hon "
+    assert(paths_in(heap, &assets) is Ok(paths) && paths.as_str() == counted)
+    // With a package at the root.
+    let root = [(mode: "100644", path: "assets/a.png"), (mode: "100644", path: "package.hon")]
+    assert(paths_in(heap, &root) is Ok(paths) && paths.as_str() == "assets/a.png package.hon ")
     let twice = [(mode: "100644", path: "a.hype"), (mode: "100644", path: "A.hype")]
     assert(paths_in(heap, &twice) is Err(.FileName(path)) && path.as_str() == "A.hype")
     mut bytes = Vec.from_slice(heap, "100644 blob 0a\t?.hype\0".as_bytes())?
     bytes[15] = 0xff
     assert(listed_in(heap, &bytes) is Err(.NameNotText(shown)) && shown.as_str() == "\u{fffd}.hype")
+    let lines = "100644 blob 0a\tassets/?\0100644 blob 0b\tpackage.hon\0"
+    bytes = Vec.from_slice(heap, lines.as_bytes())?
+    bytes[22] = 0xff
+    assert(
+        listed_in(heap, &bytes) is Err(.NameNotText(shown)) && shown.as_str() == "assets/\u{fffd}",
+    )
 }
 
 /// `a.hype` and `b.hype`, whose objects are `0a` and `0b`.

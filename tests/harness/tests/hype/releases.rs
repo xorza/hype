@@ -41,7 +41,7 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// The hash of `files`, of which the `.hype` and the `.hon` ones count.
+/// The hash of `files`, of which those count that end with `.hype` or `.hon`, or lie in the `assets` of a package at the root.
 fn content_hash(files: &[(&str, &str)]) -> String {
     let files: BTreeMap<&str, &str> = files.iter().copied().collect();
     let mut list = String::new();
@@ -49,6 +49,7 @@ fn content_hash(files: &[(&str, &str)]) -> String {
         if Path::new(path)
             .extension()
             .is_some_and(|it| it == "hype" || it == "hon")
+            || path.starts_with("assets/")
         {
             let digest = hex(&sha256::digest(text.as_bytes()));
             writeln!(list, "{digest}  {path}").unwrap();
@@ -258,6 +259,65 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
     )]);
     let panicked = "mona.a@v1.4.0/src/deep/er.hype:1:31: panic: integer overflow\n";
     assert_eq!(remotes.hype(&["run", "app"]), gave(101, "", panicked));
+}
+
+/// What a package embeds comes with it and is held to the same hash, by its bytes and its path, and no other file counts.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn what_a_release_embeds_comes_with_it() {
+    let remotes = Remotes::new("assets");
+    let source = "use core.embed.embed_bytes\n\n\
+                  export fn number() -> u8 { embed_bytes<\"in/n.bin\">()[0] }\n";
+    let fetched = "fetching `https://example.org/a` v1.0.0\n";
+    let asked = |hash: &str| {
+        remotes.write(&[
+            (
+                "app/package.hon",
+                &app(&format!("a: {}", entry("a", "v1.0.0", hash)), ""),
+            ),
+            ("app/src/main.hype", MAIN),
+        ]);
+        remotes.hype(&["run", "app"])
+    };
+    let mut hashes = Vec::new();
+    // The bytes, a file more, one that is no package's, and another path. The tag is moved on, as another version would be
+    // another hash.
+    for (nth, (path, text, more, code)) in [
+        ("assets/in/n.bin", "\x07\r\n", ("README.md", "a"), 7),
+        ("assets/in/n.bin", "\x09\r\n", ("README.md", "a"), 9),
+        ("assets/in/n.bin", "\x07\r\n", ("assets/more.txt", "a"), 7),
+        ("assets/in/n.bin", "\x07\r\n", ("art/more.png", "b"), 7),
+        ("assets/n.bin", "\x07\r\n", ("README.md", "a"), 1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let files = [
+            ("package.hon", &*manifest("a", "1.0.0", "")),
+            ("src/number.hype", source),
+            (path, text),
+            more,
+        ];
+        let hash = remotes.release("a", "v1.0.0", &files);
+        let run = asked(&hash);
+        if code == 1 {
+            assert!(
+                run.stderr
+                    .contains("\"in/n.bin\" is no file of the package's"),
+                "{run:?}"
+            );
+        } else if nth == 3 {
+            // The files of the first, which are there.
+            assert_eq!(run, gave(7, "", ""));
+        } else {
+            assert_eq!(run, gave(code, "", fetched));
+        }
+        hashes.push(hash);
+    }
+    assert_eq!(hashes[0], hashes[3]);
+    hashes.sort_unstable();
+    hashes.dedup();
+    assert_eq!(hashes.len(), 4);
 }
 
 /// What is kept beside the files of a repository has a name that none of them has.
