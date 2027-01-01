@@ -349,7 +349,7 @@ unsafe extern fn GetTickCount64() -> u64
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_code_is_as_large_as_it_was() {
-    let folder = SCRATCH.folder("self/sizes", &[]);
+    let folder = SCRATCH.folder("self/code_sizes", &[]);
     let mut sizes = String::new();
     for package in ["tests/kernels", "examples/tour"] {
         for target in ["x86_64-linux", "aarch64-linux"] {
