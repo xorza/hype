@@ -1,7 +1,5 @@
 # Open issues
 
-- **An instance or a device of Vulkan stays open where one of its functions is missing.** In `vulkan/opening.hype` of `hype.gpu`, `open` and `open_on` each make one and then load its functions, and the `?` of that leaves with nothing destroyed.
-
 - **A compiled compute pipeline of Metal is never released where its record finds no memory.** `new_compute_pipeline` in `metal/metal_pipeline.hype` of `hype.gpu` has the pipeline before it asks for the memory of its `MetalPipeline`.
 
 - **A `Session.listen_to_pads` that found no memory and is called again tells of gamepads twice on Linux, and never of some on macOS.** On Linux the gamepads found before the failure are let go of, and stay in the list of `pads.hype`. On macOS the second call does nothing, and those that were not reached stay untold.

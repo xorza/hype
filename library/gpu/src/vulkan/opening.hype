@@ -13,7 +13,7 @@ use platform.vulkan.{
     VkPushConstantRange, VkQueue, VkQueueFamilyProperties, VkSemaphore, VkSemaphoreCreateInfo,
     VkSemaphoreTypeCreateInfo, WaylandCommands, Win32Commands,
 }
-use platform.vulkan_loader.{LoadError, Loader, device_commands}
+use platform.vulkan_loader.{CommandTable, LoadError, Loader, device_commands}
 use pointer.{at, flag, link, link_mut}
 use vulkan.descriptor_table.DescriptorTable
 use vulkan.features.{Extras, Features}
@@ -75,17 +75,37 @@ enum Presents {
     WithFences,
 }
 
+/// An instance that no driver has yet, and what ends it.
+@must_close
+struct OpenInstance { handle: VkInstance, destroy: extern fn(VkInstance, Option<*u8>) }
+
+/// A device that no driver has yet, and what ends it.
+@must_close
+struct OpenDevice { handle: VkDevice, destroy: extern fn(VkDevice, Option<*u8>) }
+
+/// Asked for by itself, before all else of an instance. One that lacks even this is left, as nothing ends it.
+@derive(CommandTable, Copy)
+struct EndOfInstance { vkDestroyInstance: extern fn(VkInstance, Option<*u8>) }
+
+/// The same of a device.
+@derive(CommandTable, Copy)
+struct EndOfDevice { vkDestroyDevice: extern fn(VkDevice, Option<*u8>) }
+
 /// Opens the fastest device of the machine that has Vulkan 1.4 and draws.
 pub unsafe fn open(heap: Heap) -> Result<VulkanDriver, GpuError> {
     unsafe {
         let loader = Loader.open() catch error { fail GpuError.of_load(error) }
         let global: GlobalCommands = load(loader.commands(VkInstance()))?
-        let (instance:, presents:) = open_instance(heap, &global)?
-        let commands: InstanceCommands = load(loader.commands(instance))?
-        return match open_on(heap, &loader, instance, commands, presents) {
-            Ok(device) => device.move(),
+        let (instance:, presents:) = open_instance(heap, &loader, &global)?
+        return match open_on(heap, &loader, instance.handle, presents) {
+            Ok(driver) => {
+                // The driver ends it from here on.
+                let OpenInstance(..) = instance.move()
+                driver.move()
+            },
             Err(error) => {
-                (commands.vkDestroyInstance)(instance, None)
+                let OpenInstance(handle:, destroy:) = instance.move()
+                destroy(handle, None)
                 fail error
             },
         }
@@ -102,8 +122,9 @@ fn load<T: Copy>(loaded: Result<T, LoadError>) -> Result<T, GpuError> {
 /// An instance, with what windows take of it where the system has all of that.
 unsafe fn open_instance(
     heap: Heap,
+    loader: &Loader,
     global: &GlobalCommands,
-) -> Result<(instance: VkInstance, presents: Presents), GpuError> {
+) -> Result<(instance: OpenInstance, presents: Presents), GpuError> {
     unsafe {
         let found = listed(heap, VkExtensionProperties(), |count, to| {
             (global.vkEnumerateInstanceExtensionProperties)(None, count, to)
@@ -135,9 +156,10 @@ unsafe fn open_instance(
             enabledExtensionCount: u32.from(names.len()),
             ppEnabledExtensionNames: Some(names.as_slice().as_ptr()),
         )
-        mut instance = VkInstance()
-        check((global.vkCreateInstance)(&info, None, &mut instance))?
-        return (instance:, presents:)
+        mut handle = VkInstance()
+        check((global.vkCreateInstance)(&info, None, &mut handle))?
+        let end: EndOfInstance = load(loader.commands(handle))?
+        return (instance: OpenInstance(handle:, destroy: end.vkDestroyInstance), presents:)
     }
 }
 
@@ -172,10 +194,10 @@ unsafe fn open_on(
     heap: Heap,
     loader: &Loader,
     instance: VkInstance,
-    commands: InstanceCommands,
     presents: Presents,
 ) -> Result<VulkanDriver, GpuError> {
     unsafe {
+        let commands: InstanceCommands = load(loader.commands(instance))?
         let all = listed(heap, VkPhysicalDevice(), |count, to| {
             (commands.vkEnumeratePhysicalDevices)(instance, count, to)
         })?
@@ -214,20 +236,12 @@ unsafe fn open_on(
         } else {
             presents
         }
-        let handle = open_handle(heap, &commands, physical, family, presents, extras)?
-        let device_table: DeviceCommands = load(device_commands(&commands, handle))?
-        return match Shared.new(
-            loader,
-            instance,
-            &commands,
-            &device_table,
-            handle,
-            presents,
-            extras,
-        ) {
+        let device = open_device(heap, &commands, physical, family, presents, extras)?
+        return match Shared.new(loader, instance, &commands, device.handle, presents, extras) {
             Ok(shared) => {
+                let OpenDevice(handle:, ..) = device.move()
                 mut queue = VkQueue()
-                (device_table.vkGetDeviceQueue)(handle, family, 0, &mut queue)
+                (shared.commands.vkGetDeviceQueue)(handle, family, 0, &mut queue)
                 mut types = VkPhysicalDeviceMemoryProperties()
                 (commands.vkGetPhysicalDeviceMemoryProperties)(physical, &mut types)
                 VulkanDriver(
@@ -236,7 +250,7 @@ unsafe fn open_on(
                     instance_commands: commands,
                     physical:,
                     handle:,
-                    commands: device_table,
+                    commands: shared.commands,
                     family:,
                     queue:,
                     types:,
@@ -250,7 +264,8 @@ unsafe fn open_on(
                 )
             },
             Err(error) => {
-                (device_table.vkDestroyDevice)(handle, None)
+                let OpenDevice(handle:, destroy:) = device.move()
+                destroy(handle, None)
                 fail error
             },
         }
@@ -294,14 +309,14 @@ unsafe fn drawing_family(
 }
 
 /// The device with one queue.
-unsafe fn open_handle(
+unsafe fn open_device(
     heap: Heap,
     commands: &InstanceCommands,
     physical: VkPhysicalDevice,
     family: u32,
     presents: Presents,
     extras: Extras,
-) -> Result<VkDevice, GpuError> {
+) -> Result<OpenDevice, GpuError> {
     let priority = 1.0_f32
     let queue = VkDeviceQueueCreateInfo(
         queueFamilyIndex: family,
@@ -334,12 +349,14 @@ unsafe fn open_handle(
     )
     mut handle = VkDevice()
     check(unsafe { (commands.vkCreateDevice)(physical, &info, None, &mut handle) })?
-    return handle
+    let end: EndOfDevice = load(unsafe { device_commands(commands, handle) })?
+    return OpenDevice(handle:, destroy: end.vkDestroyDevice)
 }
 
 /// What a device is given as it is opened, for all that uses it.
 @derive(Copy)
 struct Shared {
+    commands: DeviceCommands,
     table: DescriptorTable,
     layout: VkPipelineLayout,
     timeline: VkSemaphore,
@@ -353,12 +370,12 @@ impl Shared {
         loader: &Loader,
         instance: VkInstance,
         instance_commands: &InstanceCommands,
-        commands: &DeviceCommands,
         device: VkDevice,
         presents: Presents,
         extras: Extras,
     ) -> Result<Shared, GpuError> {
         unsafe {
+            let commands: DeviceCommands = load(device_commands(instance_commands, device))?
             let presenting = if presents != .No {
                 Some(
                     Presenting(
@@ -384,8 +401,9 @@ impl Shared {
             } else {
                 None
             }
-            let table = DescriptorTable.new(Calls(commands:, device:))?
+            let table = DescriptorTable.new(Calls(commands: &commands, device:))?
             mut shared = Shared(
+                commands:,
                 table:,
                 layout: VkPipelineLayout(),
                 timeline: VkSemaphore(),
@@ -393,23 +411,19 @@ impl Shared {
                 meshes:,
                 rays:,
             )
-            return match shared.fill(commands, device) {
+            return match shared.fill(device) {
                 Ok(_) => shared,
                 Err(error) => {
                     // The timeline is the last there is, so it is not there.
                     (commands.vkDestroyPipelineLayout)(device, shared.layout, None)
-                    table.end(Calls(commands:, device:))
+                    table.end(Calls(commands: &commands, device:))
                     fail error
                 },
             }
         }
     }
 
-    unsafe fn fill(
-        self: &mut Self,
-        commands: &DeviceCommands,
-        device: VkDevice,
-    ) -> Result<(), GpuError> {
+    unsafe fn fill(self: &mut Self, device: VkDevice) -> Result<(), GpuError> {
         let root = VkPushConstantRange(
             stageFlags: vulkan.VK_SHADER_STAGE_ALL,
             offset: 0,
@@ -427,8 +441,17 @@ impl Shared {
         )
         let timeline_info = VkSemaphoreCreateInfo(pNext: link(&kind))
         unsafe {
-            check((commands.vkCreatePipelineLayout)(device, &layout_info, None, &mut self.layout))?
-            check((commands.vkCreateSemaphore)(device, &timeline_info, None, &mut self.timeline))?
+            check(
+                (self.commands.vkCreatePipelineLayout)(
+                    device,
+                    &layout_info,
+                    None,
+                    &mut self.layout,
+                ),
+            )?
+            check(
+                (self.commands.vkCreateSemaphore)(device, &timeline_info, None, &mut self.timeline),
+            )?
         }
     }
 }
