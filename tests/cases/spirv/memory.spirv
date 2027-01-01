@@ -1127,3 +1127,156 @@ main.numbers
 62 Store 116 117 2 8
 253 Return
 56 FunctionEnd
+main.small
+0 Head 67072 0 120 0
+17 Capability 1
+17 Capability 5347
+17 Capability 39
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 21
+16 ExecutionMode 4 17 1 1 1
+72 MemberDecorate 9 0 35 0
+72 MemberDecorate 9 1 35 8
+72 MemberDecorate 9 2 35 16
+71 Decorate 10 6 4
+71 Decorate 11 2
+72 MemberDecorate 11 0 35 0
+72 MemberDecorate 14 0 35 0
+72 MemberDecorate 14 1 35 1
+72 MemberDecorate 14 2 35 2
+71 Decorate 15 6 3
+72 MemberDecorate 16 0 35 0
+72 MemberDecorate 16 1 35 6
+71 Decorate 17 6 7
+71 Decorate 18 2
+72 MemberDecorate 18 0 35 0
+71 Decorate 19 2
+72 MemberDecorate 19 0 35 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+39 TypeForwardPointer 6 5349
+39 TypeForwardPointer 7 5349
+21 TypeInt 8 32 0
+30 TypeStruct 9 6 7 8
+29 TypeRuntimeArray 10 8
+30 TypeStruct 11 10
+32 TypePointer 7 5349 11
+43 Constant 8 12 2
+21 TypeInt 13 8 0
+30 TypeStruct 14 13 13 13
+28 TypeArray 15 14 12
+30 TypeStruct 16 15 13
+29 TypeRuntimeArray 17 16
+30 TypeStruct 18 17
+32 TypePointer 6 5349 18
+30 TypeStruct 19 9
+32 TypePointer 20 9 19
+59 Variable 20 21 9
+43 Constant 8 22 0
+32 TypePointer 23 9 9
+32 TypePointer 25 9 6
+32 TypePointer 27 9 8
+32 TypePointer 31 5349 16
+30 TypeStruct 33 13 13 13
+28 TypeArray 34 33 12
+30 TypeStruct 35 34 13
+28 TypeArray 36 35 12
+43 Constant 13 37 1
+43 Constant 13 38 2
+43 Constant 13 39 3
+44 ConstantComposite 33 40 37 38 39
+43 Constant 13 41 4
+43 Constant 13 42 5
+43 Constant 13 43 6
+44 ConstantComposite 33 44 41 42 43
+44 ConstantComposite 34 45 40 44
+43 Constant 13 46 7
+44 ConstantComposite 35 47 45 46
+43 Constant 13 48 8
+43 Constant 13 49 9
+43 Constant 13 50 10
+44 ConstantComposite 33 51 48 49 50
+43 Constant 13 52 11
+43 Constant 13 53 12
+43 Constant 13 54 13
+44 ConstantComposite 33 55 52 53 54
+44 ConstantComposite 34 56 51 55
+43 Constant 13 57 14
+44 ConstantComposite 35 58 56 57
+44 ConstantComposite 36 59 47 58
+32 TypePointer 60 7 36
+32 TypePointer 65 7 35
+32 TypePointer 75 7 34
+32 TypePointer 80 7 33
+43 Constant 8 82 1
+32 TypePointer 83 7 13
+32 TypePointer 88 5349 15
+32 TypePointer 93 5349 14
+32 TypePointer 99 9 7
+32 TypePointer 102 5349 8
+54 Function 2 4 0 3
+248 Label 5
+59 Variable 60 61 7 59
+59 Variable 65 74 7
+65 AccessChain 23 24 21 22
+65 AccessChain 25 26 24 22
+65 AccessChain 27 28 24 12
+61 Load 8 29 28
+61 Load 6 30 26
+65 AccessChain 31 32 30 22 29
+65 AccessChain 27 62 24 12
+61 Load 8 63 62
+137 UMod 8 64 63 12
+65 AccessChain 65 66 61 64
+61 Load 35 67 66
+400 CopyLogical 16 68 67
+62 Store 32 68 2 1
+65 AccessChain 25 69 24 22
+61 Load 6 70 69
+65 AccessChain 31 71 70 22 22
+61 Load 16 72 71 2 1
+400 CopyLogical 35 73 72
+62 Store 74 73
+65 AccessChain 75 76 74 22
+65 AccessChain 27 77 24 12
+61 Load 8 78 77
+137 UMod 8 79 78 12
+65 AccessChain 80 81 76 79
+65 AccessChain 83 84 81 82
+62 Store 84 39
+65 AccessChain 25 85 24 22
+61 Load 6 86 85
+65 AccessChain 31 87 86 22 82
+65 AccessChain 88 89 87 22
+65 AccessChain 27 90 24 12
+61 Load 8 91 90
+137 UMod 8 92 91 12
+65 AccessChain 93 94 89 92
+65 AccessChain 75 95 74 22
+65 AccessChain 80 96 95 22
+61 Load 33 97 96
+400 CopyLogical 14 98 97
+62 Store 94 98 2 1
+65 AccessChain 99 100 24 82
+61 Load 7 101 100
+65 AccessChain 102 103 101 22 22
+65 AccessChain 27 104 24 12
+61 Load 8 105 104
+137 UMod 8 106 105 12
+65 AccessChain 65 107 61 106
+65 AccessChain 75 108 107 22
+65 AccessChain 27 109 24 12
+61 Load 8 110 109
+137 UMod 8 111 110 12
+65 AccessChain 80 112 108 111
+65 AccessChain 83 113 112 12
+61 Load 13 114 113
+113 UConvert 8 115 114
+65 AccessChain 83 116 74 82
+61 Load 13 117 116
+113 UConvert 8 118 117
+128 IAdd 8 119 115 118
+62 Store 103 119 2 4
+253 Return
+56 FunctionEnd

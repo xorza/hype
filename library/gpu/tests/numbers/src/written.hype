@@ -16,6 +16,24 @@ use std.out.Out
 struct RowRoot { from: Read<u32>, to: Address<u32>, count: u32, factor: u32 }
 
 /// Each number times the factor, and its place added.
+/// Two patches from the table to memory, the first color of each anew, and then a number of each color and count.
+@Compute(group: [1, 1, 1])
+gpu fn patch(root: PatchRoot) {
+    for nth in 0..root.count {
+        root.patches[nth] = PATCHES[nth]
+        root.patches[nth].colors[0] = PATCHES[(nth + 1) % root.count].colors[nth]
+    }
+    for nth in 0..root.count {
+        mut patch = root.patches[nth]
+        patch.colors[nth].g += 50
+        for at in 0_u32..2 {
+            let Rgb(r:, g:, b:) = patch.colors[at]
+            root.to[nth * 3 + at] = u32.from(r) * 10000 + u32.from(g) * 100 + u32.from(b)
+        }
+        root.to[nth * 3 + 2] = u32.from(patch.count)
+    }
+}
+
 @Compute(group: [64, 1, 1])
 gpu fn scale(root: RowRoot, thread: Thread) {
     let at = thread.at[0]
@@ -48,6 +66,21 @@ enum Shape { Dot, Circle(r: u32), Box(w: u32, h: u32), Tall(h: u32) }
 comptime SHAPES: Array<Shape, 4> = [.Circle(7), .Dot, .Box(w: 2, h: 5), .Tall(9)]
 comptime ONE: Option<u32> = Some(11)
 comptime TABLE: Array<Array<i16, 3>, 2> = [[1, -2, 3], [4, 5, -6]]
+
+@derive(Copy, GpuData)
+struct Rgb { r: u8, g: u8, b: u8 }
+
+@derive(Copy, GpuData)
+struct Patch { colors: Array<Rgb, 2>, count: u8 }
+
+@derive(Copy, GpuData)
+struct PatchRoot { patches: Address<Patch>, to: Address<u32>, count: u32, rest: u32 }
+
+/// Nothing in it has a multiple of 4 bytes.
+comptime PATCHES: Array<Patch, 2> = [
+    Patch(colors: [Rgb(r: 1, g: 2, b: 3), Rgb(r: 4, g: 5, b: 6)], count: 7),
+    Patch(colors: [Rgb(r: 8, g: 9, b: 10), Rgb(r: 11, g: 12, b: 13)], count: 14),
+]
 
 @derive(Copy, GpuData)
 struct Inner { a: u8, b: u16, c: u32, d: u16, e: u16 }
@@ -216,9 +249,22 @@ gpu fn wide(root: WideRoot, thread: Thread, held: Group<u32, 64>) {
 
 pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     scales(bench)?
+    patches(bench)?
     sums(bench)?
     gives_each_form(bench)?
     Out.print("shaders in Hype: ok")
+}
+
+fn patches{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(bench.device, patch)?
+    let to: Buffer<u32> = bench.buffer(6, .Gpu)?
+    let patches: Buffer<Patch> = bench.buffer(2, .Gpu)?
+    bench.run(|commands| {
+        let root = PatchRoot(patches: patches.address(), to: to.address(), count: 2, rest: 0)
+        commands.dispatch(&pipeline, &root, [1, 1, 1])
+    })?
+    // The first takes color 0 of the second, and the second color 1 of the first.
+    same("patches", &bench.values(&to, 6, 0)?, &[85910, 40506, 7, 40506, 116213, 14])
 }
 
 fn scales{Gpu}(bench: &Bench) -> Result<(), GpuError> {

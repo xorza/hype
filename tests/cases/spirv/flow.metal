@@ -158,7 +158,7 @@ struct S8 {
 struct A27 {
     uint at[2];
 };
-struct A55 {
+struct alignas(4) A55 {
     bool at[1];
 };
 kernel void main0(

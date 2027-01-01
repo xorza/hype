@@ -288,7 +288,7 @@ struct S21 {
 struct A47 {
     uint at[4];
 };
-struct A68 {
+struct alignas(4) A68 {
     short at[3];
 };
 struct A69 {
@@ -775,5 +775,156 @@ kernel void main0(
     device uint* device* v116 = &v115[2u].at;
     device uint* v117 = reinterpret_cast<device uint*>(v94);
     *v116 = v117;
+    return;
+}
+// main.small
+#include <metal_stdlib>
+#pragma METAL fp math_mode(fast)
+using namespace metal;
+struct S9;
+struct S14;
+struct A15;
+struct S16;
+struct S33;
+struct A34;
+struct S35;
+struct A36;
+struct S9 {
+    device S16* m0;
+    device uint* m1;
+    uint m2;
+};
+struct S14 {
+    uchar m0;
+    uchar m1;
+    uchar m2;
+};
+struct A15 {
+    S14 at[2];
+};
+struct S16 {
+    A15 m0;
+    uchar m1;
+};
+struct alignas(4) S33 {
+    uchar m0;
+    uchar m1;
+    uchar m2;
+};
+struct alignas(4) A34 {
+    S33 at[2];
+};
+struct alignas(4) S35 {
+    A34 m0;
+    uchar m1;
+};
+struct alignas(4) A36 {
+    S35 at[2];
+};
+static_assert(sizeof(S16) == 7, "it lies as the program has it");
+S14 copy14_33(S33 from) {
+    S14 to;
+    to.m0 = from.m0;
+    to.m1 = from.m1;
+    to.m2 = from.m2;
+    return to;
+}
+A15 copy15_34(A34 from) {
+    A15 to;
+    for (uint n = 0u; n < 2u; n++) {
+        to.at[n] = copy14_33(from.at[n]);
+    }
+    return to;
+}
+S16 copy16_35(S35 from) {
+    S16 to;
+    to.m0 = copy15_34(from.m0);
+    to.m1 = from.m1;
+    return to;
+}
+S33 copy33_14(S14 from) {
+    S33 to;
+    to.m0 = from.m0;
+    to.m1 = from.m1;
+    to.m2 = from.m2;
+    return to;
+}
+A34 copy34_15(A15 from) {
+    A34 to;
+    for (uint n = 0u; n < 2u; n++) {
+        to.at[n] = copy33_14(from.at[n]);
+    }
+    return to;
+}
+S35 copy35_16(S16 from) {
+    S35 to;
+    to.m0 = copy34_15(from.m0);
+    to.m1 = from.m1;
+    return to;
+}
+constant A36 c59 = {{{{{{uchar(1), uchar(2), uchar(3)}, {uchar(4), uchar(5), uchar(6)}}}, uchar(7)}, {{{{uchar(8), uchar(9), uchar(10)}, {uchar(11), uchar(12), uchar(13)}}}, uchar(14)}}};
+kernel void main0(
+    constant S9& v21 [[buffer(0)]]
+) {
+    S35 v74;
+    constant S9* v24 = &v21;
+    device S16* constant* v26 = &v24->m0;
+    constant uint* v28 = &v24->m2;
+    uint v29 = *v28;
+    device S16* v30 = *v26;
+    device S16* v32 = &v30[v29];
+    constant uint* v62 = &v24->m2;
+    uint v63 = *v62;
+    uint v64 = v63 % 2u;
+    constant S35* v66 = &c59.at[v64];
+    S35 v67 = *v66;
+    S16 v68 = copy16_35(v67);
+    *v32 = v68;
+    device S16* constant* v69 = &v24->m0;
+    device S16* v70 = *v69;
+    device S16* v71 = &v70[0u];
+    S16 v72 = *v71;
+    S35 v73 = copy35_16(v72);
+    v74 = v73;
+    thread A34* v76 = &v74.m0;
+    constant uint* v77 = &v24->m2;
+    uint v78 = *v77;
+    uint v79 = v78 % 2u;
+    thread S33* v81 = &v76->at[v79];
+    thread uchar* v84 = &v81->m1;
+    *v84 = uchar(3);
+    device S16* constant* v85 = &v24->m0;
+    device S16* v86 = *v85;
+    device S16* v87 = &v86[1u];
+    device A15* v89 = &v87->m0;
+    constant uint* v90 = &v24->m2;
+    uint v91 = *v90;
+    uint v92 = v91 % 2u;
+    device S14* v94 = &v89->at[v92];
+    thread A34* v95 = &v74.m0;
+    thread S33* v96 = &v95->at[0u];
+    S33 v97 = *v96;
+    S14 v98 = copy14_33(v97);
+    *v94 = v98;
+    device uint* constant* v100 = &v24->m1;
+    device uint* v101 = *v100;
+    device uint* v103 = &v101[0u];
+    constant uint* v104 = &v24->m2;
+    uint v105 = *v104;
+    uint v106 = v105 % 2u;
+    constant S35* v107 = &c59.at[v106];
+    constant A34* v108 = &v107->m0;
+    constant uint* v109 = &v24->m2;
+    uint v110 = *v109;
+    uint v111 = v110 % 2u;
+    constant S33* v112 = &v108->at[v111];
+    constant uchar* v113 = &v112->m2;
+    uchar v114 = *v113;
+    uint v115 = uint(v114);
+    thread uchar* v116 = &v74.m1;
+    uchar v117 = *v116;
+    uint v118 = uint(v117);
+    uint v119 = v115 + v118;
+    *v103 = v119;
     return;
 }

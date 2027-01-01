@@ -23,6 +23,7 @@ comptime NO_PERSPECTIVE = 13_u32
 comptime FLAT = 14_u32
 comptime NON_WRITABLE = 24_u32
 comptime LOCATION = 30_u32
+comptime OFFSET = 35_u32
 comptime FAST_MATH_MODE = 40_u32
 
 pub struct Listing {
@@ -36,6 +37,8 @@ pub struct Listing {
     /// Those that nothing is written to.
     pub read_only: Set<u32>,
     pub strides: Map<u32, u32>,
+    /// The structs and the arrays that say where the bytes of each part are in memory.
+    pub laid: Set<u32>,
     pub built_ins: Map<u32, u32>,
     /// Where each variable stands that goes between two stages, or to a picture.
     pub locations: Map<u32, u32>,
@@ -60,6 +63,7 @@ impl Listing {
             blocks: Set.new(heap),
             read_only: Set.new(heap),
             strides: Map.new(heap),
+            laid: Set.new(heap),
             built_ins: Map.new(heap),
             locations: Map.new(heap),
             flat: Set.new(heap),
@@ -81,6 +85,8 @@ impl Listing {
                 .Decorate => listing.decorate(operands)?,
                 .MemberDecorate if operands[2] == NON_WRITABLE =>
                     listing.read_only.insert(operands[0])?.drop(),
+                .MemberDecorate if operands[2] == OFFSET =>
+                    listing.laid.insert(operands[0])?.drop(),
                 .EntryPoint => {
                     listing.stage = operands[0]
                     // Its stage, its function, its name, and then what it is given.
@@ -106,6 +112,7 @@ impl Listing {
             self.blocks.insert(word)?.drop()
         } else if kind == ARRAY_STRIDE {
             self.strides.insert(word, operands[2])?
+            self.laid.insert(word)?.drop()
         } else if kind == BUILT_IN {
             self.built_ins.insert(word, operands[2])?
         } else if kind == LOCATION {

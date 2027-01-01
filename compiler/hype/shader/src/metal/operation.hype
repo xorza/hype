@@ -11,7 +11,11 @@ pub fn operation(body: &mut Body, op: Op, operands: &[u32]) -> Result<(), OutOfM
     let (ty:, args:) = (ty: operands[0], args: &operands[2..])
     match op {
         .Load => body.place(args[0])?,
-        .CopyLogical => value(body, args[0])?,
+        .CopyLogical => {
+            let end = body.types.start_copy(ty, body.listing.type_of(args[0]), &mut body.out)?
+            value(body, args[0])?
+            body.out.append(end)?
+        },
         .CompositeConstruct => construct(body, ty, args)?,
         .CompositeExtract => {
             value(body, args[0])?

@@ -303,7 +303,7 @@ pub fn lies(program: &Program, ty: TyId) -> Laid {
     }
 }
 
-fn next_multiple(of: u32, step: u32) -> u32 {
+pub fn next_multiple(of: u32, step: u32) -> u32 {
     (of + step - 1) / step * step
 }
 

@@ -2,10 +2,16 @@
 //!
 //! SPIR-V has a type of a value apart from the one that says where its bytes are in memory. Metal lays a struct out as C does, which is as the
 //! processor has it, so the two are one here, and any others that are made of the same.
+//!
+//! They are two where the size is no multiple of 4. Metal's compiler reads a table of constants as if each of its items were rounded up to one,
+//! found on macOS 27.3: the second item of a table of three `short`s each starts with the last of the first. So a value is rounded up, and
+//! what is in memory is not.
 
 use collections.interner.SliceInterner
+use core.cmp.max
 use metal.listing.{Instruction, Listing}
-use spirv.types.Storage
+use spirv.op.Op
+use spirv.types.{Storage, next_multiple}
 
 /// The memory that a pointer leads to.
 @derive(Copy, Eq)
@@ -36,7 +42,19 @@ pub struct Types {
     held: Vec<u32>,
     /// Those that have one value alone: Metal gives even such a struct a byte, so no other holds one.
     empty: Set<u32>,
+    /// How many bytes each of those in `made` has, before one is rounded up.
+    lies: Map<u32, Lies>,
+    /// The values that are rounded up to a multiple of 4 bytes.
+    rounded: Set<u32>,
+    /// What is made of another type with the same parts, each after those that it takes for its own.
+    copies: Vec<Copied>,
 }
+
+@derive(Copy)
+struct Lies { size: u32, align: u32 }
+
+@derive(Copy, Eq)
+struct Copied { to: u32, from: u32 }
 
 impl Types {
     pub fn read(heap: Heap, listing: &Listing) -> Result<Types, OutOfMemory> {
@@ -45,6 +63,9 @@ impl Types {
             made: Vec.new(heap),
             held: Vec.new(heap),
             empty: Set.new(heap),
+            lies: Map.new(heap),
+            rounded: Set.new(heap),
+            copies: Vec.new(heap),
         )
         mut known = SliceInterner<u32>.new(heap)
         mut firsts = Vec<u32>.new(heap)
@@ -62,6 +83,10 @@ impl Types {
                     }
                     continue
                 },
+                .CopyLogical => {
+                    types.copy(listing, operands[0], listing.type_of(operands[2]))?
+                    continue
+                },
                 _ => continue,
             }
             if listing.blocks.contains(&word) {
@@ -70,6 +95,9 @@ impl Types {
             key.clear()
             key.push(u32.from(op.code()))?
             let parts = if op == .TypeStruct { &operands[1..] } else { &operands[1..2] }
+            let lies = types.lies_of(listing, op, operands)
+            let is_apart = lies.size % 4 != 0 && listing.laid.contains(&word)
+            key.push(if is_apart { 1 } else { 0 })?
             for part in parts {
                 key.push(types.same(*part))?
             }
@@ -83,10 +111,71 @@ impl Types {
                 if parts.iter().all(|it| types.is_empty(*it)) {
                     types.empty.insert(word)?.drop()
                 }
+                types.lies.insert(word, lies)?
+                if lies.size % 4 != 0 && !is_apart {
+                    types.rounded.insert(word)?.drop()
+                }
             }
             types.same[usize.from(word)] = firsts[nth]
         }
         return types
+    }
+
+    /// How the struct or the array of `operands` lies in memory, as C has it.
+    fn lies_of(self: &Self, listing: &Listing, op: Op, operands: &[u32]) -> Lies {
+        if op == .TypeArray {
+            let of = self.lies(listing, operands[1])
+            return Lies(size: of.size * listing.number(operands[2]), align: of.align)
+        }
+        mut all = Lies(size: 0, align: 1)
+        for part in &operands[1..] {
+            let Lies(size:, align:) = self.lies(listing, *part)
+            all = Lies(size: next_multiple(all.size, align) + size, align: max(all.align, align))
+        }
+        Lies(size: next_multiple(all.size, all.align), align: all.align)
+    }
+
+    fn lies(self: &Self, listing: &Listing, ty: u32) -> Lies {
+        let Instruction(op:, operands:) = listing.of(ty)
+        let size = match op {
+            .TypeStruct | .TypeArray =>
+                return *(self.lies.get(&self.same(ty)) else { unreachable() }),
+            .TypeBool => 1,
+            .TypeInt | .TypeFloat => operands[1] / 8,
+            .TypePointer => 8,
+            _ => panic("no struct holds the type"),
+        }
+        Lies(size:, align: size)
+    }
+
+    /// Notes that a `to` is made of a `from`, which has the same parts.
+    fn copy(self: &mut Self, listing: &Listing, to: u32, from: u32) -> Result<(), OutOfMemory> {
+        let copied = Copied(to: self.same(to), from: self.same(from))
+        if copied.to == copied.from || self.copies.contains(&copied) {
+            return
+        }
+        let Instruction(op:, operands: into) = listing.of(copied.to)
+        let Instruction(operands: out_of, ..) = listing.of(copied.from)
+        let count = if op == .TypeStruct { into.len() } else { 2 }
+        for nth in 1..count {
+            self.copy(listing, into[nth], out_of[nth])?
+        }
+        self.copies.push(copied)?
+    }
+
+    /// Appends the start of what makes a `to` of a `from`, and gives its end: both are nothing where the two are one.
+    pub fn start_copy(
+        self: &Self,
+        to: u32,
+        from: u32,
+        out: &mut String,
+    ) -> Result<&Str, OutOfMemory> {
+        let (to:, from:) = (to: self.same(to), from: self.same(from))
+        if to == from {
+            return ""
+        }
+        out.append("copy${to}_${from}(")?
+        return ")"
     }
 
     /// The type that stands for `ty`.
@@ -229,7 +318,7 @@ impl Types {
         }
         for ty in &self.made {
             let Instruction(op:, operands:) = listing.of(*ty)
-            out.append("struct ")?
+            out.append(if self.rounded.contains(ty) { "struct alignas(4) " } else { "struct " })?
             self.push(listing, *ty, out)?
             out.append(" {\n")?
             if op == .TypeArray {
@@ -248,6 +337,7 @@ impl Types {
             out.append("};\n")?
         }
         self.hold_sizes(listing, out)?
+        self.declare_copies(listing, out)?
         // What a table has of each texture and each sampler is a struct that holds it.
         mut start = listing.start()
         while start < listing.len() {
@@ -258,6 +348,35 @@ impl Types {
                 self.push(listing, operands[0], out)?
                 out.append(" it; };\n")?
             }
+        }
+    }
+
+    fn declare_copies(self: &Self, listing: &Listing, out: &mut String) -> Result<(), OutOfMemory> {
+        for Copied(to:, from:) in &self.copies {
+            let Instruction(op:, operands: into) = listing.of(*to)
+            let Instruction(operands: out_of, ..) = listing.of(*from)
+            self.push(listing, *to, out)?
+            out.append(' ')?
+            self.start_copy(*to, *from, out)?.drop()
+            self.push(listing, *from, out)?
+            out.append(" from) {\n    ")?
+            self.push(listing, *to, out)?
+            out.append(" to;\n")?
+            if op == .TypeArray {
+                out.append("    for (uint n = 0u; n < ${listing.number(into[2])}u; n++) {\n")?
+                out.append("        to.at[n] = ")?
+                let end = self.start_copy(into[1], out_of[1], out)?
+                out.append("from.at[n]${end};\n    }\n")?
+            } else {
+                for (at: nth, item: member) in into[1..].iter().enumerate() {
+                    if !self.is_empty(*member) {
+                        out.append("    to.m${nth} = ")?
+                        let end = self.start_copy(*member, out_of[nth + 1], out)?
+                        out.append("from.m${nth}${end};\n")?
+                    }
+                }
+            }
+            out.append("    return to;\n}\n")?
         }
     }
 

@@ -20,7 +20,7 @@ Decisions of what writes a shader, in SPIR-V and for Metal, from a [`gpu fn`](..
   - Cost: a shader for a Mac is written in both forms, of which one is thrown away.
 - **Each value in it is a line of its own, by the number that it has in SPIR-V**: `v12` of the one is `12` of the other, and a dump of both shows which is which. Metal's compiler makes the same of them as of one long expression.
 - **No value is a texture or a sampler in it**: each is written where it is asked for, `reinterpret_cast<constant T12*>(textures)[v8].it`, as the tables there have no type.
-- **Two types that are made of the same are one in it**, as Metal lays a struct out as C does. A `static_assert` holds each that an address leads to to the size that the program has it in.
+- **Two types that are made of the same are one in it**, as Metal lays a struct out as C does. Where the size is no multiple of 4, a value is of another type than what lies in memory, rounded up to one: Metal's compiler reads a table of constants as if its items were. A `static_assert` holds each that an address leads to to the size that the program has it in.
 - **It says for itself how its floats are counted**, `fast` by a pragma at its start and `safe` around each operation of a `@precise` function, so the library's options are for what is written by hand.
 - **What is built for tests checks itself by the library's functions**, `gpu_check`, `gpu_check_address` and `gpu_check_texture`, called where a place is reached, a number may have no result or a text names a texture. So what becomes of a failure is `hype.gpu`'s to say, and the writer knows only what holds. Nothing is checked within them.
   - What a program writes as a number is not checked where it is right, `all[2]` or `x / 3`.
