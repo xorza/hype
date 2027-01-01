@@ -13,7 +13,7 @@ use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX, Made}
 use inst.Op
 use layers.{Calls, Layers}
 use leaves.Leaves
-use placed_checks.{Placer, failed_at}
+use placer.{Placer, failed_at}
 use rewrite.Rewriter
 use search.Searcher
 use sema.program.Program

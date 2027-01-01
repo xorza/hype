@@ -50,7 +50,6 @@ program.finish
 ```
 
 - **A loop that ends only in a panic stays where it is**, as the walk has not met its first block when it comes to its last.
-- The file `placed_checks.hype` becomes `placer.hype`, as it has the order of the blocks too.
 - Refused: taking an `assert` that is the same in each turn before the loop. A loop of no turn would panic, and the processor guesses the jump right.
 
 ### `le_each`
@@ -105,13 +104,12 @@ The load is from the address of the piece that lies lowest, so no sum is made fo
 
 Each is a commit of its own, in this order, with `code_sizes.txt` and the dumps in `tests/cases/ir/` beside it. AArch64 has no times yet, so each is timed there before it lands.
 
-1. **`placed_checks.hype` becomes `placer.hype`**, and nothing else changes.
-2. **Failing asserts.** Measured by a check and a build of the compiler, the kernels, `crypto` and the size. Cases in `tests/cases/ir/`: an `assert` in a loop in a loop, a `panic` behind two branches, a function that only panics, a loop that ends only in one. In `codegen/AGENTS.md` the half of the refusal that is about panics becomes the rule, and the half about a loop's test stays.
-3. **`le_each`.** `operator` in `build/vector.hype` has `.Le` for every type, and the comments "Of floats" on `VectorOp.Le` and `simd_le` go. `simd_instructions.hype` holds `<=` to every type already and gets `>=`. The encodings of `cmge` and `cmhs` go to the assembler's test. `Paeth` takes it, timed by the bench of `image` on AArch64.
-4. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
+1. **Failing asserts.** Measured by a check and a build of the compiler, the kernels, `crypto` and the size. Cases in `tests/cases/ir/`: an `assert` in a loop in a loop, a `panic` behind two branches, a function that only panics, a loop that ends only in one. In `codegen/AGENTS.md` the half of the refusal that is about panics becomes the rule, and the half about a loop's test stays.
+2. **`le_each`.** `operator` in `build/vector.hype` has `.Le` for every type, and the comments "Of floats" on `VectorOp.Le` and `simd_le` go. `simd_instructions.hype` holds `<=` to every type already and gets `>=`. The encodings of `cmge` and `cmhs` go to the assembler's test. `Paeth` takes it, timed by the bench of `image` on AArch64.
+3. **Bytes read as words.** `joined_loads.hype` gets an unknown index in both orders, two that are not the same, and a write between two of the bytes.
 
 The rule of joined loads goes to `ir/AGENTS.md`. The list "Faster code" in `todo.md` goes with the last.
 
 ## Found
 
-- **`run` takes 96 s where a suite may take 30**: `tests/cases/run/simd_instructions.hype` runs 87 s in the test interpreter that TinyCC builds, by itself once all else is done. It is settled before item 3 adds to that case.
+- **`run` takes 96 s where a suite may take 30**: `tests/cases/run/simd_instructions.hype` runs 87 s in the test interpreter that TinyCC builds, by itself once all else is done. It is settled before item 2 adds to that case.
