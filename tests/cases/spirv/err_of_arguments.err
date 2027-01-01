@@ -1,0 +1,4 @@
+err_of_arguments/src/main.hype:16:32: error: no `gpu fn` has `Option<f64>`, as it holds `f64`
+    let wide: Option<T.Wide> = None
+                               ^^^^
+note: found in the instance `holds<f32>`

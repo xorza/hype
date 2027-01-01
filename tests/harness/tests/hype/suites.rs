@@ -154,6 +154,9 @@ fn check(asked: Compiler) {
 /// What a check gives: its bodies in `form` are there where no error is.
 fn checked_outcomes(run: Run, form: &'static str) -> Vec<Outcome> {
     assert!(!run.is_unread(), "{}", run.stderr);
+    // What a compiler ends with that broke down is no expectation.
+    let is_whole = matches!(run.end, End::Status(0 | 1));
+    assert!(is_whole, "{}\n{}", run.end, run.stderr);
     let mut outcomes = Vec::new();
     if run.end == End::Status(0) {
         outcomes.push(Outcome {
@@ -636,10 +639,11 @@ fn spirv() {
                 extension: "spirv",
                 text: run.stdout,
             },
-            _ => Outcome {
+            End::Status(1) => Outcome {
                 extension: "err",
                 text: run.stderr,
             },
+            end => panic!("{case}: {end}\n{}", run.stderr),
         }]
     });
 }

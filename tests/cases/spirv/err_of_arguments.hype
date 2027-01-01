@@ -1,0 +1,30 @@
+//- package.hon
+Package(
+    name: "corpus.err_of_arguments",
+    has_unsafe: true,
+)
+//- src/main.hype
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@derive(Copy)
+struct Root { count: u32 }
+// What a type names is known for the arguments of a function alone, whose body is checked for them as the shader is written.
+trait Kind {
+    type Wide
+}
+impl Kind for f32 {
+    type Wide = f64
+}
+impl Kind for u32 {
+    type Wide = u64
+}
+gpu fn holds<T: Kind>() -> u32 {
+    let wide: Option<T.Wide> = None
+    1
+}
+@Compute(group: [1, 1, 1])
+gpu fn asks(root: Root) {
+    holds<u32>().drop()
+    holds<f32>().drop()
+}
+fn main() { }

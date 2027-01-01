@@ -43,6 +43,8 @@ use std.threads.Threads
 
 /// Why a program with nothing wrong is no executable.
 pub enum BuildError {
+    /// What a `gpu fn` is for its arguments, which is checked as a shader is written: the program has told of it.
+    Told,
     Shader(cause: ShaderError),
     Codegen(cause: CodegenError),
     Link(cause: LinkError),
@@ -72,6 +74,12 @@ impl From<ShaderError> for BuildError {
     }
 }
 
+impl From<Stopped> for BuildError {
+    fn from(cause: Stopped) -> BuildError {
+        if cause == .OutOfMemory { BuildError.OutOfMemory } else { BuildError.Told }
+    }
+}
+
 impl From<LinkError> for BuildError {
     fn from(cause: LinkError) -> BuildError {
         if cause == .OutOfMemory { BuildError.OutOfMemory } else { BuildError.Link(cause) }
@@ -90,6 +98,15 @@ impl BuildError {
         let of = |path: &String| String.from(heap, path.as_str())
         let report = match self {
             .OutOfMemory => fail OutOfMemory(),
+            .Told => {
+                for found in &diagnostics(program)? {
+                    // It was checked before, which has shown its warnings.
+                    if found.severity == .Error {
+                        found.render(program.sources.files(), page, out)?
+                    }
+                }
+                return
+            },
             .Codegen(cause) =>
                 return cause.diagnostic(program)?.render(program.sources.files(), page, out)?,
             .Shader(cause) =>
@@ -132,21 +149,12 @@ impl RunError {
 
 /// Makes each shader that the program names, which its code refers to as data. Nothing changes the program after it.
 pub fn make_shaders(program: &mut Program) -> Result<(), BuildError> {
-    let shaders = made(Shaders.named(program))?
+    let shaders = Shaders.named(program)?
     mut words = Vec<u32>.new(program.heap)
     for started in &shaders.started {
         words.clear()
         write_spirv(program, &shaders, *started, &mut words)?
-        made(keep_shader(program, *started, &words))?
-    }
-}
-
-/// What is made of a program with no error.
-pub fn made<T>(result: Result<T, Stopped>) -> Result<T, OutOfMemory> {
-    return match result.move() {
-        Ok(value) => value.move(),
-        Err(.OutOfMemory) => fail OutOfMemory(),
-        Err(.Reported(_)) => panic("a program with no error has none in its shaders"),
+        keep_shader(program, *started, &words)?
     }
 }
 
