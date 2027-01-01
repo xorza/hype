@@ -1045,6 +1045,9 @@ impl Building {
             },
             .Convert(conversion:, operand:, to:) => {
                 let operand = self.scalar(operand)?
+                let to = program.types[to].converted() else {
+                    panic("a conversion is to a number or a `char`, as it is checked")
+                }
                 let result = convert.convert(self, conversion, operand, to)?
                 self.write_scalar(place, result.scalar, result.value)?
             },

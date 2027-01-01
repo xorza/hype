@@ -2,9 +2,23 @@
 
 use letter_case
 use letter_case.CaseChars
+use number.Integer
 
 @lang
 impl char {
+    /// The character of a number. A number that is none's is a panic.
+    @intrinsic
+    export fn from<N: Integer>(value: N) -> char
+
+    /// What `from` gives, or `None` where it would panic.
+    export fn checked_from<N: Integer>(value: N) -> Option<char> {
+        return if char.fits(value) { Some(char.from(value)) } else { None }
+    }
+
+    /// Whether `from` gives a character.
+    @intrinsic
+    fn fits<N>(value: N) -> bool
+
     /// Whether it is one of `0` to `9`.
     export fn is_ascii_digit(self: Self) -> bool {
         self >= '0' && self <= '9'

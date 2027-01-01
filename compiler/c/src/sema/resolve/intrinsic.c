@@ -25,7 +25,9 @@ typedef enum {
     OF_STR,
     OF_SLICE,
     OF_INTEGER,
-    OF_FLOAT
+    OF_FLOAT,
+    // Of every number, and of `char`.
+    OF_NUMBER_OR_CHAR
 } Place;
 // How the library declares it, by `shape.h`. A `*T` of `OF_POINTER` is a pointer of the block's
 // kind.
@@ -71,6 +73,9 @@ static const Supplied supplies[INTRINSIC_COUNT] = {
     [CEIL_OF] = {OF_FLOAT, "fn ceil(self: Self) -> Self"},
     [TRUNC_OF] = {OF_FLOAT, "fn trunc(self: Self) -> Self"},
     [FUSED_MUL_ADD] = {OF_FLOAT, "fn mul_add(self: Self, by: Self, plus: Self) -> Self"},
+    [CONVERTED] = {OF_NUMBER_OR_CHAR, "fn from<N>(value: N) -> Self"},
+    [CONVERTS] = {OF_NUMBER_OR_CHAR, "fn fits<N>(value: N) -> bool"},
+    [WRAPPED] = {OF_INTEGER, "fn wrapping_from<N>(value: N) -> Self"},
     [SYSCALL] = {OF_MODULE, "unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: "
                             "usize, e: usize, f: usize) -> isize"},
     [ATOMIC_LOAD] = {OF_MODULE, "unsafe fn atomic_load(from: *mut u64) -> u64"},
@@ -140,6 +145,8 @@ static bool stands_in(Place place, const Function *f) {
         return f->numbers == LI_INTEGER;
     case OF_FLOAT:
         return f->numbers == LI_FLOAT;
+    case OF_NUMBER_OR_CHAR:
+        return f->numbers == LI_NUMBER || owner.kind == CHARACTER;
     }
     return false;
 }

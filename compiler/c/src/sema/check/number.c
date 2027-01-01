@@ -1,18 +1,12 @@
 #include "number.h"
 #include "base/arena.h"
-#include "call.h"
 #include "expect.h"
-#include "expr.h"
-#include "fallible.h"
 #include "inference.h"
 #include "sema/hir/hir.h"
-#include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/literal.h"
 #include "sema/types/type.h"
-#include "sema/types/unify.h"
-#include "sema/value/builtin.h"
 #include "sema/value/decimal.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -64,58 +58,4 @@ static void convert_number(Checker *c, Expr *e, Number parsed) {
     if (!fits) {
         check_error(c, n, COMBINE(c->arena, "this number does not fit `", type.name, "`"));
     }
-}
-Expr *number_conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op) {
-    if (!arguments(c, n, 1)) {
-        return wrong_expr(c, n, NULL);
-    }
-    const Node *arg = required(n, R_ARGS);
-    // It states its own type, whatever is wrong with the place of the call.
-    Expr *value = check_argument(c, arg, expects(unknown_type(), GIVEN));
-    if (!known_for(c, value->type, LI_NONE, arg)) {
-        return wrong_expr(c, n, NULL);
-    }
-    const Type from = resolve_type(c->arena, value->type);
-    if (from.kind == UNKNOWN || from.kind == NEVER) {
-        return value;
-    }
-    const size_t before = c->syntax->problems.error_count;
-    if (to.kind == CHARACTER) {
-        if (!integer(from) && from.kind != UNBOUND_INT) {
-            check_error(c, arg,
-                        COMBINE(c->arena,
-                                "a `char` is made of its number, an integer, and this is ",
-                                type_phrase(c->arena, from)));
-        }
-    } else if (from.kind == CHARACTER) {
-        if (op != EXACT || strcmp(to.name, "u32") != 0) {
-            check_error(c, arg, "a `char` becomes a number by `u32.from` alone");
-        }
-    } else if (op == WRAPPING &&
-               (from.kind == FLOAT || from.kind == UNBOUND_FLOAT || to.kind == FLOAT)) {
-        const bool target = to.kind == FLOAT;
-        check_error(c, target ? base : arg,
-                    COMBINE(c->arena, "`wrapping_from` keeps the low bits of an integer, and ",
-                            type_phrase(c->arena, target ? to : from), " is a float"));
-    } else if (!numeric(from) && !unbound_number(from)) {
-        check_error(c, arg,
-                    COMBINE(c->arena, "`",
-                            op == FITS       ? "checked_from"
-                            : op == WRAPPING ? "wrapping_from"
-                                             : "from",
-                            "` converts a number, and this is ", type_phrase(c->arena, from)));
-    }
-    if (before != c->syntax->problems.error_count) {
-        return wrong_expr(c, n, NULL);
-    }
-    if (op == FITS) {
-        return checked_conversion(c, n, to, value);
-    }
-    return builtin_expr(c, n, op, to, value);
-}
-Builtin conversion_named(Text name) {
-    return equals(name, "from")            ? EXACT
-           : equals(name, "checked_from")  ? FITS
-           : equals(name, "wrapping_from") ? WRAPPING
-                                           : BUILTIN_COUNT;
 }

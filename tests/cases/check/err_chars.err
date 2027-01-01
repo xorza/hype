@@ -34,33 +34,69 @@ src/main.hype:14:13: error: this operator does not take `char`
 src/main.hype:16:5: error: this operator does not take `char`
     h += c
     ^
-src/main.hype:21:22: error: a `char` becomes a number by `u32.from` alone
+src/main.hype:21:13: error: `char` does not implement `Number`
     let b = u64.from(c)
-                     ^
-src/main.hype:22:22: error: a `char` becomes a number by `u32.from` alone
+            ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn from<N: ToNumber<T>>(value: N) -> T
+                      ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this impl
+impl<N: Number, T: Number> ToNumber<T> for N { }
+                           ^^^^^^^^^^^
+src/main.hype:22:13: error: `char` does not implement `Number`
     let d = i32.from(c)
-                     ^
-src/main.hype:23:22: error: a `char` becomes a number by `u32.from` alone
+            ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn from<N: ToNumber<T>>(value: N) -> T
+                      ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this impl
+impl<N: Number, T: Number> ToNumber<T> for N { }
+                           ^^^^^^^^^^^
+src/main.hype:23:13: error: `char` does not implement `Number`
     let e = f64.from(c)
-                     ^
-src/main.hype:24:31: error: a `char` becomes a number by `u32.from` alone
+            ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn from<N: ToNumber<T>>(value: N) -> T
+                      ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this impl
+impl<N: Number, T: Number> ToNumber<T> for N { }
+                           ^^^^^^^^^^^
+src/main.hype:24:13: error: `char` does not implement `Integer`
     let f = u32.wrapping_from(c)
-                              ^
-src/main.hype:25:30: error: a `char` becomes a number by `u32.from` alone
+            ^^^^^^^^^^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn wrapping_from<N: Integer>(value: N) -> T
+                               ^^^^^^^
+src/main.hype:25:13: error: `char` does not implement `Number`
     let g = u32.checked_from(c)
-                             ^
-src/main.hype:26:23: error: a `char` is made of its number, an integer, and this is `f64`
+            ^^^^^^^^^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn checked_from<N: Number>(value: N) -> Option<T> {
+                              ^^^^^^
+src/main.hype:26:13: error: `f64` does not implement `Integer`
     let h = char.from(x)
-                      ^
-src/main.hype:27:23: error: a `char` is made of its number, an integer, and this is `char`
+            ^^^^^^^^^^^^
+hype.core/src/character.hype:LL:COL: note: required by this bound
+    export fn from<N: Integer>(value: N) -> char
+                      ^^^^^^^
+src/main.hype:27:13: error: `char` does not implement `Integer`
     let i = char.from(c)
-                      ^
-src/main.hype:28:23: error: a `char` is made of its number, an integer, and this is `bool`
+            ^^^^^^^^^^^^
+hype.core/src/character.hype:LL:COL: note: required by this bound
+    export fn from<N: Integer>(value: N) -> char
+                      ^^^^^^^
+src/main.hype:28:13: error: `bool` does not implement `Integer`
     let j = char.from(true)
-                      ^^^^
-src/main.hype:29:31: error: a `char` is made of its number, an integer, and this is `f64`
+            ^^^^^^^^^^^^^^^
+hype.core/src/character.hype:LL:COL: note: required by this bound
+    export fn from<N: Integer>(value: N) -> char
+                      ^^^^^^^
+src/main.hype:29:13: error: `f64` does not implement `Integer`
     let k = char.checked_from(x)
-                              ^
+            ^^^^^^^^^^^^^^^^^^^^
+hype.core/src/character.hype:LL:COL: note: required by this bound
+    export fn checked_from<N: Integer>(value: N) -> Option<char> {
+                              ^^^^^^^
 src/main.hype:30:18: error: `char` has no method `wrapping_from`
     let l = char.wrapping_from(97_u32)
                  ^^^^^^^^^^^^^

@@ -215,9 +215,9 @@ fn dump_expr(
             children[0] = (label: "", child: Some(operand))
             out.append("${op}")?
         },
-        .Convert(conversion:, value:, to:) => {
+        .Convert(conversion:, value:) => {
             children[0] = (label: "", child: Some(value))
-            out.append("Convert ${conversion} to ${to}")?
+            out.append("Convert ${conversion}")?
         },
         .Binary(op:, lhs:, rhs:) => {
             children[0] = (label: "", child: Some(lhs))

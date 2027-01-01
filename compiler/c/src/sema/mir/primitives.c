@@ -258,7 +258,10 @@ bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) 
                                                        [FLOOR_OF] = FLOOR,
                                                        [CEIL_OF] = CEIL,
                                                        [TRUNC_OF] = TRUNC,
-                                                       [FUSED_MUL_ADD] = MUL_ADD};
+                                                       [FUSED_MUL_ADD] = MUL_ADD,
+                                                       [CONVERTED] = EXACT,
+                                                       [CONVERTS] = FITS,
+                                                       [WRAPPED] = WRAPPING};
     switch (op) {
     case ONES_OF:
     case ZEROS_BEFORE:
@@ -271,9 +274,14 @@ bool lower_primitive(Lowering *l, const Expr *expr, size_t dest, Operand *args) 
     case CEIL_OF:
     case TRUNC_OF:
     case FUSED_MUL_ADD:
+    case CONVERTED:
+    case CONVERTS:
+    case WRAPPED:
         i.kind = INTRINSIC;
         i.type = expr->type;
         i.data.builtin.op = operators[op];
+        // The block of `char` has no parameter before the function's own.
+        i.data.builtin.target = f->numbers == LI_NONE ? &f->owner : &f->generics.args[0].type;
         break;
     case LIBRARY_FILES:
         i.kind = COPY;

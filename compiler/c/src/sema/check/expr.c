@@ -148,7 +148,7 @@ Expr *statements(Checker *c, const Node *n, Expr *first) {
 }
 Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *value) {
     Expr *e = make_expr(c, n, BUILTIN, result, value);
-    e->value.operation.op = op;
+    e->value.builtin = op;
     return e;
 }
 bool stands_for_value(const Checker *c, const Node *n) {

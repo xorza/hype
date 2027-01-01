@@ -79,3 +79,26 @@ fn main() {
 //- src/lang.hype
 @lang(option)
 pub enum Option<T> { Some(value: T), None }
+
+@lang(number)
+impl<T> T {
+    @intrinsic
+    pub fn from<N>(value: N) -> T
+}
+
+@lang(integer)
+impl<T> T {
+    @intrinsic
+    pub fn wrapping_from<N>(value: N) -> T
+}
+
+@lang
+impl char {
+    @intrinsic
+    pub fn from<N>(value: N) -> char
+    @intrinsic
+    fn fits<N>(value: N) -> bool
+    pub fn checked_from(value: u32) -> Option<char> {
+        return if char.fits(value) { Some(char.from(value)) } else { None }
+    }
+}

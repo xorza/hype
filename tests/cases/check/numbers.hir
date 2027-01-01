@@ -1,40 +1,53 @@
+main.T.checked_from(value: N) -> Option<T>
+  Block: Never
+    value: Return: Never
+      If: Option<T>
+        cond: Call T.fits<T, N>: bool
+          Binding value: N
+        then: Block: Option<T>
+          value: Variant Some: Option<T>
+            value: Call T.from<T, N>: T
+              Binding value: N
+        else: Block: Option<T>
+          value: Variant None: Option<T>
 main.T.same(self: T) -> T
   Block: T
     value: Binding self: T
 main.conversions(n: i32, x: f64, big: u64) -> ()
   Block: ()
     Let byte: u8
-      Convert Exact to u8: u8
+      Call T.from<u8, i32>: u8
         Binding n: i32
     Let wide: i64
-      Convert Exact to i64: i64
+      Call T.from<i64, i32>: i64
         Binding n: i32
     Let whole: i32
-      Convert Exact to i32: i32
+      Call T.from<i32, f64>: i32
         Binding x: f64
     Let float: f32
-      Convert Exact to f32: f32
+      Call T.from<f32, f64>: f32
         Binding x: f64
     Let unsigned: u64
-      Convert Exact to u64: u64
+      Call T.from<u64, i32>: u64
         Binding n: i32
     Let wrapped: i8
-      Convert Wrapping to i8: i8
+      Call T.wrapping_from<i8, u64>: i8
         Binding big: u64
     Let checked: Option<u3>
-      Block: Option<u3>
-        Let checked_from: i32
-          Binding n: i32
-        value: If: Option<u3>
-          cond: Convert Fits to u3: bool
-            Binding checked_from: i32
-          then: Variant Some: Option<u3>
-            value: Convert Exact to u3: u3
-              Binding checked_from: i32
-          else: Variant None: Option<u3>
+      Call T.checked_from<u3, i32>: Option<u3>
+        Binding n: i32
     Let parsed: f64
-      Convert Exact to f64: f64
+      Call T.from<f64, u8>: f64
         Literal 5: u8
+    Let letter: char
+      Call char.from<u8>: char
+        Binding byte: u8
+    Let is_letter: bool
+      Call char.fits<u64>: bool
+        Binding big: u64
+    Let number: u32
+      Call T.from<u32, char>: u32
+        Binding letter: char
 main.counts(a: u7, b: i32, r: &usize) -> u32
   Block: u32
     value: Add: u32

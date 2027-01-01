@@ -4,7 +4,6 @@ use check.Checker
 use check.expect.Expect
 use check.fit.{held_to, known_or_assoc}
 use check.literal.{constant, marks, settle, usize_constant}
-use check.number.convert
 use check.overload.borrowed
 use check.resolved.{behind_references, resolved}
 use collections.id.NO_RUN
@@ -24,6 +23,7 @@ use syntax.number_type.NumberType
 use syntax.token.TokenId
 use types.ownership.is_unsized
 use value.Value
+use value.conversion.Conversion
 
 /// How a substitution's value is written: `5`, `.2`, `x`, or a width before one of the two.
 @derive(Copy, Eq)
@@ -332,4 +332,22 @@ test "a format is a width, a precision and a base" fn() {
     for text in &wrong {
         assert(Format.read(*text) is None)
     }
+}
+
+/// `value` as a number of the type `to`, which it may be already.
+fn convert(
+    checker: &mut Checker,
+    conversion: Conversion,
+    value: ExprId,
+    to: NumberType,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let ty = checker.names.intern(match to {
+        .Int(ty) => .Int(ty),
+        .Float(ty) => .Float(ty),
+    })?
+    if checker.ty(value)? == ty {
+        return value
+    }
+    return checker.push(.Convert(conversion:, value:), ty, node)?
 }

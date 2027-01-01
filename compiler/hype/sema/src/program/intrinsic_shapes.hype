@@ -41,8 +41,7 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     let by_count = [by_self, stated("count", size)]
     shapes.supplied(.Add, pointers, "add", UNSAFE, None, &by_count, moved)?
     shapes.supplied(.Sub, pointers, "sub", UNSAFE, None, &by_count, moved)?
-    // To the function's own parameter, after that of its block.
-    let cast = LangTy.Alike(shapes.push_ty(.Param(1))?)
+    let cast = LangTy.Alike(shapes.push_ty(.Own)?)
     shapes.supplied(.Cast, pointers, "cast", SAFE, Some(.Ty("U")), &[by_self], cast)?
     let shared = IntrinsicPlace.SharedPointer
     shapes.supplied(.CastMut, shared, "cast_mut", SAFE, None, &[by_self], of_mut_value)?
@@ -95,6 +94,12 @@ local fn declare_intrinsics(shapes: &mut ShapeBuilder) -> Result<(), OutOfMemory
     shapes.supplied(.Trunc, floats, "trunc", SAFE, None, &[by_self], .SelfTy)?
     let factors = [by_self, stated("by", .SelfTy), stated("plus", .SelfTy)]
     shapes.supplied(.MulAdd, floats, "mul_add", SAFE, None, &factors, .SelfTy)?
+    let value_of = [stated("value", .Own)]
+    let numbers = IntrinsicPlace.NumbersAndChar
+    shapes.supplied(.From, numbers, "from", SAFE, Some(.Ty("N")), &value_of, .SelfTy)?
+    shapes.supplied(.Fits, numbers, "fits", SAFE, Some(.Ty("N")), &value_of, .Bool)?
+    let wrapped = Intrinsic.WrappingFrom
+    shapes.supplied(wrapped, integers, "wrapping_from", SAFE, Some(.Ty("N")), &value_of, .SelfTy)?
 
     let result = LangTy.Int(.Isize)
     shapes.supplied(.Syscall, module, "syscall", UNSAFE, None, &system_words, result)?

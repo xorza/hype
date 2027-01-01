@@ -229,7 +229,7 @@ comptime CALLS: &Str = "
 
     unsafe extern \"libfoo.so\" fn many(a: u32, ...) -> i32
 
-    fn sum(a: i64, b: f64) -> (x: i64, y: f32) { (x: a, y: f32.from(b)) }
+    fn sum(a: i64, b: f64) -> (x: i64, y: f32) { (x: a, y: if b < 0.0 { 1.0 } else { 2.0 }) }
     fn large(a: Array<i64, 9>) -> Array<i64, 9> { a }
     extern fn for_c(a: Large) -> Large { a.move() }
     fn calls_sum() { sum(1, 2.0).drop() }

@@ -15,7 +15,7 @@ main.calls(n: i32) -> i32
           Call first<i32>: i32
             Literal 1: i32
             Literal 2: i32
-          Convert Exact to i32: i32
+          Call T.from<i32, u8>: i32
             Call first<u8>: u8
               Literal 1: u8
               Literal 2: u8

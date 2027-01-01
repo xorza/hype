@@ -5,7 +5,7 @@ Package(
 )
 //- src/main.hype
 // Functions of every number, of every integer and of every float, by the traits that these alone have.
-use core.number.{Float, Integer, Number}
+use core.number.{Float, Integer, Number, ToNumber}
 
 fn sum<T: Number>(values: &[T]) -> T {
     mut sum = values[0]
@@ -67,6 +67,31 @@ fn scaled<T: Scale>(value: T) -> T {
     value.floor() + value.trunc()
 }
 
+fn mean<T: Number>(values: &[T]) -> f64 {
+    mut sum = 0.0_f64
+    for value in values {
+        sum += f64.from(*value)
+    }
+    sum / f64.from(values.len())
+}
+
+fn narrowed<T: Number, N: Number>(value: N) -> Option<T> {
+    return T.checked_from(value)
+}
+
+fn low_byte<N: Integer>(value: N) -> u8 {
+    u8.wrapping_from(value)
+}
+
+/// Of a `char` too, where `T` is `u32`.
+fn number_of<T: Number, N: ToNumber<T>>(value: N) -> T {
+    T.from(value)
+}
+
+fn character<N: Integer>(value: N) -> Option<char> {
+    return char.checked_from(value)
+}
+
 fn main() {
     assert(sum(&[1_u8, 2, 3]) == 6)
     assert(sum(&[0.5_f16, 2.0]) == 2.5)
@@ -87,4 +112,18 @@ fn main() {
     assert(squared(-3_i32) == 6)
     assert(8.0_f16.half_of() == 4.0)
     assert(scaled(2.5_f32) == 4.0)
+    assert(mean(&[1_u8, 2, 6]) == 3.0)
+    assert(mean(&[-1.5_f32, 0.5]) == -0.5)
+    assert(narrowed<u8, i32>(255) == Some(255))
+    assert(narrowed<u8, i32>(256) == None)
+    assert(narrowed<i8, f64>(-128.9) == Some(-128))
+    assert(narrowed<u64, f32>(0.0 / 0.0) == None)
+    assert(narrowed<f16, u32>(65_520) == None)
+    assert(low_byte(-2_i64) == 254)
+    assert(low_byte(300_u16) == 44)
+    assert(number_of<i16, u8>(200) == 200)
+    assert(number_of<u32, char>('a') == 97)
+    assert(character(97_i8) == Some('a'))
+    assert(character(0xd800_u16) == None)
+    assert(u8.from<i32>(7) == 7)
 }

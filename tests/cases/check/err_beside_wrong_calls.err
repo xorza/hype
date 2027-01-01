@@ -25,21 +25,48 @@ src/main.hype:17:10: error: `sound` is declared for `Pair<T, T>`, not for `Pair<
 src/main.hype:10:8: note: declared here
     fn sound(self: &Self, x: Missing) { }
        ^^^^^
-src/main.hype:22:33: error: a `char` is made of its number, an integer, and this is `f64`
+src/main.hype:22:13: error: `char` does not implement `Integer`
     let a = char.from(char.from(x))
-                                ^
-src/main.hype:23:31: error: a `char` becomes a number by `u32.from` alone
+            ^^^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/character.hype:LL:COL: note: required by this bound
+    export fn from<N: Integer>(value: N) -> char
+                      ^^^^^^^
+src/main.hype:22:23: error: `f64` does not implement `Integer`
+    let a = char.from(char.from(x))
+                      ^^^^^^^^^^^^
+hype.core/src/character.hype:LL:COL: note: required by this bound
+    export fn from<N: Integer>(value: N) -> char
+                      ^^^^^^^
+src/main.hype:23:23: error: `char` does not implement `Number`
     let b = char.from(u8.from(c))
-                              ^
-src/main.hype:24:40: error: `wrapping_from` keeps the low bits of an integer, and `f64` is a float
+                      ^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn from<N: ToNumber<T>>(value: N) -> T
+                      ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this impl
+impl<N: Number, T: Number> ToNumber<T> for N { }
+                           ^^^^^^^^^^^
+src/main.hype:24:23: error: `f64` does not implement `Integer`
     let d = char.from(u8.wrapping_from(x))
-                                       ^
-src/main.hype:25:33: error: `checked_from` converts a number, and this is `&Str`
+                      ^^^^^^^^^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn wrapping_from<N: Integer>(value: N) -> T
+                               ^^^^^^^
+src/main.hype:25:17: error: `&Str` does not implement `Number`
     let e: u8 = u8.checked_from(text)
-                                ^^^^
-src/main.hype:26:30: error: `wrapping_from` converts a number, and this is `&Str`
+                ^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn checked_from<N: Number>(value: N) -> Option<T> {
+                              ^^^^^^
+src/main.hype:25:17: error: expected `u8`, found `Option<u8>`
+    let e: u8 = u8.checked_from(text)
+                ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:26:13: error: `&Str` does not implement `Integer`
     let f = u8.wrapping_from(text)
-                             ^^^^
+            ^^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn wrapping_from<N: Integer>(value: N) -> T
+                               ^^^^^^^
 src/main.hype:29:20: error: `Missing` is not declared
 struct Column { x: Missing, y: u8 }
                    ^^^^^^^

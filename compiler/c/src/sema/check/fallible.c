@@ -21,7 +21,6 @@
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
-#include "sema/value/builtin.h"
 #include "source/diagnostic.h"
 #include "source/text.h"
 #include "statement.h"
@@ -221,29 +220,6 @@ Expr *option_value(Checker *c, const Node *n, Type type, Expr *value, const char
     return option.kind == UNKNOWN ? make_expr(c, n, LITERAL, option, NULL)
                                   : make_variant(c, n, option, value ? 0 : 1, value);
 }
-Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
-    const Type option = option_of(c, n, to, "`checked_from` gives");
-    if (option.kind == UNKNOWN) {
-        return make_expr(c, n, BLOCK, option, NULL);
-    }
-    const Token *name = token_of(required(n, R_CALLEE), R_NAME);
-    Binding *b = bind_name(c, name, value->type);
-    c->bindings = b->outer;
-    Expr *stmt = make_expr(c, n, LET, unit_type(), value);
-    stmt->value.binding = b;
-    Expr *arg = make_expr(c, n, BINDING, value->type, NULL);
-    arg->value.binding = b;
-    Expr *fits = make_expr(c, n, BUILTIN, primitive("bool"), arg);
-    fits->value.operation.op = FITS;
-    fits->value.operation.target = &record_of(option)->members[0].type;
-    Expr *exact = make_expr(c, n, BUILTIN, to, arg);
-    exact->value.operation.op = EXACT;
-    fits->next = make_variant(c, n, option, 0, exact);
-    fits->next->next = make_variant(c, n, option, 1, NULL);
-    stmt->next = make_expr(c, n, IF, option, fits);
-    return make_expr(c, n, BLOCK, option, stmt);
-}
-
 Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value) {
     pat->next = value;
     Expr *arm = make_expr(c, n, ARM, value->type, pat);

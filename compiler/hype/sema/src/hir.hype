@@ -12,7 +12,7 @@ use syntax.token.TokenId
 use types.fill.is_broken
 use value.ValueId
 use value.bin_op.BinOp
-use value.conversion.{Conversion, ConvertTy}
+use value.conversion.Conversion
 use value.symbol.Symbol
 use value.un_op.UnOp
 
@@ -253,8 +253,8 @@ pub enum Expr {
     /// the pointer.
     Pointer(value: ExprId),
     Unary(op: UnOp, operand: ExprId),
-    /// A number of one type as one of the type `to`, or whether it fits it.
-    Convert(conversion: Conversion, value: ExprId, to: ConvertTy),
+    /// A number as one of the expression's type, where a `${…}` shows it.
+    Convert(conversion: Conversion, value: ExprId),
     Binary(op: BinOp, lhs: ExprId, rhs: ExprId),
     /// `scrutinee is pat`: whether the pattern matches, of a scrutinee as a `match`'s. What it
     /// binds holds after an `&&` and in what its condition guards. `rest` matches what `pat` does

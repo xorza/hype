@@ -5,6 +5,12 @@ Package(name: "hype.core")
 @intrinsic
 fn size_of<T>() -> usize
 
+@lang(number)
+impl<T> T {
+    @intrinsic
+    pub fn from<N>(value: N) -> T
+}
+
 @lang
 impl<T> [T] {
     @intrinsic

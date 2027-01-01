@@ -102,6 +102,8 @@ pub enum IntrinsicPlace {
     ArrayTy,
     /// In a block of a group of numbers.
     Numbers(numbers: Numbers),
+    /// In the block of every number and in that of `char`.
+    NumbersAndChar,
 }
 
 impl IntrinsicPlace {
@@ -116,6 +118,8 @@ impl IntrinsicPlace {
             .Text | .SliceAndText, Some(.StrTy) => true,
             .ArrayTy, Some(.ArrayTy) => true,
             .Numbers(own), Some(.Numbers(numbers)) => own == numbers,
+            .NumbersAndChar, Some(.Numbers(numbers)) => numbers == .All,
+            .NumbersAndChar, Some(.Builtin(ty)) => types[ty] == .Char,
             _, _ => false,
         }
     }
@@ -124,8 +128,13 @@ impl IntrinsicPlace {
     local fn names(self: Self) -> &[&Str] from static {
         match self {
             .Module | .Text => &[],
-            .Pointers | .SharedPointer | .MutPointer | .Slice | .SliceAndText | .Numbers(_) =>
-                &["T"],
+            .Pointers |
+            .SharedPointer |
+            .MutPointer |
+            .Slice |
+            .SliceAndText |
+            .Numbers(_) |
+            .NumbersAndChar => &["T"],
             .ArrayTy => &["T", "N"],
         }
     }
@@ -138,8 +147,8 @@ pub enum Within {
     Item,
     /// Those of a trait, whose first is its `Self`.
     Trait,
-    /// Those of the block of `self_ty`, and then of a function there.
-    Block(self_ty: TyId),
+    /// Those of the block of `self_ty`, `params` of them, and then of a function there.
+    Block(self_ty: TyId, params: usize),
 }
 
 /// A shape as a message tells it: a pointer's function as that of `*T`, which `*mut T` declares with `*mut`
@@ -173,9 +182,10 @@ pub fn is_shape(program: &Program, within: Within, ty: TyId, shape: LangTy) -> b
         .SelfTy, found => match within {
             .Item => false,
             .Trait => found is .Param(ParamTy(index: 0, ..)),
-            .Block(self_ty) => ty == self_ty,
+            .Block(self_ty:, ..) => ty == self_ty,
         },
         .Param(nth), .Param(param) => param.index == (if within is .Trait { nth + 1 } else { nth }),
+        .Own, .Param(param) => within is .Block(params:, ..) && param.index == params,
         .Assoc(name), .Assoc(AssocTy(item:, args:)) => &program.symbols[program.defs[item].name] ==
             program.lang_shapes.text(name) &&
             (match program.types.args[args][0] {
@@ -186,7 +196,7 @@ pub fn is_shape(program: &Program, within: Within, ty: TyId, shape: LangTy) -> b
             mutability == shared && is_shape_at(program, within, pointee, inner),
         .Pointer(mutability: stated, pointee: inner), .Ptr(mutability:, pointee:) =>
             mutability == stated && is_shape_at(program, within, pointee, inner),
-        .Alike(inner), .Ptr(mutability:, pointee:) => within is .Block(self_ty) &&
+        .Alike(inner), .Ptr(mutability:, pointee:) => within is .Block(self_ty:, ..) &&
             program.types[self_ty] is .Ptr(mutability: of_self, ..) &&
             mutability == of_self &&
             is_shape_at(program, within, pointee, inner),

@@ -229,17 +229,19 @@ main.closures.{closure#3}(x#1: i32) -> Never
                   value: Literal "later": &Str
                   width: Literal 0: usize
 main.converted(n: Never) -> u32
-  Block: Never
-    value: Add: Never
-      Binding n: Never
-      Call panic: Never
-        Struct: Fmt
-          pieces: Unsize: &[Piece]
-            Ref: &Array<Piece, 1>
-              Array: Array<Piece, 1>
-                Variant Text: Piece
-                  value: Literal "later": &Str
-                  width: Literal 0: usize
+  Block: u32
+    value: Add: u32
+      Call T.from<u32, u8>: u32
+        Binding n: Never
+      Call T.from<u32, char>: u32
+        Call panic: Never
+          Struct: Fmt
+            pieces: Unsize: &[Piece]
+              Ref: &Array<Piece, 1>
+                Array: Array<Piece, 1>
+                  Variant Text: Piece
+                    value: Literal "later": &Str
+                    width: Literal 0: usize
 main.everywhere(n: Never) -> ()
   Block: ()
     Let stated: (a: i32, b: i32)

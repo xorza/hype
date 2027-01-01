@@ -12,6 +12,7 @@ pub fn write_ty(shapes: &LangShapes, ty: Id<LangTy>, names: &[Symbol], out: &mut
     match shapes.ty(ty) {
         .SelfTy => out.put("Self"),
         .Param(nth) => out.put(shapes.text(names[nth])),
+        .Own => out.put(shapes.text(names[names.len() - 1])),
         .Assoc(name) => out.write("Self.${shapes.text(name)}"),
         .Ref(mutability:, pointee:) => {
             out.put(match mutability {

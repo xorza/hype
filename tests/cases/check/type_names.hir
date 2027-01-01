@@ -39,7 +39,7 @@ main.ROUND() -> Shape
 main.Ring.CAPACITY() -> usize
   Literal N: usize
 main.SMALLEST() -> u8
-  Convert Exact to u8: u8
+  Call T.from<u8, i32>: u8
     Literal 1: i32
 main.STARTS() -> (x: i32, y: i32)
   Tuple: (x: i32, y: i32)
@@ -120,7 +120,7 @@ main.values(player: &Player) -> Id<Player>
   Block: Id<Player>
     Let _least: u8
       Add: u8
-        Convert Exact to u8: u8
+        Call T.from<u8, i32>: u8
           Literal 3: i32
         Literal 1: u8
     Let _both: Pair<u8, u8>

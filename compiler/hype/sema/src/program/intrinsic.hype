@@ -68,6 +68,12 @@ export enum Intrinsic {
     Trunc,
     /// `self * by + plus` of floats, rounded once.
     MulAdd,
+    /// A number as one of another type, and a `char` and its number as each other: the same number, or a panic.
+    From,
+    /// Whether `From` gives a number.
+    Fits,
+    /// The lowest bits of an integer as one of another type.
+    WrappingFrom,
     /// Linux's system call `number`.
     Syscall,
     /// The number there, read at once. It and the three after it run in one order for every thread, C++'s
@@ -219,7 +225,10 @@ impl Intrinsic {
                 .Floor |
                 .Ceil |
                 .Trunc |
-                .MulAdd
+                .MulAdd |
+                .From |
+                .Fits |
+                .WrappingFrom
     }
 
     /// Whether a call of it stays a call, one the interpreter and the backend each answer in their

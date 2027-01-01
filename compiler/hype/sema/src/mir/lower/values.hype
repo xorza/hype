@@ -109,8 +109,11 @@ local fn lower_operation(
             Rvalue.Len(of)
         },
         .Unary(op:, operand:) => .Unary(op:, operand: lower_operand(lowerer, heap, operand)?),
-        .Convert(conversion:, value:, to:) =>
-            .Convert(conversion:, operand: lower_operand(lowerer, heap, value)?, to:),
+        .Convert(conversion:, value:) => .Convert(
+            conversion:,
+            operand: lower_operand(lowerer, heap, value)?,
+            to: lowerer.ty(expr),
+        ),
         .Binary(op:, lhs:, rhs:) => {
             let pair = operand_pair(lowerer, heap, lhs, rhs)?
             Rvalue.Binary(op:, lhs: pair[0], rhs: pair[1])

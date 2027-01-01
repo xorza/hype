@@ -62,7 +62,7 @@ fn given(n: Never, mut m: Never) -> View {
 
 fn show(view: View) { }
 
-fn converted(n: Never) -> u32 { u32.from(n) + u32.from(panic("later")) }
+fn converted(n: Never) -> u32 { u32.from<u8>(n) + u32.from<char>(panic("later")) }
 
 fn looped(n: Never) {
     for x in n { let y = x }

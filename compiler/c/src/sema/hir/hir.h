@@ -98,10 +98,7 @@ struct Expr {
         const Member *member;
         const Variant *variant;
         Tag op;
-        struct {
-            Builtin op;
-            const Type *target;
-        } operation;
+        Builtin builtin;
         Function *callee;
         bool reserved;
         MatchArm *arm;
@@ -109,7 +106,6 @@ struct Expr {
         size_t chosen;
     } value;
 };
-Type converted_type(const Expr *expr);
 bool is_place(const Expr *value);
 // Whether the name that `bound` binds, a pattern's `BOUND`, is a reference to what it matches.
 bool binds_loan(const Expr *bound);

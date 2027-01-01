@@ -5,7 +5,7 @@ Package(
 )
 //- src/main.hype
 // What a bound on a group of numbers gives a parameter, and what it does not.
-use core.number.{Float, Integer, Number}
+use core.number.{Float, Integer, Number, ToNumber}
 
 struct Meters { value: f64 }
 
@@ -50,3 +50,12 @@ fn before<T: Number>(x: Never, y: T) -> bool { x < y }
 fn after<T: Number>(x: T, y: Never) -> bool { x < y }
 fn added<T: Number>(x: Never, y: T) -> T { x + y }
 fn beside<T>(x: Never, y: T) -> bool { x < y }
+
+// What a conversion takes is a bound as any other.
+fn from_any<T: Number, N>(x: N) -> T { T.from(x) }
+fn to_any<T, N: Number>(x: N) -> T { T.from(x) }
+fn to_number<T: Number, N: Number>(x: N) -> T { T.from(x) }
+fn from_named<N: ToNumber<u32>>(x: N) -> u64 { u64.from(x) }
+fn wrapped<T: Number, N: Integer>(x: N) -> T { T.wrapping_from(x) }
+fn low_bits<T: Integer, N: Number>(x: N) -> T { T.wrapping_from(x) }
+impl ToNumber<u64> for char { }

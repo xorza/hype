@@ -141,6 +141,5 @@ void lower_builtin(Lowering *l, const Expr *expr, size_t dest) {
                                 .type = expr->type,
                                 .dest = dest,
                                 .args = &value,
-                                .data.builtin = {.op = expr->value.operation.op,
-                                                 .target = expr->value.operation.target}});
+                                .data.builtin.op = expr->value.builtin});
 }

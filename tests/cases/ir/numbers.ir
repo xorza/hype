@@ -114,6 +114,7 @@ b0(v0: word):
 main.fits
 b0(v0: word):
     ; a = v0
+    ; value of checked_from = v0
     v2: word = AddWrapping[usize](v0, -55296)
     v4: word = v0 <=u 1114111
     v6: word = v2 >=u 2048

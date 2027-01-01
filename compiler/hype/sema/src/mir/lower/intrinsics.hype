@@ -143,6 +143,17 @@ local fn lower_intrinsic(
         .Ceil => .Unary(op: .Ceil, operand: args[0]),
         .Trunc => .Unary(op: .Trunc, operand: args[0]),
         .MulAdd => .MulAdd([args[0], args[1], args[2]]),
+        .From => .Convert(conversion: .Exact, operand: args[0], to: lowerer.ty(call)),
+        .WrappingFrom => .Convert(conversion: .Wrapping, operand: args[0], to: lowerer.ty(call)),
+        // The block of `char` has no parameter before the function's own.
+        .Fits => .Convert(conversion: .Fits, operand: args[0], to: if lowerer.program.types.args[
+            generics
+        ].len() ==
+                1 {
+            lowerer.program.types.intern(.Char)?
+        } else {
+            ty_arg(lowerer.program.types.args[generics][0])
+        }),
         .TargetOs |
         .TargetArch |
         .Read |

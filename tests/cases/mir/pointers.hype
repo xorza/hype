@@ -25,6 +25,12 @@ impl<T> *T {
     pub fn cast<U>(self: Self) -> *U
 }
 
+@lang(number)
+impl<T> T {
+    @intrinsic
+    pub fn from<N>(value: N) -> T
+}
+
 @intrinsic
 fn out_of_memory() -> Never
 

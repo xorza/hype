@@ -88,8 +88,37 @@ export trait Integer: Number +
 @sealed
 export trait Float: Part + Neg<Output = Self> { }
 
+/// What the number type `T` has a value of: each number, and a `char` of a `u32`, as its number.
+@sealed
+export trait ToNumber<T>: Copy { }
+
+impl<N: Number, T: Number> ToNumber<T> for N { }
+
+impl ToNumber<u32> for char { }
+
+@lang(number)
+impl<T: Number> T {
+    /// The same number, a float's fraction dropped toward zero and a number that no float is rounded to the
+    /// nearest. One that does not fit is a panic, as a NaN is for an integer.
+    @intrinsic
+    export fn from<N: ToNumber<T>>(value: N) -> T
+
+    /// What `from` gives, or `None` where it would panic.
+    export fn checked_from<N: Number>(value: N) -> Option<T> {
+        return if T.fits(value) { Some(T.from(value)) } else { None }
+    }
+
+    /// Whether `from` gives a number.
+    @intrinsic
+    fn fits<N>(value: N) -> bool
+}
+
 @lang(integer)
 impl<T: Integer> T {
+    /// The lowest bits of `value`, as many as the type has.
+    @intrinsic
+    export fn wrapping_from<N: Integer>(value: N) -> T
+
     /// It multiplied by itself, `exponent` of it in all: 1 where that is 0. One that does not fit
     /// is a panic, as of `*`.
     export fn pow(self: Self, exponent: u32) -> T {

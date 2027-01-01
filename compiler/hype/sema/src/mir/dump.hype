@@ -271,7 +271,7 @@ fn dump_rvalue(
         .Convert(conversion:, operand:, to:) => {
             out.append("${conversion}(")?
             dump_operand(mir, program, operand, out)?
-            out.append(" to ${to})")?
+            out.append(" to ${ty_name(program, to)})")?
         },
         .Lend(global) => {
             out.append('&')?

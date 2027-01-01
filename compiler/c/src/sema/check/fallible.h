@@ -15,7 +15,6 @@ bool told_result(const Checker *c);
 const char *wrapped_text(Checker *c, const Node *n, Expr *e, Type want);
 // The name of the variant of `result`, an `Option` or a `Result`, that holds a value.
 const char *wrapper(Type result);
-Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value);
 // `Some(value)`, or `None` where that is NULL, of an `Option` of a `type`, as what `gives` names
 // does.
 Expr *option_value(Checker *c, const Node *n, Type type, Expr *value, const char *gives);

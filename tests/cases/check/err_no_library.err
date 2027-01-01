@@ -22,9 +22,9 @@ src/main.hype:9:9: error: this names the item marked `@lang(option)`, which no p
 src/main.hype:13:14: error: `Vec` is not declared
 fn listed(v: Vec<i32>) { }
              ^^^
-src/main.hype:15:33: error: `checked_from` gives the item marked `@lang(option)`, which no package of the program declares
+src/main.hype:15:36: error: `u8` has no method `checked_from`
 fn checked(n: i32) { let byte = u8.checked_from(n) }
-                                ^^^^^^^^^^^^^^^^^^
+                                   ^^^^^^^^^^^^
 src/main.hype:21:23: error: `default` gives the item marked `@lang(option)`, which no package of the program declares
         let default = f.default
                       ^^^^^^^^^

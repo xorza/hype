@@ -428,11 +428,11 @@ test "a body that another program checked is as one that is checked" fn(heap: He
             comptime ENDS: Pair<usize> = Pair(a: 0, b: N)
             fn twice(self: &Self) -> usize { Self.TWICE + Self.ENDS.b }
         }
-        fn literals(n: i64) -> f64 { if n < -1_i64 << 40 { 1.5e300 } else { 0.0 - f64.from(n) } }
+        fn literals(n: i64) -> f64 { if n < -1_i64 << 40 { 1.5e300 } else { 0.0 - 0.1 } }
         fn picks(shape: &Shape) -> u8 {
             match shape { .Dot => 0, .Line(length) if *length > 1.0 => 1, .Line(..) => 2, .Box(pair) => pair.a }
         }
-        fn data() -> i64 { i64.from(TABLE[1]) + WIDE.b }
+        fn data() -> i64 { if TABLE[1] == 2 { WIDE.b } else { 0 } }
         fn lent() -> &Array<u8, 2> { &[1, 2] }
         fn told(named: &dyn Named<Tag = char>) -> char { named.name().drop()\n named.tag() }
         fn asked<T: Named>(named: &T) -> T.Tag { named.tag() }

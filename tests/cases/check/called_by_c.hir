@@ -4,10 +4,10 @@ main.by_first(a: *u8, b: *u8) -> i32
   Block: i32
     value: Block: i32
       value: Sub: i32
-        Convert Exact to i32: i32
+        Call T.from<i32, u8>: i32
           Deref: u8
             Binding a: *u8
-        Convert Exact to i32: i32
+        Call T.from<i32, u8>: i32
           Deref: u8
             Binding b: *u8
 main.doubled(x: i64) -> i64

@@ -53,7 +53,13 @@ local fn intrinsic(
         fail .Reported(reported)
     }
     let within = match self_ty {
-        Some(self_ty) => Within.Block(self_ty),
+        Some(self_ty) => {
+            let params = match resolver.program.defs[def].parent {
+                .Impl(block) => resolver.program.defs.impl_generics[block].len(),
+                _ => 0,
+            }
+            Within.Block(self_ty:, params:)
+        },
         None => .Item,
     }
     let defs = &resolver.program.defs

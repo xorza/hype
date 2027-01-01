@@ -23,7 +23,7 @@ use types.ownership.is_unsized
 use types.subst.{subst, subst_args, subst_value}
 use value.ValueId
 use value.bin_op.BinOp
-use value.conversion.{Conversion, ConvertTy}
+use value.conversion.Conversion
 use value.panic_kind.PanicKind
 use value.symbol.Symbol
 use value.un_op.UnOp
@@ -290,8 +290,8 @@ export enum Rvalue {
     /// `a * b + c` of three floats, rounded once.
     MulAdd(floats: Array<Operand, 3>),
     /// The number `operand` as one of the type `to`, which may panic, or whether it fits it,
-    /// a `bool`.
-    Convert(conversion: Conversion, operand: Operand, to: ConvertTy),
+    /// a `bool`. A `char` is its number.
+    Convert(conversion: Conversion, operand: Operand, to: TyId),
     /// A `&` to data of the program, which lasts as long as it runs.
     Lend(global: GlobalId),
     /// As lowered, a `&` to the constant `def` of an `impl` block, whose arguments name the body's
@@ -638,8 +638,11 @@ impl Mir {
                         constant(program, floats[2], args),
                     ],
                 ),
-                .Convert(conversion:, operand:, to:) =>
-                    .Convert(conversion:, operand: constant(program, operand, args), to:),
+                .Convert(conversion:, operand:, to:) => .Convert(
+                    conversion:,
+                    operand: constant(program, operand, args),
+                    to: subst(program, to, args, bounds)?,
+                ),
                 .Aggregate(ty:, fields:) =>
                     .Aggregate(ty: subst(program, ty, args, bounds)?, fields:),
                 .Repeat(ty:, value:) => .Repeat(

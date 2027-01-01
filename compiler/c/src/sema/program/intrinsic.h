@@ -40,6 +40,9 @@ typedef enum {
     CEIL_OF,
     TRUNC_OF,
     FUSED_MUL_ADD,
+    CONVERTED,
+    CONVERTS,
+    WRAPPED,
     SYSCALL,
     ATOMIC_LOAD,
     ATOMIC_STORE,
@@ -80,5 +83,5 @@ typedef enum {
 } Intrinsic;
 // Whether it computes a number of numbers, as an operator does.
 static inline bool is_operator(Intrinsic i) {
-    return i >= ADD_WRAPPING && i <= FUSED_MUL_ADD;
+    return i >= ADD_WRAPPING && i <= WRAPPED;
 }

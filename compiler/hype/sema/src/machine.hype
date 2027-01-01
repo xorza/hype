@@ -719,12 +719,13 @@ impl Machine {
                 let .Float(ty) = scalar else { panic("it takes floats") }
                 self.memory.write(to, scalar.size(), mul_add(ty, a, b, c))?
             },
-            .Convert(conversion:, operand:, to: target) => {
+            .Convert(conversion:, operand:, to: wanted) => {
                 let (scalar:, bits: operand) = self.scalar(body, operand)?
-                let from = ConvertTy.of(scalar)
-                let from = from else {
-                    panic("a conversion takes a number or a `char`, as it is checked")
-                }
+                let (from:, target:) =
+                    match ConvertTy.of(scalar), program.types[wanted].converted() {
+                        Some(from), Some(target) => (from:, target:),
+                        _, _ => panic("a conversion is of a number or a `char`, as it is checked"),
+                    }
                 let bits = conversion.eval(from, target, operand)?
                 let result = match conversion {
                     .Fits => Scalar.Bool,

@@ -32,9 +32,9 @@ main.kind(key: Key) -> i32
       Binding key: Key
 main.made(n: u8) -> char
   Block: char
-    value: Convert Exact to char: char
+    value: Call char.from<u8>: char
       Binding n: u8
 main.number(c: char) -> u32
   Block: u32
-    value: Convert Exact to u32: u32
+    value: Call T.from<u32, char>: u32
       Binding c: char

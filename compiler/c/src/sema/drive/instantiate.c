@@ -17,6 +17,7 @@
 #include "sema/resolve/checker.h"
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
+#include "sema/value/builtin.h"
 #include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -85,6 +86,11 @@ static void put_constant(const Instance *in, Instruction *i) {
     i->data.address.of = value;
     i->data.address.start = promote(c.checked, value);
 }
+static const Type *substituted(const Instance *in, const Type *type) {
+    Type *own = NEW(in->storage, Type, 1);
+    *own = substitute(in->arena, in->function->generics, *type);
+    return own;
+}
 static Instruction *instruction(const Instance *in, const Instruction *source) {
     Instruction *i = NEW(in->storage, Instruction, 1);
     *i = *source;
@@ -104,9 +110,9 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
     } else if (i->kind == DYNAMIC_LAYOUT) {
         measure_pointee(i);
     } else if (i->kind == QUERY_LAYOUT) {
-        Type *of = NEW(in->storage, Type, 1);
-        *of = substitute(in->arena, in->function->generics, *source->data.measured.of);
-        i->data.measured.of = of;
+        i->data.measured.of = substituted(in, source->data.measured.of);
+    } else if (i->kind == INTRINSIC && i->data.builtin.op == FITS) {
+        i->data.builtin.target = substituted(in, source->data.builtin.target);
     } else if (i->kind == INVOKE && i->data.call.kind == CALL_DIRECT) {
         i->data.call.callee = called(in, source->data.call.callee);
     } else if (i->kind == INVOKE) {

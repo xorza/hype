@@ -130,14 +130,14 @@ impl Operators {
                 if widened == shown {
                     Operand.Copy(place)
                 } else {
-                    let widened = self.mir.push_local(widened)?
+                    let local_of = self.mir.push_local(widened)?
                     let value = Rvalue.Convert(
                         conversion: .Exact,
                         operand: .Copy(place),
-                        to: .Number(to),
+                        to: widened,
                     )
-                    statements.push(.Assign(place: widened, value:))?
-                    Operand.Copy(widened)
+                    statements.push(.Assign(place: local_of, value:))?
+                    Operand.Copy(local_of)
                 }
             },
             None => .Copy(place),

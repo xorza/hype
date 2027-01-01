@@ -58,9 +58,9 @@ fn of_k(t: T) { t.drop<i32>() }
 src/main.hype:53:22: error: this takes no generic arguments
 fn of_l(t: T) -> T { t.move<i32>() }
                      ^^^^^^^^^^^
-src/main.hype:54:25: error: this takes no generic arguments
-fn of_m(x: u8) -> i32 { i32.from<u8>(x) }
-                        ^^^^^^^^^^^^
+src/main.hype:54:25: error: `T.from` takes 1 generic argument, and 2 are written
+fn of_m(x: u8) -> i32 { i32.from<u8, u8>(x) }
+                        ^^^^^^^^^^^^^^^^
 src/main.hype:55:26: error: `T.wrapping_add` takes 0 generic arguments, and 1 is written
 fn of_n(x: u32) -> u32 { x.wrapping_add<u32>(1) }
                          ^^^^^^^^^^^^^^^^^^^

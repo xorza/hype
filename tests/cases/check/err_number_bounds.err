@@ -85,3 +85,33 @@ fn added<T: Number>(x: Never, y: T) -> T { x + y }
 src/main.hype:46:40: error: this operator does not take `T`
 fn beside<T>(x: Never, y: T) -> bool { x < y }
                                        ^
+src/main.hype:49:47: error: `N` is not copyable: `.move()` gives it away
+fn from_any<T: Number, N>(x: N) -> T { T.from(x) }
+                                              ^
+src/main.hype:50:40: error: `T` has no method `from`
+fn to_any<T, N: Number>(x: N) -> T { T.from(x) }
+                                       ^^^^
+src/main.hype:52:48: error: `N` does not implement `Number`
+fn from_named<N: ToNumber<u32>>(x: N) -> u64 { u64.from(x) }
+                                               ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn from<N: ToNumber<T>>(value: N) -> T
+                      ^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this impl
+impl<N: Number, T: Number> ToNumber<T> for N { }
+                           ^^^^^^^^^^^
+src/main.hype:53:50: error: `T` has no method `wrapping_from`
+fn wrapped<T: Number, N: Integer>(x: N) -> T { T.wrapping_from(x) }
+                                                 ^^^^^^^^^^^^^
+src/main.hype:54:49: error: `N` does not implement `Integer`
+fn low_bits<T: Integer, N: Number>(x: N) -> T { T.wrapping_from(x) }
+                                                ^^^^^^^^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: required by this bound
+    export fn wrapping_from<N: Integer>(value: N) -> T
+                               ^^^^^^^
+src/main.hype:55:6: error: an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter
+impl ToNumber<u64> for char { }
+     ^^^^^^^^^^^^^
+hype.core/src/number.hype:LL:COL: note: the trait is declared here
+export trait ToNumber<T>: Copy { }
+             ^^^^^^^^

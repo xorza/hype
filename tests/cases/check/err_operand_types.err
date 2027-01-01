@@ -49,9 +49,6 @@ src/main.hype:48:23: error: a number needs a type here: a suffix, as `5_i32`, or
 src/main.hype:50:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let j = 5.from(3)
             ^
-src/main.hype:50:15: error: an integer has no method `from`
-    let j = 5.from(3)
-              ^^^^
 src/main.hype:51:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let k = 5.sqrt()
             ^

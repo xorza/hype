@@ -60,9 +60,6 @@ static void show_binding(Buffer *out, const Binding *binding) {
     }
 }
 
-Type converted_type(const Expr *expr) {
-    return expr->value.operation.op == FITS ? *expr->value.operation.target : expr->type;
-}
 static void binding_name(Buffer *out, const Binding *b) {
     if (b->mutable &&
         !(b->function && b->function->enclosing && b->slot && b->slot <= b->function->arity)) {
@@ -128,15 +125,8 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     } else if (expr->kind == BORROW) {
         write_string(out, expr->type.kind == MUT_REF ? "Ref mut" : "Ref");
     } else if (expr->kind == BUILTIN) {
-        const Builtin op = expr->value.operation.op;
-        if (op == EXACT || op == WRAPPING || op == FITS) {
-            write_string(out, "Convert ");
-            write_string(out, builtin_name(op));
-            write_string(out, " to ");
-            write_string(out, converted_type(expr).name);
-        } else {
-            write_string(out, builtin_name(op));
-        }
+        write_string(out, "Convert ");
+        write_string(out, builtin_name(expr->value.builtin));
     } else if (expr->kind == UNARY || expr->kind == BINARY) {
         Tag op = expr->value.op;
         if (op > V_ASSIGN) {

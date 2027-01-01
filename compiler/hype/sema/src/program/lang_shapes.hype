@@ -72,6 +72,8 @@ pub enum LangTy {
     SelfTy,
     /// The item's parameter of this position, a trait's `Self` not counted.
     Param(nth: usize),
+    /// The one parameter that an intrinsic of a block has of its own.
+    Own,
     /// The associated type of this name of `Self`.
     Assoc(name: Symbol),
     Ref(mutability: Mutability, pointee: Id<LangTy>),

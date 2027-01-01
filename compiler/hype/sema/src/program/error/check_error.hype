@@ -4,7 +4,7 @@ use program.def.DefId
 use program.error.{FieldsOwner, note, text_at, told}
 use program.error.ty_pair.{TyPair, ty_pair}
 use program.names.{is_fmt, item_name, ty_name, ty_phrase}
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
 use syntax.node.Asyncness
@@ -100,14 +100,6 @@ pub enum CheckError {
     /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes: `found` where it is the
     /// other of the two.
     NotFallible(form: FallibleForm, found: Option<FallibleKind>, ty: TyId, at: Location),
-    /// The value a number type's `function` converts, of `ty`, which is no number.
-    ConvertedNotNumber(function: NumberFunction, ty: TyId, at: Location),
-    /// What `char`'s function is given, of `ty`, which is no integer.
-    CharNotOfInteger(ty: TyId, at: Location),
-    /// A `char` given to a function of a number type that is not `u32.from`.
-    ConvertedChar(at: Location),
-    /// `wrapping_from` from or to `ty`, a float, which has no low bits to keep.
-    WrappingFloat(ty: TyId, at: Location),
     /// The value a `for` loop is given, of `ty`, which it goes through no way.
     NotIterable(ty: TyId, at: Location),
     /// `fail` in a function or a closure that returns no `Result`.
@@ -547,34 +539,6 @@ impl CheckError {
                 )?
                 (message: message.move(), location: at)
             },
-            .ConvertedNotNumber(function:, ty:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "${function.text()} converts a number, and this is ${ty_phrase(program, ty)?}",
-                )?,
-                location: at,
-            ),
-            .CharNotOfInteger(ty:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "a `char` is made of its number, an integer, and this is ${ty_phrase(program, ty)?}",
-                )?,
-                location: at,
-            ),
-            .ConvertedChar(at) => (
-                message: String.from(
-                    program.heap,
-                    "a `char` becomes a number by `u32.from` alone",
-                )?,
-                location: at,
-            ),
-            .WrappingFloat(ty:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "`wrapping_from` keeps the low bits of an integer, and ${ty_phrase(program, ty)?} is a float",
-                )?,
-                location: at,
-            ),
             .NotIterable(ty:, at:) => (
                 message: String.from(
                     program.heap,
@@ -821,31 +785,6 @@ pub enum AwaitWhy {
 /// A part of a substitution's format.
 @derive(Copy, Eq)
 pub enum FormatPart { Width, Zeros, Precision, Hex }
-
-/// A function of a number type or of `char` that converts a number, as `DESIGN.md`'s Numbers section
-/// names them.
-@derive(Copy, Eq)
-pub enum NumberFunction { From, WrappingFrom, CheckedFrom }
-
-impl NumberFunction {
-    /// The function of a type of the kind `of` that `name` names, where it names one.
-    pub fn of(of: TyKind, name: &Str) -> Option<Self> {
-        return match of, name {
-            .Int(..) | .Float(..) | .Char, "from" => Some(.From),
-            .Int(..) | .Float(..) | .Char, "checked_from" => Some(.CheckedFrom),
-            .Int(..) | .Float(..), "wrapping_from" => Some(.WrappingFrom),
-            _, _ => None,
-        }
-    }
-
-    local fn text(self: Self) -> &Str {
-        match self {
-            .From => "`from`",
-            .WrappingFrom => "`wrapping_from`",
-            .CheckedFrom => "`checked_from`",
-        }
-    }
-}
 
 /// A form of `DESIGN.md`'s Errors section that takes an `Option` or a `Result` apart.
 @derive(Copy, Eq)

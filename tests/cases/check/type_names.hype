@@ -111,6 +111,12 @@ comptime Own = Marks
 impl Own {
     pub fn first() -> Self { Own(count: 0) }
 }
-//- src/option.hype
+//- src/library.hype
+@lang(number)
+impl<T> T {
+    @intrinsic
+    pub fn from<N>(value: N) -> T
+}
+
 @lang(option)
 pub enum Option<@must_close T> { Some(value: T), None }

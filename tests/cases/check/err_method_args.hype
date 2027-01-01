@@ -61,7 +61,7 @@ fn of_i(t: &T) -> i32 { T.of<Nope>(3) }
 fn of_j(t: &T) -> i32 { T.of<u8>(3_i32) }
 fn of_k(t: T) { t.drop<i32>() }
 fn of_l(t: T) -> T { t.move<i32>() }
-fn of_m(x: u8) -> i32 { i32.from<u8>(x) }
+fn of_m(x: u8) -> i32 { i32.from<u8, u8>(x) }
 fn of_n(x: u32) -> u32 { x.wrapping_add<u32>(1) }
 fn of_o() -> E { E.A<i32>(1) }
 fn of_p(t: &T) -> i32 { t.nope<i32>(1) }

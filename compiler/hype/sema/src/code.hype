@@ -415,7 +415,11 @@ impl Code {
         let hir = &self.body.hir
         let is_int = |of: ExprId| self.program.types[hir.tables.tys[of]] is .Int(..)
         return match hir.tables.exprs[expr] {
-            .Call(..) |
+            .Call(callee:, ..) => match self.program.intrinsics.get(callee) {
+                Some(Ok(.From)) => .Panics,
+                Some(Ok(intrinsic)) if intrinsic.is_operator() => .Quiet,
+                _ => .Acts,
+            },
             .CallFn(..) |
             .Assign(..) |
             .Drop(..) |
@@ -437,7 +441,7 @@ impl Code {
             } else {
                 Weight.Acts
             },
-            .Index(..) | .Slice(..) | .Convert(conversion: .Exact, ..) => .Panics,
+            .Index(..) | .Slice(..) => .Panics,
             .Unary(op: .Neg, operand:) => if is_int(operand) {
                 Weight.Panics
             } else {

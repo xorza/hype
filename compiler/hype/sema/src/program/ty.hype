@@ -4,6 +4,7 @@ use program.result_source.ResultSource
 use syntax.node.{Asyncness, Mutability}
 use syntax.number_type.{FloatType, IntType}
 use value.ValueId
+use value.conversion.ConvertTy
 use value.symbol.Symbol
 
 export comptime TyId = Id<TyKind>
@@ -72,6 +73,18 @@ export enum TyKind {
     Infer(var: InferVar),
     /// Where an error is already reported. It matches every type, so nothing more is.
     Error,
+}
+
+impl TyKind {
+    /// What a conversion is from or to, where it is a number's type or `char`.
+    export fn converted(self: Self) -> Option<ConvertTy> {
+        return Some(match self {
+            .Int(ty) => ConvertTy.Number(.Int(ty)),
+            .Float(ty) => .Number(.Float(ty)),
+            .Char => .Char,
+            _ => return None,
+        })
+    }
 }
 
 @derive(Copy, Eq, Hash, Show)

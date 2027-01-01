@@ -10,7 +10,6 @@
 #include "expr.h"
 #include "inference.h"
 #include "methods.h"
-#include "number.h"
 #include "place.h"
 #include "reflection.h"
 #include "sema/drive/compute.h"
@@ -45,7 +44,6 @@
 #include "sema/types/type.h"
 #include "sema/types/unify.h"
 #include "sema/types/variance.h"
-#include "sema/value/builtin.h"
 #include "source/diagnostic.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -619,16 +617,6 @@ static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at,
         return call_method(c, n, f, at, (CallSite){.owner = owner, .expect = expect});
     }
     f = method_named(c->checked, owner, token_text(c->syntax, at));
-    if (!f && (numeric(owner) || owner.kind == CHARACTER)) {
-        const Builtin op = conversion_named(spelling(c->syntax, at));
-        if (op != BUILTIN_COUNT && (op != WRAPPING || owner.kind != CHARACTER)) {
-            if (refuse_arguments(c, n)) {
-                return failed_call(c, n);
-            }
-            const Node *callee = required(n, R_CALLEE);
-            return number_conversion(c, n, required(callee, R_BASE), owner, op);
-        }
-    }
     if (!f || !visible_from(c->module, f->module, f->node)) {
         const Node *callee = required(n, R_CALLEE);
         const Node *id = callee->kind == N_GENERIC ? required(callee, R_BASE) : callee;

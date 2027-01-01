@@ -17,7 +17,6 @@ use check.generic_args.{declared, forget_args, forget_ty, item_args}
 use check.marker.marker_read
 use check.name.{module_before_dot, named_before_dot}
 use check.named_effects.hold_to_named
-use check.number.conversion
 use check.offered.after_dot
 use check.place.{
     box_get, boxed, changeable, fn_field, has_field, place, reach, taken_in_guard,
@@ -36,7 +35,6 @@ use core.mem.replace
 use hir.{Borrow, Expr, ExprId}
 use program.def.DefId
 use program.error.{FieldsOwner, SemaError}
-use program.error.check_error.NumberFunction
 use program.impl_block.{Owner, OwnerRef}
 use program.member_key.MemberKey
 use program.numbers.Numbers
@@ -258,26 +256,6 @@ fn call_on_type(
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
     let name = method.at
-    // A parameter is a number in the body of one instance, and has its functions after what
-    // its bounds give.
-    let number = match before {
-        Ok((before: .Ty(.Builtin(ty)), ..)) => Some(ty),
-        Ok((before: .Ty(owner), stated: .Own(args))) if owner is .Numbers(_) =>
-            Some(OwnerRef(owner:, args:).ty(&mut checker.names.program.types)?),
-        Ok((before: .Param(ty), ..)) => {
-            let ty = checker.names.in_instance(ty)?
-            let symbol = checker.names.symbol(name)?
-            (!has_bound_method(checker, ty, symbol)?).then(|| ty)
-        },
-        _ => None,
-    }
-    if number is Some(ty) &&
-            NumberFunction.of(checker.kind(ty), checker.names.token_text(name)) is Some(function) {
-        if takes_none(checker, method, args, node)? is Some(error) {
-            return error
-        }
-        return conversion(checker, function, ty, base, name, args, node)?
-    }
     let owner = match before {
         Ok((before: .Trait(def), stated: written)) => {
             if or_reported(trait_call(checker, def, written.first(), method, node))? is

@@ -4,8 +4,7 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 ## To mend
 
-2. **`T.from`, `T.wrapping_from`, `T.checked_from`** are known by name too, as is that a number has `Show` and `Parse`, and an integer `Hash`, with no impl. What is missing is a way to say "any number" in a signature. *Pick:* traits `Number`, `Integer` and `Float` of `core` that number types alone have; the conversions are then declared by them, and `Show`, `Parse` and `Hash` are impls written in Hype. A package writes `fn mean<T: Float>(xs: &[T]) -> T` by the same traits.
-  - Cost: a piece of design of its own.
+2. **A number has `Show` and `Parse`, and an integer `Hash`, known by name with no impl.** *Pick:* impls written in Hype for every `Number` and every `Integer`.
 
 ## Decided by the user
 
@@ -45,3 +44,5 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 - **`<` of a parameter that is a number is the type's own**, so generic code over floats can compare. `Ord` promises an order of all values, which a NaN breaks, and stays refused to floats.
 - **`Float` of `core.number` takes the place of `FloatPart` of `core.simd`**: each float is a part of a vector, so the two said one thing.
 - **A count of bits is one instruction of any integer**, which gives a `u32`. Made of conversions for the type at hand, it could not stand in a body whose type is a parameter.
+- **The conversions are functions of `core`, `T.from`, `T.checked_from` and `T.wrapping_from`**, each bounded by what it takes. `from` takes a `ToNumber<T>`, sealed, so that `u32.from('a')` needs no second function. Swift has the same as [initializers of `BinaryInteger`](https://developer.apple.com/documentation/swift/binaryinteger), and Rust's `num` as [traits](https://docs.rs/num-traits/latest/num_traits/cast/index.html).
+  - An argument of a wrong type is told as an unmet bound, with no wording of its own.

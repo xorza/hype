@@ -1580,7 +1580,7 @@ let d = i32.checked_from(2.9)   // Some(2)
 
 **Conversions**
 
-- **`T.from(x)` converts between any two number types and panics if the value does not fit**, as an operator does. `T.wrapping_from(x)` keeps the low bits of an integer as an integer's, and `T.checked_from(x)` gives an `Option<T>`, `None` where `from` panics. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. As Swift's [integers](https://developer.apple.com/documentation/swift/binaryinteger).
+- **`T.from(x)` converts between any two number types and panics if the value does not fit**, as an operator does. `T.wrapping_from(x)` keeps the low bits of an integer as an integer's, and `T.checked_from(x)` gives an `Option<T>`, `None` where `from` panics. What each takes is its bound: an `Integer` for `wrapping_from`, a `Number` for `checked_from`, and for `from` a `ToNumber<T>`, which a `Number` is for every `T`, and a `char` for `u32`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. As Swift's [integers](https://developer.apple.com/documentation/swift/binaryinteger).
   - Refused: `from` only where every value fits, as Rust, an `else` at each narrowing in a program whose `+` panics with none.
 - **A float to an integer drops its fraction, toward zero**, and panics on a NaN. A number to a float rounds to the nearest, and a finite one that would round to infinity does not fit, as of an `f16` any from 65,520 on, an integer too.
   - Refused: infinity for it, as Rust's `as` gives, where `f32.parse` of the same number is an error.
