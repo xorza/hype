@@ -906,7 +906,9 @@ hype update                               # every entry with a tag to the newest
 
 **The library**
 
-- **`core` holds what can be written without the system, and `std` the rest**: `Option`, the traits of the operators, the text of a value, `Vec` and `Map` are in `core`, and files, the clock, threads and the memory behind the heap in `std`.
+- **`core` is small, and asks the system for nothing**: it holds what the language stands on and what nearly every program uses, as `Option`, the traits of the operators, the text of a value, `Vec` and `Map`. `std` holds the rest: files, the clock, threads, the memory behind the heap, and also what asks the system for nothing and few programs need, as base 16 and base 64. Every build reads all of `core`, and no program can leave it out.
+  - Refused: all that can be written without the system in `core`, by which it grows with each such module.
+  - Cost: a package that only shows a hash in base 16 names `std`.
 - **Every package has `core`, and `std` is optional**: a package that uses it says so by an entry, `dependencies: (std: Compiler)`, and a program holds it where a package of it does. So a manifest shows which package can ask the system for anything, and a program of `core` alone holds nothing of `std`, its start and its heap among it. As an [RFC of Cargo](https://rust-lang.github.io/rfcs/3875-build-std-explicit-dependencies.html) has it, `std = { builtin = true }`.
   - `Compiler` says that the text is the compiler's own, as Go has [its library in the toolchain](https://go.dev/doc/toolchain). It takes no version, so all of it always fits and a new compiler changes no manifest.
   - A `use` of `std` with no entry is an error that shows the entry. A `use` that only tests, benches and what stands under `@when(test)` read needs none: `std` is there to check and run them, and no program holds it for them.
