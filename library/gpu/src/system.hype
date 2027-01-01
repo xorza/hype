@@ -1,26 +1,56 @@
 //! The driver of the system the program is compiled for: the one place that tells the systems apart.
 
+use core.alloc.Alloc
 use core.marker.{Send, Sync}
+use core.mem.{align_of, forget, size_of}
+use core.ops.Destroy
 use core.target
 use driver.Driver
 use gpu_error.GpuError
 use metal.metal_driver
+use metal.metal_driver.MetalDriver
 use vulkan.opening
+use vulkan.vulkan_driver.VulkanDriver
 
 /// Opens the fastest device of the machine that has all that this library needs.
 pub fn open(heap: Heap) -> Result<&dyn Driver + Send + Sync, GpuError> {
     return comptime match target.os {
         .Macos => {
-            let driver: &dyn Driver + Send + Sync = Box.new(heap, unsafe {
-                metal_driver.open(heap)?
-            })?
-                .leak()
+            let room = Room<MetalDriver>.new(heap)?
+            let opened = unsafe { metal_driver.open(heap)? }
+            let driver: &dyn Driver + Send + Sync = room.move().fill(opened.move())
             driver
         },
         _ => {
-            let driver: &dyn Driver + Send + Sync = Box.new(heap, unsafe { opening.open(heap)? })?
-                .leak()
+            let room = Room<VulkanDriver>.new(heap)?
+            let opened = unsafe { opening.open(heap)? }
+            let driver: &dyn Driver + Send + Sync = room.move().fill(opened.move())
             driver
         },
+    }
+}
+
+/// The memory of a driver, asked for before its device is opened: after that a lack of it would leave the device to nobody.
+struct Room<D> { heap: Heap, place: *mut D }
+
+impl<D> Room<D> {
+    fn new(heap: Heap) -> Result<Room<D>, OutOfMemory> {
+        return Room(heap:, place: heap.alloc(size_of<D>(), align_of<D>())?.cast())
+    }
+
+    /// The driver in its place, whose `close` gives the memory back.
+    fn fill(self: Self, driver: D) -> &D {
+        let place = self.place
+        forget(self.move())
+        unsafe {
+            place.write(driver.move())
+            &*place
+        }
+    }
+}
+
+impl<D> Destroy for Room<D> {
+    fn destroy(self: &mut Self) {
+        unsafe { self.heap.free(self.place.cast(), size_of<D>(), align_of<D>()) }
     }
 }
