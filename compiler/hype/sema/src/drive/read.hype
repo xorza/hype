@@ -2,7 +2,6 @@
 
 use drive.settle.{compute_conditions, settle_values, tell_circular}
 use program.Program
-use program.asked_std.hold_to_asked_std
 use program.def.DefId
 use program.layouts.NO_BOUNDS
 use program.limits.Limits
@@ -15,6 +14,7 @@ use program.types.NO_ARGS
 use program.unsafe_packages.hold_to_own_words
 use resolve.{Declarations, Resolver}
 use resolve.adts.structs
+use resolve.asked_std.hold_to_asked_std
 use resolve.collect.Collector
 use resolve.conditions.conditions
 use resolve.dyn_types.refuse_dyns
