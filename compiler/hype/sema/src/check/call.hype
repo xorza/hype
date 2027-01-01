@@ -297,15 +297,25 @@ fn call_on_type(
             return checker.error_expr(node)?
         },
         Ok((before: .Param(ty), ..)) => {
-            let found = trait_method(checker, ty, method, node)? else
-                if assoc.has_unread_bound(&mut checker.names, ty)? {
-                    Err(checker.names.assert_reported())
-                } else {
-                    // In an instance its parameter stands for what is given for it.
-                    let given = checker.names.in_instance(ty)?
-                    let of = FieldsOwner.of_ty(checker.names.program, given)
-                    Err(no_method(checker, ty, of, name)?)
-                }
+            let given = checker.names.in_instance(ty)?
+            let symbol = checker.names.symbol(name)?
+            // In the body of one instance it has what the type it stands for has, after what its bounds give.
+            let of_given = if given == ty || has_bound_method(checker, given, symbol)? {
+                None
+            } else {
+                OwnerRef.of(given, &mut checker.names.program.types)?
+            }
+            let found = if of_given is Some(OwnerRef(owner:, args: own)) {
+                or_reported(function_of_type(checker, owner, .Own(own), base, method, node))?
+            } else {
+                trait_method(checker, ty, method, node)? else
+                    if assoc.has_unread_bound(&mut checker.names, ty)? {
+                        Err(checker.names.assert_reported())
+                    } else {
+                        let of = FieldsOwner.of_ty(checker.names.program, given)
+                        Err(no_method(checker, ty, of, name)?)
+                    }
+            }
             if found is Ok((def:, args: instance)) {
                 return call_function(checker, def, None, instance, args, node, expect)?
             }

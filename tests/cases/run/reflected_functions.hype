@@ -1,0 +1,66 @@
+//- package.hon
+Package(
+    name: "corpus.reflected_functions",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// The body of a function that asks for its parameter's name is checked for each type, and there the parameter has
+// what the type has: its own functions, and what its bounds give before those.
+trait Named {
+    fn named() -> i32
+}
+
+struct Near { at: i32 }
+
+impl Near {
+    fn made() -> Near {
+        Near(at: 3)
+    }
+    fn told(self: &Self) -> i32 {
+        self.at
+    }
+    fn named() -> i32 {
+        1
+    }
+}
+
+impl Named for Near {
+    fn named() -> i32 {
+        2
+    }
+}
+
+struct Pair<T> { first: T }
+
+impl<T: Copy> Pair<T> {
+    fn of(first: T) -> Self {
+        Pair(first:)
+    }
+}
+
+fn found<T>() -> i32 {
+    comptime if T.name == "Near" {
+        T.made().told()
+    } else if T.name == "Pair<i32>" {
+        T.of(7_i32).first
+    } else {
+        0
+    }
+}
+
+fn bounded<T: Named>() -> i32 {
+    comptime if T.name == "Near" { T.named() } else { 0 }
+}
+
+fn raised<T: Copy>(value: T) -> T {
+    comptime if T.name == "i32" { T.pow(value, 2) } else { value }
+}
+
+fn main() {
+    assert(found<Near>() == 3)
+    assert(found<Pair<i32>>() == 7)
+    assert(found<u8>() == 0)
+    assert(bounded<Near>() == 2)
+    assert(raised(5_i32) == 25)
+    assert(raised(1.5_f64) == 1.5)
+}
