@@ -544,8 +544,12 @@ struct S55;
 struct A56;
 struct S57;
 struct A58;
+struct P17;
+struct P17 {
+    device int* at;
+};
 struct S9 {
-    device int* device* m0;
+    device P17* m0;
     device S14* m1;
     int m2;
 };
@@ -626,11 +630,11 @@ kernel void main0(
     S14 v99 = *v96;
     S14 v100 = v99;
     v102 = v100;
-    device int* device* constant* v104 = &v27->m0;
+    device P17* constant* v104 = &v27->m0;
     thread uint* v105 = &v70.m0;
     uint v106 = *v105;
-    device int* device* v107 = *v104;
-    device int* device* v109 = &v107[v106];
+    device P17* v107 = *v104;
+    device int* device* v109 = &v107[v106].at;
     device int* v110 = *v109;
     device int* v112 = &v110[1u];
     thread A13* v114 = &v102.m0;
