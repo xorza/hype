@@ -148,7 +148,10 @@ fn main() { }
 // A function's name is a closure, which has no fields.
 fn field_of_function() {
     let a = apply.count
+    let b = wide<i32>.count
 }
+
+fn wide<T>() { }
 
 struct Button { id: i32, on_click: &fn(i32) -> i32 }
 

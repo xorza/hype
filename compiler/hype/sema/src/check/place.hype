@@ -6,6 +6,7 @@ use check.captures.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
 use check.expect.{Change, Expect, FieldName, Reach}
 use check.fit.{held_to, known, known_for}
+use check.function_value.function_value
 use check.name.{module_before_dot, named_before_dot, named_value}
 use check.offered.after_dot
 use check.overload.{
@@ -468,8 +469,12 @@ local fn field(
                     checker.error_expr(node)?
                 },
                 // A function's name is a closure, which has no fields.
-                _ => {
-                    let base = named_value(checker, .Def(def), base, .Anything)?
+                kind => {
+                    let base = if kind is .Fn | .ExternFn {
+                        function_value(checker, def, written, base, .Anything)?
+                    } else {
+                        named_value(checker, .Def(def), base, .Anything)?
+                    }
                     let name = checker.field_name(name)?
                     field_of(checker, base, name, node)?
                 },

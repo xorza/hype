@@ -265,15 +265,7 @@ static Expr *field_value(Checker *c, const Node *n, Expect expect) {
     if (constant) {
         return constant;
     }
-    const Node *of = required(n, R_BASE);
-    if (of->kind == N_GENERIC) {
-        const Node *head = required(of, R_BASE);
-        const Item *item = read_path(c, head).item;
-        if (item && item->node->kind == N_FN) {
-            of = head;
-        }
-    }
-    Expr *base = check_as(c, of, expects(unknown_type(), PLACE));
+    Expr *base = check_as(c, required(n, R_BASE), expects(unknown_type(), PLACE));
     const Node *written = base->node;
     base = auto_deref(c, base);
     if (!known_for(c, base->type, LI_NONE, written)) {
