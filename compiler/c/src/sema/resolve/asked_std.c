@@ -1,5 +1,6 @@
 #include "asked_std.h"
 #include "base/arena.h"
+#include "checker.h"
 #include "condition.h"
 #include "manifest/manifest.h"
 #include "sema/program/checked.h"

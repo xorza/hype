@@ -1,6 +1,7 @@
 #include "condition.h"
 #include "base/arena.h"
 #include "checker.h"
+#include "manifest/manifest.h"
 #include "path.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
@@ -13,7 +14,6 @@
 #include <assert.h>
 #include <string.h>
 
-// One bit per combination of OS, architecture and test mode. An absent condition holds in all.
 // How many constants that name one another are followed: past them, as where they are in a circle,
 // the constant itself is what is asked.
 // Of how many facts what a constant holds is written at most: a longer one is what is asked, as
@@ -23,6 +23,7 @@ struct FollowedFacts {
     BuildFacts facts;
     bool known, too_long;
 };
+// One bit per combination of OS, architecture and test mode. An absent condition holds in all.
 enum { SHIPPED, TESTED, BENCHED, MODE_COUNT };
 enum { BUILD_COUNT = (OS_WINDOWS + 1) * (ARCH_X86_64 + 1) * MODE_COUNT, ASKED_MAX = 16 };
 static const unsigned all_builds = (1U << (unsigned)BUILD_COUNT) - 1U;

@@ -25,7 +25,6 @@
 #include "sema/program/ty.h"
 #include "sema/resolve/brought.h"
 #include "sema/resolve/checker.h"
-#include "sema/resolve/condition.h"
 #include "sema/resolve/constant.h"
 #include "sema/resolve/dynamic.h"
 #include "sema/resolve/generics.h"
