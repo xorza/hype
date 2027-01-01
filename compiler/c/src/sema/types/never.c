@@ -11,6 +11,7 @@
 #include "unify.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 // How many impls a bound is followed through, each asked for by the one before it: past it nothing
 // is said to hold never.
@@ -187,7 +188,8 @@ Common common_type(Memory *memory, const Implementation *a, const Implementation
     if (unify_headers(&headers, of_a, a->header.args, of_b, b->header.args)) {
         // The one that depends on the other, where they are of two packages.
         const Package *of_one = package_of(a->module), *of_other = package_of(b->module);
-        bool *const met = NEW(&scratch, bool, a->header.trait->checked->program->package_count);
+        const size_t count = a->header.trait->checked->program->package_count;
+        bool *const met = memset(NEW(&scratch, bool, count), 0, count * sizeof(bool));
         const Package *by = knows(met, of_one, of_other) ? of_one : of_other;
         Asked known = {.headers = &headers, .by = by, .left = LOOKED_MAX};
         Asked so_far = {.headers = &headers, .left = LOOKED_MAX};
