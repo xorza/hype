@@ -34,6 +34,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 
 - **On Linux what cargo starts has 60% of the machine's memory and no swap**, with all that it starts, by a scope of systemd that the `runner` of `.cargo/config.toml` asks for, so nobody has to think of it. Past that the kernel kills the program that has the most, as a compiler that loops, and its test fails. The gate has 5.7 GB at the most on 16 processors, of which one `bootstrap-c check` of the whole workspace has 4.
   - Refused: a limit for each program, by which 16 of them have 16 times as much.
+  - It has no program that breaks down kept as a file either: that took 3 s where many did at once, which a test with a limit of time took for a program that does not end.
   - Cost: none on macOS and Windows, in CI, or where systemd has no session, and none on what cargo builds.
 - **A corpus test compares each case of a folder with the file beside it** and lists every one that differs. `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed. Without it nothing is written, and of the two compilers the bootstrap alone writes, as both are held to it.
 - **A run with `HYPE_BLESS=1` writes all that differs in a suite, or nothing**: nothing where a case gives [a file of another kind](../AGENTS.md) or does not end by itself, or has [a syntax error that its name does not say](../AGENTS.md). It tells of each file that it changed, with its lines before and after, as a wrong text may be of the right kind.
