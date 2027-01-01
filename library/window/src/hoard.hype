@@ -1,0 +1,45 @@
+//! All the memory that the heap of a test still gives, held for a while, so that whatever asks for some finds none.
+
+@when(test) module
+
+use core.alloc.Alloc
+use core.mem.{align_of, size_of}
+use std.usage.Usage
+
+/// More than any list asks for that is made while this is held.
+comptime SIZE_MAX = 4096_usize
+
+pub struct Hoard { heap: Heap, last: Option<*mut Block> }
+
+/// Starts each block that is held.
+struct Block { before: Option<*mut Block>, size: usize }
+
+impl Hoard {
+    pub fn take{Usage}(heap: Heap) -> Hoard {
+        // What the heap has of the system stays, and it gets no more.
+        Usage.limit_heap(1)
+        mut last: Option<*mut Block> = None
+        mut size = SIZE_MAX
+        while size >= size_of<Block>() {
+            while heap.alloc(size, align_of<Block>()) is Ok(block) {
+                let block: *mut Block = block.cast()
+                unsafe { block.write(Block(before: last, size:)) }
+                last = Some(block)
+            }
+            size -= size_of<Block>()
+        }
+        Hoard(heap:, last:)
+    }
+
+    pub fn give_back{Usage}(self: Self) {
+        mut last = self.last
+        while last is Some(block) {
+            unsafe {
+                let Block(before:, size:) = block.read()
+                self.heap.free(block.cast(), size, align_of<Block>())
+                last = before
+            }
+        }
+        Usage.limit_heap(!0_u64)
+    }
+}

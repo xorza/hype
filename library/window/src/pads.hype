@@ -2,7 +2,9 @@
 
 use event.Event
 use event_queue.EventQueue
+use hoard.Hoard
 use pad.{AXES, BUTTONS, PadId}
+use std.usage.Usage
 use window.WindowId
 
 /// How a gamepad stands: what is down in the order of `BUTTONS`, and where each of `AXES` is.
@@ -42,6 +44,8 @@ impl Pads {
     ) -> Result<PadId, OutOfMemory> {
         let id = PadId(number: self.number_next)
         self.number_next += 1
+        // Room first, so that the program is told of each that is in the list.
+        events.reserve(1)?
         self.list.push(Pad(id:, queued: *reading, told: PadReading()))?
         events.push(.PadPlugged(pad: id, name: name.move()))
         push_places(id, reading, events)
@@ -201,4 +205,20 @@ test "a gamepad is told while a window has the keys, and each change of it once"
     // A number is given once.
     let next = pads.plug(String.new(heap), &PadReading(), &mut events)?
     assert(next.number == id.number + 1)
+}
+
+test "a gamepad that there is no memory to tell of is not plugged in" fn{Usage}(heap: Heap) {
+    mut pads = Pads.new(heap)
+    mut earlier = EventQueue.new(heap)
+    // The list has room from here on, and the new queue has none.
+    let id = pads.plug(String.new(heap), &PadReading(), &mut earlier)?
+    pads.unplug(id, &mut earlier)
+    mut events = EventQueue.new(heap)
+    let hoard = Hoard.take(heap)
+    let plugged = pads.plug(String.new(heap), &PadReading(), &mut events)
+    hoard.move().give_back()
+    assert(plugged is Err(_))
+    assert(pads.list.is_empty())
+    assert(events.is_empty())
+    assert(!events.is_short())
 }

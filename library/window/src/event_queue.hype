@@ -15,6 +15,11 @@ impl EventQueue {
         EventQueue(events: Deque.new(heap), is_short: false)
     }
 
+    /// Has `push` keep as many more.
+    pub fn reserve(self: &mut Self, more: usize) -> Result<(), OutOfMemory> {
+        self.events.reserve(more)?
+    }
+
     pub fn push(self: &mut Self, event: Event) {
         let done = self.events.push_back(event.move())
         self.note(done)
