@@ -394,8 +394,7 @@ impl Watches for SystemWatches {
         mut first_error: Option<IoError> = None
         unsafe {
             let folder = OpenFolder.open(path, .Itself)?
-            defer folder.close()
-            mut names = Names.new(folder)
+            mut names = Names.new(&folder)
             while names.next()? is Some(entry) {
                 let why = match Str.from_bytes(entry.name) {
                     Some(name) => match folder.look(&entry) {

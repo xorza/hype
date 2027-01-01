@@ -75,8 +75,7 @@ impl Fs for SystemFs {
         mut held = Vec<Result<Entry, NotUtf8Name>>.new(heap)
         unsafe {
             let folder = OpenFolder.open(path, .Followed)?
-            defer folder.close()
-            mut names = Names.new(folder)
+            mut names = Names.new(&folder)
             while names.next()? is Some(entry) {
                 let name = Str.from_bytes(entry.name) else {
                     held.push(Err(NotUtf8Name(shown: shown(heap, entry.name)?)))?

@@ -72,13 +72,6 @@ impl Removal {
         }
     }
 
-    /// Goes on past something that stays.
-    fn pass(self: &mut Self, why: IoError) {
-        if self.failed is None {
-            self.failed = Some(why)
-        }
-    }
-
     /// Opens the level `last` and those above it that are closed. Where one is there no more, it and what is below it
     /// are done with.
     fn reach(self: &mut Self, last: usize) {
@@ -91,7 +84,7 @@ impl Removal {
                 self.close(at - (FOLDERS_OPEN_MAX - 1))
             }
             match self.open(at) {
-                Ok(folder) => self.levels[at].folder = Some(folder),
+                Ok(folder) => self.levels[at].folder = Some(folder.move()),
                 Err(.NotFound) => return self.forget(at),
                 // Since it was listed, a file or a link took its place.
                 Err(.NotAFolder) if at > 0 => return match self.remove(at, .File) {
@@ -120,28 +113,31 @@ impl Removal {
 
     /// Takes away what a level holds that is no folder, and keeps the names of those that are.
     fn list(self: &mut Self, at: usize) -> Result<(), OutOfMemory> {
-        let folder = self.folder(at)
         let level = &mut self.levels[at]
         level.passes += 1
         level.is_unread = false
         level.has_removed = false
+        let folder = level.folder.as_ref() else { panic("the folder is closed") }
         mut names = unsafe { Names.new(folder) }
         loop {
             let entry = match unsafe { names.next() } {
                 Ok(Some(entry)) => entry.move(),
                 Ok(None) => return,
-                Err(why) => return self.pass(why),
+                Err(why) => {
+                    self.failed = Some(self.failed else why)
+                    return
+                },
             }
             if entry.kind != Some(.Folder) {
                 match unsafe { folder.remove(entry.name, .File) } {
                     Ok(_) | Err(.NotFound) => {
-                        self.levels[at].has_removed = true
+                        level.has_removed = true
                         continue
                     },
                     // The disk does not tell, or a folder took its place since.
                     Err(.IsAFolder) => { },
                     Err(why) => {
-                        self.pass(why)
+                        self.failed = Some(self.failed else why)
                         continue
                     },
                 }
@@ -185,30 +181,21 @@ impl Removal {
 
     /// The level `at` stays, with what is left below it.
     fn let_stay(self: &mut Self, at: usize, why: IoError) {
-        self.pass(why)
+        self.failed = Some(self.failed else why)
         self.drop_from(at)
     }
 
     fn drop_from(self: &mut Self, at: usize) {
-        for below in at..self.levels.len() {
-            self.close(below)
-        }
         self.names.truncate(self.levels[at].name)
         self.levels.truncate(at)
     }
 
     fn close(self: &mut Self, at: usize) {
-        if self.levels[at].folder is Some(folder) {
-            unsafe { folder.close() }
-            self.levels[at].folder = None
-        }
+        self.levels[at].folder = None
     }
 
-    fn folder(self: &Self, at: usize) -> OpenFolder {
-        match self.levels[at].folder {
-            Some(folder) => folder,
-            None => panic("the folder is closed"),
-        }
+    fn folder(self: &Self, at: usize) -> &OpenFolder {
+        self.levels[at].folder.as_ref() else { panic("the folder is closed") }
     }
 
     /// The name that starts at `start`, without the zero after it.

@@ -1,7 +1,5 @@
 # Open issues
 
-- **`Fs.remove_all` leaves folders open where a list finds no memory.** `Removal.list` in `platform/remove_tree.hype` of `std` ends by a `?` as it keeps a name, and the folders of the levels it is in, 32 at most, are never closed.
-
 - **`Watch.start` leaves the watch going where memory fails after it began.** `start` in `watch.hype` of `std` has the number from `Watches.start`, and `tree.ask` ends it by a `?`, as does the copy of the path that the `Watch` is to hold. Nobody has the number then, so nothing ends the watch.
 
 - **The search for gamepads on Linux leaves `/dev/input` open where one finds no memory.** In `find_all` of `hype.window`, `linux/pad_devices.hype`, the `?` after `find` leaves before `closedir`.

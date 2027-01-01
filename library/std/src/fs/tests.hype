@@ -11,6 +11,7 @@ use platform.{files, folders}
 use platform.folders.{Names, OpenFolder}
 use threads.Threads
 use time.Time
+use usage.Usage
 
 /// Makes a folder that holds nothing, whatever a run that failed left there.
 @when(test)
@@ -277,10 +278,9 @@ test "a folder tells what each thing in it is" fn{Fs}(heap: Heap) {
     unsafe {
         folders.make_folder_link("build/fs-names-of/link", &real)?
         let folder = OpenFolder.open("build/fs-names-of", .Itself)?
-        defer folder.close()
         for _ in 0..2_u8 {
             mut found = 0_usize
-            mut names = Names.new(folder)
+            mut names = Names.new(&folder)
             while names.next()? is Some(entry) {
                 let name = Str.from_bytes(entry.name) else { panic("each name is a text") }
                 assert(
@@ -310,7 +310,7 @@ test "a link is a folder where it is to be followed" fn{Fs}(heap: Heap) {
     unsafe {
         folders.make_folder_link(link, &real)?
         assert(OpenFolder.open(link, .Itself) is Err(.NotAFolder))
-        OpenFolder.open(link, .Followed)?.close()
+        OpenFolder.open(link, .Followed)?.drop()
         for links in &[Links.Followed, .Itself] {
             assert(OpenFolder.open("build/fs-followed/folder/a", *links) is Err(.NotAFolder))
             assert(OpenFolder.open("build/fs-followed/none", *links) is Err(.NotFound))
@@ -614,4 +614,34 @@ pub fn names_in{Fs}(heap: Heap, path: &Str) -> Result<Vec<String>, IoError> {
         names.push(name.move()?.name.move())?
     }
     return names.move()
+}
+
+// The next file that is opened takes the lowest number that none has.
+@when(target.os != .Windows)
+test "a tree whose names find no memory is no longer held open" fn{Fs, Usage}(heap: Heap) {
+    let inner = "build/fs-no-memory/a/b"
+    make_empty(heap, "build/fs-no-memory")?
+    Fs.make_folders(inner)?
+    // More than the heap has room for with no page of the system's.
+    let tail = Array<u8, 200>.filled(0x78)
+    for nth in 0..600_u32 {
+        let name = String.from(heap, "${nth}${Str.from_bytes(&tail) else ""}")?
+        Fs.make_folder(&path.join(heap, inner, &name)?)?
+    }
+    let next = next_file()?
+    Usage.limit_heap(1)
+    let removed = Fs.remove_all(heap, "build/fs-no-memory")
+    Usage.limit_heap(!0_u64)
+    assert(removed == Err(.OutOfMemory))
+    assert(next_file()? == next)
+    Fs.remove_all(heap, "build/fs-no-memory")?
+    assert(next_file()? == next)
+}
+
+/// The number of the next file that is opened.
+@when(target.os != .Windows)
+fn next_file{Fs}() -> Result<i32, IoError> {
+    let file = Fs.open("/dev/null", .Read)?
+    Fs.close(file)
+    return file
 }

@@ -1,6 +1,7 @@
 //! The folders of the system, asked one way whichever it is.
 
 use core.io_error.IoError
+use core.ops.Destroy
 use core.target
 use fs.{EntryKind, Seen}
 use platform.buffer.{Buffer, new_buffer}
@@ -42,8 +43,8 @@ pub unsafe fn remove_folder(path: &Str) -> Result<(), IoError> {
     }
 }
 
-/// A folder that is held open, to go on from: a file's number on Linux, a `DIR` on macOS, a handle on Windows.
-@derive(Copy)
+/// A folder that is held open, to go on from: a file's number on Linux, a `DIR` on macOS, a handle on Windows. It is closed as it
+/// ends.
 pub struct OpenFolder { place: usize }
 
 impl OpenFolder {
@@ -96,8 +97,10 @@ impl OpenFolder {
             }
         }
     }
+}
 
-    pub unsafe fn close(self: Self) {
+impl Destroy for OpenFolder {
+    fn destroy(self: &mut Self) {
         unsafe {
             comptime match target.os {
                 .Linux => linux.close(i32.from(self.place)),
@@ -111,7 +114,7 @@ impl OpenFolder {
 /// What an open folder holds, in no order, read a buffer at a time from its start. One that is taken out of it meanwhile may keep
 /// another from being given.
 pub struct Names {
-    folder: OpenFolder,
+    folder: &OpenFolder,
     is_first: bool,
     entries: Buffer,
     /// Where the next entry starts, and where they end.
@@ -133,7 +136,7 @@ pub struct Entry {
 
 impl Names {
     /// `folder` has one of these at a time.
-    pub unsafe fn new(folder: OpenFolder) -> Names {
+    pub unsafe fn new(folder: &OpenFolder) -> Names {
         Names(
             folder:,
             is_first: true,
