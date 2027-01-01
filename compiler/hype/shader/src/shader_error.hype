@@ -16,6 +16,8 @@ export enum ShaderError {
     Place(ty: TyId, at: Location),
     /// A value of `ty` in the memory that the program and the shader that `started` starts both reach.
     InMemory(ty: TyId, started: DefId),
+    /// A number of `ty`, of 8 or 16 bits, in what a dispatch gives the shader that `started` starts.
+    InRoot(ty: TyId, started: DefId),
 }
 
 impl From<OutOfMemory> for ShaderError {
@@ -45,6 +47,14 @@ impl ShaderError {
                 String.from(
                     heap,
                     "`${def_path(program, started)}` finds a `${ty_name(program, ty)}` in the memory of the GPU, which holds numbers, addresses, and arrays and structs of them",
+                )?,
+            ),
+            .InRoot(ty:, started:) => Diagnostic.error(
+                heap,
+                .Span(program.def_location(started)),
+                String.from(
+                    heap,
+                    "`${def_path(program, started)}` is given a `${ty_name(program, ty)}` in its root, where not every GPU reads one of 8 or 16 bits: it is a wider one there, or stands behind an address",
                 )?,
             ),
         }

@@ -22,9 +22,9 @@ impl<T> GpuIndex for Address<T> {
 struct Compute { group: Array<u32, 3> }
 
 @derive(Copy)
-struct Widths { a: u8, b: u16, c: u64, d: f16, e: i8 }
+struct Widths { c: u64, a: u8, e: i8, b: u16, d: f16, last: u16 }
 @derive(Copy)
-struct Root { to: Address<u32>, floats: Address<f32>, widths: Widths, count: u32 }
+struct Root { to: Address<u32>, floats: Address<f32>, widths: Address<Widths>, count: u32 }
 @instruction(spirv: "OpExtInst Sqrt", metal: "sqrt")
 gpu fn root_of(x: f32) -> f32
 @instruction(spirv: "OpAtomicIAdd {0} 1 0 {1}", metal: "atomic")
@@ -49,7 +49,7 @@ gpu fn signed(root: Root) {
 }
 @Compute(group: [1, 1, 1])
 gpu fn widths(root: Root) {
-    let Widths(a:, b:, c:, d:, e:) = root.widths
+    let Widths(a:, b:, c:, d:, e:, ..) = root.widths[0]
     root.to[0] = u32.from(a) + u32.from(b) + u32.wrapping_from(c >> 32)
     root.to[1] = (0xff00_u16).trailing_zeros() + b.leading_zeros() + (1_u64 << 40).leading_zeros()
     root.to[2] = u32.wrapping_from(i64.from(e) * 1_000_000_000_000 >> 32)

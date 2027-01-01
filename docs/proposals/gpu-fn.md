@@ -225,7 +225,7 @@ The inside of batch 1. It leaves with the batch.
 
 What is left, in this order, each a commit:
 
-1. **One layout**: what the program writes of a type is what the shader reads, by the type's fields alone, and the matrices.
+1. **One layout**: what the program writes of a type is what the shader reads, by the type's fields alone, and the matrices. The writer takes a struct that ends in bytes of no field, which `GpuData` refuses, and what it writes of an array of them is no valid SPIR-V.
 2. **`GpuAtomic` and `Subgroup`.**
 3. **`f16` as a feature, and `@precise`.**
 4. **`Fixed`**, and how fast it is.
@@ -256,4 +256,5 @@ Decided on the way:
 - **The C compiler checks such a value and builds none**: a build that reaches one says so. What it builds is `hype`, which has none.
 - **`Thread` holds its places as arrays**, as the compiler fills them and knows no type of `hype.linear`.
 - **`ComputeShader.by_hand` takes what is written in GLSL**, until batch 7.
+- **What a dispatch gives holds no number of 8 or 16 bits**, which is an error of the compiler: a device of Vulkan 1.4 need not read one there, and GLSL's shaders have the same limit. Behind an address each width may stand.
 - **The address of a scene of rays is a type of its own**, `RaySceneAddress`, as what lies there has no form in Hype: an `Address<RayScene>` could be indexed.

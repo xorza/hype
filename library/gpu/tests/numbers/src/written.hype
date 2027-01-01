@@ -59,7 +59,7 @@ struct Node { value: u32, pad: u32, next: Address<Node> }
 struct WideRoot {
     to: Address<u32>,
     from: Read<u32>,
-    inner: Inner,
+    inner: Address<Inner>,
     again: Address<WideRoot>,
     nodes: Address<Node>,
     count: u32,
@@ -158,8 +158,10 @@ gpu fn wide(root: WideRoot, thread: Thread, held: Group<u32, 64>) {
     if ONE is Some(x) && x > 10 {
         root.to[16] = x
     }
-    root.to[17] = u32.from(root.inner.a) + u32.from(root.inner.b) * 1000 + root.inner.c * 100000
-    root.to[18] = u32.from(root.again[0].inner.e) + root.again[0].count
+    root.to[17] = u32.from(root.inner[0].a) +
+        u32.from(root.inner[0].b) * 1000 +
+        root.inner[0].c * 100000
+    root.to[18] = u32.from(root.again[0].inner[0].e) + root.again[0].count
     mut at = root.nodes
     mut met = 0_u32
     for _ in 0_u32..3 {
@@ -262,7 +264,7 @@ fn gives_each_form{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         mut root = WideRoot(
             to: to.address(),
             from: commands.give(&[5_u32, 6]).read_only(),
-            inner: Inner(a: 9, b: 12, c: 3, d: 1, e: 77),
+            inner: commands.give(&[Inner(a: 9, b: 12, c: 3, d: 1, e: 77)]),
             again: Address(number: 0),
             nodes: first,
             count: 100,

@@ -53,7 +53,7 @@ pub struct Types {
     /// How many types are being declared, each a part of the one before.
     depth: u32,
     /// The function that the shader starts with.
-    started: DefId,
+    pub started: DefId,
 }
 
 impl Types {

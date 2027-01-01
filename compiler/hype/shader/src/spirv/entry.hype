@@ -11,7 +11,7 @@ use spirv.body.{Body, Frame, body_of}
 use spirv.module.{Module, Word}
 use spirv.number.array_of
 use spirv.place.{Place, part_as}
-use spirv.types.{BLOCK, OFFSET, Storage, Types, is_whole}
+use spirv.types.{BLOCK, OFFSET, Storage, Types, is_whole, lies}
 
 comptime SHADER = 1_u32
 comptime PHYSICAL_ADDRESSES = 5347_u32
@@ -88,6 +88,9 @@ fn start(body: &mut Body, started: Started) -> Result<(), ShaderError> {
 /// The value that a dispatch gives, read where the code names a part of it.
 fn root(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
     let laid = body.types.laid(&mut body.module, body.program, ty)?
+    if narrow_number(body.program, ty) is Some(narrow) {
+        fail .InRoot(ty: narrow, started: body.types.started)
+    }
     // In a struct of its own, as what an address leads to may hold a `ty` too.
     let block = body.module.declare(.TypeStruct, None, &[laid.number])?
     body.module.decorate(.Decorate, &[block.number, BLOCK])?
@@ -98,6 +101,23 @@ fn root(body: &mut Body, ty: TyId) -> Result<Place, ShaderError> {
     body.inputs.push(word)?
     let whole = Place.Behind(pointer: word, storage:)
     return part_as(body, whole, 0, laid, Some(ty))?
+}
+
+/// The first number in a `ty` that has 8 or 16 bits. [`storagePushConstant8`](https://docs.vulkan.org/spec/latest/chapters/features.html)
+/// and its like for 16 are what a device of Vulkan 1.4 may lack.
+fn narrow_number(program: &Program, ty: TyId) -> Option<TyId> {
+    if !is_whole(program, ty) {
+        return if lies(program, ty).size < 4 { Some(ty) } else { None }
+    }
+    if array_of(program, ty) is Some((elem:, ..)) {
+        return narrow_number(program, elem)
+    }
+    for field in 0..field_count(program, ty) {
+        if narrow_number(program, field_ty(program, ty, field)) is Some(found) {
+            return Some(found)
+        }
+    }
+    return None
 }
 
 fn group(body: &mut Body, of: TyId, count: u64) -> Result<Place, ShaderError> {
