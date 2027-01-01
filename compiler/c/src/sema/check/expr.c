@@ -490,7 +490,7 @@ static Expr *check_inner(Checker *c, const Node *n, Expect expect) {
     case N_LET:
         return let_statement(c, n);
     case N_ARRAY:
-        return array_literal(c, n, expect);
+        return array_literal(c, n, child(n, R_ITEMS), expect);
     case N_INDEX:
         return indexed(c, n);
     case N_GENERIC:

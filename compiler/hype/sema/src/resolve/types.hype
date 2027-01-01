@@ -1,6 +1,7 @@
 //! The type a type expression names.
 
 use collections.id.Run
+use core.iter.DoubleEndedIterator
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.def.DefId
 use program.error.effect_error.EffectDynWhy
@@ -365,8 +366,19 @@ fn thread_marks(
     }
 }
 
+/// What is listed in the parentheses at `node` where nothing there has a name, as no tuple is written: the sizes of an array,
+/// or the indices of a value.
+pub fn listed(resolver: &Resolver, node: NodeId) -> Option<NodeList> {
+    let .Tuple(items) = resolver.node(node) else { return None }
+    let has_names = (0..items.len()).any(|nth| {
+        resolver.node(resolver.nth(items, nth)) is .Labeled(..) | .Rest
+    })
+    return (!has_names).then(|| items)
+}
+
 /// `Array<T, N>` written at `node`, with the arguments `written`: the type of its values,
-/// which may not be must-close, and their number, a `usize`.
+/// which may not be must-close, and their number, a `usize`. With sizes [listed](listed) it is an array of arrays, whose first
+/// is the outermost's.
 pub fn array_ty(
     resolver: &mut Resolver,
     written: Option<NodeList>,
@@ -388,15 +400,26 @@ pub fn array_ty(
     let elem_node = resolver.nth(written, 0)
     let len_node = resolver.nth(written, 1)
     let elem = ty(resolver, elem_node, audience)?
-    let len = or_reported(value_arg(resolver, len_node, .Int(.Usize)))?
+    mut lens = Vec<Result<ValueId, Reported>>.new(resolver.program.heap)
+    match listed(resolver, len_node) {
+        Some(sizes) => for nth in 0..sizes.len() {
+            let size = resolver.nth(sizes, nth)
+            lens.push(or_reported(value_arg(resolver, size, .Int(.Usize)))?)?
+        },
+        None => lens.push(or_reported(value_arg(resolver, len_node, .Int(.Usize)))?)?,
+    }
     if resolver.program.types[elem] != .Error {
         let at = resolver.at(elem_node)
         marked_arg(resolver, MarkedArg(ty: elem, of: .Element, marks: NO_MARKS, at:))?
     }
-    return match len {
-        Ok(len) => resolver.intern(.ArrayTy(elem:, len:))?,
-        Err(_) => resolver.intern(.Error)?,
+    mut array = elem
+    for len in lens.iter().rev() {
+        array = match *len {
+            Ok(len) => resolver.intern(.ArrayTy(elem: array, len:))?,
+            Err(_) => return resolver.intern(.Error)?,
+        }
     }
+    return array
 }
 
 /// The generic parameter at a position of the scope, written as a type at `node`, with

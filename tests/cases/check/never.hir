@@ -146,8 +146,8 @@ main.arrays(n: Never) -> ()
       Array: Array<u8, 2>
         Binding n: Never
         Literal 1: u8
-    Let nested: Array<Array<Never, 1>, 2>
-      Array: Array<Array<Never, 1>, 2>
+    Let nested: Array<Never, (2, 1)>
+      Array: Array<Never, (2, 1)>
         Array: Array<Never, 1>
           Binding n: Never
         Array: Array<Never, 1>

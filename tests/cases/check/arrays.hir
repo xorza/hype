@@ -76,8 +76,8 @@ main.main() -> ()
         Deref: [u8]
           Binding part: &[u8]
         index: Literal 1: usize
-    Let grid: Array<Array<i8, 2>, 2>
-      Array: Array<Array<i8, 2>, 2>
+    Let grid: Array<i8, (2, 2)>
+      Array: Array<i8, (2, 2)>
         Array: Array<i8, 2>
           Literal 1: i8
           Literal 2: i8
@@ -87,7 +87,7 @@ main.main() -> ()
     Let corner: i8
       Index: i8
         Index: Array<i8, 2>
-          Binding grid: Array<Array<i8, 2>, 2>
+          Binding grid: Array<i8, (2, 2)>
           index: Literal 1: usize
         index: Literal 0: usize
     Let two: u8

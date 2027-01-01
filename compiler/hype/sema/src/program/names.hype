@@ -445,10 +445,16 @@ comptime SAID_MAX: usize = 256
 @derive(Copy)
 struct TyPart { name: TyName }
 
+impl TyPart {
+    fn is_unsaid(self: &Self) -> bool {
+        let TyName(program:, ty:, naming:, ..) = &self.name
+        *naming is .Name | .Path && program.types.facts(*ty).node_count > SAID_MAX
+    }
+}
+
 impl Show for TyPart {
     fn show(self: &Self, out: &mut Writer) {
-        let TyName(program:, ty:, naming:, ..) = &self.name
-        if *naming is .Name | .Path && program.types.facts(*ty).node_count > SAID_MAX {
+        if self.is_unsaid() {
             return out.put("…")
         }
         self.name.show(out)
@@ -466,8 +472,23 @@ impl Show for TyName {
             .NeverTy => out.put("Never"),
             .StrTy => out.put("Str"),
             .ArrayTy(elem:, len:) => {
+                // One of arrays is written with the sizes of all.
                 let program = self.program
-                out.write("Array<${self.part(elem)}, ${value_text(program, len)}>")
+                mut inner = elem
+                while program.types[inner] is .ArrayTy(elem:, ..) && !self.part(inner).is_unsaid() {
+                    inner = elem
+                }
+                out.write("Array<${self.part(inner)}, ")
+                if inner == elem {
+                    return out.write("${value_text(program, len)}>")
+                }
+                out.write("(${value_text(program, len)}")
+                mut row = elem
+                while row != inner && program.types[row] is .ArrayTy(elem:, len:) {
+                    out.write(", ${value_text(program, len)}")
+                    row = elem
+                }
+                out.put(")>")
             },
             .Slice(elem) => out.write("[${self.part(elem)}]"),
             .Ptr(mutability:, pointee:) => {

@@ -1,0 +1,84 @@
+src/main.hype:18:22: error: `no` is not declared
+    a: Array<u8, (2, no)>,
+                     ^^
+src/main.hype:19:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    b: Array<u8, (2, "a", -1)>,
+                     ^^^
+src/main.hype:19:27: error: this number does not fit `usize`
+    b: Array<u8, (2, "a", -1)>,
+                          ^^
+src/main.hype:20:18: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    c: Array<u8, (2, x: 3)>,
+                 ^^^^^^^^^
+src/main.hype:21:18: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    d: Array<u8, (x: 2, y: 3)>,
+                 ^^^^^^^^^^^^
+src/main.hype:22:19: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    e: Array<u8, ((2, 3), 4)>,
+                  ^^^^^^
+src/main.hype:23:14: error: `Missing` is not declared
+    f: Array<Missing, (2, 3)>,
+             ^^^^^^^
+src/main.hype:27:13: error: `Array<u8, (2, 3)>` takes 2 indices at most, and 3 are written
+    let _ = board[(0, 1, 2)]
+            ^^^^^^^^^^^^^^^^
+src/main.hype:28:13: error: `[Array<u8, 3>]` takes 2 indices at most, and 4 are written
+    let _ = rows[(0, 1, 2, no)]
+            ^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:28: error: `no` is not declared
+    let _ = rows[(0, 1, 2, no)]
+                           ^^
+src/main.hype:29:13: error: `Array<Pair, 2>` takes 1 index at most, and 2 are written
+    let _ = pairs[(0, 1)]
+            ^^^^^^^^^^^^^
+src/main.hype:30:13: error: `Array<u8, 2>` takes 1 index at most, and 2 are written
+    let _ = [1_u8, 2][(0, 1)]
+            ^^^^^^^^^^^^^^^^^
+src/main.hype:31:13: error: `Str` is no array or slice, and has no values to index
+    let _ = "ab"[(0, 1)]
+            ^^^^^^^^^^^^
+src/main.hype:32:23: error: expected `usize`, found `u8`
+    let _ = board[(0, 1_u8)]
+                      ^^^^
+src/main.hype:33:20: error: expected `usize`, found `Range<{integer}>`
+    let _ = board[(0..1, 1)]
+                   ^^^^
+src/main.hype:34:20: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let _ = board[(0, x: 1)]
+                   ^
+src/main.hype:34:26: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let _ = board[(0, x: 1)]
+                         ^
+src/main.hype:35:19: error: several indices are listed in parentheses, as `g[(y, x)]`
+    let _ = board[[0, 1]]
+                  ^^^^^^
+src/main.hype:36:18: error: several indices are listed in parentheses, as `g[(y, x)]`
+    let _ = grid[[0, 1]]
+                 ^^^^^^
+src/main.hype:37:18: error: expected `Array<usize, 2>`, found `Array<usize, 3>`
+    let _ = grid[(0, 1, 1)]
+                 ^^^^^^^^^
+src/main.hype:38:13: error: `Pair` does not implement `Index<Array<usize, 2>>`
+    let _ = pairs[0][(0, 1)]
+            ^^^^^^^^^^^^^^^^
+src/main.hype:39:18: error: expected `u16`, found `Array<u8, 3>`
+    let _: u16 = board[0]
+                 ^^^^^^^^
+src/main.hype:43:19: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let a: i32 = (1, 2)
+                  ^
+src/main.hype:43:22: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    let a: i32 = (1, 2)
+                     ^
+src/main.hype:44:33: error: expected `Array<u8, 3>`, found `Array<u8, 2>`
+    let b: Array<u8, (2, 3)> = [[1, 2], [3, 4]]
+                                ^^^^^^
+src/main.hype:44:41: error: expected `Array<u8, 3>`, found `Array<u8, 2>`
+    let b: Array<u8, (2, 3)> = [[1, 2], [3, 4]]
+                                        ^^^^^^
+src/main.hype:50:11: error: expected `Array<u8, (3, 2)>`, found `Array<u8, (2, 3)>`
+    takes(grid)
+          ^^^^
+src/main.hype:51:11: error: expected `Array<u8, (3, 2)>`, found `Array<u8, (3, 4)>`
+    takes(deep[(0)])
+          ^^^^^^^^^

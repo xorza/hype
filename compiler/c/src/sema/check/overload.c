@@ -1,4 +1,5 @@
 #include "overload.h"
+#include "array.h"
 #include "base/arena.h"
 #include "expect.h"
 #include "expr.h"
@@ -152,7 +153,8 @@ static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
         }
         hint.candidate = true;
         if (lang == LI_INDEX && (at->kind == N_RANGE ? !is_lang(stated.type, range_kind(at))
-                                                     : at->kind == N_INT && range(stated.type))) {
+                                 : index_list(at) ? !stated.open && stated.type.kind != ARRAY_TYPE
+                                                  : at->kind == N_INT && range(stated.type))) {
             continue;
         }
         hint.type = found++ ? unknown_type() : stated.type;
@@ -182,9 +184,9 @@ static void settle_operand(Checker *c, Lang lang, Type owner, Expr *value) {
     }
 }
 
-// Whether `type` is a number's with no type yet, or a range's of one.
+// Whether `type` is a number's with no type yet, or a range's or an array's of one.
 static bool awaits_number(Type type) {
-    return unbound_number(type) ||
+    return unbound_number(type) || (type.kind == ARRAY_TYPE && unbound_number(*element_of(type))) ||
            (range(type) && unbound_number(named_record(type)->generics.args[0].type));
 }
 // Only an impossible receiver rules out the operator before a number has a type.
@@ -193,6 +195,10 @@ static Type operand_type(Arena *arena, Type owner, const Expr *value, OperandHin
     return hint.candidate && !owner.open && awaits_number(type) ? unknown_type() : type;
 }
 
+static Expr *check_index(Checker *c, const Node *n, const Node *indices, Expect expect) {
+    return indices ? hold_to(c, n, array_literal(c, n, indices, expect), expect)
+                   : check_as(c, n, expect);
+}
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     const Type owner = base->type;
     if (!known_for(c, owner, LI_INDEX, base->node)) {
@@ -200,16 +206,22 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     }
     Function *decl = operator_decl(c, n, (Operator){.lang = LI_INDEX, .name = "index"});
     if (!decl) {
-        // An open range only has a meaning once the index operation is known.
-        if (index->kind != N_RANGE) {
+        // An open range and a list only have a meaning once the index operation is known.
+        if (index->kind != N_RANGE && !unnamed_list(index)) {
             check_aside(c, index, expects(unknown_type(), PLACE));
         }
         return call_expr(c, n, NULL, NULL);
     }
     Expr *place = borrow(c, base->node, base, SHARED_REF);
     const OperandHint hint = rhs_hint(c, LI_INDEX, owner, index);
-    Expr *value = check_as(c, index, expects(hint.type, PLACE));
+    const Node *indices = indices_of(c, index);
+    Expr *value = check_index(c, index, indices, expects(hint.type, PLACE));
     settle_operand(c, LI_INDEX, owner, value);
+    const Type found = resolve_type(c->arena, value->type);
+    if (indices && found.kind == ARRAY_TYPE && unbound_number(*element_of(found))) {
+        // Numbers that nothing else gives a type are what those of an array are.
+        (void)equate(c->arena, primitive("usize"), *element_of(found));
+    }
     const Type other = operand_type(c->arena, owner, value, hint);
     place->next = given(c, value, other, GIVEN);
     Function *method = operator_method(c, n, decl, owner, other);

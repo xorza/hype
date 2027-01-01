@@ -17,6 +17,7 @@ use program.adt
 use program.adt.adt_fields
 use program.def.DefId
 use program.error.{FieldsOwner, SemaError}
+use program.error.check_error.CheckError
 use program.error.place_error.Through
 use program.member_key.MemberKey
 use program.reported.or_reported
@@ -25,8 +26,9 @@ use program.types.NO_ARGS
 use resolve.reflection.reflected
 use resolve.signatures.signature
 use resolve.types
+use resolve.types.listed
 use source.location.Location
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.token.TokenId
 use types.shape.is_derived
 use types.subst.is_concrete
@@ -581,6 +583,45 @@ local fn index(
         },
         _ => { },
     }
-    let index = checker.expr(arg, .Ty(usize_ty))?
-    return checker.push(.Index(base:, index:), elem, node)?
+    let indices = indices_of(checker, arg)? else {
+        let index = checker.expr(arg, .Ty(usize_ty))?
+        return checker.push(.Index(base:, index:), elem, node)?
+    }
+    // `a[(y, x)]` is `a[y][x]`.
+    mut value = base
+    mut row = Some(elem)
+    for nth in 0..indices.len() {
+        let index = checker.expr(checker.names.nth(indices, nth), .Ty(usize_ty))?
+        let of = row else { continue }
+        value = checker.push(.Index(base: value, index:), of, node)?
+        if nth + 1 == indices.len() {
+            return value
+        }
+        let of = known_for(checker, of, Some(.Index), node)?
+        row = match checker.kind(of) {
+            .ArrayTy(elem:, ..) => Some(elem),
+            .Error => None,
+            _ => {
+                let error = CheckError.TooManyIndices(
+                    ty:,
+                    taken: nth + 1,
+                    written: indices.len(),
+                    at:,
+                )
+                checker.names.error(.Check(error))?.drop()
+                None
+            },
+        }
+    }
+    return checker.error_expr(node)?
+}
+
+/// The indices that `arg`, between the brackets of an index, lists. An array is reported, and taken for the list that is meant.
+local fn indices_of(checker: &mut Checker, arg: NodeId) -> Result<Option<NodeList>, OutOfMemory> {
+    if checker.names.node(arg) is .ArrayLiteral(items) && items.len() > 1 {
+        let at = checker.names.at(arg)
+        checker.names.error(.Check(.IndicesInBrackets(at)))?.drop()
+        return Some(items)
+    }
+    return listed(&checker.names, arg)
 }

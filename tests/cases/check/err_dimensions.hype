@@ -1,0 +1,55 @@
+//- package.hon
+Package(name: "corpus.dimensions")
+//- src/main.hype
+use core.ops.Index
+
+struct Pair { first: i32, second: i32 }
+
+impl Index<usize> for Pair {
+    type Output = i32
+    fn index(self: &Self, at: usize) -> &i32 { if at == 0 { &self.first } else { &self.second } }
+}
+
+struct Grid { cells: Array<i32, 4> }
+
+impl Index<Array<usize, 2>> for Grid {
+    type Output = i32
+    fn index(self: &Self, at: Array<usize, 2>) -> &i32 { &self.cells[at[0] * 2 + at[1]] }
+}
+
+fn sizes(
+    a: Array<u8, (2, no)>,
+    b: Array<u8, (2, "a", -1)>,
+    c: Array<u8, (2, x: 3)>,
+    d: Array<u8, (x: 2, y: 3)>,
+    e: Array<u8, ((2, 3), 4)>,
+    f: Array<Missing, (2, 3)>,
+) { }
+
+fn indices(board: &Array<u8, (2, 3)>, rows: &[Array<u8, 3>], pairs: &Array<Pair, 2>, grid: &Grid) {
+    let _ = board[(0, 1, 2)]
+    let _ = rows[(0, 1, 2, no)]
+    let _ = pairs[(0, 1)]
+    let _ = [1_u8, 2][(0, 1)]
+    let _ = "ab"[(0, 1)]
+    let _ = board[(0, 1_u8)]
+    let _ = board[(0..1, 1)]
+    let _ = board[(0, x: 1)]
+    let _ = board[[0, 1]]
+    let _ = grid[[0, 1]]
+    let _ = grid[(0, 1, 1)]
+    let _ = pairs[0][(0, 1)]
+    let _: u16 = board[0]
+}
+
+fn others() {
+    let a: i32 = (1, 2)
+    let b: Array<u8, (2, 3)> = [[1, 2], [3, 4]]
+}
+
+fn takes(grid: Array<u8, (3, 2)>) { }
+
+fn gives(grid: Array<u8, (2, 3)>, deep: Array<u8, (2, 3, 4)>) {
+    takes(grid)
+    takes(deep[(0)])
+}

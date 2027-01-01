@@ -81,6 +81,10 @@ pub enum CheckError {
     AsyncUnstated(at: Location),
     /// An index of a value of the type `ty`, which is no array or slice.
     NotIndexable(ty: TyId, at: Location),
+    /// More indices in parentheses after a value of `ty` than it has dimensions.
+    TooManyIndices(ty: TyId, taken: usize, written: usize, at: Location),
+    /// `g[[y, x]]`, at the inner `[`.
+    IndicesInBrackets(at: Location),
     /// `[]` where no type states what its values are.
     EmptyArray(at: Location),
     /// `at` is the field's name.
@@ -474,6 +478,20 @@ impl CheckError {
                 message: String.from(
                     program.heap,
                     "${ty_phrase(program, ty)?} is no array or slice, and has no values to index",
+                )?,
+                location: at,
+            ),
+            .TooManyIndices(ty:, taken:, written:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)?} takes ${taken} ${if taken == 1 { "index" } else { "indices" }} at most, and ${written} are written",
+                )?,
+                location: at,
+            ),
+            .IndicesInBrackets(at) => (
+                message: String.from(
+                    program.heap,
+                    "several indices are listed in parentheses, as `g[(y, x)]`",
                 )?,
                 location: at,
             ),

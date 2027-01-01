@@ -247,6 +247,12 @@ const char *node_text(Arena *arena, const Syntax *s, const Node *node);
 const Node *child(const Node *node, Role role);
 // The same of a node of any kind.
 const Node *child_if_any(const Node *node, Role role);
+// What is listed in the parentheses at `n` where nothing there has a name, as no tuple is written:
+// the sizes of an array, or the indices of a value. NULL where it is no such list.
+const Node *unnamed_list(const Node *n);
+// The first of what `arg`, in the brackets of an index, lists, an array of several values among
+// them.
+const Node *index_list(const Node *arg);
 const Node *required(const Node *node, Role role);
 // The expression that is all a block holds, or NULL.
 const Node *only_expression(const Node *n);

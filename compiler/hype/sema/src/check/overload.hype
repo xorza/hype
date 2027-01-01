@@ -3,11 +3,12 @@
 
 use check.Checker
 use check.body_tables.Lending
+use check.construct.array_value
 use check.expect.Expect
 use check.fit.{could_be, given, held_to, is_same}
 use check.generic_args.{declared, forget_ty}
 use check.iteration.{range_index, range_item, range_of}
-use check.place.{changeable, place}
+use check.place.{changeable, indices_of, place}
 use check.resolved.resolved
 use check.traits.oblige
 use hir.{Expr, ExprId}
@@ -18,10 +19,10 @@ use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
 use program.reported.{Stopped, or_reported}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, TyId}
+use program.ty.{Arg, InferVar, TyId}
 use resolve.lang.lang_def
 use resolve.signatures.signature
-use resolve.types.reference
+use resolve.types.{listed, reference}
 use syntax.node.NodeId
 use types.impls.{header_of, impls_for, self_bindings}
 use types.solve.solve
@@ -188,8 +189,8 @@ local fn index_trait(
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let def = or_reported(lang_method(checker, .Index, "index", .Operator, node))? catch _ {
-        // An end of a range may be left out here, and it is no value without its `Index`.
-        if !(checker.names.node(arg) is .Range(..)) {
+        // An end of a range may be left out here, and it is no value without its `Index`, as a list is none.
+        if !(checker.names.node(arg) is .Range(..)) && listed(&checker.names, arg) is None {
             place(checker, arg, .Anything)?.drop()
         }
         return checker.error_expr(node)?
@@ -209,7 +210,7 @@ local fn index_trait(
 }
 
 /// What stands in the brackets after a value of `ty`, whose `Index.index` is `method`: a range
-/// of the library's, or any other value.
+/// of the library's, the array of the indices in a list, or any other value.
 fn index_value(
     checker: &mut Checker,
     method: DefId,
@@ -218,10 +219,22 @@ fn index_value(
 ) -> Result<ExprId, OutOfMemory> {
     if checker.names.node(arg) is .Range(start:, end:, limits:) {
         let item = range_item(if end is Some(_) { Some(limits) } else { None })
-        let hint = rhs_hint(checker, method, ty, |found| found == Some(item))?
+        let hint = rhs_hint(checker, method, ty, |found| found == .Range(item))?
         return range_index(checker, start, end, limits, arg, hint)?
     }
-    let hint = rhs_hint(checker, method, ty, |found| found is None)?
+    if indices_of(checker, arg)? is Some(indices) {
+        let hint = rhs_hint(checker, method, ty, |found| found == .List)?
+        let index = array_value(checker, indices, arg, hint)?
+        settle_operand(checker, method, ty, index)?
+        // Numbers that nothing else gives a type are what those of an array are.
+        let found = checker.ty(index)?
+        if checker.kind(found) is .ArrayTy(elem:, ..) &&
+                checker.kind(elem) is .Infer(InferVar(kind: .Int, ..)) {
+            is_same(checker, elem, checker.usize_ty, checker.names.at(arg))?.drop()
+        }
+        return held_to(checker, index, hint)?
+    }
+    let hint = rhs_hint(checker, method, ty, |found| !(found is .Range(..)))?
     let index = checker.infer_expr(arg, hint)?
     let index = given(checker, index, hint, .TwoPhase)?
     settle_operand(checker, method, ty, index)?
@@ -276,20 +289,41 @@ local fn lent_mut(
     return Some(lending)
 }
 
+/// What the type of an operand is, as far as what is written says which one is meant.
+@derive(Copy, Eq)
+enum OperandKind {
+    /// One of the library's ranges.
+    Range(item: LangItem),
+    List,
+    Other,
+}
+
+impl OperandKind {
+    fn of(checker: &Checker, ty: TyId) -> OperandKind {
+        return if range_of(checker, ty) is Some(item) {
+            OperandKind.Range(item)
+        } else if checker.kind(ty) is .ArrayTy(..) {
+            OperandKind.List
+        } else {
+            OperandKind.Other
+        }
+    }
+}
+
 /// What the operand after `Self` takes where the program has one impl for `ty` of the trait of
-/// `method` whose type for that parameter `fits`, by which of the library's ranges it is: so
+/// `method` whose type for that parameter `fits`, by what it is: so
 /// `grid[0]` indexes by the `usize` of `Index<usize>`, as Rust infers a trait's parameter from its one
 /// impl. Else nothing: a literal is told its type by something else.
 fn rhs_hint(
     checker: &mut Checker,
     method: DefId,
     ty: TyId,
-    fits: &fn(Option<LangItem>) -> bool,
+    fits: &fn(OperandKind) -> bool,
 ) -> Result<Expect, OutOfMemory> {
     mut hint: Option<Expect> = None
     for stated in stated_operands(checker, method, ty)?.iter() {
         let own = match *stated {
-            Some(stated) => if fits(range_of(checker, stated)) {
+            Some(stated) => if fits(OperandKind.of(checker, stated)) {
                 Expect.Ty(stated)
             } else {
                 continue

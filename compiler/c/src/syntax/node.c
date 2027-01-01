@@ -49,6 +49,24 @@ const Node *child_if_any(const Node *node, Role role) {
     return NULL;
 }
 
+const Node *unnamed_list(const Node *n) {
+    if (n->kind != N_TUPLE) {
+        return NULL;
+    }
+    const Node *first = child(n, R_FIELDS);
+    for (const Node *p = first; p; p = p->next) {
+        if (p->kind == N_LABELED || p->kind == N_REST) {
+            return NULL;
+        }
+    }
+    return first;
+}
+
+const Node *index_list(const Node *arg) {
+    const Node *first = arg->kind == N_ARRAY ? child(arg, R_ITEMS) : unnamed_list(arg);
+    return first && first->next ? first : NULL;
+}
+
 const Node *child(const Node *node, Role role) {
     size_t i = 0;
     while (i < node->count && node->fields[i].role != role) {

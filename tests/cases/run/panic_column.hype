@@ -1,0 +1,13 @@
+//- package.hon
+Package(
+    name: "corpus.panic_column",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+fn at(board: &Array<u8, (2, 3)>, y: usize, x: usize) -> u8 {
+    board[(y, x)]
+}
+
+fn main() {
+    at(&[[1, 2, 3], [4, 5, 6]], 0, 3).drop()
+}

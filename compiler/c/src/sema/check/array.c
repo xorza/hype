@@ -2,9 +2,11 @@
 #include "base/arena.h"
 #include "expect.h"
 #include "expr.h"
+#include "inference.h"
 #include "overload.h"
 #include "place.h"
 #include "sema/hir/hir.h"
+#include "sema/program/lang.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/checker.h"
 #include "sema/resolve/generics.h"
@@ -22,8 +24,7 @@ bool can_unsize(Arena *arena, Type want, Type found) {
     return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
            equate(arena, *element_of(want), *element_of(found));
 }
-Expr *array_literal(Checker *c, const Node *n, Expect expect) {
-    const Node *values = child(n, R_ITEMS);
+Expr *array_literal(Checker *c, const Node *n, const Node *values, Expect expect) {
     const Type want = expect.want;
     Type item =
         want.kind == ARRAY_TYPE || want.kind == SLICE_TYPE ? *element_of(want) : unknown_type();
@@ -64,6 +65,45 @@ Expr *array_literal(Checker *c, const Node *n, Expect expect) {
     }
     return result;
 }
+const Node *indices_of(Checker *c, const Node *arg) {
+    const Node *first = index_list(arg);
+    if (first && arg->kind == N_ARRAY) {
+        check_error(c, arg, "several indices are listed in parentheses, as `g[(y, x)]`");
+    }
+    return first;
+}
+// What `base[(y, x)]` gives, whose indices start with `first`: `base[y][x]`.
+static Expr *listed_index(Checker *c, const Node *n, Expr *base, const Node *first) {
+    const Type of = base->type;
+    Expr *value = base;
+    bool is_right = true;
+    size_t taken = 0;
+    for (const Node *at = first; at; at = at->next) {
+        Expr *position = check_expr(c, at, primitive("usize"));
+        if (!is_right) {
+            continue;
+        }
+        value->next = position;
+        value = make_expr(c, n, INDEX, *element_of(value->type), value);
+        ++taken;
+        if (!at->next) {
+            break;
+        }
+        is_right = known_for(c, value->type, LI_INDEX, n);
+        const Type row = resolve_type(c->arena, value->type);
+        if (is_right && row.kind != ARRAY_TYPE) {
+            is_right = false;
+            if (row.kind != UNKNOWN) {
+                check_error(c, n,
+                            COMBINE(c->arena, "`", of.name, "` takes ", numeral(c->arena, taken),
+                                    taken == 1 ? " index" : " indices", " at most, and ",
+                                    numeral(c->arena, node_count(first)), " are written"));
+            }
+        }
+        value->type = row;
+    }
+    return is_right ? value : wrong_expr(c, n, NULL);
+}
 Expr *index_expr(Checker *c, const Node *n) {
     const Node *of = required(n, R_BASE);
     const Node *arg = required(n, R_INDEX);
@@ -84,6 +124,10 @@ Expr *index_expr(Checker *c, const Node *n) {
         return make_expr(c, n, INDEX, unknown_type(), base);
     }
     const Type position = primitive("usize");
+    const Node *indices = indices_of(c, arg);
+    if (indices) {
+        return listed_index(c, n, base, indices);
+    }
     if (!range) {
         base->next = check_expr(c, arg, position);
         return make_expr(c, n, INDEX, *element_of(type), base);

@@ -332,10 +332,21 @@ Type read_array(Checker *c, const Node *n) {
     const Type item = read_type(c, element);
     c->indirect = indirect;
     check_element(c, element, item);
-    Argument length = {0};
-    if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
+    const Node *sizes = unnamed_list(element->next);
+    const size_t rank = sizes ? node_count(sizes) : 1;
+    Argument *lengths = NEW(c->arena, Argument, rank);
+    bool is_right = true, holds = true;
+    const Node *size = sizes ? sizes : element->next;
+    for (size_t i = 0; i < rank; ++i, size = size->next) {
+        lengths[i] = (Argument){0};
+        if (!read_generic_value(c, size, primitive("usize"), &lengths[i])) {
+            is_right = false;
+            holds = holds && lengths[i].type.kind != UNKNOWN;
+        }
+    }
+    if (!is_right) {
         Type wrong = unknown_type();
-        if (length.type.kind != UNKNOWN) {
+        if (holds) {
             // However many it has, it holds values of its element.
             Type *held = NEW(c->arena, Type, 1);
             *held = item;
@@ -346,7 +357,11 @@ Type read_array(Checker *c, const Node *n) {
     if (!c->collect && item.kind == UNKNOWN) {
         return item;
     }
-    const Type array = array_of(c->arena, item, length);
+    // The first is the outermost's.
+    Type array = item;
+    for (size_t i = rank; i--;) {
+        array = array_of(c->arena, array, lengths[i]);
+    }
     if (!indirect) {
         read_held(c, array);
     }

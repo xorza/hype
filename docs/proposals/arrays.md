@@ -23,6 +23,7 @@ The rules of the array are in [`DESIGN.md`](../DESIGN.md#syntax), "An array of s
 - **`a[(y, x)]` is read as `a[y][x]` on an array and on a slice of arrays**, with a check for each index. Fewer indices than sizes give a row, and more are an error, also where the values have an `Index` of their own. An index there is a `usize` and no range: a part is a view's.
 - **`Array<u8, (2, 3)>.filled(…)` takes a row**, as the nested one does: `.filled(Array.filled(0))`.
   - Refused: the value of a cell there, by which the short form is another type than the long one.
+- **Numbers in a list that nothing else gives a type are `usize`**, where a type has an `Index` of several arrays: they are those of an array.
 
 ## The grid
 
@@ -80,8 +81,7 @@ The structs, the views of rows, columns and layers, `part` and `fill` were tried
 
 ## The plan
 
-1. **`Array<T, (A, B)>` and `a[(y, x)]`, in both compilers**, the formatter, the grammars and the editor. Tests: two and three sizes, a parameter and a `comptime` value as one; fewer and more indices, and more on an array of `Vec`; each index past its end; a slice of arrays; a place assigned and lent; an own type with `Index` and `IndexMut`, of `usize` and of `i32`; `(2,)`, a name in the list, a range in an index and `g[[y, x]]` as errors.
-2. **The tables of the repository are written so** where they are tables, a commit of its own.
-3. **`std.grid`**, with tests of each function by exact values, the empty grid and a size of 0 among them. The table of `orders` in `compiler/hype/testing`, computed by `n * width + p` today, is its first user. Benches, in `std/src/bench/`, hold the index of a grid and of a view against one computed by hand: at most a quarter slower.
+1. **The tables of the repository are written so** where they are tables, a commit of its own.
+2. **`std.grid`**, with tests of each function by exact values, the empty grid and a size of 0 among them. The table of `orders` in `compiler/hype/testing`, computed by `n * width + p` today, is its first user. Benches, in `std/src/bench/`, hold the index of a grid and of a view against one computed by hand: at most a quarter slower.
    - `Image` stays as it is: how many numbers a pixel has and how wide they are is known only as it is read. `Rows` of the compiler too, which hands out whole rows alone.
-4. **The grid's reasons go to the notes of `std`**, and this file is deleted.
+3. **The grid's reasons go to the notes of `std`**, and this file is deleted.

@@ -80,17 +80,30 @@ Type slice_of(Arena *arena, Type element) {
                   .nested = count_nested(0, element),
                   .name = COMBINE(arena, "[", nested_type_name(element), "]")};
 }
+static void write_length(Buffer *out, const Parameter *symbol, uint64_t count) {
+    if (symbol) {
+        write_string(out, symbol->name);
+    } else {
+        decimal(out, (size_t)count);
+    }
+}
 Type array_of(Arena *arena, Type element, Argument length) {
+    // One of arrays is written with the sizes of all.
+    Type inner = element;
+    while (inner.kind == ARRAY_TYPE && !unsaid(inner)) {
+        inner = *element_of(inner);
+    }
+    const bool nests = element.kind == ARRAY_TYPE && !unsaid(element);
     Buffer name = {.arena = arena};
     write_string(&name, "Array<");
-    write_string(&name, nested_type_name(element));
-    write_string(&name, ", ");
-    if (length.symbol) {
-        write_string(&name, length.symbol->name);
-    } else {
-        decimal(&name, (size_t)length.bits);
+    write_string(&name, nested_type_name(inner));
+    write_string(&name, nests ? ", (" : ", ");
+    write_length(&name, length.symbol, length.bits);
+    for (Type row = element; row.kind == ARRAY_TYPE && !unsaid(row); row = *element_of(row)) {
+        write_string(&name, ", ");
+        write_length(&name, parameter_if_any(row), array_length(row));
     }
-    write_string(&name, ">");
+    write_string(&name, nests ? ")>" : ">");
     repeat(&name, 0, 1);
     ArrayType *array = NEW(arena, ArrayType, 1);
     *array =

@@ -250,10 +250,10 @@ main.some() -> &[u32]
         Comptime main.PRIMES: Array<u32, 4>
         start: Literal 1: usize
         end: Literal 3: usize
-main.table() -> &Array<Array<u32, 4>, 2>
-  Block: &Array<Array<u32, 4>, 2>
-    value: Ref: &Array<Array<u32, 4>, 2>
-      Array: Array<Array<u32, 4>, 2>
+main.table() -> &Array<u32, (2, 4)>
+  Block: &Array<u32, (2, 4)>
+    value: Ref: &Array<u32, (2, 4)>
+      Array: Array<u32, (2, 4)>
         Comptime main.PRIMES: Array<u32, 4>
         Array: Array<u32, 4>
           Literal 1: u32
