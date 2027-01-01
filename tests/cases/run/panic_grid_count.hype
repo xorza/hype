@@ -1,0 +1,11 @@
+//- package.hon
+Package(
+    name: "corpus.panic_grid_count",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+use std.grid.Grid
+
+fn main(heap: Heap) -> Result<(), OutOfMemory> {
+    Grid.of([2, 4], Vec.filled(heap, 6, 0_u8)?).drop()
+}

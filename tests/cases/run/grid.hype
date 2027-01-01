@@ -1,0 +1,153 @@
+//- package.hon
+Package(
+    name: "corpus.grid",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+use core.arena.Arena
+use core.hash.Hasher
+use std.grid.Grid
+use std.grid.view.GridView
+use std.grid.view_mut.GridViewMut
+use std.out.Out
+
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    two(heap)?
+    three(heap)?
+    others(heap)?
+    changed(heap)?
+    empty(heap)?
+}
+
+fn hash_of(grid: &Grid<i32, 2>) -> u64 {
+    mut hasher = Hasher.new()
+    grid.hash(&mut hasher)
+    hasher.finish()
+}
+
+/// 1 to `count`.
+fn up_to(heap: Heap, count: i32) -> Result<Vec<i32>, OutOfMemory> {
+    mut values = Vec<i32>.new(heap)
+    for value in 1..=count {
+        values.push(value)?
+    }
+    return values.move()
+}
+
+fn two{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    mut grid = Grid.of([3, 4], up_to(heap, 12)?)
+    grid[(1, 2)] *= 10
+    Out.print("${grid} ${grid.sizes()} ${grid[(1, 2)]} ${grid[(2, 0)]}")
+    Out.print("${grid.get([2, 3])} ${grid.get([2, 4])} ${grid.get([3, 0])}")
+    let view = grid.view()
+    Out.print("${view.row(2)} ${view.column(1)} ${view.row(2)[3]} ${view.column(1)[(2)]}")
+    Out.print("${view.transposed()} ${view.transposed().sizes()} ${view.transposed()[(3, 1)]}")
+    let part = view.part([1..3, 1..3])
+    Out.print("${part} ${part[(1, 0)]} ${part.get([1, 2])} ${part.row(1)} ${part.column(1)}")
+    Out.print(
+        "${part.transposed().part([1..2, 0..2])} ${view.part([3..3, 0..4])} ${view.part([0..2, 4..4])}",
+    )
+    for (at:, value:) in part.cells() {
+        Out.print("${at} ${value}")
+    }
+    mut sum = 0_i32
+    for value in view.transposed().iter() {
+        sum = sum * 2 + *value
+    }
+    Out.print("${sum} ${view.iter().count()} ${view.iter().left_min()}")
+    for row in view.rows() {
+        Out.print("row ${row}")
+    }
+    for column in part.columns() {
+        Out.print("column ${column}")
+    }
+    Out.print(grid.move().into_values())
+}
+
+fn three{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    mut grid = Grid.of([2, 3, 4], up_to(heap, 24)?)
+    grid[(1, 2, 3)] = 0
+    let view = grid.view()
+    Out.print("${grid[(1, 0, 2)]} ${grid[(0, 2, 1)]} ${view[(1, 2, 3)]}")
+    Out.print("${view.layer(1)} ${view.layer(1).row(2)}")
+    Out.print("${view.swapped(0, 2).sizes()} ${view.swapped(0, 2)[(3, 1, 0)]}")
+    Out.print(view.part([0..2, 1..2, 2..4]))
+    for layer in view.layers() {
+        Out.print("${layer.column(0)}")
+    }
+    grid.view_mut().layer(0).column(3).fill(-1)
+    Out.print(&grid)
+}
+
+/// Of one dimension and of four, and of values of which there is no copy.
+fn others{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let line = Grid.of([3], up_to(heap, 3)?)
+    Out.print("${line} ${line.view()[2]} ${line.get([3])}")
+    mut deep = Grid.filled(heap, [2, 1, 2, 3], 0_u8)?
+    deep[(1, 0, 1, 2)] = 7
+    deep[(0, 0, 1, 0)] = 5
+    Out.print(
+        "${deep} ${deep[(1, 0, 1, 2)]} ${deep.as_slice()[11]} ${deep.view().swapped(1, 3).sizes()}",
+    )
+    let point = Grid.of([], up_to(heap, 1)?)
+    Out.print("${point} ${point.view().iter().count()} ${point.get([])}")
+    let arena = Arena.new(heap)
+    mut texts = Vec<String<&Arena>, &Arena>.new(&arena)
+    for text in &["a", "b", "c", "d"] {
+        texts.push(String.from(&arena, *text)?)?
+    }
+    mut names = Grid.of([2, 2], texts.move())
+    names[(1, 0)].append("!")?
+    names.view_mut().column(1)[0].append("?")?
+    Out.print("${names} ${names.view().column(0)}")
+    let board: Array<u8, (2, 3)> = [[1, 2, 3], [4, 5, 6]]
+    let rows = Vec.from(heap, [[7_u8, 8], [9, 10], [11, 12]])?
+    let cube: Array<u8, (2, 2, 2)> = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
+    Out.print("${GridView.of_rows(&board).column(2)} ${GridView.of_rows(&rows).transposed()}")
+    Out.print("${GridView.of_layers(&cube).swapped(0, 2)} ${GridView.of_rows(&board[..1]).sizes()}")
+}
+
+fn cross(mut grid: GridViewMut<i32, 2>) {
+    grid.view_mut().row(1).fill(1)
+    grid.view_mut().column(1).fill(2)
+    grid[(0, 0)] = grid[(1, 1)] + grid.view()[(1, 0)]
+}
+
+fn changed{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    mut grid = Grid.filled(heap, [3, 4], 0_i32)?
+    cross(grid.view_mut())
+    cross(grid.view_mut().part([1..3, 2..4]).transposed())
+    Out.print(&grid)
+    let other = Grid.of([2, 2], up_to(heap, 4)?)
+    grid.view_mut().part([0..2, 0..2]).copy_from(other.view().transposed())
+    for value in grid.view_mut().row(2).iter_mut() {
+        *value -= 1
+    }
+    grid.as_mut_slice()[11] = 99
+    Out.print(&grid)
+    Out.print("${grid.view_mut().sizes()} ${grid.view_mut().swapped(0, 1).view().row(3)}")
+    let same = Grid.of([2, 2], up_to(heap, 4)?)
+    let flat = Grid.of([1, 4], up_to(heap, 4)?)
+    Out.print(
+        "${same == other} ${flat.view().transposed().sizes()} ${flat == other} ${hash_of(&same) == hash_of(&other)}",
+    )
+}
+
+fn empty{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let none = Grid.filled(heap, [0, 3], 1_u8)?
+    let narrow = Grid.filled(heap, [2, 0], 1_u8)?
+    Out.print(
+        "${none} ${narrow} ${none.get([0, 0])} ${narrow.view().iter().count()} ${narrow.view().rows().count()}",
+    )
+    Out.print("${narrow.view().transposed()} ${narrow.view().row(1)} ${none.view().column(2)}")
+    // The count, and a step where it is 0, past a `usize`.
+    let wide = 1_usize << 33
+    for sizes in &[[wide, wide], [0, !0]] {
+        match Grid.filled(heap, *sizes, 1_u8) {
+            Ok(grid) => Out.print("${grid.sizes()} ${grid.view().iter().count()}"),
+            Err(error) => Out.print("${sizes} ${error}"),
+        }
+    }
+    let Err(error) = Grid.filled(heap, [wide, wide, 0], 1_u8) else { return }
+    Out.print(error)
+}

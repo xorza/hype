@@ -3,6 +3,7 @@
 
 use core.cmp.Ordering
 use core.number.Parse
+use std.grid.Grid
 use std.terminal.width.cells
 
 /// How many turns a bench has in each build.
@@ -296,24 +297,22 @@ struct Orders { few: u64, all: u64 }
 /// Of the orders that `count` values of one kind and as many of another may stand in, how many have at most `pairs`
 /// pairs whose first is of the one and whose second is of the other, and how many there are.
 fn orders(heap: Heap, count: usize, pairs: usize) -> Result<Orders, OutOfMemory> {
-    // By how many of the second kind stand before, `ways[n][p]` is how many orders of those have `p` pairs: one more of
+    // By how many of the second kind stand before, `ways[(n, p)]` is how many orders of those have `p` pairs: one more of
     // the first kind stands after all `n`, or the last of them after it.
     let width = count * count + 1
-    mut ways = Vec<u64>.filled(heap, (count + 1) * width, 0)?
-    for n in 0..=count {
-        ways[n * width] = 1
-    }
+    mut ways = Grid<u64, 2>.filled(heap, [count + 1, width], 0)?
+    ways.view_mut().column(0).fill(1)
     for _ in 0..count {
         for n in 0..=count {
             for nth in 0..width {
                 let p = width - 1 - nth
-                let after_all = if p >= n { ways[n * width + p - n] } else { 0 }
-                let after_fewer = if n > 0 { ways[(n - 1) * width + p] } else { 0 }
-                ways[n * width + p] = after_all + after_fewer
+                let after_all = if p >= n { ways[(n, p - n)] } else { 0 }
+                let after_fewer = if n > 0 { ways[(n - 1, p)] } else { 0 }
+                ways[(n, p)] = after_all + after_fewer
             }
         }
     }
-    let of_all = &ways.as_slice()[count * width..]
+    let of_all = ways.view().row(count)
     mut few = 0_u64
     mut all = 0_u64
     for p in 0..width {

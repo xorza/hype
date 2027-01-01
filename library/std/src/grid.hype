@@ -1,0 +1,96 @@
+//! Values in rows and columns, and in more dimensions, whose sizes are known only as the program runs.
+
+use core.alloc.Alloc
+use core.hash.Hasher
+use core.ops.{Index, IndexMut}
+use grid.layout.{Layout, count_of}
+use grid.view.GridView
+use grid.view_mut.GridViewMut
+
+/// Values of `RANK` dimensions in one piece: by the index `(y, x)` of a grid of two, a row lies after the one before.
+/// The sizes stand in the order of the indices.
+export struct Grid<T, RANK: usize, A: Alloc = Heap> { values: Vec<T, A>, sizes: Array<usize, RANK> }
+
+impl<T, RANK: usize, A: Alloc> Grid<T, RANK, A> {
+    /// The grid of `values`, which lie as the grid is to have them: a panic where `sizes` is of another count.
+    export fn of(sizes: Array<usize, RANK>, values: Vec<T, A>) -> Self {
+        assert(count_of(&sizes) == Some(values.len()))
+        Grid(values: values.move(), sizes:)
+    }
+
+    export fn sizes(self: &Self) -> Array<usize, RANK> {
+        self.sizes
+    }
+
+    /// The value at `at`, or `None` where an index is past its size.
+    export fn get(self: &Self, at: Array<usize, RANK>) -> Option<&T> {
+        return self.view().get(at)
+    }
+
+    /// The values as they lie, a row after the other.
+    export fn as_slice(self: &Self) -> &[T] {
+        &self.values
+    }
+
+    export fn as_mut_slice(self: &mut Self) -> &mut [T] {
+        &mut self.values
+    }
+
+    export fn into_values(self: Self) -> Vec<T, A> {
+        let Grid(values:, ..) = self.move()
+        values.move()
+    }
+
+    export fn view(self: &Self) -> GridView<T, RANK> {
+        GridView(values: &self.values, layout: Layout.of(self.sizes))
+    }
+
+    export fn view_mut(self: &mut Self) -> GridViewMut<T, RANK> {
+        let layout = Layout.of(self.sizes)
+        GridViewMut(values: &mut self.values, layout:)
+    }
+}
+
+impl<T: Copy, RANK: usize, A: Alloc> Grid<T, RANK, A> {
+    /// A grid whose every value is `value`.
+    export fn filled(alloc: A, sizes: Array<usize, RANK>, value: T) -> Result<Self, OutOfMemory> {
+        let count = count_of(&sizes) else { fail OutOfMemory() }
+        return Grid(values: Vec.filled(alloc, count, value)?, sizes:)
+    }
+}
+
+/// The value at `at`: a panic where an index is past its size.
+impl<T, RANK: usize, A: Alloc> Index<Array<usize, RANK>> for Grid<T, RANK, A> {
+    type Output = T
+
+    @inline
+    fn index(self: &Self, at: Array<usize, RANK>) -> &T {
+        &self.values[Layout.of(self.sizes).place(&at)]
+    }
+}
+
+impl<T, RANK: usize, A: Alloc> IndexMut<Array<usize, RANK>> for Grid<T, RANK, A> {
+    @inline
+    fn index_mut(self: &mut Self, at: Array<usize, RANK>) -> &mut T {
+        &mut self.values[Layout.of(self.sizes).place(&at)]
+    }
+}
+
+impl<T: Eq, RANK: usize, A: Alloc> Eq for Grid<T, RANK, A> {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.sizes == other.sizes && self.as_slice() == other.as_slice()
+    }
+}
+
+impl<T: Hash, RANK: usize, A: Alloc> Hash for Grid<T, RANK, A> {
+    fn hash(self: &Self, into: &mut Hasher) {
+        self.sizes.hash(into)
+        self.as_slice().hash(into)
+    }
+}
+
+impl<T: Show, RANK: usize, A: Alloc> Show for Grid<T, RANK, A> {
+    fn show(self: &Self, out: &mut Writer) {
+        self.view().show(out)
+    }
+}

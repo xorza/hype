@@ -96,7 +96,7 @@ Three are the user's: `gpu fn` with rules of its own, speed before convenience, 
 - **`precise { }` around code has each operation in it done as written**, rounded once and not fused, by a [mark on each](https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_shader_float_controls2.html) that each Vulkan 1.4 takes, and by two pragmas on Metal. Two passes that have to give the same depth compute it so. A call in it is not reached: the function called says for itself.
   - Refused: a mark on a variable, as GLSL's `precise`, which works back through all that made the value.
 - **`f16`, `i8` to `i64`, `u8` to `u64` and `f32` are there, and `f64` and `usize` are errors.** A device of Vulkan now has to have `shaderFloat16`, which 1.4 leaves open and both of the measured GPUs have. No width turns into another unasked, here as everywhere in Hype, so each conversion, which [can cost what `f16` gains](https://gpuopen.com/learn/first-steps-implementing-fp16/), is seen.
-- **An index and a length are `u32`**, those of an [array of several dimensions](arrays.md) too, `weights[(row, column)]`. A `Grid` is the processor's alone, as its memory is a `Vec`.
+- **An index and a length are `u32`**, those of an [array of several dimensions](../DESIGN.md#syntax) too, `weights[(row, column)]`. A `Grid` is the processor's alone, as its memory is a `Vec`.
 - **What has no result gives anything**: a division of integers by 0, a shift by the width or more, a float that does not fit the integer it is turned into. `sin`, `sqrt` and their like are as exact as the GPU has them.
 
 ### Vectors

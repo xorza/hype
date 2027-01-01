@@ -17,7 +17,7 @@ note: `use near.near.two` or `use beside.beside.two` brings it
 src/main.hype:16:21: error: `grid` is not declared
 fn before_a_dot() { grid.new() }
                     ^^^^
-note: `use world.grid` or `use world.grid.grid` brings it
+note: `use world.grid`, `use world.grid.grid` or `use std.grid` brings it
 src/main.hype:17:14: error: `grid` is not declared
 fn alone() { grid() }
              ^^^^

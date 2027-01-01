@@ -103,6 +103,21 @@ The facts are [here](../../docs/research/2026-12-26-encodings-log-terminal.md).
 - **`hype.tls` keeps its base 64**, translated and held to its source, which reads keys and looks nothing up by them.
 - **Left out until a program needs one**: base 32 and 58, a text written or read as it comes, vector code.
 
+## Grids
+
+- **A `Grid` is for sizes that are known only as the program runs**, where `Array<T, (2, 3)>` has them in its type. It is in `std`, as it asks for nothing and few programs need it, by [`DESIGN.md`](../../docs/DESIGN.md#packages), "`core` is small".
+- **A view has a step for each axis**, so a row, a column, a part and a transposed grid are views and copy nothing, as [`mdspan`](https://en.cppreference.com/w/cpp/container/mdspan) and [`ndarray`](https://docs.rs/ndarray/latest/ndarray/struct.ArrayBase.html).
+- **What makes a view of another takes it by value**, so calls follow one another: `g.view().transposed().row(1)`. A `GridViewMut` is given away by it, or lent by its `view_mut()`, so no two that may be changed are there at a time.
+  - Refused, until a program needs it: several at once, whose slices overlap where they are columns. Rows for several threads are cut from `as_mut_slice()`.
+- **An array becomes a view by `GridView.of_rows`**, which takes a slice of arrays, so it takes a `Vec` of them too.
+  - Refused: a trait with a `view()` that arrays and `Grid` have, by which each use of it takes a `use`.
+- **Each index is checked against its own size**, so an `x` past the row is a panic and not the next row.
+- **A grid whose sizes are of more values than a `usize` counts is an `OutOfMemory`**, and the sizes other than 0 are counted also where one is 0, so no step is past it.
+- **An index of two and of three dimensions is written out, and a loop takes the others**, which made it three times as slow. By a view it is as fast as a place computed by hand, and by a `&Grid` a sixth slower than by hand in what is lent the same way. So a hot loop takes the view.
+- **A view with one dimension less is a function for each rank**, as a type cannot say `RANK - 1`.
+  - Refused, until a program needs it: arithmetic on a parameter in a type, by which two types are one only where two formulas are.
+- **It has no arithmetic.** `hype.linear` has matrices, and a grid holds any type.
+
 ## Benches
 
 - **`bench.move().run_on(make, job)` makes an input for each call, and gives it as a `&mut`.** Neither making nor ending one is timed. As [Divan](https://docs.rs/divan/latest/divan/struct.Bencher.html)'s.

@@ -1,0 +1,12 @@
+//- package.hon
+Package(
+    name: "corpus.panic_grid_index",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+use std.grid.Grid
+
+fn main(heap: Heap) -> Result<(), OutOfMemory> {
+    mut grid = Grid.filled(heap, [2, 3], 0_u8)?
+    grid[(0, 3)] = 1
+}

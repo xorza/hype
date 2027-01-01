@@ -1,0 +1,127 @@
+//! What a grid lends to be changed.
+
+use core.ops.{Index, IndexMut}
+use core.range.Range
+use grid.layout.{Layout, Places}
+use grid.view.GridView
+
+/// As `GridView`, of values to change. What makes another view of it takes it, so no two of them have a value both.
+export struct GridViewMut<T, RANK: usize> { pub values: &mut [T], pub layout: Layout<RANK> }
+
+impl<T, RANK: usize> GridViewMut<T, RANK> {
+    export fn sizes(self: &Self) -> Array<usize, RANK> {
+        self.layout.sizes
+    }
+
+    export fn view(self: &Self) -> GridView<T, RANK> {
+        GridView(values: self.values, layout: self.layout)
+    }
+
+    /// The same view, lent: this one is there again as it ends.
+    export fn view_mut(self: &mut Self) -> GridViewMut<T, RANK> {
+        GridViewMut(values: self.values, layout: self.layout)
+    }
+
+    /// The values whose every index is in the range of its axis, as `[1..3, 0..2]`.
+    export fn part(self: Self, ranges: Array<Range<usize>, RANK>) -> Self {
+        GridViewMut(values: self.values, layout: self.layout.part(ranges.move()))
+    }
+
+    /// The same values, where the axes `a` and `b` changed places.
+    export fn swapped(self: Self, a: usize, b: usize) -> Self {
+        GridViewMut(values: self.values, layout: self.layout.swapped(a, b))
+    }
+
+    /// The values in turn, a row after the other.
+    export fn iter_mut(self: Self) -> ValuesMut<T, RANK> {
+        ValuesMut(values: self.values, places: self.layout.places())
+    }
+}
+
+impl<T: Copy, RANK: usize> GridViewMut<T, RANK> {
+    export fn fill(self: Self, value: T) {
+        for to in self.move().iter_mut() {
+            *to = value
+        }
+    }
+
+    /// Writes the values of `from`, which is of the same sizes, over its own.
+    export fn copy_from(self: Self, from: GridView<T, RANK>) {
+        assert(self.layout.sizes == from.layout.sizes)
+        for (first: to, second: value) in self.move().iter_mut().zip(from.iter()) {
+            *to = *value
+        }
+    }
+}
+
+impl<T> GridViewMut<T, 2> {
+    export fn row(self: Self, y: usize) -> GridViewMut<T, 1> {
+        GridViewMut(values: self.values, layout: self.layout.row(y))
+    }
+
+    export fn column(self: Self, x: usize) -> GridViewMut<T, 1> {
+        self.move().transposed().row(x)
+    }
+
+    /// The rows as columns.
+    export fn transposed(self: Self) -> Self {
+        self.move().swapped(0, 1)
+    }
+}
+
+impl<T> GridViewMut<T, 3> {
+    export fn layer(self: Self, z: usize) -> GridViewMut<T, 2> {
+        GridViewMut(values: self.values, layout: self.layout.layer(z))
+    }
+}
+
+/// The value at `at`: a panic where an index is past its size.
+impl<T, RANK: usize> Index<Array<usize, RANK>> for GridViewMut<T, RANK> {
+    type Output = T
+
+    @inline
+    fn index(self: &Self, at: Array<usize, RANK>) -> &T {
+        &self.values[self.layout.place(&at)]
+    }
+}
+
+impl<T, RANK: usize> IndexMut<Array<usize, RANK>> for GridViewMut<T, RANK> {
+    @inline
+    fn index_mut(self: &mut Self, at: Array<usize, RANK>) -> &mut T {
+        &mut self.values[self.layout.place(&at)]
+    }
+}
+
+impl<T> Index<usize> for GridViewMut<T, 1> {
+    type Output = T
+
+    @inline
+    fn index(self: &Self, at: usize) -> &T {
+        &self.values[self.layout.place(&[at])]
+    }
+}
+
+impl<T> IndexMut<usize> for GridViewMut<T, 1> {
+    @inline
+    fn index_mut(self: &mut Self, at: usize) -> &mut T {
+        &mut self.values[self.layout.place(&[at])]
+    }
+}
+
+/// The values of a view in turn, each to change.
+export struct ValuesMut<T, RANK: usize> { values: &mut [T], places: Places<RANK> }
+
+impl<T, RANK: usize> Iterator for ValuesMut<T, RANK> {
+    type Item = &mut T
+
+    fn next(self: &mut Self) -> Option<&mut T> {
+        let (place:, ..) = self.places.next()?
+        assert(place < self.values.len())
+        // No place is given twice.
+        return Some(unsafe { &mut *self.values.as_mut_ptr().add(place) })
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.places.left
+    }
+}

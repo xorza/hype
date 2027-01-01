@@ -1,0 +1,217 @@
+//! What a grid lends to be read.
+
+use core.ops.Index
+use core.range.Range
+use core.slice.from_parts
+use grid.layout.{Layout, Places}
+
+/// Values of a grid, all or some, in rows and columns of their own: a row, a column or a part of it, with nothing copied.
+export struct GridView<T, RANK: usize> { pub values: &[T], pub layout: Layout<RANK> }
+
+// Also of values that are not copied, as a `&` is.
+impl<T, RANK: usize> Copy for GridView<T, RANK> { }
+
+impl<T, RANK: usize> GridView<T, RANK> {
+    export fn sizes(self: &Self) -> Array<usize, RANK> {
+        self.layout.sizes
+    }
+
+    /// The value at `at`, or `None` where an index is past its size.
+    export fn get(self: Self, at: Array<usize, RANK>) -> Option<&T> {
+        return if self.layout.holds(&at) {
+            Some(&self.values[self.layout.place(&at)])
+        } else {
+            None
+        }
+    }
+
+    /// The values whose every index is in the range of its axis, as `[1..3, 0..2]`.
+    export fn part(self: Self, ranges: Array<Range<usize>, RANK>) -> Self {
+        GridView(values: self.values, layout: self.layout.part(ranges.move()))
+    }
+
+    /// The same values, where the axes `a` and `b` changed places.
+    export fn swapped(self: Self, a: usize, b: usize) -> Self {
+        GridView(values: self.values, layout: self.layout.swapped(a, b))
+    }
+
+    /// The values in turn, a row after the other.
+    export fn iter(self: Self) -> Values<T, RANK> {
+        Values(values: self.values, places: self.layout.places())
+    }
+
+    /// The values in turn, each with its index: `for (at:, value:) in view.cells()`.
+    export fn cells(self: Self) -> Cells<T, RANK> {
+        Cells(values: self.values, places: self.layout.places())
+    }
+}
+
+impl<T> GridView<T, 2> {
+    /// The rows of an array of two dimensions, of a slice or of a list of rows.
+    export fn of_rows<WIDTH: usize>(rows: &[Array<T, WIDTH>]) -> Self {
+        let sizes = [rows.len(), WIDTH]
+        // An array lies as its values after one another.
+        let values: &[T] = unsafe { from_parts(rows.as_ptr().cast(), sizes[0] * sizes[1]) }
+        GridView(values:, layout: Layout.of(sizes))
+    }
+
+    export fn row(self: Self, y: usize) -> GridView<T, 1> {
+        GridView(values: self.values, layout: self.layout.row(y))
+    }
+
+    export fn column(self: Self, x: usize) -> GridView<T, 1> {
+        self.transposed().row(x)
+    }
+
+    /// The rows as columns.
+    export fn transposed(self: Self) -> Self {
+        self.swapped(0, 1)
+    }
+
+    /// The rows in turn, from the first on.
+    export fn rows(self: Self) -> Rows<T> {
+        Rows(view: self, next: 0)
+    }
+
+    export fn columns(self: Self) -> Rows<T> {
+        self.transposed().rows()
+    }
+}
+
+impl<T> GridView<T, 3> {
+    /// The layers of an array of three dimensions, of a slice or of a list of layers.
+    export fn of_layers<HEIGHT: usize, WIDTH: usize>(layers: &[Array<T, (HEIGHT, WIDTH)>]) -> Self {
+        let sizes = [layers.len(), HEIGHT, WIDTH]
+        // As in `of_rows`.
+        let values: &[T] = unsafe {
+            from_parts(layers.as_ptr().cast(), sizes[0] * sizes[1] * sizes[2])
+        }
+        GridView(values:, layout: Layout.of(sizes))
+    }
+
+    export fn layer(self: Self, z: usize) -> GridView<T, 2> {
+        GridView(values: self.values, layout: self.layout.layer(z))
+    }
+
+    /// The layers in turn, from the first on.
+    export fn layers(self: Self) -> Layers<T> {
+        Layers(view: self, next: 0)
+    }
+}
+
+/// The value at `at`: a panic where an index is past its size.
+impl<T, RANK: usize> Index<Array<usize, RANK>> for GridView<T, RANK> {
+    type Output = T
+
+    @inline
+    fn index(self: &Self, at: Array<usize, RANK>) -> &T {
+        &self.values[self.layout.place(&at)]
+    }
+}
+
+impl<T> Index<usize> for GridView<T, 1> {
+    type Output = T
+
+    @inline
+    fn index(self: &Self, at: usize) -> &T {
+        &self.values[self.layout.place(&[at])]
+    }
+}
+
+/// As an array of as many dimensions: `[[1, 2, 3], [4, 5, 6]]`.
+impl<T: Show, RANK: usize> Show for GridView<T, RANK> {
+    fn show(self: &Self, out: &mut Writer) {
+        show_from(self, 0, &mut Array.filled(0), out)
+    }
+}
+
+/// Shows the values whose indices before `axis` are those of `at`.
+fn show_from<T: Show, RANK: usize>(
+    view: &GridView<T, RANK>,
+    axis: usize,
+    at: &mut Array<usize, RANK>,
+    out: &mut Writer,
+) {
+    if axis == RANK {
+        out.show(&view[*at])
+        return
+    }
+    out.put("[")
+    for nth in 0..view.layout.sizes[axis] {
+        if nth > 0 {
+            out.put(", ")
+        }
+        at[axis] = nth
+        show_from(view, axis + 1, at, out)
+    }
+    out.put("]")
+}
+
+/// The values of a view in turn.
+export struct Values<T, RANK: usize> { values: &[T], places: Places<RANK> }
+
+impl<T, RANK: usize> Iterator for Values<T, RANK> {
+    type Item = &T
+
+    fn next(self: &mut Self) -> Option<&T> {
+        return Some(&self.values[self.places.next()?.place])
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.places.left
+    }
+}
+
+/// The values of a view in turn, each with its index.
+export struct Cells<T, RANK: usize> { values: &[T], places: Places<RANK> }
+
+impl<T, RANK: usize> Iterator for Cells<T, RANK> {
+    type Item = (at: Array<usize, RANK>, value: &T)
+
+    fn next(self: &mut Self) -> Option<(at: Array<usize, RANK>, value: &T)> {
+        let (at:, place:) = self.places.next()?
+        return Some((at:, value: &self.values[place]))
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.places.left
+    }
+}
+
+/// The rows of a view in turn, or its columns.
+export struct Rows<T> { view: GridView<T, 2>, next: usize }
+
+impl<T> Iterator for Rows<T> {
+    type Item = GridView<T, 1>
+
+    fn next(self: &mut Self) -> Option<GridView<T, 1>> {
+        if self.left_min() == 0 {
+            return None
+        }
+        self.next += 1
+        return Some(self.view.row(self.next - 1))
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.view.layout.sizes[0] - self.next
+    }
+}
+
+/// The layers of a view in turn.
+export struct Layers<T> { view: GridView<T, 3>, next: usize }
+
+impl<T> Iterator for Layers<T> {
+    type Item = GridView<T, 2>
+
+    fn next(self: &mut Self) -> Option<GridView<T, 2>> {
+        if self.left_min() == 0 {
+            return None
+        }
+        self.next += 1
+        return Some(self.view.layer(self.next - 1))
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.view.layout.sizes[0] - self.next
+    }
+}

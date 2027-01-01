@@ -1,0 +1,180 @@
+//! Where the values of a grid and of its views lie.
+
+use core.range.Range
+
+/// Which of the values of a grid a view has: from the one at `start` on, each axis goes by a step of its own. So a column, a part
+/// and a grid whose axes changed places lie among the same values.
+@derive(Copy)
+pub struct Layout<RANK: usize> {
+    start: usize,
+    pub sizes: Array<usize, RANK>,
+    steps: Array<usize, RANK>,
+}
+
+impl<RANK: usize> Layout<RANK> {
+    /// That of values in one piece, of which `count_of` has a count.
+    @inline
+    pub fn of(sizes: Array<usize, RANK>) -> Self {
+        mut steps = Array<usize, RANK>.filled(1)
+        // Two and three are written out here and below, as a loop makes an index three times as slow.
+        comptime if RANK == 2 {
+            steps[0] = sizes[1]
+        } else if RANK == 3 {
+            steps[1] = sizes[2]
+            steps[0] = sizes[1] * sizes[2]
+        } else {
+            for nth in 1..RANK {
+                let axis = RANK - 1 - nth
+                steps[axis] = steps[axis + 1] * sizes[axis + 1]
+            }
+        }
+        Layout(start: 0, sizes:, steps:)
+    }
+
+    /// Where the value at `at` lies: a panic where an index is past its size.
+    @inline
+    pub fn place(self: &Self, at: &Array<usize, RANK>) -> usize {
+        comptime if RANK == 2 {
+            assert(at[0] < self.sizes[0])
+            assert(at[1] < self.sizes[1])
+            self.start + at[0] * self.steps[0] + at[1] * self.steps[1]
+        } else if RANK == 3 {
+            assert(at[0] < self.sizes[0])
+            assert(at[1] < self.sizes[1])
+            assert(at[2] < self.sizes[2])
+            self.start + at[0] * self.steps[0] + at[1] * self.steps[1] + at[2] * self.steps[2]
+        } else {
+            mut place = self.start
+            for axis in 0..RANK {
+                assert(at[axis] < self.sizes[axis])
+                place += at[axis] * self.steps[axis]
+            }
+            place
+        }
+    }
+
+    pub fn holds(self: &Self, at: &Array<usize, RANK>) -> bool {
+        for axis in 0..RANK {
+            if at[axis] >= self.sizes[axis] {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Those of each axis that are in its range.
+    pub fn part(self: Self, ranges: Array<Range<usize>, RANK>) -> Self {
+        mut part = self
+        for axis in 0..RANK {
+            let Range(start:, end:, ..) = ranges[axis]
+            assert(start <= end)
+            assert(end <= self.sizes[axis])
+            part.start += start * self.steps[axis]
+            part.sizes[axis] = end - start
+        }
+        part
+    }
+
+    /// The axes `a` and `b` change places.
+    pub fn swapped(self: Self, a: usize, b: usize) -> Self {
+        mut swapped = self
+        swapped.sizes.as_mut_slice().swap(a, b)
+        swapped.steps.as_mut_slice().swap(a, b)
+        swapped
+    }
+
+    pub fn places(self: Self) -> Places<RANK> {
+        mut left = 1_usize
+        for size in &self.sizes {
+            left *= *size
+        }
+        Places(layout: self, at: Array.filled(0), place: self.start, left:)
+    }
+}
+
+impl Layout<2> {
+    pub fn row(self: Self, y: usize) -> Layout<1> {
+        assert(y < self.sizes[0])
+        Layout(
+            start: self.start + y * self.steps[0],
+            sizes: [self.sizes[1]],
+            steps: [self.steps[1]],
+        )
+    }
+}
+
+impl Layout<3> {
+    pub fn layer(self: Self, z: usize) -> Layout<2> {
+        assert(z < self.sizes[0])
+        Layout(
+            start: self.start + z * self.steps[0],
+            sizes: [self.sizes[1], self.sizes[2]],
+            steps: [self.steps[1], self.steps[2]],
+        )
+    }
+}
+
+/// How many values a grid of `sizes` has, or `None` where the sizes other than 0 are of more than a `usize` counts: no step of such a
+/// grid is past it then.
+pub fn count_of<RANK: usize>(sizes: &Array<usize, RANK>) -> Option<usize> {
+    mut count = 1_usize
+    mut is_empty = false
+    for size in sizes {
+        if *size == 0 {
+            is_empty = true
+        } else if count > !0_usize / *size {
+            return None
+        } else {
+            count *= *size
+        }
+    }
+    return Some(if is_empty { 0 } else { count })
+}
+
+/// Each index of a layout in turn, the last axis the fastest, and where its value lies. No place is given twice.
+pub struct Places<RANK: usize> {
+    layout: Layout<RANK>,
+    at: Array<usize, RANK>,
+    place: usize,
+    pub left: usize,
+}
+
+impl<RANK: usize> Places<RANK> {
+    /// From the end of the last axis to the next index: apart, as a step along a row is the common one.
+    fn carry(self: &mut Self) {
+        mut axis = RANK - 1
+        while self.at[axis] == self.layout.sizes[axis] {
+            self.place -= self.at[axis] * self.layout.steps[axis]
+            self.at[axis] = 0
+            axis -= 1
+            self.at[axis] += 1
+            self.place += self.layout.steps[axis]
+        }
+    }
+}
+
+impl<RANK: usize> Iterator for Places<RANK> {
+    type Item = (at: Array<usize, RANK>, place: usize)
+
+    fn next(self: &mut Self) -> Option<(at: Array<usize, RANK>, place: usize)> {
+        if self.left == 0 {
+            return None
+        }
+        self.left -= 1
+        let found = (at: self.at, place: self.place)
+        if self.left > 0 {
+            // There is another, so there is an axis.
+            let axis = RANK - 1
+            self.at[axis] += 1
+            self.place += self.layout.steps[axis]
+            if self.at[axis] == self.layout.sizes[axis] {
+                self.carry()
+            }
+        }
+        return Some(found)
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.left
+    }
+}

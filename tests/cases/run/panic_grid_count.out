@@ -1,0 +1,5 @@
+--- stderr
+hype.std/src/grid.hype:LL:COL: panic: assertion `left == right` failed
+  left:  Some(8)
+  right: Some(6)
+--- status 101

@@ -1,0 +1,97 @@
+//! A value of a grid by its index, against one whose place is computed by hand: a view's against values and sizes that are at
+//! hand as its own are, and a grid's against those of a struct that is lent as it is.
+
+@when(bench) module
+
+use bench.{Bench, hidden}
+use grid.Grid
+use grid.view.GridView
+
+comptime SIDE = 256_usize
+
+fn made(heap: Heap) -> Result<Grid<u32, 2>, OutOfMemory> {
+    mut grid = Grid.filled(heap, [hidden(SIDE), hidden(SIDE)], 0_u32)?
+    for (at:, item:) in grid.as_mut_slice().iter_mut().enumerate() {
+        *item = u32.wrapping_from(at % 251)
+    }
+    return grid.move()
+}
+
+fn by_hand(values: &[u32], height: usize, width: usize) -> u32 {
+    mut sum = 0_u32
+    for y in 0..height {
+        for x in 0..width {
+            sum += values[y * width + x]
+        }
+    }
+    sum
+}
+
+struct Kept { values: Vec<u32>, height: usize, width: usize }
+
+fn by_hand_lent(kept: &Kept) -> u32 {
+    mut sum = 0_u32
+    for y in 0..kept.height {
+        for x in 0..kept.width {
+            sum += kept.values[y * kept.width + x]
+        }
+    }
+    sum
+}
+
+fn by_grid(grid: &Grid<u32, 2>) -> u32 {
+    let sizes = grid.sizes()
+    mut sum = 0_u32
+    for y in 0..sizes[0] {
+        for x in 0..sizes[1] {
+            sum += grid[(y, x)]
+        }
+    }
+    sum
+}
+
+fn by_view(view: GridView<u32, 2>) -> u32 {
+    let sizes = view.sizes()
+    mut sum = 0_u32
+    for y in 0..sizes[0] {
+        for x in 0..sizes[1] {
+            sum += view[(y, x)]
+        }
+    }
+    sum
+}
+
+fn by_iterator(view: GridView<u32, 2>) -> u32 {
+    mut sum = 0_u32
+    for value in view.iter() {
+        sum += *value
+    }
+    sum
+}
+
+bench "65536 values by a place computed by hand" fn(heap: Heap, bench: Bench) {
+    let grid = made(heap)?
+    bench.move().run(|| by_hand(grid.as_slice(), grid.sizes()[0], grid.sizes()[1]))?
+}
+
+bench "65536 values by a place computed by hand in what is lent" fn(heap: Heap, bench: Bench) {
+    let grid = made(heap)?
+    let sizes = grid.sizes()
+    let kept = Kept(values: grid.move().into_values(), height: sizes[0], width: sizes[1])
+    bench.move().run(|| by_hand_lent(&kept))?
+}
+
+bench "65536 values by the index of a grid" fn(heap: Heap, bench: Bench) {
+    let grid = made(heap)?
+    bench.move().run(|| by_grid(&grid))?
+}
+
+bench "65536 values by the index of a view" fn(heap: Heap, bench: Bench) {
+    let grid = made(heap)?
+    bench.move().run(|| by_view(grid.view()))?
+}
+
+bench "65536 values by the iterator of a view" fn(heap: Heap, bench: Bench) {
+    let grid = made(heap)?
+    bench.move().run(|| by_iterator(grid.view()))?
+}
