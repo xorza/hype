@@ -3,6 +3,7 @@
 use core.mem.replace
 use metal.instruction_text.is_text_for
 use sema.hir.{BindingId, ExprId, Hir}
+use sema.program.adt.field_ty
 use sema.program.def.DefId
 use sema.program.gpu.gpu_ty
 use sema.program.intrinsic.Intrinsic
@@ -19,7 +20,7 @@ use spirv.number.{Kind, array_of, binary, convert, unary}
 use spirv.numbers.{filled, parts_of, taken_apart, zeros}
 use spirv.op.Op
 use spirv.place.{
-    Place, at_index, bare, is_named, is_query, keep, lend, pointer_of, read, variable, write,
+    Place, at_index, bare, is_named, is_query, keep, lend, part, pointer_of, read, variable, write,
     writes,
 }
 use spirv.types.Storage
@@ -203,19 +204,18 @@ fn call_instruction(
             let .Behind(pointer:, ..) = found else { return None }
             return Some(pointer)
         }
-        let base = read(body, base, base_ty)?
-        let base = body.held(base, base_ty)?
-        let Behind(base:, index:) = behind(
-            body,
-            frame,
-            expr,
-            base_ty,
-            of,
-            Behind(base:, index: word),
-        )?
+        let kind = gpu_ty(body.program, base_ty) else { fail .Instruction(def) }
+        let number_ty = field_ty(body.program, base_ty, 0)
+        let base = part(body, base, base_ty, 0, number_ty)?
+        let base = read(body, base, number_ty)?
+        let base = body.held(base, number_ty)?
+        let Behind(base:, index:) = behind(body, frame, expr, of, Behind(base:, index: word))?
+        let is_fixed = kind is .Read(_) && body.module.is_same(base)
+        let pointer = body.types.behind(&mut body.module, body.program, kind)?
+        let base = body.value(.ConvertUToPtr, pointer, &[base.number])?
         let first = body.u32_of(0)?
         let to = body.types.pointer(&mut body.module, body.program, .Behind, of)?
-        if gpu_ty(body.program, base_ty) is Some(.Read(_)) && body.module.is_same(base) {
+        if is_fixed {
             body.module.keep_fixed(base)?
         }
         let chain = [base.number, first.number, index.number]

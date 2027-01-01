@@ -163,7 +163,7 @@ export struct Mesh<V> { … }                             // set_counts, set_cor
 
 ## What is not known
 
-- **How fast a discrete GPU and a Mac are by these rules.** The machine that the work is done on has neither. On a Mac `hype bench library/gpu` tells.
+- **How fast a discrete GPU is by these rules.** The [three that were measured](../research/2027-01-01-gpu-fn-measured.md) share the processor's memory.
 
 ## The plan
 
@@ -174,7 +174,7 @@ Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests
 
 ## Found
 
-- **AMD's own driver refuses an array of addresses as one value**, `let all = [root.to, root.more]`, with `VK_ERROR_UNKNOWN`, and runs out of stack at an array of structs that lead back to themselves, from GLSL too. So `library/gpu/tests/numbers.py` fails there at `wide`. An address that is its number in every value and in memory, and a pointer only where it is indexed, has neither.
+Nothing now.
 
 ## Decisions
 
@@ -209,7 +209,6 @@ Taken as the work went on, and there in the code.
 - **What goes between two stages and what a color is, is told as the shader is written**, by `hype` alone, as it may hang on the arguments that a program gives.
 - **The blend is said of the pixel's side alone**, where both drivers read it. The markers of fields around each other add up, and `@Flat` wins.
 - **The function that a pipeline starts has a root that is known where it is declared**, no type parameter.
-- **An address is no constant of a shader**, also the one of 0, as SPIR-V has none behind a pointer of this kind. One in a table that `comptime` code made is an error there, and one that is made where the shader runs is right.
 - **What a dispatch gives holds no number of 8 or 16 bits**, which is an error of the compiler: a device of Vulkan 1.4 need not read one there, and GLSL's shaders have the same limit. Behind an address each width may stand.
 - **A `RayQuery` is a name for a place that a function may give by its last expression**, and an instruction that gives one writes to a variable of the shader.
 - **In Metal a scene's address leads to its id in memory**, which its driver keeps in a buffer beside the scene, as the language makes no scene of a number.

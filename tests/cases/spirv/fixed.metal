@@ -3,27 +3,31 @@
 #pragma METAL fp math_mode(fast)
 using namespace metal;
 struct S7;
-struct A37;
-struct S39;
-struct S41;
-struct S55;
+struct S8;
+struct A36;
+struct S38;
+struct S40;
+struct S54;
 struct S7 {
-    device uint* m0;
+    ulong m0;
 };
-struct A37 {
+struct S8 {
+    S7 m0;
+};
+struct A36 {
     uint at[12];
 };
-struct S39 {
+struct S38 {
     uint m0;
     int m1;
     float m2;
     bool m3;
-    A37 m4;
+    A36 m4;
 };
-struct S41 {
-    S39 m0;
+struct S40 {
+    S38 m0;
 };
-struct S55 {
+struct S54 {
     uint m0;
     uint m1;
 };
@@ -44,66 +48,70 @@ constant uint f13 [[function_constant(13)]];
 constant uint f14 [[function_constant(14)]];
 constant uint f15 [[function_constant(15)]];
 kernel void main0(
-    constant S7& v13 [[buffer(0)]]
+    constant S8& v11 [[buffer(0)]]
 ) {
-    S39 v45;
-    S55 v58;
-    S39 v90;
-    constant S7* v16 = &v13;
-    A37 v38 = A37{{uint(f4), uint(f5), uint(f6), uint(f7), uint(f8), uint(f9), uint(f10), uint(f11), uint(f12), uint(f13), uint(f14), uint(f15)}};
-    S39 v40 = S39{uint(f0), int(f1), as_type<float>(f2), (f3 != 0u), v38};
-    S41 v42 = S41{v40};
-    S39 v43 = v42.m0;
-    v45 = v43;
-    thread bool* v48 = &v45.m3;
-    bool v49 = *v48;
-    if (v49) {
-        thread uint* v53 = &v45.m0;
-        uint v54 = *v53;
-        S55 v56 = S55{0u, v54};
-        v58 = v56;
+    S38 v44;
+    S54 v57;
+    S38 v97;
+    constant S8* v15 = &v11;
+    A36 v37 = A36{{uint(f4), uint(f5), uint(f6), uint(f7), uint(f8), uint(f9), uint(f10), uint(f11), uint(f12), uint(f13), uint(f14), uint(f15)}};
+    S38 v39 = S38{uint(f0), int(f1), as_type<float>(f2), (f3 != 0u), v37};
+    S40 v41 = S40{v39};
+    S38 v42 = v41.m0;
+    v44 = v42;
+    thread bool* v47 = &v44.m3;
+    bool v48 = *v47;
+    if (v48) {
+        thread uint* v52 = &v44.m0;
+        uint v53 = *v52;
+        S54 v55 = S54{0u, v53};
+        v57 = v55;
         while (true) {
-            thread uint* v63 = &v58.m0;
-            uint v64 = *v63;
-            thread uint* v66 = &v58.m1;
-            uint v67 = *v66;
-            bool v68 = v64 < v67;
-            if (!v68) {
+            thread uint* v62 = &v57.m0;
+            uint v63 = *v62;
+            thread uint* v65 = &v57.m1;
+            uint v66 = *v65;
+            bool v67 = v63 < v66;
+            if (!v67) {
                 break;
             }
-            thread uint* v70 = &v58.m0;
-            uint v71 = *v70;
-            thread uint* v72 = &v58.m0;
-            uint v73 = *v72;
-            uint v74 = v73 + 1u;
-            *v72 = v74;
-            device uint* constant* v76 = &v16->m0;
-            device uint* v77 = *v76;
-            device uint* v79 = &v77[v71];
-            thread A37* v82 = &v45.m4;
-            thread uint* v83 = &v82->at[1u];
-            uint v84 = *v83;
-            *v79 = v84;
+            thread uint* v69 = &v57.m0;
+            uint v70 = *v69;
+            thread uint* v71 = &v57.m0;
+            uint v72 = *v71;
+            uint v73 = v72 + 1u;
+            *v71 = v73;
+            constant S7* v75 = &v15->m0;
+            constant ulong* v77 = &v75->m0;
+            ulong v78 = *v77;
+            device uint* v82 = reinterpret_cast<device uint*>(v78);
+            device uint* v84 = &v82[v70];
+            thread A36* v87 = &v44.m4;
+            thread uint* v88 = &v87->at[1u];
+            uint v89 = *v88;
+            *v84 = v89;
         }
     }
-    device uint* constant* v85 = &v16->m0;
-    device uint* v87 = *v85;
-    device uint* v88 = &v87[20u];
-    S39 v89 = v45;
-    v90 = v89;
-    thread int* v92 = &v90.m1;
-    int v93 = *v92;
-    bool v95 = v93 < 0;
-    thread float* v98 = &v90.m2;
-    float v99 = *v98;
-    bool v101 = v99 > 1.0f;
-    bool v102 = v95 && v101;
-    uint v106;
-    if (v102) {
-        v106 = 1u;
+    constant S7* v90 = &v15->m0;
+    constant ulong* v92 = &v90->m0;
+    ulong v93 = *v92;
+    device uint* v94 = reinterpret_cast<device uint*>(v93);
+    device uint* v95 = &v94[20u];
+    S38 v96 = v44;
+    v97 = v96;
+    thread int* v99 = &v97.m1;
+    int v100 = *v99;
+    bool v102 = v100 < 0;
+    thread float* v105 = &v97.m2;
+    float v106 = *v105;
+    bool v108 = v106 > 1.0f;
+    bool v109 = v102 && v108;
+    uint v113;
+    if (v109) {
+        v113 = 1u;
     } else {
-        v106 = 0u;
+        v113 = 0u;
     }
-    *v88 = v106;
+    *v95 = v113;
     return;
 }

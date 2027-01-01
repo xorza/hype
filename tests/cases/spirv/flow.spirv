@@ -1,750 +1,810 @@
 main.returns
-0 Head 67072 0 134 0
+0 Head 67072 0 141 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 13
+15 EntryPoint 5 4 1852399981 0 12
 16 ExecutionMode 4 17 1 1 1
-72 MemberDecorate 8 0 35 0
-72 MemberDecorate 8 1 35 8
-71 Decorate 9 6 4
+72 MemberDecorate 7 0 35 0
+72 MemberDecorate 9 0 35 0
+72 MemberDecorate 9 1 35 8
 71 Decorate 10 2
 72 MemberDecorate 10 0 35 0
-71 Decorate 11 2
-72 MemberDecorate 11 0 35 0
+71 Decorate 64 6 4
+71 Decorate 65 2
+72 MemberDecorate 65 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
-39 TypeForwardPointer 6 5349
-21 TypeInt 7 32 0
-30 TypeStruct 8 6 7
-29 TypeRuntimeArray 9 7
+21 TypeInt 6 64 0
+30 TypeStruct 7 6
+21 TypeInt 8 32 0
+30 TypeStruct 9 7 8
 30 TypeStruct 10 9
-32 TypePointer 6 5349 10
-30 TypeStruct 11 8
-32 TypePointer 12 9 11
-59 Variable 12 13 9
-43 Constant 7 14 0
-32 TypePointer 15 9 8
-43 Constant 7 17 1
-32 TypePointer 18 9 7
-20 TypeBool 21
-32 TypePointer 28 7 7
-32 TypePointer 30 7 21
-42 ConstantFalse 21 32
-43 Constant 7 34 5
-43 Constant 7 40 2
-32 TypePointer 60 9 6
-32 TypePointer 63 5349 7
-43 Constant 7 77 8
-30 TypeStruct 78 7 7
-32 TypePointer 80 7 78
-43 Constant 7 119 10
-41 ConstantTrue 21 122
-43 Constant 7 132 99
-54 Function 2 4 0 3
-248 Label 5
-59 Variable 28 29 7
-59 Variable 30 31 7
-59 Variable 28 50 7
-59 Variable 30 51 7
-59 Variable 28 71 7
-59 Variable 30 72 7
-59 Variable 80 81 7
-59 Variable 80 98 7
-65 AccessChain 15 16 13 14
-65 AccessChain 18 19 16 17
-61 Load 7 20 19
-170 IEqual 21 22 20 14
-247 SelectionMerge 23 0
-250 BranchConditional 22 24 23
-248 Label 24
-253 Return
-248 Label 23
-65 AccessChain 18 25 16 17
-62 Store 31 32
-247 SelectionMerge 26 0
-251 Switch 14 27
-248 Label 27
-61 Load 7 33 25
-172 UGreaterThan 21 35 33 34
-247 SelectionMerge 36 0
-250 BranchConditional 35 37 38
-248 Label 37
-61 Load 7 39 25
-132 IMul 7 41 39 40
-62 Store 29 41
-249 Branch 26
-248 Label 38
-61 Load 7 42 25
-128 IAdd 7 43 42 17
-62 Store 29 43
-249 Branch 26
-248 Label 36
-255 Unreachable
-248 Label 26
-61 Load 7 44 29
-65 AccessChain 18 45 16 17
-61 Load 7 46 45
-128 IAdd 7 47 46 34
-62 Store 51 32
-247 SelectionMerge 48 0
-251 Switch 14 49
-248 Label 49
-172 UGreaterThan 21 52 47 34
-247 SelectionMerge 53 0
-250 BranchConditional 52 54 55
-248 Label 54
-132 IMul 7 56 47 40
-62 Store 50 56
-249 Branch 48
-248 Label 55
-128 IAdd 7 57 47 17
-62 Store 50 57
-249 Branch 48
-248 Label 53
-255 Unreachable
-248 Label 48
-61 Load 7 58 50
-128 IAdd 7 59 44 58
-65 AccessChain 60 61 16 14
-61 Load 6 62 61
-65 AccessChain 63 64 62 14 17
-62 Store 64 59 2 4
-65 AccessChain 60 65 16 14
-61 Load 6 66 65
-65 AccessChain 63 67 66 14 40
-65 AccessChain 18 68 16 17
-62 Store 72 32
-247 SelectionMerge 69 0
-251 Switch 14 70
-248 Label 70
-249 Branch 73
-248 Label 73
-246 LoopMerge 75 76 0
-249 Branch 74
-248 Label 74
-80 CompositeConstruct 78 79 14 77
-62 Store 81 79
-249 Branch 82
-248 Label 82
-246 LoopMerge 84 85 0
-249 Branch 83
-248 Label 83
-65 AccessChain 28 86 81 14
-61 Load 7 87 86
-65 AccessChain 28 88 81 17
-61 Load 7 89 88
-176 ULessThan 21 90 87 89
-250 BranchConditional 90 91 84
-248 Label 91
-65 AccessChain 28 92 81 14
-61 Load 7 93 92
-65 AccessChain 28 94 81 14
-61 Load 7 95 94
-128 IAdd 7 96 95 17
-62 Store 94 96
-80 CompositeConstruct 78 97 14 77
-62 Store 98 97
-249 Branch 99
-248 Label 99
-246 LoopMerge 101 102 0
-249 Branch 100
-248 Label 100
-65 AccessChain 28 103 98 14
-61 Load 7 104 103
-65 AccessChain 28 105 98 17
-61 Load 7 106 105
-176 ULessThan 21 107 104 106
-250 BranchConditional 107 108 101
-248 Label 108
-65 AccessChain 28 109 98 14
-61 Load 7 110 109
-65 AccessChain 28 111 98 14
-61 Load 7 112 111
-128 IAdd 7 113 112 17
-62 Store 111 113
-132 IMul 7 114 93 110
-61 Load 7 115 68
-170 IEqual 21 116 114 115
-247 SelectionMerge 117 0
-250 BranchConditional 116 118 117
-248 Label 118
-132 IMul 7 120 93 119
-128 IAdd 7 121 120 110
-62 Store 71 121
-62 Store 72 122
-249 Branch 101
-248 Label 117
-249 Branch 102
-248 Label 102
-249 Branch 99
-248 Label 101
-61 Load 21 123 72
-247 SelectionMerge 125 0
-250 BranchConditional 123 124 125
-248 Label 124
-249 Branch 84
-248 Label 125
-249 Branch 85
-248 Label 85
-249 Branch 82
-248 Label 84
-61 Load 21 126 72
-247 SelectionMerge 128 0
-250 BranchConditional 126 127 128
-248 Label 127
-249 Branch 75
-248 Label 128
-249 Branch 75
-248 Label 76
-249 Branch 73
-248 Label 75
-61 Load 21 129 72
-247 SelectionMerge 131 0
-250 BranchConditional 129 130 131
-248 Label 130
-249 Branch 69
-248 Label 131
-62 Store 71 132
-249 Branch 69
-248 Label 69
-61 Load 7 133 71
-62 Store 67 133 2 4
-253 Return
-56 FunctionEnd
-main.instances
-0 Head 67072 0 84 0
-17 Capability 1
-17 Capability 5347
-11 ExtInstImport 1 1280527431 1685353262 808793134 0
-14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 13
-16 ExecutionMode 4 17 1 1 1
-72 MemberDecorate 8 0 35 0
-72 MemberDecorate 8 1 35 8
-71 Decorate 9 6 4
-71 Decorate 10 2
-72 MemberDecorate 10 0 35 0
-71 Decorate 11 2
-72 MemberDecorate 11 0 35 0
-19 TypeVoid 2
-33 TypeFunction 3 2
-39 TypeForwardPointer 6 5349
-21 TypeInt 7 32 0
-30 TypeStruct 8 6 7
-29 TypeRuntimeArray 9 7
-30 TypeStruct 10 9
-32 TypePointer 6 5349 10
-30 TypeStruct 11 8
-32 TypePointer 12 9 11
-59 Variable 12 13 9
-43 Constant 7 14 0
-32 TypePointer 15 9 8
-32 TypePointer 17 9 6
-32 TypePointer 20 5349 7
-43 Constant 7 22 1
-32 TypePointer 23 9 7
-43 Constant 7 26 2
-28 TypeArray 27 7 26
-32 TypePointer 29 7 27
-32 TypePointer 31 7 7
-20 TypeBool 34
-28 TypeArray 55 34 22
-32 TypePointer 57 7 55
-32 TypePointer 71 7 34
-54 Function 2 4 0 3
-248 Label 5
-59 Variable 29 30 7
-59 Variable 31 32 7
-59 Variable 29 35 7
-59 Variable 31 36 7
-59 Variable 57 58 7
-59 Variable 31 59 7
-59 Variable 57 61 7
-59 Variable 31 62 7
-65 AccessChain 15 16 13 14
-65 AccessChain 17 18 16 14
-61 Load 6 19 18
-65 AccessChain 20 21 19 14 14
-65 AccessChain 23 24 16 22
-61 Load 7 25 24
-80 CompositeConstruct 27 28 25 26
-62 Store 30 28
-62 Store 32 14
-61 Load 27 33 30
-62 Store 35 33
-62 Store 36 14
-249 Branch 37
-248 Label 37
-246 LoopMerge 39 40 0
-249 Branch 38
-248 Label 38
-61 Load 7 41 36
-176 ULessThan 34 42 41 26
-250 BranchConditional 42 43 39
-248 Label 43
-61 Load 7 44 36
-65 AccessChain 31 45 35 44
-61 Load 7 46 45
-61 Load 7 47 36
-128 IAdd 7 48 47 22
-62 Store 36 48
-61 Load 7 49 32
-128 IAdd 7 50 49 46
-62 Store 32 50
-249 Branch 40
-248 Label 40
-249 Branch 37
-248 Label 39
-61 Load 7 51 32
-65 AccessChain 23 52 16 22
-61 Load 7 53 52
-172 UGreaterThan 34 54 53 22
-80 CompositeConstruct 55 56 54
-62 Store 58 56
-62 Store 59 14
-61 Load 55 60 58
-62 Store 61 60
-62 Store 62 14
-249 Branch 63
-248 Label 63
-246 LoopMerge 65 66 0
-249 Branch 64
-248 Label 64
-61 Load 7 67 62
-176 ULessThan 34 68 67 22
-250 BranchConditional 68 69 65
-248 Label 69
-61 Load 7 70 62
-65 AccessChain 71 72 61 70
-61 Load 34 73 72
-61 Load 7 74 62
-128 IAdd 7 75 74 22
-62 Store 62 75
-247 SelectionMerge 76 0
-250 BranchConditional 73 77 78
-248 Label 77
-249 Branch 76
-248 Label 78
-249 Branch 76
-248 Label 76
-245 Phi 7 79 22 77 14 78
-61 Load 7 80 59
-128 IAdd 7 81 80 79
-62 Store 59 81
-249 Branch 66
-248 Label 66
-249 Branch 63
-248 Label 65
-61 Load 7 82 59
-128 IAdd 7 83 51 82
-62 Store 21 83 2 4
-253 Return
-56 FunctionEnd
-main.defers
-0 Head 67072 0 111 0
-17 Capability 1
-17 Capability 5347
-11 ExtInstImport 1 1280527431 1685353262 808793134 0
-14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 13
-16 ExecutionMode 4 17 1 1 1
-72 MemberDecorate 8 0 35 0
-72 MemberDecorate 8 1 35 8
-71 Decorate 9 6 4
-71 Decorate 10 2
-72 MemberDecorate 10 0 35 0
-71 Decorate 11 2
-72 MemberDecorate 11 0 35 0
-19 TypeVoid 2
-33 TypeFunction 3 2
-39 TypeForwardPointer 6 5349
-21 TypeInt 7 32 0
-30 TypeStruct 8 6 7
-29 TypeRuntimeArray 9 7
-30 TypeStruct 10 9
-32 TypePointer 6 5349 10
-30 TypeStruct 11 8
-32 TypePointer 12 9 11
-59 Variable 12 13 9
-43 Constant 7 14 0
-32 TypePointer 15 9 8
-32 TypePointer 17 9 6
-43 Constant 7 19 1
-32 TypePointer 21 5349 7
-32 TypePointer 23 9 7
-32 TypePointer 27 7 7
-20 TypeBool 29
-32 TypePointer 30 7 29
-42 ConstantFalse 29 32
-43 Constant 7 34 10
-30 TypeStruct 35 7 7
-32 TypePointer 37 7 35
-43 Constant 7 82 2
-41 ConstantTrue 29 87
+32 TypePointer 11 9 10
+59 Variable 11 12 9
+43 Constant 8 13 0
+32 TypePointer 14 9 9
+43 Constant 8 16 1
+32 TypePointer 17 9 8
+20 TypeBool 20
+32 TypePointer 27 7 8
+32 TypePointer 29 7 20
+42 ConstantFalse 20 31
+43 Constant 8 33 5
+43 Constant 8 39 2
+32 TypePointer 59 9 7
+32 TypePointer 61 9 6
+29 TypeRuntimeArray 64 8
+30 TypeStruct 65 64
+32 TypePointer 66 5349 65
+32 TypePointer 68 5349 8
+43 Constant 8 84 8
+30 TypeStruct 85 8 8
+32 TypePointer 87 7 85
+43 Constant 8 126 10
+41 ConstantTrue 20 129
+43 Constant 8 139 99
 54 Function 2 4 0 3
 248 Label 5
 59 Variable 27 28 7
-59 Variable 30 31 7
-59 Variable 27 33 7
-59 Variable 37 38 7
-65 AccessChain 15 16 13 14
-65 AccessChain 17 18 16 14
-61 Load 6 20 18
-65 AccessChain 21 22 20 14 19
-65 AccessChain 23 24 16 19
-62 Store 31 32
+59 Variable 29 30 7
+59 Variable 27 49 7
+59 Variable 29 50 7
+59 Variable 27 78 7
+59 Variable 29 79 7
+59 Variable 87 88 7
+59 Variable 87 105 7
+65 AccessChain 14 15 12 13
+65 AccessChain 17 18 15 16
+61 Load 8 19 18
+170 IEqual 20 21 19 13
+247 SelectionMerge 22 0
+250 BranchConditional 21 23 22
+248 Label 23
+253 Return
+248 Label 22
+65 AccessChain 17 24 15 16
+62 Store 30 31
 247 SelectionMerge 25 0
-251 Switch 14 26
+251 Switch 13 26
 248 Label 26
-62 Store 33 14
-80 CompositeConstruct 35 36 14 34
-62 Store 38 36
-249 Branch 39
-248 Label 39
-246 LoopMerge 41 42 0
-249 Branch 40
-248 Label 40
-65 AccessChain 27 43 38 14
-61 Load 7 44 43
-65 AccessChain 27 45 38 19
-61 Load 7 46 45
-176 ULessThan 29 47 44 46
-250 BranchConditional 47 48 41
+61 Load 8 32 24
+172 UGreaterThan 20 34 32 33
+247 SelectionMerge 35 0
+250 BranchConditional 34 36 37
+248 Label 36
+61 Load 8 38 24
+132 IMul 8 40 38 39
+62 Store 28 40
+249 Branch 25
+248 Label 37
+61 Load 8 41 24
+128 IAdd 8 42 41 16
+62 Store 28 42
+249 Branch 25
+248 Label 35
+255 Unreachable
+248 Label 25
+61 Load 8 43 28
+65 AccessChain 17 44 15 16
+61 Load 8 45 44
+128 IAdd 8 46 45 33
+62 Store 50 31
+247 SelectionMerge 47 0
+251 Switch 13 48
 248 Label 48
-65 AccessChain 27 49 38 14
-61 Load 7 50 49
-65 AccessChain 27 51 38 14
-61 Load 7 52 51
-128 IAdd 7 53 52 19
-62 Store 51 53
-170 IEqual 29 54 50 19
-247 SelectionMerge 55 0
-250 BranchConditional 54 56 55
-248 Label 56
-65 AccessChain 17 57 16 14
-61 Load 6 58 57
-65 AccessChain 21 59 58 14 14
-61 Load 7 60 59 2 4
-128 IAdd 7 61 60 19
-65 AccessChain 17 62 16 14
+172 UGreaterThan 20 51 46 33
+247 SelectionMerge 52 0
+250 BranchConditional 51 53 54
+248 Label 53
+132 IMul 8 55 46 39
+62 Store 49 55
+249 Branch 47
+248 Label 54
+128 IAdd 8 56 46 16
+62 Store 49 56
+249 Branch 47
+248 Label 52
+255 Unreachable
+248 Label 47
+61 Load 8 57 49
+128 IAdd 8 58 43 57
+65 AccessChain 59 60 15 13
+65 AccessChain 61 62 60 13
 61 Load 6 63 62
-65 AccessChain 21 64 63 14 14
-62 Store 64 61 2 4
-249 Branch 42
-248 Label 55
-61 Load 7 65 24
-170 IEqual 29 66 50 65
-247 SelectionMerge 67 0
-250 BranchConditional 66 68 67
-248 Label 68
-61 Load 7 69 33
-62 Store 28 69
-65 AccessChain 17 70 16 14
-61 Load 6 71 70
-65 AccessChain 21 72 71 14 14
-61 Load 7 73 72 2 4
-128 IAdd 7 74 73 19
-65 AccessChain 17 75 16 14
-61 Load 6 76 75
-65 AccessChain 21 77 76 14 14
-62 Store 77 74 2 4
-65 AccessChain 17 78 16 14
-61 Load 6 79 78
-65 AccessChain 21 80 79 14 14
-61 Load 7 81 80 2 4
-132 IMul 7 83 81 82
-65 AccessChain 17 84 16 14
-61 Load 6 85 84
-65 AccessChain 21 86 85 14 14
-62 Store 86 83 2 4
-62 Store 31 87
-249 Branch 41
-248 Label 67
-61 Load 7 88 33
-128 IAdd 7 89 88 50
-62 Store 33 89
-65 AccessChain 17 90 16 14
-61 Load 6 91 90
-65 AccessChain 21 92 91 14 14
-61 Load 7 93 92 2 4
-128 IAdd 7 94 93 19
-65 AccessChain 17 95 16 14
-61 Load 6 96 95
-65 AccessChain 21 97 96 14 14
-62 Store 97 94 2 4
+120 ConvertUToPtr 66 67 63
+65 AccessChain 68 69 67 13 16
+62 Store 69 58 2 4
+65 AccessChain 59 70 15 13
+65 AccessChain 61 71 70 13
+61 Load 6 72 71
+120 ConvertUToPtr 66 73 72
+65 AccessChain 68 74 73 13 39
+65 AccessChain 17 75 15 16
+62 Store 79 31
+247 SelectionMerge 76 0
+251 Switch 13 77
+248 Label 77
+249 Branch 80
+248 Label 80
+246 LoopMerge 82 83 0
+249 Branch 81
+248 Label 81
+80 CompositeConstruct 85 86 13 84
+62 Store 88 86
+249 Branch 89
+248 Label 89
+246 LoopMerge 91 92 0
+249 Branch 90
+248 Label 90
+65 AccessChain 27 93 88 13
+61 Load 8 94 93
+65 AccessChain 27 95 88 16
+61 Load 8 96 95
+176 ULessThan 20 97 94 96
+250 BranchConditional 97 98 91
+248 Label 98
+65 AccessChain 27 99 88 13
+61 Load 8 100 99
+65 AccessChain 27 101 88 13
+61 Load 8 102 101
+128 IAdd 8 103 102 16
+62 Store 101 103
+80 CompositeConstruct 85 104 13 84
+62 Store 105 104
+249 Branch 106
+248 Label 106
+246 LoopMerge 108 109 0
+249 Branch 107
+248 Label 107
+65 AccessChain 27 110 105 13
+61 Load 8 111 110
+65 AccessChain 27 112 105 16
+61 Load 8 113 112
+176 ULessThan 20 114 111 113
+250 BranchConditional 114 115 108
+248 Label 115
+65 AccessChain 27 116 105 13
+61 Load 8 117 116
+65 AccessChain 27 118 105 13
+61 Load 8 119 118
+128 IAdd 8 120 119 16
+62 Store 118 120
+132 IMul 8 121 100 117
+61 Load 8 122 75
+170 IEqual 20 123 121 122
+247 SelectionMerge 124 0
+250 BranchConditional 123 125 124
+248 Label 125
+132 IMul 8 127 100 126
+128 IAdd 8 128 127 117
+62 Store 78 128
+62 Store 79 129
+249 Branch 108
+248 Label 124
+249 Branch 109
+248 Label 109
+249 Branch 106
+248 Label 108
+61 Load 20 130 79
+247 SelectionMerge 132 0
+250 BranchConditional 130 131 132
+248 Label 131
+249 Branch 91
+248 Label 132
+249 Branch 92
+248 Label 92
+249 Branch 89
+248 Label 91
+61 Load 20 133 79
+247 SelectionMerge 135 0
+250 BranchConditional 133 134 135
+248 Label 134
+249 Branch 82
+248 Label 135
+249 Branch 82
+248 Label 83
+249 Branch 80
+248 Label 82
+61 Load 20 136 79
+247 SelectionMerge 138 0
+250 BranchConditional 136 137 138
+248 Label 137
+249 Branch 76
+248 Label 138
+62 Store 78 139
+249 Branch 76
+248 Label 76
+61 Load 8 140 78
+62 Store 74 140 2 4
+253 Return
+56 FunctionEnd
+main.instances
+0 Head 67072 0 89 0
+17 Capability 1
+17 Capability 5347
+17 Capability 11
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 12
+16 ExecutionMode 4 17 1 1 1
+72 MemberDecorate 7 0 35 0
+72 MemberDecorate 9 0 35 0
+72 MemberDecorate 9 1 35 8
+71 Decorate 10 2
+72 MemberDecorate 10 0 35 0
+71 Decorate 21 6 4
+71 Decorate 22 2
+72 MemberDecorate 22 0 35 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+21 TypeInt 6 64 0
+30 TypeStruct 7 6
+21 TypeInt 8 32 0
+30 TypeStruct 9 7 8
+30 TypeStruct 10 9
+32 TypePointer 11 9 10
+59 Variable 11 12 9
+43 Constant 8 13 0
+32 TypePointer 14 9 9
+32 TypePointer 16 9 7
+32 TypePointer 18 9 6
+29 TypeRuntimeArray 21 8
+30 TypeStruct 22 21
+32 TypePointer 23 5349 22
+32 TypePointer 25 5349 8
+43 Constant 8 27 1
+32 TypePointer 28 9 8
+43 Constant 8 31 2
+28 TypeArray 32 8 31
+32 TypePointer 34 7 32
+32 TypePointer 36 7 8
+20 TypeBool 39
+28 TypeArray 60 39 27
+32 TypePointer 62 7 60
+32 TypePointer 76 7 39
+54 Function 2 4 0 3
+248 Label 5
+59 Variable 34 35 7
+59 Variable 36 37 7
+59 Variable 34 40 7
+59 Variable 36 41 7
+59 Variable 62 63 7
+59 Variable 36 64 7
+59 Variable 62 66 7
+59 Variable 36 67 7
+65 AccessChain 14 15 12 13
+65 AccessChain 16 17 15 13
+65 AccessChain 18 19 17 13
+61 Load 6 20 19
+120 ConvertUToPtr 23 24 20
+65 AccessChain 25 26 24 13 13
+65 AccessChain 28 29 15 27
+61 Load 8 30 29
+80 CompositeConstruct 32 33 30 31
+62 Store 35 33
+62 Store 37 13
+61 Load 32 38 35
+62 Store 40 38
+62 Store 41 13
 249 Branch 42
 248 Label 42
-249 Branch 39
-248 Label 41
-61 Load 29 98 31
-247 SelectionMerge 100 0
-250 BranchConditional 98 99 100
-248 Label 99
-249 Branch 25
-248 Label 100
-61 Load 7 101 33
-65 AccessChain 17 102 16 14
-61 Load 6 103 102
-65 AccessChain 21 104 103 14 14
-61 Load 7 105 104 2 4
-132 IMul 7 106 105 82
-65 AccessChain 17 107 16 14
-61 Load 6 108 107
-65 AccessChain 21 109 108 14 14
-62 Store 109 106 2 4
-62 Store 28 101
-249 Branch 25
-248 Label 25
-61 Load 7 110 28
-62 Store 22 110 2 4
+246 LoopMerge 44 45 0
+249 Branch 43
+248 Label 43
+61 Load 8 46 41
+176 ULessThan 39 47 46 31
+250 BranchConditional 47 48 44
+248 Label 48
+61 Load 8 49 41
+65 AccessChain 36 50 40 49
+61 Load 8 51 50
+61 Load 8 52 41
+128 IAdd 8 53 52 27
+62 Store 41 53
+61 Load 8 54 37
+128 IAdd 8 55 54 51
+62 Store 37 55
+249 Branch 45
+248 Label 45
+249 Branch 42
+248 Label 44
+61 Load 8 56 37
+65 AccessChain 28 57 15 27
+61 Load 8 58 57
+172 UGreaterThan 39 59 58 27
+80 CompositeConstruct 60 61 59
+62 Store 63 61
+62 Store 64 13
+61 Load 60 65 63
+62 Store 66 65
+62 Store 67 13
+249 Branch 68
+248 Label 68
+246 LoopMerge 70 71 0
+249 Branch 69
+248 Label 69
+61 Load 8 72 67
+176 ULessThan 39 73 72 27
+250 BranchConditional 73 74 70
+248 Label 74
+61 Load 8 75 67
+65 AccessChain 76 77 66 75
+61 Load 39 78 77
+61 Load 8 79 67
+128 IAdd 8 80 79 27
+62 Store 67 80
+247 SelectionMerge 81 0
+250 BranchConditional 78 82 83
+248 Label 82
+249 Branch 81
+248 Label 83
+249 Branch 81
+248 Label 81
+245 Phi 8 84 27 82 13 83
+61 Load 8 85 64
+128 IAdd 8 86 85 84
+62 Store 64 86
+249 Branch 71
+248 Label 71
+249 Branch 68
+248 Label 70
+61 Load 8 87 64
+128 IAdd 8 88 56 87
+62 Store 26 88 2 4
+253 Return
+56 FunctionEnd
+main.defers
+0 Head 67072 0 136 0
+17 Capability 1
+17 Capability 5347
+17 Capability 11
+11 ExtInstImport 1 1280527431 1685353262 808793134 0
+14 MemoryModel 5348 1
+15 EntryPoint 5 4 1852399981 0 12
+16 ExecutionMode 4 17 1 1 1
+72 MemberDecorate 7 0 35 0
+72 MemberDecorate 9 0 35 0
+72 MemberDecorate 9 1 35 8
+71 Decorate 10 2
+72 MemberDecorate 10 0 35 0
+71 Decorate 22 6 4
+71 Decorate 23 2
+72 MemberDecorate 23 0 35 0
+19 TypeVoid 2
+33 TypeFunction 3 2
+21 TypeInt 6 64 0
+30 TypeStruct 7 6
+21 TypeInt 8 32 0
+30 TypeStruct 9 7 8
+30 TypeStruct 10 9
+32 TypePointer 11 9 10
+59 Variable 11 12 9
+43 Constant 8 13 0
+32 TypePointer 14 9 9
+32 TypePointer 16 9 7
+43 Constant 8 18 1
+32 TypePointer 19 9 6
+29 TypeRuntimeArray 22 8
+30 TypeStruct 23 22
+32 TypePointer 24 5349 23
+32 TypePointer 26 5349 8
+32 TypePointer 28 9 8
+32 TypePointer 32 7 8
+20 TypeBool 34
+32 TypePointer 35 7 34
+42 ConstantFalse 34 37
+43 Constant 8 39 10
+30 TypeStruct 40 8 8
+32 TypePointer 42 7 40
+43 Constant 8 97 2
+41 ConstantTrue 34 104
+54 Function 2 4 0 3
+248 Label 5
+59 Variable 32 33 7
+59 Variable 35 36 7
+59 Variable 32 38 7
+59 Variable 42 43 7
+65 AccessChain 14 15 12 13
+65 AccessChain 16 17 15 13
+65 AccessChain 19 20 17 13
+61 Load 6 21 20
+120 ConvertUToPtr 24 25 21
+65 AccessChain 26 27 25 13 18
+65 AccessChain 28 29 15 18
+62 Store 36 37
+247 SelectionMerge 30 0
+251 Switch 13 31
+248 Label 31
+62 Store 38 13
+80 CompositeConstruct 40 41 13 39
+62 Store 43 41
+249 Branch 44
+248 Label 44
+246 LoopMerge 46 47 0
+249 Branch 45
+248 Label 45
+65 AccessChain 32 48 43 13
+61 Load 8 49 48
+65 AccessChain 32 50 43 18
+61 Load 8 51 50
+176 ULessThan 34 52 49 51
+250 BranchConditional 52 53 46
+248 Label 53
+65 AccessChain 32 54 43 13
+61 Load 8 55 54
+65 AccessChain 32 56 43 13
+61 Load 8 57 56
+128 IAdd 8 58 57 18
+62 Store 56 58
+170 IEqual 34 59 55 18
+247 SelectionMerge 60 0
+250 BranchConditional 59 61 60
+248 Label 61
+65 AccessChain 16 62 15 13
+65 AccessChain 19 63 62 13
+61 Load 6 64 63
+120 ConvertUToPtr 24 65 64
+65 AccessChain 26 66 65 13 13
+61 Load 8 67 66 2 4
+128 IAdd 8 68 67 18
+65 AccessChain 16 69 15 13
+65 AccessChain 19 70 69 13
+61 Load 6 71 70
+120 ConvertUToPtr 24 72 71
+65 AccessChain 26 73 72 13 13
+62 Store 73 68 2 4
+249 Branch 47
+248 Label 60
+61 Load 8 74 29
+170 IEqual 34 75 55 74
+247 SelectionMerge 76 0
+250 BranchConditional 75 77 76
+248 Label 77
+61 Load 8 78 38
+62 Store 33 78
+65 AccessChain 16 79 15 13
+65 AccessChain 19 80 79 13
+61 Load 6 81 80
+120 ConvertUToPtr 24 82 81
+65 AccessChain 26 83 82 13 13
+61 Load 8 84 83 2 4
+128 IAdd 8 85 84 18
+65 AccessChain 16 86 15 13
+65 AccessChain 19 87 86 13
+61 Load 6 88 87
+120 ConvertUToPtr 24 89 88
+65 AccessChain 26 90 89 13 13
+62 Store 90 85 2 4
+65 AccessChain 16 91 15 13
+65 AccessChain 19 92 91 13
+61 Load 6 93 92
+120 ConvertUToPtr 24 94 93
+65 AccessChain 26 95 94 13 13
+61 Load 8 96 95 2 4
+132 IMul 8 98 96 97
+65 AccessChain 16 99 15 13
+65 AccessChain 19 100 99 13
+61 Load 6 101 100
+120 ConvertUToPtr 24 102 101
+65 AccessChain 26 103 102 13 13
+62 Store 103 98 2 4
+62 Store 36 104
+249 Branch 46
+248 Label 76
+61 Load 8 105 38
+128 IAdd 8 106 105 55
+62 Store 38 106
+65 AccessChain 16 107 15 13
+65 AccessChain 19 108 107 13
+61 Load 6 109 108
+120 ConvertUToPtr 24 110 109
+65 AccessChain 26 111 110 13 13
+61 Load 8 112 111 2 4
+128 IAdd 8 113 112 18
+65 AccessChain 16 114 15 13
+65 AccessChain 19 115 114 13
+61 Load 6 116 115
+120 ConvertUToPtr 24 117 116
+65 AccessChain 26 118 117 13 13
+62 Store 118 113 2 4
+249 Branch 47
+248 Label 47
+249 Branch 44
+248 Label 46
+61 Load 34 119 36
+247 SelectionMerge 121 0
+250 BranchConditional 119 120 121
+248 Label 120
+249 Branch 30
+248 Label 121
+61 Load 8 122 38
+65 AccessChain 16 123 15 13
+65 AccessChain 19 124 123 13
+61 Load 6 125 124
+120 ConvertUToPtr 24 126 125
+65 AccessChain 26 127 126 13 13
+61 Load 8 128 127 2 4
+132 IMul 8 129 128 97
+65 AccessChain 16 130 15 13
+65 AccessChain 19 131 130 13
+61 Load 6 132 131
+120 ConvertUToPtr 24 133 132
+65 AccessChain 26 134 133 13 13
+62 Store 134 129 2 4
+62 Store 33 122
+249 Branch 30
+248 Label 30
+61 Load 8 135 33
+62 Store 27 135 2 4
 253 Return
 56 FunctionEnd
 main.loops
-0 Head 67072 0 98 0
+0 Head 67072 0 107 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 13
+15 EntryPoint 5 4 1852399981 0 12
 16 ExecutionMode 4 17 1 1 1
-72 MemberDecorate 8 0 35 0
-72 MemberDecorate 8 1 35 8
-71 Decorate 9 6 4
+72 MemberDecorate 7 0 35 0
+72 MemberDecorate 9 0 35 0
+72 MemberDecorate 9 1 35 8
 71 Decorate 10 2
 72 MemberDecorate 10 0 35 0
-71 Decorate 11 2
-72 MemberDecorate 11 0 35 0
+71 Decorate 37 6 4
+71 Decorate 38 2
+72 MemberDecorate 38 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
-39 TypeForwardPointer 6 5349
-21 TypeInt 7 32 0
-30 TypeStruct 8 6 7
-29 TypeRuntimeArray 9 7
+21 TypeInt 6 64 0
+30 TypeStruct 7 6
+21 TypeInt 8 32 0
+30 TypeStruct 9 7 8
 30 TypeStruct 10 9
-32 TypePointer 6 5349 10
-30 TypeStruct 11 8
-32 TypePointer 12 9 11
-59 Variable 12 13 9
-43 Constant 7 14 0
-32 TypePointer 15 9 8
-43 Constant 7 17 1
-32 TypePointer 18 9 7
-32 TypePointer 21 7 7
-20 TypeBool 28
-32 TypePointer 32 9 6
-32 TypePointer 36 5349 7
-43 Constant 7 39 7
-42 ConstantFalse 28 41
-43 Constant 7 47 3
-43 Constant 7 52 2
-28 TypeArray 62 7 47
-32 TypePointer 64 7 62
-43 Constant 7 85 9
+32 TypePointer 11 9 10
+59 Variable 11 12 9
+43 Constant 8 13 0
+32 TypePointer 14 9 9
+43 Constant 8 16 1
+32 TypePointer 17 9 8
+32 TypePointer 20 7 8
+20 TypeBool 27
+32 TypePointer 31 9 7
+32 TypePointer 34 9 6
+29 TypeRuntimeArray 37 8
+30 TypeStruct 38 37
+32 TypePointer 39 5349 38
+32 TypePointer 41 5349 8
+43 Constant 8 44 7
+42 ConstantFalse 27 46
+43 Constant 8 52 3
+43 Constant 8 57 2
+28 TypeArray 69 8 52
+32 TypePointer 71 7 69
+43 Constant 8 94 9
 54 Function 2 4 0 3
 248 Label 5
-59 Variable 21 22 7
-59 Variable 21 60 7
-59 Variable 64 65 7
-59 Variable 21 66 7
-65 AccessChain 15 16 13 14
-65 AccessChain 18 19 16 17
-61 Load 7 20 19
-62 Store 22 20
+59 Variable 20 21 7
+59 Variable 20 67 7
+59 Variable 71 72 7
+59 Variable 20 73 7
+65 AccessChain 14 15 12 13
+65 AccessChain 17 18 15 16
+61 Load 8 19 18
+62 Store 21 19
+249 Branch 22
+248 Label 22
+246 LoopMerge 24 25 0
 249 Branch 23
 248 Label 23
-246 LoopMerge 25 26 0
-249 Branch 24
-248 Label 24
-61 Load 7 27 22
-172 UGreaterThan 28 29 27 14
-247 SelectionMerge 30 0
-250 BranchConditional 29 31 30
-248 Label 31
-65 AccessChain 32 33 16 14
-61 Load 7 34 22
-61 Load 6 35 33
-65 AccessChain 36 37 35 14 34
-61 Load 7 38 37 2 4
-171 INotEqual 28 40 38 39
-249 Branch 30
+61 Load 8 26 21
+172 UGreaterThan 27 28 26 13
+247 SelectionMerge 29 0
+250 BranchConditional 28 30 29
 248 Label 30
-245 Phi 28 42 41 24 40 31
-250 BranchConditional 42 43 25
-248 Label 43
-61 Load 7 44 22
-130 ISub 7 45 44 17
-62 Store 22 45
-61 Load 7 46 22
-170 IEqual 28 48 46 47
-247 SelectionMerge 49 0
-250 BranchConditional 48 50 49
-248 Label 50
-249 Branch 26
-248 Label 49
-61 Load 7 51 22
-170 IEqual 28 53 51 52
+65 AccessChain 31 32 15 13
+61 Load 8 33 21
+65 AccessChain 34 35 32 13
+61 Load 6 36 35
+120 ConvertUToPtr 39 40 36
+65 AccessChain 41 42 40 13 33
+61 Load 8 43 42 2 4
+171 INotEqual 27 45 43 44
+249 Branch 29
+248 Label 29
+245 Phi 27 47 46 23 45 30
+250 BranchConditional 47 48 24
+248 Label 48
+61 Load 8 49 21
+130 ISub 8 50 49 16
+62 Store 21 50
+61 Load 8 51 21
+170 IEqual 27 53 51 52
 247 SelectionMerge 54 0
 250 BranchConditional 53 55 54
 248 Label 55
 249 Branch 25
 248 Label 54
-65 AccessChain 32 56 16 14
-61 Load 7 57 22
-61 Load 6 58 56
-65 AccessChain 36 59 58 14 57
-62 Store 59 14 2 4
-249 Branch 26
-248 Label 26
-249 Branch 23
+61 Load 8 56 21
+170 IEqual 27 58 56 57
+247 SelectionMerge 59 0
+250 BranchConditional 58 60 59
+248 Label 60
+249 Branch 24
+248 Label 59
+65 AccessChain 31 61 15 13
+61 Load 8 62 21
+65 AccessChain 34 63 61 13
+61 Load 6 64 63
+120 ConvertUToPtr 39 65 64
+65 AccessChain 41 66 65 13 62
+62 Store 66 13 2 4
+249 Branch 25
 248 Label 25
-62 Store 60 14
-61 Load 7 61 22
-80 CompositeConstruct 62 63 17 52 61
-62 Store 65 63
-62 Store 66 14
-249 Branch 67
-248 Label 67
-246 LoopMerge 69 70 0
-249 Branch 68
-248 Label 68
-61 Load 7 71 66
-176 ULessThan 28 72 71 47
-250 BranchConditional 72 73 69
-248 Label 73
-61 Load 7 74 66
-65 AccessChain 21 75 65 74
-61 Load 7 76 75
-61 Load 7 77 66
-128 IAdd 7 78 77 17
-62 Store 66 78
-61 Load 7 79 60
-128 IAdd 7 80 79 76
-62 Store 60 80
-249 Branch 70
-248 Label 70
-249 Branch 67
-248 Label 69
-65 AccessChain 32 81 16 14
-61 Load 6 82 81
-65 AccessChain 36 83 82 14 14
-61 Load 7 84 60
-172 UGreaterThan 28 86 84 85
-247 SelectionMerge 87 0
-250 BranchConditional 86 88 89
-248 Label 88
-61 Load 7 90 60
-249 Branch 87
-248 Label 89
-61 Load 7 91 60
-172 UGreaterThan 28 92 91 47
-247 SelectionMerge 93 0
-250 BranchConditional 92 94 95
-248 Label 94
-249 Branch 93
-248 Label 95
-249 Branch 93
-248 Label 93
-245 Phi 7 96 47 94 14 95
-249 Branch 87
-248 Label 87
-245 Phi 7 97 90 88 96 93
-62 Store 83 97 2 4
+249 Branch 22
+248 Label 24
+62 Store 67 13
+61 Load 8 68 21
+80 CompositeConstruct 69 70 16 57 68
+62 Store 72 70
+62 Store 73 13
+249 Branch 74
+248 Label 74
+246 LoopMerge 76 77 0
+249 Branch 75
+248 Label 75
+61 Load 8 78 73
+176 ULessThan 27 79 78 52
+250 BranchConditional 79 80 76
+248 Label 80
+61 Load 8 81 73
+65 AccessChain 20 82 72 81
+61 Load 8 83 82
+61 Load 8 84 73
+128 IAdd 8 85 84 16
+62 Store 73 85
+61 Load 8 86 67
+128 IAdd 8 87 86 83
+62 Store 67 87
+249 Branch 77
+248 Label 77
+249 Branch 74
+248 Label 76
+65 AccessChain 31 88 15 13
+65 AccessChain 34 89 88 13
+61 Load 6 90 89
+120 ConvertUToPtr 39 91 90
+65 AccessChain 41 92 91 13 13
+61 Load 8 93 67
+172 UGreaterThan 27 95 93 94
+247 SelectionMerge 96 0
+250 BranchConditional 95 97 98
+248 Label 97
+61 Load 8 99 67
+249 Branch 96
+248 Label 98
+61 Load 8 100 67
+172 UGreaterThan 27 101 100 52
+247 SelectionMerge 102 0
+250 BranchConditional 101 103 104
+248 Label 103
+249 Branch 102
+248 Label 104
+249 Branch 102
+248 Label 102
+245 Phi 8 105 52 103 13 104
+249 Branch 96
+248 Label 96
+245 Phi 8 106 99 97 105 102
+62 Store 92 106 2 4
 253 Return
 56 FunctionEnd
 main.guards
-0 Head 67072 0 61 0
+0 Head 67072 0 70 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 13
+15 EntryPoint 5 4 1852399981 0 12
 16 ExecutionMode 4 17 1 1 1
-72 MemberDecorate 8 0 35 0
-72 MemberDecorate 8 1 35 8
-71 Decorate 9 6 4
+72 MemberDecorate 7 0 35 0
+72 MemberDecorate 9 0 35 0
+72 MemberDecorate 9 1 35 8
 71 Decorate 10 2
 72 MemberDecorate 10 0 35 0
-71 Decorate 11 2
-72 MemberDecorate 11 0 35 0
+71 Decorate 36 6 4
+71 Decorate 37 2
+72 MemberDecorate 37 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
-39 TypeForwardPointer 6 5349
-21 TypeInt 7 32 0
-30 TypeStruct 8 6 7
-29 TypeRuntimeArray 9 7
+21 TypeInt 6 64 0
+30 TypeStruct 7 6
+21 TypeInt 8 32 0
+30 TypeStruct 9 7 8
 30 TypeStruct 10 9
-32 TypePointer 6 5349 10
-30 TypeStruct 11 8
-32 TypePointer 12 9 11
-59 Variable 12 13 9
-43 Constant 7 14 0
-32 TypePointer 15 9 8
-43 Constant 7 17 1
-32 TypePointer 18 9 7
-20 TypeBool 21
-43 Constant 7 25 100
-42 ConstantFalse 21 28
-32 TypePointer 32 9 6
-32 TypePointer 35 5349 7
-43 Constant 7 37 32
-43 Constant 7 42 8
-41 ConstantTrue 21 44
-43 Constant 7 52 2
+32 TypePointer 11 9 10
+59 Variable 11 12 9
+43 Constant 8 13 0
+32 TypePointer 14 9 9
+43 Constant 8 16 1
+32 TypePointer 17 9 8
+20 TypeBool 20
+43 Constant 8 24 100
+42 ConstantFalse 20 27
+32 TypePointer 31 9 7
+32 TypePointer 33 9 6
+29 TypeRuntimeArray 36 8
+30 TypeStruct 37 36
+32 TypePointer 38 5349 37
+32 TypePointer 40 5349 8
+43 Constant 8 42 32
+43 Constant 8 47 8
+41 ConstantTrue 20 49
+43 Constant 8 59 2
 54 Function 2 4 0 3
 248 Label 5
-65 AccessChain 15 16 13 14
-65 AccessChain 18 19 16 17
-61 Load 7 20 19
-171 INotEqual 21 22 20 14
-247 SelectionMerge 23 0
-250 BranchConditional 22 24 23
-248 Label 24
-134 UDiv 7 26 25 20
-172 UGreaterThan 21 27 26 17
-249 Branch 23
+65 AccessChain 14 15 12 13
+65 AccessChain 17 18 15 16
+61 Load 8 19 18
+171 INotEqual 20 21 19 13
+247 SelectionMerge 22 0
+250 BranchConditional 21 23 22
 248 Label 23
-245 Phi 21 29 28 5 27 24
-247 SelectionMerge 30 0
-250 BranchConditional 29 31 30
-248 Label 31
-65 AccessChain 32 33 16 14
-61 Load 6 34 33
-65 AccessChain 35 36 34 14 14
-62 Store 36 17 2 4
-249 Branch 30
+134 UDiv 8 25 24 19
+172 UGreaterThan 20 26 25 16
+249 Branch 22
+248 Label 22
+245 Phi 20 28 27 5 26 23
+247 SelectionMerge 29 0
+250 BranchConditional 28 30 29
 248 Label 30
-174 UGreaterThanEqual 21 38 20 37
-247 SelectionMerge 39 0
-250 BranchConditional 38 39 40
-248 Label 40
-196 ShiftLeftLogical 7 41 17 20
-172 UGreaterThan 21 43 41 42
-249 Branch 39
-248 Label 39
-245 Phi 21 45 44 30 43 40
-247 SelectionMerge 46 0
-250 BranchConditional 45 47 46
-248 Label 47
-65 AccessChain 32 48 16 14
-61 Load 6 49 48
-65 AccessChain 35 50 49 14 17
-62 Store 50 17 2 4
-249 Branch 46
-248 Label 46
-171 INotEqual 21 51 20 14
-134 UDiv 7 53 20 52
-172 UGreaterThan 21 54 53 17
-167 LogicalAnd 21 55 51 54
-247 SelectionMerge 56 0
-250 BranchConditional 55 57 56
-248 Label 57
-65 AccessChain 32 58 16 14
-61 Load 6 59 58
-65 AccessChain 35 60 59 14 52
-62 Store 60 17 2 4
-249 Branch 56
-248 Label 56
+65 AccessChain 31 32 15 13
+65 AccessChain 33 34 32 13
+61 Load 6 35 34
+120 ConvertUToPtr 38 39 35
+65 AccessChain 40 41 39 13 13
+62 Store 41 16 2 4
+249 Branch 29
+248 Label 29
+174 UGreaterThanEqual 20 43 19 42
+247 SelectionMerge 44 0
+250 BranchConditional 43 44 45
+248 Label 45
+196 ShiftLeftLogical 8 46 16 19
+172 UGreaterThan 20 48 46 47
+249 Branch 44
+248 Label 44
+245 Phi 20 50 49 29 48 45
+247 SelectionMerge 51 0
+250 BranchConditional 50 52 51
+248 Label 52
+65 AccessChain 31 53 15 13
+65 AccessChain 33 54 53 13
+61 Load 6 55 54
+120 ConvertUToPtr 38 56 55
+65 AccessChain 40 57 56 13 16
+62 Store 57 16 2 4
+249 Branch 51
+248 Label 51
+171 INotEqual 20 58 19 13
+134 UDiv 8 60 19 59
+172 UGreaterThan 20 61 60 16
+167 LogicalAnd 20 62 58 61
+247 SelectionMerge 63 0
+250 BranchConditional 62 64 63
+248 Label 64
+65 AccessChain 31 65 15 13
+65 AccessChain 33 66 65 13
+61 Load 6 67 66
+120 ConvertUToPtr 38 68 67
+65 AccessChain 40 69 68 13 59
+62 Store 69 16 2 4
+249 Branch 63
+248 Label 63
 253 Return
 56 FunctionEnd

@@ -10,7 +10,8 @@ Decisions of what writes a shader, in SPIR-V and for Metal, from a [`gpu fn`](..
 - **An enum is its tag and then the fields of every variant, each in its own place.**
   - Refused: variants that share bytes, as on the processor, which need a pointer of another type, or a copy bit by bit.
 - **What lies in the GPU's memory is laid out as the processor has it**, each place stated, in a struct apart from the one that values of the type are. A `bool` and an enum have no bytes that both sides know, so they are an error there.
-- **What an address leads to is declared after the type around it**, by a pointer named before, as a type may lead to itself.
+- **An address is its number, and a pointer only where it is indexed.** So a type that leads to itself is declared as any other, and an address may be a constant.
+  - Refused: a pointer in every type that holds one. SPIR-V allows it, and AMD's own driver refuses an array of them as one value and runs out of stack at an array of structs that lead back to themselves.
 - **What a module declares and what it needs follows from what is written**, so a shader with no `f16` asks no device for one.
 - **Its instructions are named in the text of an `@instruction`, and [a table](src/spirv/op.hype) has those the writer knows.** One that is not in it is an error at the function, and is added there. A `?` in a name is the letter of the kind of number that the function gives, `?Min` for `FMin`, `SMin` and `UMin`, so a trait of `hype.gpu` has one `impl` for every number. Two texts are the writer's own: `access`, the place that an index names, and `numbers`, a value as one of another type with the same numbers in the same order, by which a matrix is read as its columns, private in `hype.linear`.
 - **A texture is known by the text of an instruction alone**, `{2d:0:1}`, which has it picked from a table of its type, one variable for each, so a package that wants another instruction of one declares it.

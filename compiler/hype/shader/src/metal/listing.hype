@@ -223,7 +223,6 @@ fn gives(op: Op) -> Gives {
         .EntryPoint |
         .ExecutionMode |
         .Capability |
-        .TypeForwardPointer |
         .FunctionEnd |
         .Store |
         .ImageWrite |

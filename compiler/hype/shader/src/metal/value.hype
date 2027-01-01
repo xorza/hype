@@ -97,7 +97,6 @@ pub fn plain(body: &mut Body, word: u32) -> Result<(), OutOfMemory> {
 /// Appends a value of `ty` that nobody reads.
 fn nothing(body: &mut Body, ty: u32) -> Result<(), OutOfMemory> {
     match body.listing.of(ty).op {
-        .TypePointer => body.out.append("nullptr")?,
         .TypeBool => body.out.append("false")?,
         .TypeStruct | .TypeArray => {
             body.types.push(body.listing, ty, &mut body.out)?

@@ -240,11 +240,6 @@ impl Module {
         self.floats.iter().any(|it| *it == ty)
     }
 
-    /// Says that `pointer`, to what is in `storage`, is declared later.
-    pub fn forward(self: &mut Self, pointer: Word, storage: u32) -> Result<(), OutOfMemory> {
-        push(&mut self.declared, .TypeForwardPointer, &[pointer.number, storage])?
-    }
-
     /// Begins the function `function`, of `ty`, which gives `ret`, by its first block.
     pub fn begin(
         self: &mut Self,

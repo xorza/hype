@@ -65,7 +65,7 @@ pub fn begin(body: &mut Body) -> Result<(), ShaderError> {
     let address = body.value(.BitwiseOr, u64_ty, &[low.number, high.number])?
     let params = &body_of(program, told.check).tables.bindings
     let of = bare(program, params[BindingId.new(0)].ty)
-    let all = body.types.address_to(&mut body.module, program, of)?
+    let all = body.types.behind(&mut body.module, program, .Address(of))?
     let all = body.value(.ConvertUToPtr, all, &[address.number])?
     let to = body.types.pointer(&mut body.module, program, .Behind, of)?
     let zero = body.u32_of(0)?
@@ -102,26 +102,22 @@ pub fn index(
     return body.value(.Select, u32_ty, &[holds.number, index.number, zero.number])?
 }
 
-/// What is indexed behind an address.
+/// What is indexed behind the address whose number is `base`.
 @derive(Copy)
 pub struct Behind { pub base: Word, pub index: Word }
 
-/// The item `index` behind `base`, an address of the type `ty` that leads to an `of`, or one in the library's spare memory where that
+/// The item `index` behind `base`, which leads to an `of`, or one in the library's spare memory where that
 /// one is not in the buffer that `base` leads to.
 pub fn behind(
     body: &mut Body,
     frame: &Frame,
     at: ExprId,
-    ty: TyId,
     of: TyId,
     to: Behind,
 ) -> Result<Behind, ShaderError> {
     if !is_on(body) {
         return to
     }
-    let pointer = body.types.of(&mut body.module, body.program, ty)?
-    let u64_ty = u64_ty(body)?
-    let start = body.value(.ConvertPtrToU, u64_ty, &[to.base.number])?
     let size = lies(body.program, of).size
     let outside = check_number(body, frame, at, "${PanicKind.IndexOutOfBounds.what()}: {0} of {1}")?
     let gone = check_number(body, frame, at, "the address leads to no buffer that is there")?
@@ -129,13 +125,10 @@ pub fn behind(
     checks.said.item_size_max = max(checks.said.item_size_max, size)
     let size = body.u32_of(size)?
     let def = checks_of(body).told.address
-    let found = ask(body, def, &[outside, gone, start, to.index, size])? else {
+    let found = ask(body, def, &[outside, gone, to.base, to.index, size])? else {
         panic("it gives an address")
     }
-    return Behind(
-        base: body.value(.ConvertUToPtr, pointer, &[found.number])?,
-        index: body.u32_of(0)?,
-    )
+    return Behind(base: found, index: body.u32_of(0)?)
 }
 
 /// `b`, what `by` is, or what `a op b` has a result by, both of the type `ty`.

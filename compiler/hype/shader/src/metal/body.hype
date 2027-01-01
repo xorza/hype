@@ -391,12 +391,7 @@ impl Body {
                     continue
                 },
                 .TypeStruct => self.out.append("${dot}m${self.listing.number(*index)}")?,
-                .TypeRuntimeArray => {
-                    self.index("[", *index)?
-                    if self.listing.of(self.part(of, *index)).op == .TypePointer {
-                        self.out.append(".at")?
-                    }
-                },
+                .TypeRuntimeArray => self.index("[", *index)?,
                 _ => {
                     self.out.append(dot)?
                     self.index("at[", *index)?

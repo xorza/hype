@@ -2,929 +2,1095 @@
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S12;
-struct S15;
-struct A20;
-struct S21;
-struct S85;
-struct S12 {
-    device uint* m0;
-    const device S21* m1;
-    device S21* m2;
-    device S15* m3;
-    device S12* m4;
+struct S7;
+struct S13;
+struct A32;
+struct S33;
+struct S100;
+struct S128;
+struct S7 {
+    ulong m0;
+};
+struct S13 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
+    S7 m3;
+    S7 m4;
     uint m5;
     uint m6;
 };
-struct S15 {
-    uint m0;
-    uint m1;
-    device S15* m2;
-};
-struct A20 {
+struct A32 {
     float at[3];
 };
-struct S21 {
-    A20 m0;
+struct S33 {
+    A32 m0;
     float m1;
 };
-struct S85 {
+struct S100 {
     uint m0;
     uint m1;
 };
-static_assert(sizeof(S12) == 48, "it lies as the program has it");
-static_assert(sizeof(S15) == 16, "it lies as the program has it");
-static_assert(sizeof(S21) == 16, "it lies as the program has it");
-static_assert(sizeof(S21) == 16, "it lies as the program has it");
+struct S128 {
+    uint m0;
+    uint m1;
+    S7 m2;
+};
+static_assert(sizeof(S33) == 16, "it lies as the program has it");
+static_assert(sizeof(S33) == 16, "it lies as the program has it");
+static_assert(sizeof(S13) == 48, "it lies as the program has it");
+static_assert(sizeof(S128) == 16, "it lies as the program has it");
 kernel void main0(
-    constant S12& v30 [[buffer(0)]]
+    constant S13& v16 [[buffer(0)]]
 ) {
-    S21 v49;
-    device S15* v84;
-    S85 v89;
-    constant S12* v33 = &v30;
-    const device S21* constant* v36 = &v33->m1;
-    constant uint* v39 = &v33->m5;
-    uint v40 = *v39;
-    const device S21* v41 = *v36;
-    const device S21* v43 = &v41[v40];
-    S21 v46 = *v43;
-    S21 v47 = v46;
-    v49 = v47;
-    device S21* constant* v52 = &v33->m2;
-    device S21* v53 = *v52;
-    device S21* v54 = &v53[0u];
-    S21 v55 = v49;
-    S21 v56 = v55;
-    *v54 = v56;
-    device S21* constant* v57 = &v33->m2;
-    device S21* v58 = *v57;
-    device S21* v59 = &v58[1u];
-    device A20* v61 = &v59->m0;
-    device float* v63 = &v61->at[2u];
-    thread float* v65 = &v49.m1;
-    float v66 = *v65;
-    *v63 = v66;
-    device uint* constant* v68 = &v33->m0;
-    device uint* v69 = *v68;
-    device uint* v71 = &v69[0u];
-    device S12* constant* v74 = &v33->m4;
-    device S12* v75 = *v74;
-    device S12* v77 = &v75[0u];
-    device uint* v78 = &v77->m5;
-    uint v79 = *v78;
-    *v71 = v79;
-    device S15* constant* v81 = &v33->m3;
-    device S15* v82 = *v81;
-    v84 = v82;
-    S85 v86 = S85{0u, 3u};
-    v89 = v86;
+    S33 v45;
+    S7 v99;
+    S100 v104;
+    constant S13* v19 = &v16;
+    constant S7* v22 = &v19->m1;
+    constant uint* v25 = &v19->m5;
+    uint v26 = *v25;
+    constant ulong* v28 = &v22->m0;
+    ulong v29 = *v28;
+    const device S33* v37 = reinterpret_cast<const device S33*>(v29);
+    const device S33* v39 = &v37[v26];
+    S33 v42 = *v39;
+    S33 v43 = v42;
+    v45 = v43;
+    constant S7* v48 = &v19->m2;
+    constant ulong* v49 = &v48->m0;
+    ulong v50 = *v49;
+    device S33* v54 = reinterpret_cast<device S33*>(v50);
+    device S33* v55 = &v54[0u];
+    S33 v56 = v45;
+    S33 v57 = v56;
+    *v55 = v57;
+    constant S7* v58 = &v19->m2;
+    constant ulong* v59 = &v58->m0;
+    ulong v60 = *v59;
+    device S33* v61 = reinterpret_cast<device S33*>(v60);
+    device S33* v62 = &v61[1u];
+    device A32* v64 = &v62->m0;
+    device float* v66 = &v64->at[2u];
+    thread float* v68 = &v45.m1;
+    float v69 = *v68;
+    *v66 = v69;
+    constant S7* v71 = &v19->m0;
+    constant ulong* v72 = &v71->m0;
+    ulong v73 = *v72;
+    device uint* v77 = reinterpret_cast<device uint*>(v73);
+    device uint* v79 = &v77[0u];
+    constant S7* v82 = &v19->m4;
+    constant ulong* v83 = &v82->m0;
+    ulong v84 = *v83;
+    device S13* v88 = reinterpret_cast<device S13*>(v84);
+    device S13* v90 = &v88[0u];
+    device uint* v91 = &v90->m5;
+    uint v92 = *v91;
+    *v79 = v92;
+    constant S7* v94 = &v19->m3;
+    S7 v96 = *v94;
+    S7 v97 = v96;
+    v99 = v97;
+    S100 v101 = S100{0u, 3u};
+    v104 = v101;
     while (true) {
-        thread uint* v95 = &v89.m0;
-        uint v96 = *v95;
-        thread uint* v97 = &v89.m1;
-        uint v98 = *v97;
-        bool v99 = v96 < v98;
-        if (!v99) {
+        thread uint* v110 = &v104.m0;
+        uint v111 = *v110;
+        thread uint* v112 = &v104.m1;
+        uint v113 = *v112;
+        bool v114 = v111 < v113;
+        if (!v114) {
             break;
         }
-        thread uint* v101 = &v89.m0;
-        uint v102 = *v101;
-        thread uint* v103 = &v89.m0;
-        uint v104 = *v103;
-        uint v105 = v104 + 1u;
-        *v103 = v105;
-        device uint* constant* v106 = &v33->m0;
-        device uint* v107 = *v106;
-        device uint* v108 = &v107[1u];
-        device S15* v109 = v84;
-        device S15* v111 = &v109[0u];
-        device uint* v112 = &v111->m0;
-        uint v113 = *v112;
-        uint v114 = *v108;
-        uint v115 = v114 + v113;
-        *v108 = v115;
-        device S15* v116 = v84;
-        device S15* v117 = &v116[0u];
-        device S15* device* v119 = &v117->m2;
-        device S15* v120 = *v119;
-        v84 = v120;
+        thread uint* v116 = &v104.m0;
+        uint v117 = *v116;
+        thread uint* v118 = &v104.m0;
+        uint v119 = *v118;
+        uint v120 = v119 + 1u;
+        *v118 = v120;
+        constant S7* v121 = &v19->m0;
+        constant ulong* v122 = &v121->m0;
+        ulong v123 = *v122;
+        device uint* v124 = reinterpret_cast<device uint*>(v123);
+        device uint* v125 = &v124[1u];
+        S7 v126 = v99;
+        ulong v127 = v126.m0;
+        device S128* v132 = reinterpret_cast<device S128*>(v127);
+        device S128* v134 = &v132[0u];
+        device uint* v135 = &v134->m0;
+        uint v136 = *v135;
+        uint v137 = *v125;
+        uint v138 = v137 + v136;
+        *v125 = v138;
+        S7 v139 = v99;
+        ulong v140 = v139.m0;
+        device S128* v141 = reinterpret_cast<device S128*>(v140);
+        device S128* v142 = &v141[0u];
+        device S7* v144 = &v142->m2;
+        S7 v145 = *v144;
+        S7 v146 = v145;
+        v99 = v146;
     }
-    constant uint* v121 = &v33->m5;
-    uint v122 = *v121;
-    bool v123 = v122 > 2u;
-    device uint* v135;
-    if (v123) {
-        device uint* constant* v127 = &v33->m0;
-        device uint* v128 = *v127;
-        v135 = v128;
+    constant uint* v147 = &v19->m5;
+    uint v148 = *v147;
+    bool v149 = v148 > 2u;
+    S7 v165;
+    if (v149) {
+        constant S7* v153 = &v19->m0;
+        S7 v154 = *v153;
+        S7 v155 = v154;
+        v165 = v155;
     } else {
-        device S12* constant* v129 = &v33->m4;
-        device S12* v130 = *v129;
-        device S12* v131 = &v130[0u];
-        device uint* device* v133 = &v131->m0;
-        device uint* v134 = *v133;
-        v135 = v134;
+        constant S7* v156 = &v19->m4;
+        constant ulong* v157 = &v156->m0;
+        ulong v158 = *v157;
+        device S13* v159 = reinterpret_cast<device S13*>(v158);
+        device S13* v160 = &v159[0u];
+        device S7* v162 = &v160->m0;
+        S7 v163 = *v162;
+        S7 v164 = v163;
+        v165 = v164;
     }
-    device uint* v136 = &v135[2u];
-    *v136 = 1u;
+    ulong v166 = v165.m0;
+    device uint* v167 = reinterpret_cast<device uint*>(v166);
+    device uint* v168 = &v167[2u];
+    *v168 = 1u;
     return;
 }
 // main.group
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S12;
-struct S15;
-struct A20;
-struct S21;
-struct A54;
-struct S58;
-struct A61;
-struct A67;
-struct S12 {
-    device uint* m0;
-    const device S21* m1;
-    device S21* m2;
-    device S15* m3;
-    device S12* m4;
+struct S7;
+struct S13;
+struct A41;
+struct S45;
+struct A48;
+struct A52;
+struct S53;
+struct A55;
+struct S7 {
+    ulong m0;
+};
+struct S13 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
+    S7 m3;
+    S7 m4;
     uint m5;
     uint m6;
 };
-struct S15 {
-    uint m0;
-    uint m1;
-    device S15* m2;
-};
-struct A20 {
-    float at[3];
-};
-struct S21 {
-    A20 m0;
-    float m1;
-};
-struct A54 {
+struct A41 {
     uint at[3];
 };
-struct S58 {
-    A54 m0;
-    A54 m1;
-    A54 m2;
+struct S45 {
+    A41 m0;
+    A41 m1;
+    A41 m2;
     uint m3;
 };
-struct A61 {
+struct A48 {
     uint at[64];
 };
-struct A67 {
-    S21 at[2];
+struct A52 {
+    float at[3];
 };
-static_assert(sizeof(S12) == 48, "it lies as the program has it");
-static_assert(sizeof(S15) == 16, "it lies as the program has it");
-static_assert(sizeof(S21) == 16, "it lies as the program has it");
-static_assert(sizeof(S21) == 16, "it lies as the program has it");
+struct S53 {
+    A52 m0;
+    float m1;
+};
+struct A55 {
+    S53 at[2];
+};
+static_assert(sizeof(S53) == 16, "it lies as the program has it");
 kernel void main0(
-    constant S12& v30 [[buffer(0)]],
-    uint3 v36 [[thread_position_in_grid]],
-    uint3 v41 [[threadgroup_position_in_grid]],
-    uint3 v46 [[thread_position_in_threadgroup]],
-    uint v52 [[thread_index_in_threadgroup]]
+    constant S13& v16 [[buffer(0)]],
+    uint3 v22 [[thread_position_in_grid]],
+    uint3 v27 [[threadgroup_position_in_grid]],
+    uint3 v32 [[thread_position_in_threadgroup]],
+    uint v38 [[thread_index_in_threadgroup]]
 ) {
-    threadgroup A61 v63;
-    threadgroup A67 v69;
-    A54 v75;
-    A54 v81;
-    A54 v92;
-    A54 v104;
-    constant S12* v33 = &v30;
-    uint3 v37 = v36;
-    uint v38 = v37[0];
-    uint v39 = v37[1];
-    uint v40 = v37[2];
-    uint3 v42 = v41;
-    uint v43 = v42[0];
-    uint v44 = v42[1];
-    uint v45 = v42[2];
-    uint3 v47 = v46;
-    uint v48 = v47[0];
-    uint v49 = v47[1];
-    uint v50 = v47[2];
-    uint v53 = v52;
-    A54 v55 = A54{{v38, v39, v40}};
-    A54 v56 = A54{{v43, v44, v45}};
-    A54 v57 = A54{{v48, v49, v50}};
-    S58 v59 = S58{v55, v56, v57, v53};
-    uint v70 = v59.m3;
-    threadgroup uint* v72 = &v63.at[v70];
-    A54 v73 = v59.m0;
-    v75 = v73;
-    thread uint* v77 = &v75.at[0u];
-    uint v78 = *v77;
-    *v72 = v78;
+    threadgroup A48 v50;
+    threadgroup A55 v57;
+    A41 v63;
+    A41 v69;
+    A41 v80;
+    A41 v100;
+    constant S13* v19 = &v16;
+    uint3 v23 = v22;
+    uint v24 = v23[0];
+    uint v25 = v23[1];
+    uint v26 = v23[2];
+    uint3 v28 = v27;
+    uint v29 = v28[0];
+    uint v30 = v28[1];
+    uint v31 = v28[2];
+    uint3 v33 = v32;
+    uint v34 = v33[0];
+    uint v35 = v33[1];
+    uint v36 = v33[2];
+    uint v39 = v38;
+    A41 v42 = A41{{v24, v25, v26}};
+    A41 v43 = A41{{v29, v30, v31}};
+    A41 v44 = A41{{v34, v35, v36}};
+    S45 v46 = S45{v42, v43, v44, v39};
+    uint v58 = v46.m3;
+    threadgroup uint* v60 = &v50.at[v58];
+    A41 v61 = v46.m0;
+    v63 = v61;
+    thread uint* v65 = &v63.at[0u];
+    uint v66 = *v65;
+    *v60 = v66;
     threadgroup_barrier(mem_flags::mem_threadgroup);
-    A54 v80 = v59.m2;
-    v81 = v80;
-    thread uint* v82 = &v81.at[2u];
-    uint v83 = *v82;
-    threadgroup S21* v85 = &v69.at[v83];
-    threadgroup float* v88 = &v85->m1;
-    device S21* constant* v90 = &v33->m2;
-    A54 v91 = v59.m1;
-    v92 = v91;
-    thread uint* v93 = &v92.at[1u];
-    uint v94 = *v93;
-    device S21* v95 = *v90;
-    device S21* v97 = &v95[v94];
-    device float* v99 = &v97->m1;
-    float v100 = *v99;
-    *v88 = v100;
-    device uint* constant* v102 = &v33->m0;
-    A54 v103 = v59.m0;
-    v104 = v103;
-    thread uint* v105 = &v104.at[1u];
-    uint v106 = *v105;
-    device uint* v107 = *v102;
-    device uint* v109 = &v107[v106];
-    threadgroup uint* v110 = &v63.at[3u];
-    uint v111 = *v110;
-    uint v112 = v111 + 1u;
-    *v110 = v112;
-    threadgroup uint* v113 = &v63.at[3u];
-    uint v114 = *v113;
-    *v109 = v114;
+    A41 v68 = v46.m2;
+    v69 = v68;
+    thread uint* v70 = &v69.at[2u];
+    uint v71 = *v70;
+    threadgroup S53* v73 = &v57.at[v71];
+    threadgroup float* v76 = &v73->m1;
+    constant S7* v78 = &v19->m2;
+    A41 v79 = v46.m1;
+    v80 = v79;
+    thread uint* v81 = &v80.at[1u];
+    uint v82 = *v81;
+    constant ulong* v84 = &v78->m0;
+    ulong v85 = *v84;
+    device S53* v91 = reinterpret_cast<device S53*>(v85);
+    device S53* v93 = &v91[v82];
+    device float* v95 = &v93->m1;
+    float v96 = *v95;
+    *v76 = v96;
+    constant S7* v98 = &v19->m0;
+    A41 v99 = v46.m0;
+    v100 = v99;
+    thread uint* v101 = &v100.at[1u];
+    uint v102 = *v101;
+    constant ulong* v103 = &v98->m0;
+    ulong v104 = *v103;
+    device uint* v108 = reinterpret_cast<device uint*>(v104);
+    device uint* v110 = &v108[v102];
+    threadgroup uint* v111 = &v50.at[3u];
+    uint v112 = *v111;
+    uint v113 = v112 + 1u;
+    *v111 = v113;
+    threadgroup uint* v114 = &v50.at[3u];
+    uint v115 = *v114;
+    *v110 = v115;
     return;
 }
 // main.own
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S12;
-struct S15;
-struct A20;
-struct S21;
-struct A47;
-struct A68;
-struct A69;
-struct S12 {
-    device uint* m0;
-    const device S21* m1;
-    device S21* m2;
-    device S15* m3;
-    device S12* m4;
+struct S7;
+struct S13;
+struct A34;
+struct A63;
+struct A64;
+struct S7 {
+    ulong m0;
+};
+struct S13 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
+    S7 m3;
+    S7 m4;
     uint m5;
     uint m6;
 };
-struct S15 {
-    uint m0;
-    uint m1;
-    device S15* m2;
-};
-struct A20 {
-    float at[3];
-};
-struct S21 {
-    A20 m0;
-    float m1;
-};
-struct A47 {
+struct A34 {
     uint at[4];
 };
-struct alignas(4) A68 {
+struct alignas(4) A63 {
     short at[3];
 };
-struct A69 {
-    A68 at[2];
+struct A64 {
+    A63 at[2];
 };
-static_assert(sizeof(S12) == 48, "it lies as the program has it");
-static_assert(sizeof(S15) == 16, "it lies as the program has it");
-static_assert(sizeof(S21) == 16, "it lies as the program has it");
-static_assert(sizeof(S21) == 16, "it lies as the program has it");
-constant A69 c78 = {{{{short(1), short(-2), short(3)}}, {{short(4), short(5), short(-6)}}}};
+constant A64 c73 = {{{{short(1), short(-2), short(3)}}, {{short(4), short(5), short(-6)}}}};
 kernel void main0(
-    constant S12& v30 [[buffer(0)]]
+    constant S13& v16 [[buffer(0)]]
 ) {
-    uint v40;
-    uint v42;
-    A47 v50;
-    A47 v55;
-    constant S12* v33 = &v30;
-    constant uint* v36 = &v33->m5;
-    uint v37 = *v36;
-    v40 = 1u;
-    v42 = 2u;
-    uint v43 = v40;
-    uint v44 = v42;
-    v40 = v44;
-    v42 = v43;
-    uint v45 = v40;
-    A47 v48 = A47{{v37, 2u, 3u, v45}};
-    v50 = v48;
-    uint v51 = v37 % 4u;
-    thread uint* v52 = &v50.at[v51];
-    uint v53 = v42;
-    *v52 = v53;
-    A47 v54 = v50;
-    v55 = v54;
-    device uint* constant* v57 = &v33->m0;
-    device uint* v58 = *v57;
-    device uint* v60 = &v58[0u];
-    uint v61 = v37 % 3u;
-    thread uint* v62 = &v55.at[v61];
-    uint v63 = *v62;
-    *v60 = v63;
-    device uint* constant* v64 = &v33->m0;
-    device uint* v65 = *v64;
-    device uint* v66 = &v65[1u];
-    uint v81 = v37 % 2u;
-    constant A68* v83 = &c78.at[v81];
-    uint v84 = v37 % 3u;
-    constant short* v86 = &v83->at[v84];
-    short v87 = *v86;
-    int v89 = int(v87);
-    uint v90 = as_type<uint>(v89);
-    *v66 = v90;
+    uint v26;
+    uint v28;
+    A34 v37;
+    A34 v42;
+    constant S13* v19 = &v16;
+    constant uint* v22 = &v19->m5;
+    uint v23 = *v22;
+    v26 = 1u;
+    v28 = 2u;
+    uint v29 = v26;
+    uint v30 = v28;
+    v26 = v30;
+    v28 = v29;
+    uint v32 = v26;
+    A34 v35 = A34{{v23, 2u, 3u, v32}};
+    v37 = v35;
+    uint v38 = v23 % 4u;
+    thread uint* v39 = &v37.at[v38];
+    uint v40 = v28;
+    *v39 = v40;
+    A34 v41 = v37;
+    v42 = v41;
+    constant S7* v44 = &v19->m0;
+    constant ulong* v46 = &v44->m0;
+    ulong v47 = *v46;
+    device uint* v51 = reinterpret_cast<device uint*>(v47);
+    device uint* v53 = &v51[0u];
+    uint v54 = v23 % 3u;
+    thread uint* v55 = &v42.at[v54];
+    uint v56 = *v55;
+    *v53 = v56;
+    constant S7* v57 = &v19->m0;
+    constant ulong* v58 = &v57->m0;
+    ulong v59 = *v58;
+    device uint* v60 = reinterpret_cast<device uint*>(v59);
+    device uint* v61 = &v60[1u];
+    uint v76 = v23 % 2u;
+    constant A63* v78 = &c73.at[v76];
+    uint v79 = v23 % 3u;
+    constant short* v81 = &v78->at[v79];
+    short v82 = *v81;
+    int v84 = int(v82);
+    uint v85 = as_type<uint>(v84);
+    *v61 = v85;
     return;
 }
 // main.turned
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S9;
-struct S11;
-struct A16;
-struct S17;
-struct S18;
-struct S22;
-struct A70;
-struct S9 {
-    device S22* m0;
-    device S18* m1;
-    device S11* m2;
+struct S7;
+struct S10;
+struct S25;
+struct A47;
+struct S48;
+struct S49;
+struct S73;
+struct A77;
+struct S7 {
+    ulong m0;
 };
-struct S11 {
+struct S10 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
+};
+struct S25 {
+    uint m0;
+    ushort m1;
+};
+struct A47 {
+    float at[4];
+};
+struct S48 {
+    A47 m0;
+};
+struct S49 {
+    S48 m0;
+    S48 m1;
+};
+struct S73 {
     float m0;
     float m1;
     float m2;
     float m3;
 };
-struct A16 {
-    float at[4];
+struct A77 {
+    S73 at[2];
 };
-struct S17 {
-    A16 m0;
-};
-struct S18 {
-    S17 m0;
-    S17 m1;
-};
-struct S22 {
-    uint m0;
-    ushort m1;
-};
-struct A70 {
-    S11 at[2];
-};
-static_assert(sizeof(S11) == 16, "it lies as the program has it");
-static_assert(sizeof(S18) == 32, "it lies as the program has it");
-static_assert(sizeof(S22) == 8, "it lies as the program has it");
+static_assert(sizeof(S25) == 8, "it lies as the program has it");
+static_assert(sizeof(S49) == 32, "it lies as the program has it");
+static_assert(sizeof(S73) == 16, "it lies as the program has it");
 kernel void main0(
-    constant S9& v27 [[buffer(0)]]
+    constant S10& v13 [[buffer(0)]]
 ) {
-    A70 v73;
-    constant S9* v30 = &v27;
-    device S22* constant* v32 = &v30->m0;
-    device S22* v34 = *v32;
-    device S22* v36 = &v34[1u];
-    device ushort* v38 = &v36->m1;
-    device S22* constant* v39 = &v30->m0;
-    device S22* v40 = *v39;
-    device S22* v41 = &v40[0u];
-    device ushort* v42 = &v41->m1;
-    ushort v43 = *v42;
-    *v38 = v43;
-    device S18* constant* v45 = &v30->m1;
-    device S18* v46 = *v45;
-    device S18* v48 = &v46[0u];
-    S18 v52 = *v48;
-    S18 v53 = v52;
-    S17 v54 = v53.m0;
-    A16 v55 = v54.m0;
-    float v56 = v55.at[0];
-    float v57 = v55.at[1];
-    float v58 = v55.at[2];
-    float v59 = v55.at[3];
-    S17 v60 = v53.m1;
-    A16 v61 = v60.m0;
-    float v62 = v61.at[0];
-    float v63 = v61.at[1];
-    float v64 = v61.at[2];
-    float v65 = v61.at[3];
-    S11 v67 = S11{v56, v57, v58, v59};
-    S11 v68 = S11{v62, v63, v64, v65};
-    A70 v71 = A70{{v67, v68}};
-    v73 = v71;
-    device S11* constant* v75 = &v30->m2;
-    device S11* v76 = *v75;
-    device S11* v78 = &v76[0u];
-    thread S11* v80 = &v73.at[1u];
-    S11 v81 = *v80;
-    S11 v82 = v81;
-    *v78 = v82;
-    device S18* constant* v83 = &v30->m1;
-    device S18* v84 = *v83;
-    device S18* v85 = &v84[1u];
-    A70 v86 = v73;
-    S11 v87 = v86.at[0];
-    float v88 = v87.m0;
-    float v89 = v87.m1;
-    float v90 = v87.m2;
-    float v91 = v87.m3;
-    S11 v92 = v86.at[1];
-    float v93 = v92.m0;
-    float v94 = v92.m1;
-    float v95 = v92.m2;
-    float v96 = v92.m3;
-    A16 v97 = A16{{v88, v89, v90, v91}};
-    S17 v98 = S17{v97};
-    A16 v99 = A16{{v93, v94, v95, v96}};
-    S17 v100 = S17{v99};
-    S18 v101 = S18{v98, v100};
-    S18 v102 = v101;
-    *v85 = v102;
+    A77 v80;
+    constant S10* v17 = &v13;
+    constant S7* v19 = &v17->m0;
+    constant ulong* v22 = &v19->m0;
+    ulong v23 = *v22;
+    device S25* v29 = reinterpret_cast<device S25*>(v23);
+    device S25* v31 = &v29[1u];
+    device ushort* v33 = &v31->m1;
+    constant S7* v34 = &v17->m0;
+    constant ulong* v35 = &v34->m0;
+    ulong v36 = *v35;
+    device S25* v37 = reinterpret_cast<device S25*>(v36);
+    device S25* v38 = &v37[0u];
+    device ushort* v39 = &v38->m1;
+    ushort v40 = *v39;
+    *v33 = v40;
+    constant S7* v42 = &v17->m1;
+    constant ulong* v43 = &v42->m0;
+    ulong v44 = *v43;
+    device S49* v53 = reinterpret_cast<device S49*>(v44);
+    device S49* v55 = &v53[0u];
+    S49 v59 = *v55;
+    S49 v60 = v59;
+    S48 v61 = v60.m0;
+    A47 v62 = v61.m0;
+    float v63 = v62.at[0];
+    float v64 = v62.at[1];
+    float v65 = v62.at[2];
+    float v66 = v62.at[3];
+    S48 v67 = v60.m1;
+    A47 v68 = v67.m0;
+    float v69 = v68.at[0];
+    float v70 = v68.at[1];
+    float v71 = v68.at[2];
+    float v72 = v68.at[3];
+    S73 v74 = S73{v63, v64, v65, v66};
+    S73 v75 = S73{v69, v70, v71, v72};
+    A77 v78 = A77{{v74, v75}};
+    v80 = v78;
+    constant S7* v82 = &v17->m2;
+    constant ulong* v83 = &v82->m0;
+    ulong v84 = *v83;
+    device S73* v89 = reinterpret_cast<device S73*>(v84);
+    device S73* v91 = &v89[0u];
+    thread S73* v93 = &v80.at[1u];
+    S73 v94 = *v93;
+    S73 v95 = v94;
+    *v91 = v95;
+    constant S7* v96 = &v17->m1;
+    constant ulong* v97 = &v96->m0;
+    ulong v98 = *v97;
+    device S49* v99 = reinterpret_cast<device S49*>(v98);
+    device S49* v100 = &v99[1u];
+    A77 v101 = v80;
+    S73 v102 = v101.at[0];
+    float v103 = v102.m0;
+    float v104 = v102.m1;
+    float v105 = v102.m2;
+    float v106 = v102.m3;
+    S73 v107 = v101.at[1];
+    float v108 = v107.m0;
+    float v109 = v107.m1;
+    float v110 = v107.m2;
+    float v111 = v107.m3;
+    A47 v112 = A47{{v103, v104, v105, v106}};
+    S48 v113 = S48{v112};
+    A47 v114 = A47{{v108, v109, v110, v111}};
+    S48 v115 = S48{v114};
+    S49 v116 = S49{v113, v115};
+    S49 v117 = v116;
+    *v100 = v117;
     return;
 }
 // main.constants
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S12;
-struct S15;
-struct A20;
-struct S21;
-struct A49;
-struct S63;
-struct S64;
-struct S12 {
-    device uint* m0;
-    const device S21* m1;
-    device S21* m2;
-    device S15* m3;
-    device S12* m4;
+struct S7;
+struct S13;
+struct A46;
+struct S60;
+struct S61;
+struct S7 {
+    ulong m0;
+};
+struct S13 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
+    S7 m3;
+    S7 m4;
     uint m5;
     uint m6;
 };
-struct S15 {
-    uint m0;
-    uint m1;
-    device S15* m2;
-};
-struct A20 {
-    float at[3];
-};
-struct S21 {
-    A20 m0;
-    float m1;
-};
-struct A49 {
+struct A46 {
     uint at[3];
 };
-struct S63 {
+struct S60 {
 };
-struct S64 {
+struct S61 {
     uint m0;
-    A49 m2;
+    A46 m2;
 };
-static_assert(sizeof(S12) == 48, "it lies as the program has it");
-static_assert(sizeof(S15) == 16, "it lies as the program has it");
-static_assert(sizeof(S21) == 16, "it lies as the program has it");
-static_assert(sizeof(S21) == 16, "it lies as the program has it");
-constant A49 c53 = {{7u, 8u, 9u}};
-constant S64 c66 = {1u, {{7u, 8u, 9u}}};
+constant A46 c50 = {{7u, 8u, 9u}};
+constant S61 c63 = {1u, {{7u, 8u, 9u}}};
 kernel void main0(
-    constant S12& v30 [[buffer(0)]]
+    constant S13& v16 [[buffer(0)]]
 ) {
-    constant S12* v33 = &v30;
-    device uint* constant* v35 = &v33->m0;
-    device uint* v36 = *v35;
-    device uint* v38 = &v36[0u];
-    uint v39 = *v38;
-    device uint* constant* v41 = &v33->m0;
-    device uint* v42 = *v41;
-    device uint* v43 = &v42[1u];
-    uint v44 = 1u + 1u;
-    *v43 = v44;
-    device uint* constant* v45 = &v33->m0;
-    device uint* v47 = *v45;
-    device uint* v48 = &v47[2u];
-    uint v56 = v39 % 3u;
-    constant uint* v58 = &c53.at[v56];
-    uint v59 = *v58;
-    constant uint* v60 = &c53.at[0u];
-    uint v61 = *v60;
-    uint v62 = v59 + v61;
-    constant A49* v69 = &c66.m2;
-    constant uint* v70 = &v69->at[1u];
+    constant S13* v19 = &v16;
+    constant S7* v21 = &v19->m0;
+    constant ulong* v23 = &v21->m0;
+    ulong v24 = *v23;
+    device uint* v28 = reinterpret_cast<device uint*>(v24);
+    device uint* v30 = &v28[0u];
+    uint v31 = *v30;
+    constant S7* v33 = &v19->m0;
+    constant ulong* v34 = &v33->m0;
+    ulong v35 = *v34;
+    device uint* v36 = reinterpret_cast<device uint*>(v35);
+    device uint* v37 = &v36[1u];
+    uint v38 = 1u + 1u;
+    *v37 = v38;
+    constant S7* v39 = &v19->m0;
+    constant ulong* v41 = &v39->m0;
+    ulong v42 = *v41;
+    device uint* v43 = reinterpret_cast<device uint*>(v42);
+    device uint* v44 = &v43[2u];
+    uint v53 = v31 % 3u;
+    constant uint* v55 = &c50.at[v53];
+    uint v56 = *v55;
+    constant uint* v57 = &c50.at[0u];
+    uint v58 = *v57;
+    uint v59 = v56 + v58;
+    constant A46* v66 = &c63.m2;
+    constant uint* v67 = &v66->at[1u];
+    uint v68 = *v67;
+    uint v69 = v59 + v68;
+    constant uint* v70 = &c63.m0;
     uint v71 = *v70;
-    uint v72 = v62 + v71;
-    constant uint* v73 = &c66.m0;
-    uint v74 = *v73;
-    uint v75 = v72 + v74;
-    *v48 = v75;
+    uint v72 = v69 + v71;
+    *v44 = v72;
     return;
 }
 // main.parts
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S9;
-struct A13;
-struct S14;
+struct S7;
+struct S10;
+struct A39;
+struct S43;
+struct S45;
+struct A46;
+struct S47;
 struct A49;
-struct S53;
-struct S55;
-struct A56;
-struct S57;
-struct A58;
-struct P17;
-struct P17 {
-    device int* at;
+struct A89;
+struct S90;
+struct S7 {
+    ulong m0;
 };
-struct S9 {
-    device P17* m0;
-    device S14* m1;
+struct S10 {
+    S7 m0;
+    S7 m1;
     int m2;
 };
-struct A13 {
-    short at[2];
-};
-struct S14 {
-    A13 m0;
-};
-struct A49 {
+struct A39 {
     uint at[3];
 };
-struct S53 {
-    A49 m0;
-    A49 m1;
-    A49 m2;
+struct S43 {
+    A39 m0;
+    A39 m1;
+    A39 m2;
     uint m3;
 };
-struct S55 {
+struct S45 {
 };
-struct A56 {
-    S55 at[3];
+struct A46 {
+    S45 at[3];
 };
-struct S57 {
+struct S47 {
     uint m0;
     int m3;
 };
-struct A58 {
-    S57 at[2];
+struct A49 {
+    S47 at[2];
 };
-static_assert(sizeof(S14) == 4, "it lies as the program has it");
+struct A89 {
+    short at[2];
+};
+struct S90 {
+    A89 m0;
+};
+static_assert(sizeof(S90) == 4, "it lies as the program has it");
+static_assert(sizeof(S7) == 8, "it lies as the program has it");
 kernel void main0(
-    constant S9& v24 [[buffer(0)]],
-    uint3 v30 [[thread_position_in_grid]],
-    uint3 v35 [[threadgroup_position_in_grid]],
-    uint3 v40 [[thread_position_in_threadgroup]],
-    uint v46 [[thread_index_in_threadgroup]]
+    constant S10& v13 [[buffer(0)]],
+    uint3 v20 [[thread_position_in_grid]],
+    uint3 v25 [[threadgroup_position_in_grid]],
+    uint3 v30 [[thread_position_in_threadgroup]],
+    uint v36 [[thread_index_in_threadgroup]]
 ) {
-    threadgroup A58 v60;
-    S57 v70;
-    S14 v102;
-    constant S9* v27 = &v24;
+    threadgroup A49 v51;
+    S47 v61;
+    S90 v102;
+    constant S10* v17 = &v13;
+    uint3 v21 = v20;
+    uint v22 = v21[0];
+    uint v23 = v21[1];
+    uint v24 = v21[2];
+    uint3 v26 = v25;
+    uint v27 = v26[0];
+    uint v28 = v26[1];
+    uint v29 = v26[2];
     uint3 v31 = v30;
     uint v32 = v31[0];
     uint v33 = v31[1];
     uint v34 = v31[2];
-    uint3 v36 = v35;
-    uint v37 = v36[0];
-    uint v38 = v36[1];
-    uint v39 = v36[2];
-    uint3 v41 = v40;
-    uint v42 = v41[0];
-    uint v43 = v41[1];
-    uint v44 = v41[2];
-    uint v47 = v46;
-    A49 v50 = A49{{v32, v33, v34}};
-    A49 v51 = A49{{v37, v38, v39}};
-    A49 v52 = A49{{v42, v43, v44}};
-    S53 v54 = S53{v50, v51, v52, v47};
-    constant int* v66 = &v27->m2;
-    int v67 = *v66;
-    S57 v68 = S57{1u, v67};
-    v70 = v68;
-    thread uint* v74 = &v70.m0;
-    uint v75 = *v74;
-    uint v76 = v75 + 1u;
-    *v74 = v76;
-    thread uint* v79 = &v70.m0;
-    uint v80 = *v79;
-    uint v81 = v80 % 3u;
-    uint v88 = v54.m3;
-    threadgroup S57* v90 = &v60.at[v88];
-    S57 v91 = v70;
-    *v90 = v91;
-    device S14* constant* v93 = &v27->m1;
-    device S14* v94 = *v93;
-    device S14* v96 = &v94[0u];
-    S14 v99 = *v96;
-    S14 v100 = v99;
+    uint v37 = v36;
+    A39 v40 = A39{{v22, v23, v24}};
+    A39 v41 = A39{{v27, v28, v29}};
+    A39 v42 = A39{{v32, v33, v34}};
+    S43 v44 = S43{v40, v41, v42, v37};
+    constant int* v57 = &v17->m2;
+    int v58 = *v57;
+    S47 v59 = S47{1u, v58};
+    v61 = v59;
+    thread uint* v65 = &v61.m0;
+    uint v66 = *v65;
+    uint v67 = v66 + 1u;
+    *v65 = v67;
+    thread uint* v70 = &v61.m0;
+    uint v71 = *v70;
+    uint v72 = v71 % 3u;
+    uint v79 = v44.m3;
+    threadgroup S47* v81 = &v51.at[v79];
+    S47 v82 = v61;
+    *v81 = v82;
+    constant S7* v84 = &v17->m1;
+    constant ulong* v86 = &v84->m0;
+    ulong v87 = *v86;
+    device S90* v94 = reinterpret_cast<device S90*>(v87);
+    device S90* v96 = &v94[0u];
+    S90 v99 = *v96;
+    S90 v100 = v99;
     v102 = v100;
-    device P17* constant* v104 = &v27->m0;
-    thread uint* v105 = &v70.m0;
+    constant S7* v104 = &v17->m0;
+    thread uint* v105 = &v61.m0;
     uint v106 = *v105;
-    device P17* v107 = *v104;
-    device int* device* v109 = &v107[v106].at;
-    device int* v110 = *v109;
-    device int* v112 = &v110[1u];
-    thread A13* v114 = &v102.m0;
-    thread uint* v115 = &v70.m0;
-    uint v116 = *v115;
-    uint v117 = v116 % 2u;
-    thread short* v119 = &v114->at[v117];
-    short v120 = *v119;
-    short v122 = short(v120 >> short(3));
-    int v123 = int(v122);
-    thread A13* v124 = &v102.m0;
-    thread short* v125 = &v124->at[1u];
-    short v126 = *v125;
-    short v127 = short(0u - uint(v126));
-    int v128 = int(v127);
-    int v129 = int(uint(v123) - uint(v128));
-    threadgroup S57* v130 = &v60.at[0u];
-    threadgroup int* v132 = &v130->m3;
-    int v133 = *v132;
-    int v134 = int(uint(v129) + uint(v133));
-    *v112 = v134;
+    constant ulong* v107 = &v104->m0;
+    ulong v108 = *v107;
+    device S7* v113 = reinterpret_cast<device S7*>(v108);
+    device S7* v115 = &v113[v106];
+    S7 v117 = *v115;
+    S7 v118 = v117;
+    ulong v119 = v118.m0;
+    device int* v123 = reinterpret_cast<device int*>(v119);
+    device int* v125 = &v123[1u];
+    thread A89* v127 = &v102.m0;
+    thread uint* v128 = &v61.m0;
+    uint v129 = *v128;
+    uint v130 = v129 % 2u;
+    thread short* v132 = &v127->at[v130];
+    short v133 = *v132;
+    short v135 = short(v133 >> short(3));
+    int v136 = int(v135);
+    thread A89* v137 = &v102.m0;
+    thread short* v138 = &v137->at[1u];
+    short v139 = *v138;
+    short v140 = short(0u - uint(v139));
+    int v141 = int(v140);
+    int v142 = int(uint(v136) - uint(v141));
+    threadgroup S47* v143 = &v51.at[0u];
+    threadgroup int* v145 = &v143->m3;
+    int v146 = *v145;
+    int v147 = int(uint(v142) + uint(v146));
+    *v125 = v147;
     return;
 }
 // main.numbers
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S9;
-struct S13;
-struct S38;
-struct P6;
-struct P6 {
-    device uint* at;
+struct S7;
+struct S10;
+struct S24;
+struct S40;
+struct S7 {
+    ulong m0;
 };
-struct S9 {
-    device uint* m0;
-    const device S13* m1;
-    device P6* m2;
+struct S10 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
 };
-struct S13 {
+struct S24 {
     uint m0;
     uint m1;
-    const device S13* m2;
+    S7 m2;
 };
-struct S38 {
+struct S40 {
     uint m0;
     uint m1;
 };
-static_assert(sizeof(S13) == 16, "it lies as the program has it");
+static_assert(sizeof(S24) == 16, "it lies as the program has it");
+static_assert(sizeof(S7) == 8, "it lies as the program has it");
 kernel void main0(
-    constant S9& v20 [[buffer(0)]]
+    constant S10& v13 [[buffer(0)]]
 ) {
-    S13 v34;
-    uint v36;
-    S38 v42;
-    device uint* v83;
-    constant S9* v23 = &v20;
-    const device S13* constant* v26 = &v23->m1;
-    const device S13* v27 = *v26;
-    const device S13* v29 = &v27[0u];
-    S13 v31 = *v29;
-    S13 v32 = v31;
-    v34 = v32;
-    v36 = 1u;
-    S38 v39 = S38{0u, 9u};
-    v42 = v39;
+    S24 v36;
+    uint v38;
+    S40 v44;
+    S7 v86;
+    constant S10* v17 = &v13;
+    constant S7* v20 = &v17->m1;
+    constant ulong* v22 = &v20->m0;
+    ulong v23 = *v22;
+    const device S24* v28 = reinterpret_cast<const device S24*>(v23);
+    const device S24* v30 = &v28[0u];
+    S24 v33 = *v30;
+    S24 v34 = v33;
+    v36 = v34;
+    v38 = 1u;
+    S40 v41 = S40{0u, 9u};
+    v44 = v41;
     while (true) {
-        thread uint* v47 = &v42.m0;
-        uint v48 = *v47;
-        thread uint* v49 = &v42.m1;
+        thread uint* v49 = &v44.m0;
         uint v50 = *v49;
-        bool v51 = v48 < v50;
-        if (!v51) {
+        thread uint* v51 = &v44.m1;
+        uint v52 = *v51;
+        bool v53 = v50 < v52;
+        if (!v53) {
             break;
         }
-        thread uint* v53 = &v42.m0;
-        uint v54 = *v53;
-        thread uint* v55 = &v42.m0;
+        thread uint* v55 = &v44.m0;
         uint v56 = *v55;
-        uint v57 = v56 + 1u;
-        *v55 = v57;
-        const device S13* thread* v60 = &v34.m2;
-        const device S13* v61 = *v60;
-        ulong v63 = reinterpret_cast<ulong>(v61);
-        bool v65 = v63 == ulong(0ul);
-        if (v65) {
+        thread uint* v57 = &v44.m0;
+        uint v58 = *v57;
+        uint v59 = v58 + 1u;
+        *v57 = v59;
+        thread S7* v62 = &v36.m2;
+        thread ulong* v64 = &v62->m0;
+        ulong v65 = *v64;
+        bool v67 = v65 == ulong(0ul);
+        if (v67) {
             break;
         }
-        const device S13* thread* v68 = &v34.m2;
-        const device S13* v69 = *v68;
-        const device S13* v70 = &v69[0u];
-        S13 v71 = *v70;
-        S13 v72 = v71;
-        v34 = v72;
-        uint v73 = v36;
-        uint v74 = v73 + 1u;
-        v36 = v74;
+        thread S7* v70 = &v36.m2;
+        S7 v71 = *v70;
+        ulong v72 = v71.m0;
+        const device S24* v73 = reinterpret_cast<const device S24*>(v72);
+        const device S24* v74 = &v73[0u];
+        S24 v75 = *v74;
+        S24 v76 = v75;
+        v36 = v76;
+        uint v77 = v38;
+        uint v78 = v77 + 1u;
+        v38 = v78;
     }
-    device uint* constant* v76 = &v23->m0;
-    device uint* v77 = *v76;
-    ulong v78 = reinterpret_cast<ulong>(v77);
-    ulong v80 = v78 + ulong(4ul);
-    device uint* v81 = reinterpret_cast<device uint*>(v80);
-    v83 = v81;
-    device uint* v84 = v83;
-    ulong v85 = reinterpret_cast<ulong>(v84);
-    ulong v86 = v85 + ulong(4ul);
-    device uint* v87 = reinterpret_cast<device uint*>(v86);
-    v83 = v87;
-    device uint* v89 = v83;
-    ulong v90 = reinterpret_cast<ulong>(v89);
-    ulong v91 = v90 + ulong(8ul);
-    device uint* v92 = reinterpret_cast<device uint*>(v91);
-    v83 = v92;
-    device uint* v93 = v83;
-    ulong v94 = reinterpret_cast<ulong>(v93);
-    device uint* v95 = v83;
-    device uint* v97 = &v95[0u];
-    uint v98 = v36;
-    uint v99 = uint(v94);
-    uint v100 = v98 + v99;
-    *v97 = v100;
-    device P6* constant* v102 = &v23->m2;
-    device P6* v103 = *v102;
-    device uint* device* v105 = &v103[0u].at;
-    device uint* constant* v106 = &v23->m0;
-    device uint* v107 = *v106;
-    ulong v108 = reinterpret_cast<ulong>(v107);
-    device uint* v109 = reinterpret_cast<device uint*>(v108);
-    *v105 = v109;
-    device P6* constant* v110 = &v23->m2;
-    device P6* v111 = *v110;
-    device uint* device* v112 = &v111[1u].at;
-    device uint* v113 = reinterpret_cast<device uint*>(ulong(0ul));
-    *v112 = v113;
-    device P6* constant* v114 = &v23->m2;
-    device P6* v115 = *v114;
-    device uint* device* v116 = &v115[2u].at;
-    device uint* v117 = reinterpret_cast<device uint*>(v94);
-    *v116 = v117;
+    constant S7* v80 = &v17->m0;
+    constant ulong* v81 = &v80->m0;
+    ulong v82 = *v81;
+    ulong v84 = v82 + ulong(4ul);
+    S7 v85 = S7{v84};
+    v86 = v85;
+    thread ulong* v87 = &v86.m0;
+    ulong v88 = *v87;
+    ulong v89 = v88 + ulong(4ul);
+    *v87 = v89;
+    thread ulong* v90 = &v86.m0;
+    ulong v92 = *v90;
+    ulong v93 = v92 + ulong(8ul);
+    *v90 = v93;
+    S7 v94 = v86;
+    ulong v95 = v94.m0;
+    S7 v96 = v86;
+    ulong v97 = v96.m0;
+    device uint* v101 = reinterpret_cast<device uint*>(v97);
+    device uint* v103 = &v101[0u];
+    uint v104 = v38;
+    uint v105 = uint(v95);
+    uint v106 = v104 + v105;
+    *v103 = v106;
+    constant S7* v108 = &v17->m2;
+    constant ulong* v109 = &v108->m0;
+    ulong v110 = *v109;
+    device S7* v114 = reinterpret_cast<device S7*>(v110);
+    device S7* v116 = &v114[0u];
+    device ulong* v118 = &v116->m0;
+    constant S7* v119 = &v17->m0;
+    constant ulong* v120 = &v119->m0;
+    ulong v121 = *v120;
+    *v118 = v121;
+    constant S7* v122 = &v17->m2;
+    constant ulong* v123 = &v122->m0;
+    ulong v124 = *v123;
+    device S7* v125 = reinterpret_cast<device S7*>(v124);
+    device S7* v126 = &v125[1u];
+    S7 v127 = S7{ulong(0ul)};
+    S7 v128 = v127;
+    *v126 = v128;
+    constant S7* v129 = &v17->m2;
+    constant ulong* v130 = &v129->m0;
+    ulong v131 = *v130;
+    device S7* v132 = reinterpret_cast<device S7*>(v131);
+    device S7* v133 = &v132[2u];
+    device ulong* v134 = &v133->m0;
+    *v134 = v95;
     return;
 }
 // main.small
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S9;
-struct S14;
-struct A15;
-struct S16;
-struct S33;
-struct A34;
-struct S35;
-struct A36;
-struct S9 {
-    device S16* m0;
-    device uint* m1;
+struct S7;
+struct S10;
+struct S27;
+struct A28;
+struct S29;
+struct S36;
+struct A37;
+struct S38;
+struct A39;
+struct S7 {
+    ulong m0;
+};
+struct S10 {
+    S7 m0;
+    S7 m1;
     uint m2;
 };
-struct S14 {
+struct S27 {
     uchar m0;
     uchar m1;
     uchar m2;
 };
-struct A15 {
-    S14 at[2];
+struct A28 {
+    S27 at[2];
 };
-struct S16 {
-    A15 m0;
+struct S29 {
+    A28 m0;
     uchar m1;
 };
-struct alignas(4) S33 {
+struct alignas(4) S36 {
     uchar m0;
     uchar m1;
     uchar m2;
 };
-struct alignas(4) A34 {
-    S33 at[2];
+struct alignas(4) A37 {
+    S36 at[2];
 };
-struct alignas(4) S35 {
-    A34 m0;
+struct alignas(4) S38 {
+    A37 m0;
     uchar m1;
 };
-struct alignas(4) A36 {
-    S35 at[2];
+struct alignas(4) A39 {
+    S38 at[2];
 };
-static_assert(sizeof(S16) == 7, "it lies as the program has it");
-S14 copy14_33(S33 from) {
-    S14 to;
+static_assert(sizeof(S29) == 7, "it lies as the program has it");
+S27 copy27_36(S36 from) {
+    S27 to;
     to.m0 = from.m0;
     to.m1 = from.m1;
     to.m2 = from.m2;
     return to;
 }
-A15 copy15_34(A34 from) {
-    A15 to;
+A28 copy28_37(A37 from) {
+    A28 to;
     for (uint n = 0u; n < 2u; n++) {
-        to.at[n] = copy14_33(from.at[n]);
+        to.at[n] = copy27_36(from.at[n]);
     }
     return to;
 }
-S16 copy16_35(S35 from) {
-    S16 to;
-    to.m0 = copy15_34(from.m0);
+S29 copy29_38(S38 from) {
+    S29 to;
+    to.m0 = copy28_37(from.m0);
     to.m1 = from.m1;
     return to;
 }
-S33 copy33_14(S14 from) {
-    S33 to;
+S36 copy36_27(S27 from) {
+    S36 to;
     to.m0 = from.m0;
     to.m1 = from.m1;
     to.m2 = from.m2;
     return to;
 }
-A34 copy34_15(A15 from) {
-    A34 to;
+A37 copy37_28(A28 from) {
+    A37 to;
     for (uint n = 0u; n < 2u; n++) {
-        to.at[n] = copy33_14(from.at[n]);
+        to.at[n] = copy36_27(from.at[n]);
     }
     return to;
 }
-S35 copy35_16(S16 from) {
-    S35 to;
-    to.m0 = copy34_15(from.m0);
+S38 copy38_29(S29 from) {
+    S38 to;
+    to.m0 = copy37_28(from.m0);
     to.m1 = from.m1;
     return to;
 }
-constant A36 c59 = {{{{{{uchar(1), uchar(2), uchar(3)}, {uchar(4), uchar(5), uchar(6)}}}, uchar(7)}, {{{{uchar(8), uchar(9), uchar(10)}, {uchar(11), uchar(12), uchar(13)}}}, uchar(14)}}};
+constant A39 c62 = {{{{{{uchar(1), uchar(2), uchar(3)}, {uchar(4), uchar(5), uchar(6)}}}, uchar(7)}, {{{{uchar(8), uchar(9), uchar(10)}, {uchar(11), uchar(12), uchar(13)}}}, uchar(14)}}};
 kernel void main0(
-    constant S9& v21 [[buffer(0)]]
+    constant S10& v13 [[buffer(0)]]
 ) {
-    S35 v74;
-    constant S9* v24 = &v21;
-    device S16* constant* v26 = &v24->m0;
-    constant uint* v28 = &v24->m2;
-    uint v29 = *v28;
-    device S16* v30 = *v26;
-    device S16* v32 = &v30[v29];
-    constant uint* v62 = &v24->m2;
-    uint v63 = *v62;
-    uint v64 = v63 % 2u;
-    constant S35* v66 = &c59.at[v64];
-    S35 v67 = *v66;
-    S16 v68 = copy16_35(v67);
-    *v32 = v68;
-    device S16* constant* v69 = &v24->m0;
-    device S16* v70 = *v69;
-    device S16* v71 = &v70[0u];
-    S16 v72 = *v71;
-    S35 v73 = copy35_16(v72);
-    v74 = v73;
-    thread A34* v76 = &v74.m0;
-    constant uint* v77 = &v24->m2;
-    uint v78 = *v77;
-    uint v79 = v78 % 2u;
-    thread S33* v81 = &v76->at[v79];
-    thread uchar* v84 = &v81->m1;
-    *v84 = uchar(3);
-    device S16* constant* v85 = &v24->m0;
-    device S16* v86 = *v85;
-    device S16* v87 = &v86[1u];
-    device A15* v89 = &v87->m0;
-    constant uint* v90 = &v24->m2;
-    uint v91 = *v90;
-    uint v92 = v91 % 2u;
-    device S14* v94 = &v89->at[v92];
-    thread A34* v95 = &v74.m0;
-    thread S33* v96 = &v95->at[0u];
-    S33 v97 = *v96;
-    S14 v98 = copy14_33(v97);
-    *v94 = v98;
-    device uint* constant* v100 = &v24->m1;
-    device uint* v101 = *v100;
-    device uint* v103 = &v101[0u];
-    constant uint* v104 = &v24->m2;
-    uint v105 = *v104;
-    uint v106 = v105 % 2u;
-    constant S35* v107 = &c59.at[v106];
-    constant A34* v108 = &v107->m0;
-    constant uint* v109 = &v24->m2;
-    uint v110 = *v109;
-    uint v111 = v110 % 2u;
-    constant S33* v112 = &v108->at[v111];
-    constant uchar* v113 = &v112->m2;
-    uchar v114 = *v113;
-    uint v115 = uint(v114);
-    thread uchar* v116 = &v74.m1;
-    uchar v117 = *v116;
-    uint v118 = uint(v117);
-    uint v119 = v115 + v118;
-    *v103 = v119;
+    S38 v79;
+    constant S10* v16 = &v13;
+    constant S7* v18 = &v16->m0;
+    constant uint* v21 = &v16->m2;
+    uint v22 = *v21;
+    constant ulong* v24 = &v18->m0;
+    ulong v25 = *v24;
+    device S29* v33 = reinterpret_cast<device S29*>(v25);
+    device S29* v35 = &v33[v22];
+    constant uint* v65 = &v16->m2;
+    uint v66 = *v65;
+    uint v67 = v66 % 2u;
+    constant S38* v69 = &c62.at[v67];
+    S38 v70 = *v69;
+    S29 v71 = copy29_38(v70);
+    *v35 = v71;
+    constant S7* v72 = &v16->m0;
+    constant ulong* v73 = &v72->m0;
+    ulong v74 = *v73;
+    device S29* v75 = reinterpret_cast<device S29*>(v74);
+    device S29* v76 = &v75[0u];
+    S29 v77 = *v76;
+    S38 v78 = copy38_29(v77);
+    v79 = v78;
+    thread A37* v81 = &v79.m0;
+    constant uint* v82 = &v16->m2;
+    uint v83 = *v82;
+    uint v84 = v83 % 2u;
+    thread S36* v86 = &v81->at[v84];
+    thread uchar* v89 = &v86->m1;
+    *v89 = uchar(3);
+    constant S7* v90 = &v16->m0;
+    constant ulong* v91 = &v90->m0;
+    ulong v92 = *v91;
+    device S29* v93 = reinterpret_cast<device S29*>(v92);
+    device S29* v94 = &v93[1u];
+    device A28* v96 = &v94->m0;
+    constant uint* v97 = &v16->m2;
+    uint v98 = *v97;
+    uint v99 = v98 % 2u;
+    device S27* v101 = &v96->at[v99];
+    thread A37* v102 = &v79.m0;
+    thread S36* v103 = &v102->at[0u];
+    S36 v104 = *v103;
+    S27 v105 = copy27_36(v104);
+    *v101 = v105;
+    constant S7* v107 = &v16->m1;
+    constant ulong* v108 = &v107->m0;
+    ulong v109 = *v108;
+    device uint* v113 = reinterpret_cast<device uint*>(v109);
+    device uint* v115 = &v113[0u];
+    constant uint* v116 = &v16->m2;
+    uint v117 = *v116;
+    uint v118 = v117 % 2u;
+    constant S38* v119 = &c62.at[v118];
+    constant A37* v120 = &v119->m0;
+    constant uint* v121 = &v16->m2;
+    uint v122 = *v121;
+    uint v123 = v122 % 2u;
+    constant S36* v124 = &v120->at[v123];
+    constant uchar* v125 = &v124->m2;
+    uchar v126 = *v125;
+    uint v127 = uint(v126);
+    thread uchar* v128 = &v79.m1;
+    uchar v129 = *v128;
+    uint v130 = uint(v129);
+    uint v131 = v127 + v130;
+    *v115 = v131;
+    return;
+}
+// main.several
+#include <metal_stdlib>
+#pragma METAL fp math_mode(fast)
+using namespace metal;
+struct S7;
+struct S13;
+struct A42;
+struct S67;
+struct A84;
+struct S7 {
+    ulong m0;
+};
+struct S13 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
+    S7 m3;
+    S7 m4;
+    uint m5;
+    uint m6;
+};
+struct A42 {
+    S7 at[2];
+};
+struct S67 {
+    uint m0;
+    uint m1;
+    S7 m2;
+};
+struct A84 {
+    S67 at[2];
+};
+static_assert(sizeof(S13) == 48, "it lies as the program has it");
+static_assert(sizeof(S67) == 16, "it lies as the program has it");
+constant A42 c109 = {{{ulong(0ul)}, {ulong(1099511627776ul)}}};
+kernel void main0(
+    constant S13& v16 [[buffer(0)]]
+) {
+    A42 v45;
+    A84 v87;
+    constant S13* v19 = &v16;
+    constant S7* v21 = &v19->m0;
+    S7 v23 = *v21;
+    S7 v24 = v23;
+    constant S7* v27 = &v19->m4;
+    constant ulong* v29 = &v27->m0;
+    ulong v30 = *v29;
+    device S13* v34 = reinterpret_cast<device S13*>(v30);
+    device S13* v36 = &v34[0u];
+    device S7* v38 = &v36->m0;
+    S7 v39 = *v38;
+    S7 v40 = v39;
+    A42 v43 = A42{{v24, v40}};
+    v45 = v43;
+    constant uint* v48 = &v19->m5;
+    uint v49 = *v48;
+    uint v50 = v49 % 2u;
+    thread S7* v52 = &v45.at[v50];
+    S7 v53 = *v52;
+    ulong v54 = v53.m0;
+    device uint* v58 = reinterpret_cast<device uint*>(v54);
+    device uint* v60 = &v58[0u];
+    *v60 = 1u;
+    constant S7* v64 = &v19->m3;
+    constant ulong* v65 = &v64->m0;
+    ulong v66 = *v65;
+    device S67* v71 = reinterpret_cast<device S67*>(v66);
+    device S67* v73 = &v71[0u];
+    S67 v75 = *v73;
+    S67 v76 = v75;
+    constant S7* v77 = &v19->m3;
+    constant ulong* v78 = &v77->m0;
+    ulong v79 = *v78;
+    device S67* v80 = reinterpret_cast<device S67*>(v79);
+    device S67* v81 = &v80[1u];
+    S67 v82 = *v81;
+    S67 v83 = v82;
+    A84 v85 = A84{{v76, v83}};
+    v87 = v85;
+    constant S7* v88 = &v19->m0;
+    constant ulong* v89 = &v88->m0;
+    ulong v90 = *v89;
+    device uint* v91 = reinterpret_cast<device uint*>(v90);
+    device uint* v92 = &v91[1u];
+    constant uint* v93 = &v19->m5;
+    uint v94 = *v93;
+    uint v95 = v94 % 2u;
+    thread S67* v97 = &v87.at[v95];
+    thread S7* v98 = &v97->m2;
+    S7 v99 = *v98;
+    ulong v100 = v99.m0;
+    device S67* v101 = reinterpret_cast<device S67*>(v100);
+    device S67* v102 = &v101[0u];
+    device uint* v103 = &v102->m0;
+    uint v104 = *v103;
+    *v92 = v104;
+    constant uint* v111 = &v19->m5;
+    uint v112 = *v111;
+    uint v113 = v112 % 2u;
+    constant S7* v114 = &c109.at[v113];
+    constant ulong* v116 = &v114->m0;
+    ulong v117 = *v116;
+    bool v119 = v117 == ulong(0ul);
+    if (v119) {
+        constant S7* v122 = &v19->m0;
+        constant ulong* v123 = &v122->m0;
+        ulong v124 = *v123;
+        device uint* v125 = reinterpret_cast<device uint*>(v124);
+        device uint* v126 = &v125[2u];
+        *v126 = 3u;
+    }
     return;
 }

@@ -38,8 +38,6 @@ pub struct Types {
     same: Vec<u32>,
     /// The structs and the arrays that are so, each after those it is made of.
     made: Vec<u32>,
-    /// The addresses that another leads to. In what it is given a shader has no pointer to a bare pointer, so each is in a struct.
-    held: Vec<u32>,
     /// Those that have one value alone: Metal gives even such a struct a byte, so no other holds one.
     empty: Set<u32>,
     /// How many bytes each of those in `made` has, before one is rounded up.
@@ -61,7 +59,6 @@ impl Types {
         mut types = Types(
             same: Vec.filled(heap, listing.word_count(), 0)?,
             made: Vec.new(heap),
-            held: Vec.new(heap),
             empty: Set.new(heap),
             lies: Map.new(heap),
             rounded: Set.new(heap),
@@ -76,13 +73,6 @@ impl Types {
             start = listing.after(start)
             let word = match op {
                 .TypeStruct | .TypeArray => operands[0],
-                .TypeRuntimeArray => {
-                    let to = operands[1]
-                    if listing.of(to).op == .TypePointer && !types.held.contains(&to) {
-                        types.held.push(to)?
-                    }
-                    continue
-                },
                 .CopyLogical => {
                     types.copy(listing, operands[0], listing.type_of(operands[2]))?
                     continue
@@ -142,7 +132,6 @@ impl Types {
                 return *(self.lies.get(&self.same(ty)) else { unreachable() }),
             .TypeBool => 1,
             .TypeInt | .TypeFloat => operands[1] / 8,
-            .TypePointer => 8,
             _ => panic("no struct holds the type"),
         }
         Lies(size:, align: size)
@@ -227,11 +216,7 @@ impl Types {
                 let lead = self.lead(listing, ty) else {
                     panic("a value is a pointer of the GPU's memory alone")
                 }
-                if listing.of(lead.to).op == .TypePointer {
-                    out.append("${lead.space.text()} P${lead.to}*")?
-                } else {
-                    self.push_pointer(listing, lead.space, lead.to, out)?
-                }
+                self.push_pointer(listing, lead.space, lead.to, out)?
             },
             _ => panic("no value has the type"),
         }
@@ -274,12 +259,6 @@ impl Types {
         to: u32,
         out: &mut String,
     ) -> Result<(), OutOfMemory> {
-        // What stands before the type is said of what the innermost pointer leads to.
-        if listing.of(to).op == .TypePointer {
-            self.push(listing, to, out)?
-            out.append(" ${space.text()}*")?
-            return
-        }
         out.append("${space.text()} ")?
         self.push(listing, to, out)?
         out.append('*')?
@@ -307,19 +286,10 @@ impl Types {
 
     /// Appends the declaration of each struct and array.
     pub fn declare(self: &Self, listing: &Listing, out: &mut String) -> Result<(), OutOfMemory> {
-        // An address may lead to what is declared after it, or to what it is in.
         for ty in &self.made {
             out.append("struct ")?
             self.push(listing, *ty, out)?
             out.append(";\n")?
-        }
-        for ty in &self.held {
-            out.append("struct P${*ty};\n")?
-        }
-        for ty in &self.held {
-            out.append("struct P${*ty} {\n    ")?
-            self.push(listing, *ty, out)?
-            out.append(" at;\n};\n")?
         }
         for ty in &self.made {
             let Instruction(op:, operands:) = listing.of(*ty)

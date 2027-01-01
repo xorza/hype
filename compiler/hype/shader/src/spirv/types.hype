@@ -40,8 +40,6 @@ comptime ARRAY_STRIDE = 6_u32
 comptime RAY_QUERY = 4472_u32
 comptime NON_WRITABLE = 24_u32
 pub comptime OFFSET = 35_u32
-/// Says of a variable that what it points to may be reached by another.
-pub comptime ALIASED_POINTER = 5356_u32
 
 /// How many bytes a value takes in the GPU's memory, and at a multiple of how many it stands: as `GpuData` of the library has it.
 @derive(Copy, Eq)
@@ -50,25 +48,15 @@ pub struct Laid { pub size: u32, pub align: u32 }
 pub struct Types {
     values: Map<TyId, Word>,
     laid: Map<TyId, Word>,
-    addresses: Map<GpuTy, Word>,
-    /// Those that are named, and lead to what is still to be declared.
-    waiting: Vec<GpuTy>,
-    /// How many types are being declared, each a part of the one before.
-    depth: u32,
+    /// What an `Address` and a `Read` lead to, as a pointer.
+    behind: Map<GpuTy, Word>,
     /// The function that the shader starts with.
     pub started: DefId,
 }
 
 impl Types {
     pub fn new(heap: Heap, started: DefId) -> Types {
-        Types(
-            values: Map.new(heap),
-            laid: Map.new(heap),
-            addresses: Map.new(heap),
-            waiting: Vec.new(heap),
-            depth: 0,
-            started:,
-        )
+        Types(values: Map.new(heap), laid: Map.new(heap), behind: Map.new(heap), started:)
     }
 
     pub fn bool_ty(self: &Self, module: &mut Module) -> Result<Word, OutOfMemory> {
@@ -89,7 +77,6 @@ impl Types {
         if self.values.get(&ty) is Some(found) {
             return *found
         }
-        self.depth += 1
         let word = match program.types[ty] {
             .Bool => module.ty(.TypeBool, &[])?,
             .Int(int) => int_ty(module, int)?,
@@ -100,7 +87,6 @@ impl Types {
                 module.ty(.TypeArray, &[of.number, count.number])?
             },
             _ => match gpu_ty(program, ty) {
-                Some(kind) if kind is .Address(_) | .Read(_) => self.address(module, kind)?,
                 Some(.RayQuery) => {
                     module.need(RAY_QUERY)?
                     module.extend("SPV_KHR_ray_query")?
@@ -113,7 +99,6 @@ impl Types {
             },
         }
         self.values.insert(ty, word)?.drop()
-        self.end(module, program)?
         return word
     }
 
@@ -158,7 +143,6 @@ impl Types {
         if self.laid.get(&ty) is Some(found) {
             return *found
         }
-        self.depth += 1
         let word = if program.types[ty] is .ArrayTy(..) {
             let of = elem(program, ty)
             let count = self.count(module, array_len(program, ty) else { unreachable() })?
@@ -183,58 +167,26 @@ impl Types {
             made
         }
         self.laid.insert(ty, word)?.drop()
-        self.end(module, program)?
         return word
     }
 
-    /// Ends the declaration of a type: after the outermost one, what its addresses lead to is declared, which may hold it.
-    fn end(self: &mut Self, module: &mut Module, program: &Program) -> Result<(), ShaderError> {
-        self.depth -= 1
-        while self.depth == 0 && self.waiting.pop() is Some(kind) {
-            self.lead(module, program, kind)?
-        }
-    }
-
-    /// What an `Address<T>` is where a `T` is an `of`.
-    pub fn address_to(
-        self: &mut Self,
-        module: &mut Module,
-        program: &Program,
-        of: TyId,
-    ) -> Result<Word, ShaderError> {
-        self.depth += 1
-        let word = self.address(module, .Address(of))?
-        self.end(module, program)?
-        return word
-    }
-
-    /// The pointer that `kind`, an `Address` or a `Read`, is, which is declared as the outermost type ends.
-    fn address(self: &mut Self, module: &mut Module, kind: GpuTy) -> Result<Word, ShaderError> {
-        if self.addresses.get(&kind) is Some(found) {
-            return *found
-        }
-        let pointer = module.word()
-        self.addresses.insert(kind, pointer)?.drop()
-        module.forward(pointer, Storage.Behind.code())?
-        self.waiting.push(kind)?
-        return pointer
-    }
-
-    /// Declares the pointer that `kind` is: to a struct of values one after another.
-    fn lead(
+    /// The pointer that the number of `kind`, an `Address` or a `Read`, is made where it is followed: to a struct of values one after
+    /// another.
+    pub fn behind(
         self: &mut Self,
         module: &mut Module,
         program: &Program,
         kind: GpuTy,
-    ) -> Result<(), ShaderError> {
+    ) -> Result<Word, ShaderError> {
+        if self.behind.get(&kind) is Some(found) {
+            return *found
+        }
         let (of:, is_read:) = match kind {
             .Address(of) => (of:, is_read: false),
             .Read(of) => (of:, is_read: true),
-            _ => panic("only a pointer of the GPU is one"),
+            _ => panic("nothing else leads to the GPU's memory"),
         }
-        self.depth += 1
         let laid = self.laid(module, program, of)?
-        self.depth -= 1
         let all = module.declare(.TypeRuntimeArray, None, &[laid.number])?
         module.decorate(.Decorate, &[all.number, ARRAY_STRIDE, lies(program, of).size])?
         let block = module.declare(.TypeStruct, None, &[all.number])?
@@ -243,8 +195,9 @@ impl Types {
         if is_read {
             module.decorate(.MemberDecorate, &[block.number, 0, NON_WRITABLE])?
         }
-        let pointer = self.addresses.get(&kind) else { unreachable() }
-        module.declare_as(.TypePointer, None, *pointer, &[Storage.Behind.code(), block.number])?
+        let pointer = module.ty(.TypePointer, &[Storage.Behind.code(), block.number])?
+        self.behind.insert(kind, pointer)?.drop()
+        return pointer
     }
 
     fn count(self: &Self, module: &mut Module, count: u64) -> Result<Word, OutOfMemory> {
@@ -272,8 +225,7 @@ impl Types {
 /// Whether `ty` is made of others, so that where its bytes are is for its type to say.
 pub fn is_whole(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
-        .Adt(..) => !(gpu_ty(program, ty) is Some(.Address(_) | .Read(_))),
-        .ArrayTy(..) | .Tuple(_) => true,
+        .Adt(..) | .ArrayTy(..) | .Tuple(_) => true,
         _ => false,
     }
 }

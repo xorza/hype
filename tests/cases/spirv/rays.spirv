@@ -1,5 +1,5 @@
 main.many
-0 Head 67072 0 105 0
+0 Head 67072 0 109 0
 17 Capability 1
 17 Capability 5347
 17 Capability 11
@@ -7,149 +7,153 @@ main.many
 10 Extension 1599492179 1599227979 1601790322 1919251825 121
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 16
+15 EntryPoint 5 4 1852399981 0 13
 16 ExecutionMode 4 17 1 1 1
 72 MemberDecorate 7 0 35 0
+72 MemberDecorate 8 0 35 0
 72 MemberDecorate 10 0 35 0
 72 MemberDecorate 10 1 35 8
 72 MemberDecorate 10 2 35 16
-71 Decorate 12 6 4
-71 Decorate 13 2
-72 MemberDecorate 13 0 35 0
-71 Decorate 14 2
-72 MemberDecorate 14 0 35 0
+71 Decorate 11 2
+72 MemberDecorate 11 0 35 0
+71 Decorate 94 6 4
+71 Decorate 95 2
+72 MemberDecorate 95 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
 21 TypeInt 6 64 0
 30 TypeStruct 7 6
-39 TypeForwardPointer 8 5349
+30 TypeStruct 8 6
 21 TypeInt 9 32 0
 30 TypeStruct 10 7 8 9
-22 TypeFloat 11 32
-29 TypeRuntimeArray 12 11
-30 TypeStruct 13 12
-32 TypePointer 8 5349 13
-30 TypeStruct 14 10
-32 TypePointer 15 9 14
-59 Variable 15 16 9
-43 Constant 9 17 0
-32 TypePointer 18 9 10
-43 Constant 9 20 2
-32 TypePointer 21 9 9
-30 TypeStruct 24 9 9
-20 TypeBool 26
-32 TypePointer 27 7 24
-32 TypePointer 33 7 9
-43 Constant 9 36 1
-32 TypePointer 46 9 7
-43 Constant 11 49 1056964608
-43 Constant 11 50 1073741824
-30 TypeStruct 51 11 11 11
-30 TypeStruct 53 6
-43 Constant 11 56 0
-43 Constant 11 57 3212836864
-43 Constant 11 59 1091567616
-4472 TypeRayQueryKHR 60
-32 TypePointer 61 7 60
-5341 TypeAccelerationStructureKHR 64
-23 TypeVector 66 11 3
-43 Constant 9 75 255
-43 Constant 9 76 8
-32 TypePointer 91 9 8
-32 TypePointer 94 5349 11
-23 TypeVector 97 11 2
-30 TypeStruct 101 11 11
+30 TypeStruct 11 10
+32 TypePointer 12 9 11
+59 Variable 12 13 9
+43 Constant 9 14 0
+32 TypePointer 15 9 10
+43 Constant 9 17 2
+32 TypePointer 18 9 9
+30 TypeStruct 21 9 9
+20 TypeBool 23
+32 TypePointer 24 7 21
+32 TypePointer 30 7 9
+43 Constant 9 33 1
+32 TypePointer 43 9 7
+22 TypeFloat 45 32
+43 Constant 45 47 1056964608
+43 Constant 45 48 1073741824
+30 TypeStruct 49 45 45 45
+30 TypeStruct 51 6
+43 Constant 45 54 0
+43 Constant 45 55 3212836864
+43 Constant 45 57 1091567616
+4472 TypeRayQueryKHR 58
+32 TypePointer 59 7 58
+5341 TypeAccelerationStructureKHR 62
+23 TypeVector 64 45 3
+43 Constant 9 73 255
+43 Constant 9 74 8
+32 TypePointer 89 9 8
+32 TypePointer 91 9 6
+29 TypeRuntimeArray 94 45
+30 TypeStruct 95 94
+32 TypePointer 96 5349 95
+32 TypePointer 98 5349 45
+23 TypeVector 101 45 2
+30 TypeStruct 105 45 45
 54 Function 2 4 0 3
 248 Label 5
-59 Variable 27 28 7
-59 Variable 61 62 7
-59 Variable 33 77 7
+59 Variable 24 25 7
+59 Variable 59 60 7
+59 Variable 30 75 7
+65 AccessChain 15 16 13 14
 65 AccessChain 18 19 16 17
-65 AccessChain 21 22 19 20
-61 Load 9 23 22
-80 CompositeConstruct 24 25 17 23
-62 Store 28 25
-249 Branch 29
-248 Label 29
-246 LoopMerge 31 32 0
-249 Branch 30
-248 Label 30
-65 AccessChain 33 34 28 17
+61 Load 9 20 19
+80 CompositeConstruct 21 22 14 20
+62 Store 25 22
+249 Branch 26
+248 Label 26
+246 LoopMerge 28 29 0
+249 Branch 27
+248 Label 27
+65 AccessChain 30 31 25 14
+61 Load 9 32 31
+65 AccessChain 30 34 25 33
 61 Load 9 35 34
-65 AccessChain 33 37 28 36
-61 Load 9 38 37
-176 ULessThan 26 39 35 38
-250 BranchConditional 39 40 31
-248 Label 40
-65 AccessChain 33 41 28 17
-61 Load 9 42 41
-65 AccessChain 33 43 28 17
-61 Load 9 44 43
-128 IAdd 9 45 44 36
-62 Store 43 45
-65 AccessChain 46 47 19 17
-112 ConvertUToF 11 48 42
-80 CompositeConstruct 51 52 48 49 50
-61 Load 7 54 47
-400 CopyLogical 53 55 54
-80 CompositeConstruct 51 58 56 56 57
-81 CompositeExtract 6 63 55 0
-4447 ConvertUToAccelerationStructureKHR 64 65 63
-81 CompositeExtract 11 67 52 0
-81 CompositeExtract 11 68 52 1
-81 CompositeExtract 11 69 52 2
-80 CompositeConstruct 66 70 67 68 69
-81 CompositeExtract 11 71 58 0
-81 CompositeExtract 11 72 58 1
-81 CompositeExtract 11 73 58 2
-80 CompositeConstruct 66 74 71 72 73
-4473 RayQueryInitializeKHR 62 65 17 75 70 56 74 59
-62 Store 77 76
-249 Branch 78
-248 Label 78
-246 LoopMerge 80 81 0
+176 ULessThan 23 36 32 35
+250 BranchConditional 36 37 28
+248 Label 37
+65 AccessChain 30 38 25 14
+61 Load 9 39 38
+65 AccessChain 30 40 25 14
+61 Load 9 41 40
+128 IAdd 9 42 41 33
+62 Store 40 42
+65 AccessChain 43 44 16 14
+112 ConvertUToF 45 46 39
+80 CompositeConstruct 49 50 46 47 48
+61 Load 7 52 44
+400 CopyLogical 51 53 52
+80 CompositeConstruct 49 56 54 54 55
+81 CompositeExtract 6 61 53 0
+4447 ConvertUToAccelerationStructureKHR 62 63 61
+81 CompositeExtract 45 65 50 0
+81 CompositeExtract 45 66 50 1
+81 CompositeExtract 45 67 50 2
+80 CompositeConstruct 64 68 65 66 67
+81 CompositeExtract 45 69 56 0
+81 CompositeExtract 45 70 56 1
+81 CompositeExtract 45 71 56 2
+80 CompositeConstruct 64 72 69 70 71
+4473 RayQueryInitializeKHR 60 63 14 73 68 54 72 57
+62 Store 75 74
+249 Branch 76
+248 Label 76
+246 LoopMerge 78 79 0
+249 Branch 77
+248 Label 77
+4477 RayQueryProceedKHR 23 80 60
+250 BranchConditional 80 81 78
+248 Label 81
+61 Load 9 82 75
+130 ISub 9 83 82 33
+62 Store 75 83
+61 Load 9 84 75
+170 IEqual 23 85 84 14
+247 SelectionMerge 86 0
+250 BranchConditional 85 87 88
+248 Label 87
+4474 RayQueryTerminateKHR 60
+249 Branch 86
+248 Label 88
+4476 RayQueryConfirmIntersectionKHR 60
+249 Branch 86
+248 Label 86
 249 Branch 79
 248 Label 79
-4477 RayQueryProceedKHR 26 82 62
-250 BranchConditional 82 83 80
-248 Label 83
-61 Load 9 84 77
-130 ISub 9 85 84 36
-62 Store 77 85
-61 Load 9 86 77
-170 IEqual 26 87 86 17
-247 SelectionMerge 88 0
-250 BranchConditional 87 89 90
-248 Label 89
-4474 RayQueryTerminateKHR 62
-249 Branch 88
-248 Label 90
-4476 RayQueryConfirmIntersectionKHR 62
-249 Branch 88
-248 Label 88
-249 Branch 81
-248 Label 81
-249 Branch 78
-248 Label 80
-65 AccessChain 91 92 19 36
-61 Load 8 93 92
-65 AccessChain 94 95 93 17 42
-6018 RayQueryGetIntersectionTKHR 11 96 62 36
-6024 RayQueryGetIntersectionBarycentricsKHR 97 98 62 36
-81 CompositeExtract 11 99 98 0
-81 CompositeExtract 11 100 98 1
-80 CompositeConstruct 101 102 99 100
-81 CompositeExtract 11 103 102 1
-129 FAdd 11 104 96 103
-62 Store 95 104 2 4
-249 Branch 32
-248 Label 32
+249 Branch 76
+248 Label 78
+65 AccessChain 89 90 16 33
+65 AccessChain 91 92 90 14
+61 Load 6 93 92
+120 ConvertUToPtr 96 97 93
+65 AccessChain 98 99 97 14 39
+6018 RayQueryGetIntersectionTKHR 45 100 60 33
+6024 RayQueryGetIntersectionBarycentricsKHR 101 102 60 33
+81 CompositeExtract 45 103 102 0
+81 CompositeExtract 45 104 102 1
+80 CompositeConstruct 105 106 103 104
+81 CompositeExtract 45 107 106 1
+129 FAdd 45 108 100 107
+62 Store 99 108 2 4
 249 Branch 29
-248 Label 31
+248 Label 29
+249 Branch 26
+248 Label 28
 253 Return
 56 FunctionEnd
 main.two
-0 Head 67072 0 130 0
+0 Head 67072 0 140 0
 17 Capability 1
 17 Capability 5347
 17 Capability 11
@@ -157,157 +161,167 @@ main.two
 10 Extension 1599492179 1599227979 1601790322 1919251825 121
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 16
+15 EntryPoint 5 4 1852399981 0 13
 16 ExecutionMode 4 17 1 1 1
 72 MemberDecorate 7 0 35 0
+72 MemberDecorate 8 0 35 0
 72 MemberDecorate 10 0 35 0
 72 MemberDecorate 10 1 35 8
 72 MemberDecorate 10 2 35 16
-71 Decorate 12 6 4
-71 Decorate 13 2
-72 MemberDecorate 13 0 35 0
-71 Decorate 14 2
-72 MemberDecorate 14 0 35 0
+71 Decorate 11 2
+72 MemberDecorate 11 0 35 0
+71 Decorate 73 6 4
+71 Decorate 74 2
+72 MemberDecorate 74 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
 21 TypeInt 6 64 0
 30 TypeStruct 7 6
-39 TypeForwardPointer 8 5349
+30 TypeStruct 8 6
 21 TypeInt 9 32 0
 30 TypeStruct 10 7 8 9
-22 TypeFloat 11 32
-29 TypeRuntimeArray 12 11
-30 TypeStruct 13 12
-32 TypePointer 8 5349 13
-30 TypeStruct 14 10
-32 TypePointer 15 9 14
-59 Variable 15 16 9
-43 Constant 9 17 0
-32 TypePointer 18 9 10
-32 TypePointer 20 9 7
-43 Constant 11 22 0
-43 Constant 11 23 1056964608
-43 Constant 11 24 1073741824
-30 TypeStruct 25 11 11 11
-30 TypeStruct 27 6
-43 Constant 11 30 3212836864
-43 Constant 11 32 1091567616
-4472 TypeRayQueryKHR 33
-32 TypePointer 34 7 33
-5341 TypeAccelerationStructureKHR 37
-23 TypeVector 39 11 3
-43 Constant 9 48 255
-43 Constant 11 50 1065353216
-20 TypeBool 66
-43 Constant 9 69 1
-32 TypePointer 70 9 8
-32 TypePointer 73 5349 11
-43 Constant 9 103 2
-43 Constant 11 109 1077936128
-43 Constant 9 126 3
+30 TypeStruct 11 10
+32 TypePointer 12 9 11
+59 Variable 12 13 9
+43 Constant 9 14 0
+32 TypePointer 15 9 10
+32 TypePointer 17 9 7
+22 TypeFloat 19 32
+43 Constant 19 20 0
+43 Constant 19 21 1056964608
+43 Constant 19 22 1073741824
+30 TypeStruct 23 19 19 19
+30 TypeStruct 25 6
+43 Constant 19 28 3212836864
+43 Constant 19 30 1091567616
+4472 TypeRayQueryKHR 31
+32 TypePointer 32 7 31
+5341 TypeAccelerationStructureKHR 35
+23 TypeVector 37 19 3
+43 Constant 9 46 255
+43 Constant 19 48 1065353216
+20 TypeBool 64
+43 Constant 9 67 1
+32 TypePointer 68 9 8
+32 TypePointer 70 9 6
+29 TypeRuntimeArray 73 19
+30 TypeStruct 74 73
+32 TypePointer 75 5349 74
+32 TypePointer 77 5349 19
+43 Constant 9 109 2
+43 Constant 19 117 1077936128
+43 Constant 9 134 3
 54 Function 2 4 0 3
 248 Label 5
-59 Variable 34 35 7
-59 Variable 34 55 7
-59 Variable 34 86 7
-59 Variable 34 114 7
-65 AccessChain 18 19 16 17
-65 AccessChain 20 21 19 17
-80 CompositeConstruct 25 26 22 23 24
-61 Load 7 28 21
-400 CopyLogical 27 29 28
-80 CompositeConstruct 25 31 22 22 30
-81 CompositeExtract 6 36 29 0
-4447 ConvertUToAccelerationStructureKHR 37 38 36
-81 CompositeExtract 11 40 26 0
-81 CompositeExtract 11 41 26 1
-81 CompositeExtract 11 42 26 2
-80 CompositeConstruct 39 43 40 41 42
-81 CompositeExtract 11 44 31 0
-81 CompositeExtract 11 45 31 1
-81 CompositeExtract 11 46 31 2
-80 CompositeConstruct 39 47 44 45 46
-4473 RayQueryInitializeKHR 35 38 17 48 43 22 47 32
-65 AccessChain 20 49 19 17
-80 CompositeConstruct 25 51 50 23 24
-61 Load 7 52 49
-400 CopyLogical 27 53 52
-80 CompositeConstruct 25 54 22 22 30
-81 CompositeExtract 6 56 53 0
-4447 ConvertUToAccelerationStructureKHR 37 57 56
-81 CompositeExtract 11 58 51 0
-81 CompositeExtract 11 59 51 1
-81 CompositeExtract 11 60 51 2
-80 CompositeConstruct 39 61 58 59 60
-81 CompositeExtract 11 62 54 0
-81 CompositeExtract 11 63 54 1
-81 CompositeExtract 11 64 54 2
-80 CompositeConstruct 39 65 62 63 64
-4473 RayQueryInitializeKHR 55 57 17 48 61 22 65 32
-4477 RayQueryProceedKHR 66 67 55
-4477 RayQueryProceedKHR 66 68 35
-65 AccessChain 70 71 19 69
-61 Load 8 72 71
-65 AccessChain 73 74 72 17 17
-6018 RayQueryGetIntersectionTKHR 11 75 35 69
-6018 RayQueryGetIntersectionTKHR 11 76 55 69
-131 FSub 11 77 75 76
-62 Store 74 77 2 4
-65 AccessChain 70 78 19 69
-61 Load 8 79 78
-65 AccessChain 73 80 79 17 69
-65 AccessChain 20 81 19 17
-80 CompositeConstruct 25 82 24 23 24
-61 Load 7 83 81
-400 CopyLogical 27 84 83
-80 CompositeConstruct 25 85 22 22 30
-81 CompositeExtract 6 87 84 0
-4447 ConvertUToAccelerationStructureKHR 37 88 87
-81 CompositeExtract 11 89 82 0
-81 CompositeExtract 11 90 82 1
-81 CompositeExtract 11 91 82 2
-80 CompositeConstruct 39 92 89 90 91
-81 CompositeExtract 11 93 85 0
-81 CompositeExtract 11 94 85 1
-81 CompositeExtract 11 95 85 2
-80 CompositeConstruct 39 96 93 94 95
-4473 RayQueryInitializeKHR 86 88 17 48 92 22 96 32
-4477 RayQueryProceedKHR 66 97 86
-247 SelectionMerge 98 0
-250 BranchConditional 97 99 100
-248 Label 99
-249 Branch 98
-248 Label 100
-249 Branch 98
-248 Label 98
-245 Phi 11 101 50 99 22 100
-62 Store 80 101 2 4
-65 AccessChain 70 102 19 69
-61 Load 8 104 102
-65 AccessChain 73 105 104 17 103
-6023 RayQueryGetIntersectionPrimitiveIndexKHR 9 106 35 17
-112 ConvertUToF 11 107 106
-62 Store 105 107 2 4
-65 AccessChain 20 108 19 17
-80 CompositeConstruct 25 110 109 23 24
-61 Load 7 111 108
-400 CopyLogical 27 112 111
-80 CompositeConstruct 25 113 22 22 30
-81 CompositeExtract 6 115 112 0
-4447 ConvertUToAccelerationStructureKHR 37 116 115
-81 CompositeExtract 11 117 110 0
-81 CompositeExtract 11 118 110 1
-81 CompositeExtract 11 119 110 2
-80 CompositeConstruct 39 120 117 118 119
-81 CompositeExtract 11 121 113 0
-81 CompositeExtract 11 122 113 1
-81 CompositeExtract 11 123 113 2
-80 CompositeConstruct 39 124 121 122 123
-4473 RayQueryInitializeKHR 114 116 17 48 120 22 124 32
-65 AccessChain 70 125 19 69
-61 Load 8 127 125
-65 AccessChain 73 128 127 17 126
-6018 RayQueryGetIntersectionTKHR 11 129 114 69
-62 Store 128 129 2 4
+59 Variable 32 33 7
+59 Variable 32 53 7
+59 Variable 32 92 7
+59 Variable 32 122 7
+65 AccessChain 15 16 13 14
+65 AccessChain 17 18 16 14
+80 CompositeConstruct 23 24 20 21 22
+61 Load 7 26 18
+400 CopyLogical 25 27 26
+80 CompositeConstruct 23 29 20 20 28
+81 CompositeExtract 6 34 27 0
+4447 ConvertUToAccelerationStructureKHR 35 36 34
+81 CompositeExtract 19 38 24 0
+81 CompositeExtract 19 39 24 1
+81 CompositeExtract 19 40 24 2
+80 CompositeConstruct 37 41 38 39 40
+81 CompositeExtract 19 42 29 0
+81 CompositeExtract 19 43 29 1
+81 CompositeExtract 19 44 29 2
+80 CompositeConstruct 37 45 42 43 44
+4473 RayQueryInitializeKHR 33 36 14 46 41 20 45 30
+65 AccessChain 17 47 16 14
+80 CompositeConstruct 23 49 48 21 22
+61 Load 7 50 47
+400 CopyLogical 25 51 50
+80 CompositeConstruct 23 52 20 20 28
+81 CompositeExtract 6 54 51 0
+4447 ConvertUToAccelerationStructureKHR 35 55 54
+81 CompositeExtract 19 56 49 0
+81 CompositeExtract 19 57 49 1
+81 CompositeExtract 19 58 49 2
+80 CompositeConstruct 37 59 56 57 58
+81 CompositeExtract 19 60 52 0
+81 CompositeExtract 19 61 52 1
+81 CompositeExtract 19 62 52 2
+80 CompositeConstruct 37 63 60 61 62
+4473 RayQueryInitializeKHR 53 55 14 46 59 20 63 30
+4477 RayQueryProceedKHR 64 65 53
+4477 RayQueryProceedKHR 64 66 33
+65 AccessChain 68 69 16 67
+65 AccessChain 70 71 69 14
+61 Load 6 72 71
+120 ConvertUToPtr 75 76 72
+65 AccessChain 77 78 76 14 14
+6018 RayQueryGetIntersectionTKHR 19 79 33 67
+6018 RayQueryGetIntersectionTKHR 19 80 53 67
+131 FSub 19 81 79 80
+62 Store 78 81 2 4
+65 AccessChain 68 82 16 67
+65 AccessChain 70 83 82 14
+61 Load 6 84 83
+120 ConvertUToPtr 75 85 84
+65 AccessChain 77 86 85 14 67
+65 AccessChain 17 87 16 14
+80 CompositeConstruct 23 88 22 21 22
+61 Load 7 89 87
+400 CopyLogical 25 90 89
+80 CompositeConstruct 23 91 20 20 28
+81 CompositeExtract 6 93 90 0
+4447 ConvertUToAccelerationStructureKHR 35 94 93
+81 CompositeExtract 19 95 88 0
+81 CompositeExtract 19 96 88 1
+81 CompositeExtract 19 97 88 2
+80 CompositeConstruct 37 98 95 96 97
+81 CompositeExtract 19 99 91 0
+81 CompositeExtract 19 100 91 1
+81 CompositeExtract 19 101 91 2
+80 CompositeConstruct 37 102 99 100 101
+4473 RayQueryInitializeKHR 92 94 14 46 98 20 102 30
+4477 RayQueryProceedKHR 64 103 92
+247 SelectionMerge 104 0
+250 BranchConditional 103 105 106
+248 Label 105
+249 Branch 104
+248 Label 106
+249 Branch 104
+248 Label 104
+245 Phi 19 107 48 105 20 106
+62 Store 86 107 2 4
+65 AccessChain 68 108 16 67
+65 AccessChain 70 110 108 14
+61 Load 6 111 110
+120 ConvertUToPtr 75 112 111
+65 AccessChain 77 113 112 14 109
+6023 RayQueryGetIntersectionPrimitiveIndexKHR 9 114 33 14
+112 ConvertUToF 19 115 114
+62 Store 113 115 2 4
+65 AccessChain 17 116 16 14
+80 CompositeConstruct 23 118 117 21 22
+61 Load 7 119 116
+400 CopyLogical 25 120 119
+80 CompositeConstruct 23 121 20 20 28
+81 CompositeExtract 6 123 120 0
+4447 ConvertUToAccelerationStructureKHR 35 124 123
+81 CompositeExtract 19 125 118 0
+81 CompositeExtract 19 126 118 1
+81 CompositeExtract 19 127 118 2
+80 CompositeConstruct 37 128 125 126 127
+81 CompositeExtract 19 129 121 0
+81 CompositeExtract 19 130 121 1
+81 CompositeExtract 19 131 121 2
+80 CompositeConstruct 37 132 129 130 131
+4473 RayQueryInitializeKHR 122 124 14 46 128 20 132 30
+65 AccessChain 68 133 16 67
+65 AccessChain 70 135 133 14
+61 Load 6 136 135
+120 ConvertUToPtr 75 137 136
+65 AccessChain 77 138 137 14 134
+6018 RayQueryGetIntersectionTKHR 19 139 122 67
+62 Store 138 139 2 4
 253 Return
 56 FunctionEnd

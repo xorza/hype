@@ -1,15 +1,18 @@
 main.alike
-0 Head 67072 0 223 0
+0 Head 67072 0 229 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 17 Capability 5302
 17 Capability 29
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 33 44 49 54 60 88 95
+15 EntryPoint 5 4 1852399981 0 24 35 40 45 51 80 87
 16 ExecutionMode 4 17 8 8 1
 72 MemberDecorate 7 0 35 0
 72 MemberDecorate 8 0 35 0
+72 MemberDecorate 10 0 35 0
+72 MemberDecorate 11 0 35 0
 72 MemberDecorate 12 0 35 0
 72 MemberDecorate 13 0 35 0
 72 MemberDecorate 14 0 35 0
@@ -19,59 +22,57 @@ main.alike
 72 MemberDecorate 18 0 35 0
 72 MemberDecorate 19 0 35 0
 72 MemberDecorate 20 0 35 0
-72 MemberDecorate 20 1 35 4
-72 MemberDecorate 20 2 35 8
-72 MemberDecorate 20 3 35 16
-72 MemberDecorate 20 4 35 24
-72 MemberDecorate 20 5 35 32
-72 MemberDecorate 20 6 35 36
-72 MemberDecorate 20 7 35 40
-72 MemberDecorate 20 8 35 44
-72 MemberDecorate 20 9 35 48
-72 MemberDecorate 20 10 35 52
-72 MemberDecorate 20 11 35 56
-72 MemberDecorate 20 12 35 60
+72 MemberDecorate 21 0 35 0
+72 MemberDecorate 21 1 35 4
+72 MemberDecorate 21 2 35 8
+72 MemberDecorate 21 3 35 16
+72 MemberDecorate 21 4 35 24
+72 MemberDecorate 21 5 35 32
+72 MemberDecorate 21 6 35 36
+72 MemberDecorate 21 7 35 40
+72 MemberDecorate 21 8 35 44
+72 MemberDecorate 21 9 35 48
+72 MemberDecorate 21 10 35 52
+72 MemberDecorate 21 11 35 56
+72 MemberDecorate 21 12 35 60
+71 Decorate 22 2
 72 MemberDecorate 22 0 35 0
-72 MemberDecorate 22 1 35 4
-72 MemberDecorate 22 2 35 8
-72 MemberDecorate 22 3 35 12
-71 Decorate 23 6 16
-71 Decorate 24 2
-72 MemberDecorate 24 0 35 0
-72 MemberDecorate 25 0 35 0
-72 MemberDecorate 25 1 35 4
-72 MemberDecorate 25 2 35 8
-72 MemberDecorate 26 0 35 0
-72 MemberDecorate 26 1 35 4
-72 MemberDecorate 26 2 35 8
-72 MemberDecorate 26 3 35 20
-71 Decorate 27 6 24
-71 Decorate 28 2
-72 MemberDecorate 28 0 35 0
-72 MemberDecorate 28 0 24
-71 Decorate 29 6 24
-71 Decorate 30 2
-72 MemberDecorate 30 0 35 0
-71 Decorate 31 2
-72 MemberDecorate 31 0 35 0
-71 Decorate 37 1 0
-71 Decorate 44 11 28
-71 Decorate 49 11 26
-71 Decorate 54 11 27
-71 Decorate 60 11 29
-71 Decorate 88 34 0
-71 Decorate 88 33 0
-71 Decorate 95 34 0
-71 Decorate 95 33 2
+71 Decorate 28 1 0
+71 Decorate 35 11 28
+71 Decorate 40 11 26
+71 Decorate 45 11 27
+71 Decorate 51 11 29
+71 Decorate 80 34 0
+71 Decorate 80 33 0
+71 Decorate 87 34 0
+71 Decorate 87 33 2
+72 MemberDecorate 168 0 35 0
+72 MemberDecorate 168 1 35 4
+72 MemberDecorate 168 2 35 8
+72 MemberDecorate 169 0 35 0
+72 MemberDecorate 169 1 35 4
+72 MemberDecorate 169 2 35 8
+72 MemberDecorate 169 3 35 20
+71 Decorate 170 6 24
+71 Decorate 171 2
+72 MemberDecorate 171 0 35 0
+72 MemberDecorate 171 0 24
+72 MemberDecorate 220 0 35 0
+72 MemberDecorate 220 1 35 4
+72 MemberDecorate 220 2 35 8
+72 MemberDecorate 220 3 35 12
+71 Decorate 221 6 16
+71 Decorate 222 2
+72 MemberDecorate 222 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
 21 TypeInt 6 32 0
 30 TypeStruct 7 6
 30 TypeStruct 8 6
-39 TypeForwardPointer 9 5349
-39 TypeForwardPointer 10 5349
-39 TypeForwardPointer 11 5349
-30 TypeStruct 12 6
+21 TypeInt 9 64 0
+30 TypeStruct 10 9
+30 TypeStruct 11 9
+30 TypeStruct 12 9
 30 TypeStruct 13 6
 30 TypeStruct 14 6
 30 TypeStruct 15 6
@@ -79,226 +80,230 @@ main.alike
 30 TypeStruct 17 6
 30 TypeStruct 18 6
 30 TypeStruct 19 6
-30 TypeStruct 20 7 8 9 10 11 12 13 14 15 16 17 18 19
-22 TypeFloat 21 32
-30 TypeStruct 22 21 21 21 21
-29 TypeRuntimeArray 23 22
-30 TypeStruct 24 23
-32 TypePointer 11 5349 24
-30 TypeStruct 25 21 21 21
-30 TypeStruct 26 7 8 25 21
-29 TypeRuntimeArray 27 26
-30 TypeStruct 28 27
-32 TypePointer 10 5349 28
-29 TypeRuntimeArray 29 26
-30 TypeStruct 30 29
-32 TypePointer 9 5349 30
-30 TypeStruct 31 20
-32 TypePointer 32 9 31
-59 Variable 32 33 9
-43 Constant 6 34 0
-32 TypePointer 35 9 20
-50 SpecConstant 6 37 0
-30 TypeStruct 38 6
-30 TypeStruct 40 38
-23 TypeVector 42 6 3
-32 TypePointer 43 1 42
-59 Variable 43 44 1
-59 Variable 43 49 1
-59 Variable 43 54 1
-32 TypePointer 59 1 6
-59 Variable 59 60 1
-43 Constant 6 62 3
-28 TypeArray 63 6 62
-30 TypeStruct 67 63 63 63 6
-43 Constant 21 69 1056964608
-43 Constant 21 70 1048576000
-30 TypeStruct 71 21 21
-32 TypePointer 73 9 7
-43 Constant 6 77 1
-32 TypePointer 78 9 8
-43 Constant 21 82 0
-25 TypeImage 85 21 1 0 0 0 1 0
-29 TypeRuntimeArray 86 85
-32 TypePointer 87 0 86
-59 Variable 87 88 0
-32 TypePointer 89 0 85
-26 TypeSampler 92
-29 TypeRuntimeArray 93 92
-32 TypePointer 94 0 93
-59 Variable 94 95 0
-32 TypePointer 96 0 92
-27 TypeSampledImage 99 85
-23 TypeVector 101 21 2
-23 TypeVector 105 21 4
-30 TypeStruct 111 21 21 21 21
-32 TypePointer 113 7 111
-32 TypePointer 115 7 21
-32 TypePointer 118 9 6
-32 TypePointer 169 9 10
-32 TypePointer 174 5349 26
-30 TypeStruct 176 21 21 21
-30 TypeStruct 177 38 38 176 21
+30 TypeStruct 20 6
+30 TypeStruct 21 7 8 10 11 12 13 14 15 16 17 18 19 20
+30 TypeStruct 22 21
+32 TypePointer 23 9 22
+59 Variable 23 24 9
+43 Constant 6 25 0
+32 TypePointer 26 9 21
+50 SpecConstant 6 28 0
+30 TypeStruct 29 6
+30 TypeStruct 31 29
+23 TypeVector 33 6 3
+32 TypePointer 34 1 33
+59 Variable 34 35 1
+59 Variable 34 40 1
+59 Variable 34 45 1
+32 TypePointer 50 1 6
+59 Variable 50 51 1
+43 Constant 6 53 3
+28 TypeArray 54 6 53
+30 TypeStruct 58 54 54 54 6
+22 TypeFloat 60 32
+43 Constant 60 61 1056964608
+43 Constant 60 62 1048576000
+30 TypeStruct 63 60 60
+32 TypePointer 65 9 7
+43 Constant 6 69 1
+32 TypePointer 70 9 8
+43 Constant 60 74 0
+25 TypeImage 77 60 1 0 0 0 1 0
+29 TypeRuntimeArray 78 77
+32 TypePointer 79 0 78
+59 Variable 79 80 0
+32 TypePointer 81 0 77
+26 TypeSampler 84
+29 TypeRuntimeArray 85 84
+32 TypePointer 86 0 85
+59 Variable 86 87 0
+32 TypePointer 88 0 84
+27 TypeSampledImage 91 77
+23 TypeVector 93 60 2
+23 TypeVector 97 60 4
+30 TypeStruct 103 60 60 60 60
+32 TypePointer 105 7 103
+32 TypePointer 107 7 60
+32 TypePointer 110 9 6
+32 TypePointer 161 9 11
+32 TypePointer 165 9 9
+30 TypeStruct 168 60 60 60
+30 TypeStruct 169 7 8 168 60
+29 TypeRuntimeArray 170 169
+30 TypeStruct 171 170
+32 TypePointer 172 5349 171
+32 TypePointer 174 5349 169
+30 TypeStruct 176 60 60 60
+30 TypeStruct 177 29 29 176 60
 43 Constant 6 180 2
 43 Constant 6 209 4
-32 TypePointer 210 9 11
-32 TypePointer 213 7 63
+32 TypePointer 210 9 12
+32 TypePointer 213 7 54
 32 TypePointer 215 7 6
-32 TypePointer 219 5349 22
+30 TypeStruct 220 60 60 60 60
+29 TypeRuntimeArray 221 220
+30 TypeStruct 222 221
+32 TypePointer 223 5349 222
+32 TypePointer 225 5349 220
 54 Function 2 4 0 3
 248 Label 5
-59 Variable 113 114 7
+59 Variable 105 106 7
 59 Variable 213 214 7
-65 AccessChain 35 36 33 34
-80 CompositeConstruct 38 39 37
-80 CompositeConstruct 40 41 39
-61 Load 42 45 44
-81 CompositeExtract 6 46 45 0
-81 CompositeExtract 6 47 45 1
-81 CompositeExtract 6 48 45 2
-61 Load 42 50 49
-81 CompositeExtract 6 51 50 0
-81 CompositeExtract 6 52 50 1
-81 CompositeExtract 6 53 50 2
-61 Load 42 55 54
-81 CompositeExtract 6 56 55 0
-81 CompositeExtract 6 57 55 1
-81 CompositeExtract 6 58 55 2
-61 Load 6 61 60
-80 CompositeConstruct 63 64 46 47 48
-80 CompositeConstruct 63 65 51 52 53
-80 CompositeConstruct 63 66 56 57 58
-80 CompositeConstruct 67 68 64 65 66 61
-80 CompositeConstruct 71 72 69 70
-65 AccessChain 73 74 36 34
-61 Load 7 75 74
-400 CopyLogical 38 76 75
-65 AccessChain 78 79 36 77
-61 Load 8 80 79
-400 CopyLogical 38 81 80
-81 CompositeExtract 6 83 76 0
-81 CompositeExtract 6 84 81 0
-65 AccessChain 89 90 88 83
-61 Load 85 91 90
-65 AccessChain 96 97 95 84
-61 Load 92 98 97
-86 SampledImage 99 100 91 98
-81 CompositeExtract 21 102 72 0
-81 CompositeExtract 21 103 72 1
-80 CompositeConstruct 101 104 102 103
-88 ImageSampleExplicitLod 105 106 100 104 2 82
-81 CompositeExtract 21 107 106 0
-81 CompositeExtract 21 108 106 1
-81 CompositeExtract 21 109 106 2
-81 CompositeExtract 21 110 106 3
-80 CompositeConstruct 111 112 107 108 109 110
-62 Store 114 112
-65 AccessChain 115 116 114 34
-65 AccessChain 73 117 36 34
-65 AccessChain 118 119 117 34
-61 Load 6 120 119
-128 IAdd 6 121 120 77
-80 CompositeConstruct 38 122 121
-65 AccessChain 78 123 36 77
-61 Load 8 124 123
-400 CopyLogical 38 125 124
-81 CompositeExtract 6 126 122 0
-81 CompositeExtract 6 127 125 0
-65 AccessChain 89 128 88 126
-61 Load 85 129 128
-65 AccessChain 96 130 95 127
-61 Load 92 131 130
-86 SampledImage 99 132 129 131
-81 CompositeExtract 21 133 72 0
-81 CompositeExtract 21 134 72 1
-80 CompositeConstruct 101 135 133 134
-88 ImageSampleExplicitLod 105 136 132 135 2 82
-81 CompositeExtract 21 137 136 0
-81 CompositeExtract 21 138 136 1
-81 CompositeExtract 21 139 136 2
-81 CompositeExtract 21 140 136 3
-80 CompositeConstruct 111 141 137 138 139 140
-81 CompositeExtract 21 142 141 0
-61 Load 21 143 116
-129 FAdd 21 144 143 142
-62 Store 116 144
-65 AccessChain 115 145 114 77
-81 CompositeExtract 38 146 41 0
-81 CompositeExtract 6 147 146 0
-80 CompositeConstruct 38 148 147
-80 CompositeConstruct 38 149 62
-81 CompositeExtract 6 150 148 0
-81 CompositeExtract 6 151 149 0
-65 AccessChain 89 152 88 150
-61 Load 85 153 152
-65 AccessChain 96 154 95 151
-61 Load 92 155 154
-86 SampledImage 99 156 153 155
-81 CompositeExtract 21 157 72 0
-81 CompositeExtract 21 158 72 1
-80 CompositeConstruct 101 159 157 158
-88 ImageSampleExplicitLod 105 160 156 159 2 82
-81 CompositeExtract 21 161 160 0
-81 CompositeExtract 21 162 160 1
-81 CompositeExtract 21 163 160 2
-81 CompositeExtract 21 164 160 3
-80 CompositeConstruct 111 165 161 162 163 164
-81 CompositeExtract 21 166 165 1
-61 Load 21 167 145
-129 FAdd 21 168 167 166
-62 Store 145 168
-65 AccessChain 169 170 36 62
-81 CompositeExtract 38 171 41 0
-81 CompositeExtract 6 172 171 0
-61 Load 10 173 170
-65 AccessChain 174 175 173 34 172
-61 Load 26 178 175 2 4
+65 AccessChain 26 27 24 25
+80 CompositeConstruct 29 30 28
+80 CompositeConstruct 31 32 30
+61 Load 33 36 35
+81 CompositeExtract 6 37 36 0
+81 CompositeExtract 6 38 36 1
+81 CompositeExtract 6 39 36 2
+61 Load 33 41 40
+81 CompositeExtract 6 42 41 0
+81 CompositeExtract 6 43 41 1
+81 CompositeExtract 6 44 41 2
+61 Load 33 46 45
+81 CompositeExtract 6 47 46 0
+81 CompositeExtract 6 48 46 1
+81 CompositeExtract 6 49 46 2
+61 Load 6 52 51
+80 CompositeConstruct 54 55 37 38 39
+80 CompositeConstruct 54 56 42 43 44
+80 CompositeConstruct 54 57 47 48 49
+80 CompositeConstruct 58 59 55 56 57 52
+80 CompositeConstruct 63 64 61 62
+65 AccessChain 65 66 27 25
+61 Load 7 67 66
+400 CopyLogical 29 68 67
+65 AccessChain 70 71 27 69
+61 Load 8 72 71
+400 CopyLogical 29 73 72
+81 CompositeExtract 6 75 68 0
+81 CompositeExtract 6 76 73 0
+65 AccessChain 81 82 80 75
+61 Load 77 83 82
+65 AccessChain 88 89 87 76
+61 Load 84 90 89
+86 SampledImage 91 92 83 90
+81 CompositeExtract 60 94 64 0
+81 CompositeExtract 60 95 64 1
+80 CompositeConstruct 93 96 94 95
+88 ImageSampleExplicitLod 97 98 92 96 2 74
+81 CompositeExtract 60 99 98 0
+81 CompositeExtract 60 100 98 1
+81 CompositeExtract 60 101 98 2
+81 CompositeExtract 60 102 98 3
+80 CompositeConstruct 103 104 99 100 101 102
+62 Store 106 104
+65 AccessChain 107 108 106 25
+65 AccessChain 65 109 27 25
+65 AccessChain 110 111 109 25
+61 Load 6 112 111
+128 IAdd 6 113 112 69
+80 CompositeConstruct 29 114 113
+65 AccessChain 70 115 27 69
+61 Load 8 116 115
+400 CopyLogical 29 117 116
+81 CompositeExtract 6 118 114 0
+81 CompositeExtract 6 119 117 0
+65 AccessChain 81 120 80 118
+61 Load 77 121 120
+65 AccessChain 88 122 87 119
+61 Load 84 123 122
+86 SampledImage 91 124 121 123
+81 CompositeExtract 60 125 64 0
+81 CompositeExtract 60 126 64 1
+80 CompositeConstruct 93 127 125 126
+88 ImageSampleExplicitLod 97 128 124 127 2 74
+81 CompositeExtract 60 129 128 0
+81 CompositeExtract 60 130 128 1
+81 CompositeExtract 60 131 128 2
+81 CompositeExtract 60 132 128 3
+80 CompositeConstruct 103 133 129 130 131 132
+81 CompositeExtract 60 134 133 0
+61 Load 60 135 108
+129 FAdd 60 136 135 134
+62 Store 108 136
+65 AccessChain 107 137 106 69
+81 CompositeExtract 29 138 32 0
+81 CompositeExtract 6 139 138 0
+80 CompositeConstruct 29 140 139
+80 CompositeConstruct 29 141 53
+81 CompositeExtract 6 142 140 0
+81 CompositeExtract 6 143 141 0
+65 AccessChain 81 144 80 142
+61 Load 77 145 144
+65 AccessChain 88 146 87 143
+61 Load 84 147 146
+86 SampledImage 91 148 145 147
+81 CompositeExtract 60 149 64 0
+81 CompositeExtract 60 150 64 1
+80 CompositeConstruct 93 151 149 150
+88 ImageSampleExplicitLod 97 152 148 151 2 74
+81 CompositeExtract 60 153 152 0
+81 CompositeExtract 60 154 152 1
+81 CompositeExtract 60 155 152 2
+81 CompositeExtract 60 156 152 3
+80 CompositeConstruct 103 157 153 154 155 156
+81 CompositeExtract 60 158 157 1
+61 Load 60 159 137
+129 FAdd 60 160 159 158
+62 Store 137 160
+65 AccessChain 161 162 27 53
+81 CompositeExtract 29 163 32 0
+81 CompositeExtract 6 164 163 0
+65 AccessChain 165 166 162 25
+61 Load 9 167 166
+120 ConvertUToPtr 172 173 167
+65 AccessChain 174 175 173 25 164
+61 Load 169 178 175 2 4
 400 CopyLogical 177 179 178
-65 AccessChain 115 181 114 180
-81 CompositeExtract 38 182 179 0
-81 CompositeExtract 38 183 179 1
+65 AccessChain 107 181 106 180
+81 CompositeExtract 29 182 179 0
+81 CompositeExtract 29 183 179 1
 81 CompositeExtract 6 184 182 0
 81 CompositeExtract 6 185 183 0
-65 AccessChain 89 186 88 184
-61 Load 85 187 186
-65 AccessChain 96 188 95 185
-61 Load 92 189 188
-86 SampledImage 99 190 187 189
-81 CompositeExtract 21 191 72 0
-81 CompositeExtract 21 192 72 1
-80 CompositeConstruct 101 193 191 192
-81 CompositeExtract 21 194 72 0
-81 CompositeExtract 21 195 72 1
-80 CompositeConstruct 101 196 194 195
-81 CompositeExtract 21 197 72 0
-81 CompositeExtract 21 198 72 1
-80 CompositeConstruct 101 199 197 198
-88 ImageSampleExplicitLod 105 200 190 193 4 196 199
-81 CompositeExtract 21 201 200 0
-81 CompositeExtract 21 202 200 1
-81 CompositeExtract 21 203 200 2
-81 CompositeExtract 21 204 200 3
-80 CompositeConstruct 111 205 201 202 203 204
-81 CompositeExtract 21 206 205 2
-61 Load 21 207 181
-129 FAdd 21 208 207 206
+65 AccessChain 81 186 80 184
+61 Load 77 187 186
+65 AccessChain 88 188 87 185
+61 Load 84 189 188
+86 SampledImage 91 190 187 189
+81 CompositeExtract 60 191 64 0
+81 CompositeExtract 60 192 64 1
+80 CompositeConstruct 93 193 191 192
+81 CompositeExtract 60 194 64 0
+81 CompositeExtract 60 195 64 1
+80 CompositeConstruct 93 196 194 195
+81 CompositeExtract 60 197 64 0
+81 CompositeExtract 60 198 64 1
+80 CompositeConstruct 93 199 197 198
+88 ImageSampleExplicitLod 97 200 190 193 4 196 199
+81 CompositeExtract 60 201 200 0
+81 CompositeExtract 60 202 200 1
+81 CompositeExtract 60 203 200 2
+81 CompositeExtract 60 204 200 3
+80 CompositeConstruct 103 205 201 202 203 204
+81 CompositeExtract 60 206 205 2
+61 Load 60 207 181
+129 FAdd 60 208 207 206
 62 Store 181 208
-65 AccessChain 210 211 36 209
-81 CompositeExtract 63 212 68 0
+65 AccessChain 210 211 27 209
+81 CompositeExtract 54 212 59 0
 62 Store 214 212
-65 AccessChain 215 216 214 34
+65 AccessChain 215 216 214 25
 61 Load 6 217 216
-61 Load 11 218 211
-65 AccessChain 219 220 218 34 217
-61 Load 111 221 114
-400 CopyLogical 22 222 221
-62 Store 220 222 2 4
+65 AccessChain 165 218 211 25
+61 Load 9 219 218
+120 ConvertUToPtr 223 224 219
+65 AccessChain 225 226 224 25 217
+61 Load 103 227 106
+400 CopyLogical 220 228 227
+62 Store 226 228 2 4
 253 Return
 56 FunctionEnd
 main.differing
-0 Head 67072 0 247 0
+0 Head 67072 0 252 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 17 Capability 5302
 17 Capability 29
 17 Capability 5301
@@ -308,10 +313,12 @@ main.differing
 17 Capability 5309
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 33 39 44 49 55 93 100 234
+15 EntryPoint 5 4 1852399981 0 24 30 35 40 46 93 100 239
 16 ExecutionMode 4 17 1 1 1
 72 MemberDecorate 7 0 35 0
 72 MemberDecorate 8 0 35 0
+72 MemberDecorate 10 0 35 0
+72 MemberDecorate 11 0 35 0
 72 MemberDecorate 12 0 35 0
 72 MemberDecorate 13 0 35 0
 72 MemberDecorate 14 0 35 0
@@ -321,45 +328,35 @@ main.differing
 72 MemberDecorate 18 0 35 0
 72 MemberDecorate 19 0 35 0
 72 MemberDecorate 20 0 35 0
-72 MemberDecorate 20 1 35 4
-72 MemberDecorate 20 2 35 8
-72 MemberDecorate 20 3 35 16
-72 MemberDecorate 20 4 35 24
-72 MemberDecorate 20 5 35 32
-72 MemberDecorate 20 6 35 36
-72 MemberDecorate 20 7 35 40
-72 MemberDecorate 20 8 35 44
-72 MemberDecorate 20 9 35 48
-72 MemberDecorate 20 10 35 52
-72 MemberDecorate 20 11 35 56
-72 MemberDecorate 20 12 35 60
+72 MemberDecorate 21 0 35 0
+72 MemberDecorate 21 1 35 4
+72 MemberDecorate 21 2 35 8
+72 MemberDecorate 21 3 35 16
+72 MemberDecorate 21 4 35 24
+72 MemberDecorate 21 5 35 32
+72 MemberDecorate 21 6 35 36
+72 MemberDecorate 21 7 35 40
+72 MemberDecorate 21 8 35 44
+72 MemberDecorate 21 9 35 48
+72 MemberDecorate 21 10 35 52
+72 MemberDecorate 21 11 35 56
+72 MemberDecorate 21 12 35 60
+71 Decorate 22 2
 72 MemberDecorate 22 0 35 0
-72 MemberDecorate 22 1 35 4
-72 MemberDecorate 22 2 35 8
-72 MemberDecorate 22 3 35 12
-71 Decorate 23 6 16
-71 Decorate 24 2
-72 MemberDecorate 24 0 35 0
-72 MemberDecorate 25 0 35 0
-72 MemberDecorate 25 1 35 4
-72 MemberDecorate 25 2 35 8
-72 MemberDecorate 26 0 35 0
-72 MemberDecorate 26 1 35 4
-72 MemberDecorate 26 2 35 8
-72 MemberDecorate 26 3 35 20
-71 Decorate 27 6 24
-71 Decorate 28 2
-72 MemberDecorate 28 0 35 0
-72 MemberDecorate 28 0 24
-71 Decorate 29 6 24
-71 Decorate 30 2
-72 MemberDecorate 30 0 35 0
-71 Decorate 31 2
-72 MemberDecorate 31 0 35 0
-71 Decorate 39 11 28
-71 Decorate 44 11 26
-71 Decorate 49 11 27
-71 Decorate 55 11 29
+71 Decorate 30 11 28
+71 Decorate 35 11 26
+71 Decorate 40 11 27
+71 Decorate 46 11 29
+72 MemberDecorate 62 0 35 0
+72 MemberDecorate 62 1 35 4
+72 MemberDecorate 62 2 35 8
+72 MemberDecorate 63 0 35 0
+72 MemberDecorate 63 1 35 4
+72 MemberDecorate 63 2 35 8
+72 MemberDecorate 63 3 35 20
+71 Decorate 64 6 24
+71 Decorate 65 2
+72 MemberDecorate 65 0 35 0
 71 Decorate 93 34 0
 71 Decorate 93 33 0
 71 Decorate 95 5300
@@ -370,25 +367,29 @@ main.differing
 71 Decorate 132 5300
 71 Decorate 133 5300
 71 Decorate 134 5300
-71 Decorate 168 5300
-71 Decorate 169 5300
-71 Decorate 172 5300
-71 Decorate 203 5300
-71 Decorate 204 5300
-71 Decorate 207 5300
-71 Decorate 234 34 0
-71 Decorate 234 33 1
-71 Decorate 236 5300
-71 Decorate 237 5300
+71 Decorate 158 6 24
+71 Decorate 159 2
+72 MemberDecorate 159 0 35 0
+72 MemberDecorate 159 0 24
+71 Decorate 173 5300
+71 Decorate 174 5300
+71 Decorate 177 5300
+71 Decorate 208 5300
+71 Decorate 209 5300
+71 Decorate 212 5300
+71 Decorate 239 34 0
+71 Decorate 239 33 1
+71 Decorate 241 5300
+71 Decorate 242 5300
 19 TypeVoid 2
 33 TypeFunction 3 2
 21 TypeInt 6 32 0
 30 TypeStruct 7 6
 30 TypeStruct 8 6
-39 TypeForwardPointer 9 5349
-39 TypeForwardPointer 10 5349
-39 TypeForwardPointer 11 5349
-30 TypeStruct 12 6
+21 TypeInt 9 64 0
+30 TypeStruct 10 9
+30 TypeStruct 11 9
+30 TypeStruct 12 9
 30 TypeStruct 13 6
 30 TypeStruct 14 6
 30 TypeStruct 15 6
@@ -396,45 +397,40 @@ main.differing
 30 TypeStruct 17 6
 30 TypeStruct 18 6
 30 TypeStruct 19 6
-30 TypeStruct 20 7 8 9 10 11 12 13 14 15 16 17 18 19
-22 TypeFloat 21 32
-30 TypeStruct 22 21 21 21 21
-29 TypeRuntimeArray 23 22
-30 TypeStruct 24 23
-32 TypePointer 11 5349 24
-30 TypeStruct 25 21 21 21
-30 TypeStruct 26 7 8 25 21
-29 TypeRuntimeArray 27 26
-30 TypeStruct 28 27
-32 TypePointer 10 5349 28
-29 TypeRuntimeArray 29 26
-30 TypeStruct 30 29
-32 TypePointer 9 5349 30
-30 TypeStruct 31 20
-32 TypePointer 32 9 31
-59 Variable 32 33 9
-43 Constant 6 34 0
-32 TypePointer 35 9 20
-23 TypeVector 37 6 3
-32 TypePointer 38 1 37
-59 Variable 38 39 1
-59 Variable 38 44 1
-59 Variable 38 49 1
-32 TypePointer 54 1 6
-59 Variable 54 55 1
-43 Constant 6 57 3
-28 TypeArray 58 6 57
-30 TypeStruct 62 58 58 58 6
-43 Constant 6 64 2
-32 TypePointer 65 9 9
-32 TypePointer 68 5349 26
+30 TypeStruct 20 6
+30 TypeStruct 21 7 8 10 11 12 13 14 15 16 17 18 19 20
+30 TypeStruct 22 21
+32 TypePointer 23 9 22
+59 Variable 23 24 9
+43 Constant 6 25 0
+32 TypePointer 26 9 21
+23 TypeVector 28 6 3
+32 TypePointer 29 1 28
+59 Variable 29 30 1
+59 Variable 29 35 1
+59 Variable 29 40 1
+32 TypePointer 45 1 6
+59 Variable 45 46 1
+43 Constant 6 48 3
+28 TypeArray 49 6 48
+30 TypeStruct 53 49 49 49 6
+43 Constant 6 55 2
+32 TypePointer 56 9 10
+32 TypePointer 58 9 9
+22 TypeFloat 61 32
+30 TypeStruct 62 61 61 61
+30 TypeStruct 63 7 8 62 61
+29 TypeRuntimeArray 64 63
+30 TypeStruct 65 64
+32 TypePointer 66 5349 65
+32 TypePointer 68 5349 63
 30 TypeStruct 70 6
-30 TypeStruct 71 21 21 21
-30 TypeStruct 72 70 70 71 21
-30 TypeStruct 79 21 21
+30 TypeStruct 71 61 61 61
+30 TypeStruct 72 70 70 71 61
+30 TypeStruct 79 61 61
 43 Constant 6 82 1
 32 TypePointer 83 9 8
-25 TypeImage 90 21 1 0 0 0 1 0
+25 TypeImage 90 61 1 0 0 0 1 0
 29 TypeRuntimeArray 91 90
 32 TypePointer 92 0 91
 59 Variable 92 93 0
@@ -445,64 +441,69 @@ main.differing
 59 Variable 99 100 0
 32 TypePointer 101 0 97
 27 TypeSampledImage 104 90
-23 TypeVector 106 21 2
-23 TypeVector 110 21 4
-30 TypeStruct 116 21 21 21 21
+23 TypeVector 106 61 2
+23 TypeVector 110 61 4
+30 TypeStruct 116 61 61 61 61
 32 TypePointer 118 7 116
-32 TypePointer 120 7 21
+32 TypePointer 120 7 61
 32 TypePointer 122 9 7
-32 TypePointer 148 9 10
-32 TypePointer 151 7 58
+32 TypePointer 148 9 11
+32 TypePointer 151 7 49
 32 TypePointer 153 7 6
-32 TypePointer 158 5349 7
-20 TypeBool 191
-43 Constant 21 200 0
-30 TypeStruct 227 6 6
-25 TypeImage 231 21 1 0 0 0 2 0
-29 TypeRuntimeArray 232 231
-32 TypePointer 233 0 232
-59 Variable 233 234 0
-32 TypePointer 235 0 231
-23 TypeVector 238 6 2
+29 TypeRuntimeArray 158 63
+30 TypeStruct 159 158
+32 TypePointer 160 5349 159
+32 TypePointer 163 5349 7
+20 TypeBool 196
+43 Constant 61 205 0
+30 TypeStruct 232 6 6
+25 TypeImage 236 61 1 0 0 0 2 0
+29 TypeRuntimeArray 237 236
+32 TypePointer 238 0 237
+59 Variable 238 239 0
+32 TypePointer 240 0 236
+23 TypeVector 243 6 2
 54 Function 2 4 0 3
 248 Label 5
 59 Variable 118 119 7
 59 Variable 151 152 7
-59 Variable 153 185 7
-59 Variable 151 223 7
-65 AccessChain 35 36 33 34
-61 Load 37 40 39
-81 CompositeExtract 6 41 40 0
-81 CompositeExtract 6 42 40 1
-81 CompositeExtract 6 43 40 2
-61 Load 37 45 44
-81 CompositeExtract 6 46 45 0
-81 CompositeExtract 6 47 45 1
-81 CompositeExtract 6 48 45 2
-61 Load 37 50 49
-81 CompositeExtract 6 51 50 0
-81 CompositeExtract 6 52 50 1
-81 CompositeExtract 6 53 50 2
-61 Load 6 56 55
-80 CompositeConstruct 58 59 41 42 43
-80 CompositeConstruct 58 60 46 47 48
-80 CompositeConstruct 58 61 51 52 53
-80 CompositeConstruct 62 63 59 60 61 56
-65 AccessChain 65 66 36 64
-61 Load 9 67 66
-65 AccessChain 68 69 67 34 34
-61 Load 26 73 69 2 4
+59 Variable 153 190 7
+59 Variable 151 228 7
+65 AccessChain 26 27 24 25
+61 Load 28 31 30
+81 CompositeExtract 6 32 31 0
+81 CompositeExtract 6 33 31 1
+81 CompositeExtract 6 34 31 2
+61 Load 28 36 35
+81 CompositeExtract 6 37 36 0
+81 CompositeExtract 6 38 36 1
+81 CompositeExtract 6 39 36 2
+61 Load 28 41 40
+81 CompositeExtract 6 42 41 0
+81 CompositeExtract 6 43 41 1
+81 CompositeExtract 6 44 41 2
+61 Load 6 47 46
+80 CompositeConstruct 49 50 32 33 34
+80 CompositeConstruct 49 51 37 38 39
+80 CompositeConstruct 49 52 42 43 44
+80 CompositeConstruct 53 54 50 51 52 47
+65 AccessChain 56 57 27 55
+65 AccessChain 58 59 57 25
+61 Load 9 60 59
+120 ConvertUToPtr 66 67 60
+65 AccessChain 68 69 67 25 25
+61 Load 63 73 69 2 4
 400 CopyLogical 72 74 73
 81 CompositeExtract 71 75 74 2
-81 CompositeExtract 21 76 75 0
+81 CompositeExtract 61 76 75 0
 81 CompositeExtract 71 77 74 2
-81 CompositeExtract 21 78 77 1
+81 CompositeExtract 61 78 77 1
 80 CompositeConstruct 79 80 76 78
 81 CompositeExtract 70 81 74 0
-65 AccessChain 83 84 36 82
+65 AccessChain 83 84 27 82
 61 Load 8 85 84
 400 CopyLogical 70 86 85
-81 CompositeExtract 21 87 74 3
+81 CompositeExtract 61 87 74 3
 81 CompositeExtract 6 88 81 0
 81 CompositeExtract 6 89 86 0
 65 AccessChain 94 95 93 88
@@ -510,22 +511,22 @@ main.differing
 65 AccessChain 101 102 100 89
 61 Load 97 103 102
 86 SampledImage 104 105 96 103
-81 CompositeExtract 21 107 80 0
-81 CompositeExtract 21 108 80 1
+81 CompositeExtract 61 107 80 0
+81 CompositeExtract 61 108 80 1
 80 CompositeConstruct 106 109 107 108
 88 ImageSampleExplicitLod 110 111 105 109 2 87
-81 CompositeExtract 21 112 111 0
-81 CompositeExtract 21 113 111 1
-81 CompositeExtract 21 114 111 2
-81 CompositeExtract 21 115 111 3
+81 CompositeExtract 61 112 111 0
+81 CompositeExtract 61 113 111 1
+81 CompositeExtract 61 114 111 2
+81 CompositeExtract 61 115 111 3
 80 CompositeConstruct 116 117 112 113 114 115
 62 Store 119 117
-65 AccessChain 120 121 119 34
-65 AccessChain 122 123 36 34
+65 AccessChain 120 121 119 25
+65 AccessChain 122 123 27 25
 61 Load 7 124 123
 400 CopyLogical 70 125 124
 81 CompositeExtract 70 126 74 1
-81 CompositeExtract 21 127 74 3
+81 CompositeExtract 61 127 74 3
 81 CompositeExtract 6 128 125 0
 81 CompositeExtract 6 129 126 0
 65 AccessChain 94 130 93 128
@@ -533,132 +534,137 @@ main.differing
 65 AccessChain 101 132 100 129
 61 Load 97 133 132
 86 SampledImage 104 134 131 133
-81 CompositeExtract 21 135 80 0
-81 CompositeExtract 21 136 80 1
+81 CompositeExtract 61 135 80 0
+81 CompositeExtract 61 136 80 1
 80 CompositeConstruct 106 137 135 136
 88 ImageSampleExplicitLod 110 138 134 137 2 127
-81 CompositeExtract 21 139 138 0
-81 CompositeExtract 21 140 138 1
-81 CompositeExtract 21 141 138 2
-81 CompositeExtract 21 142 138 3
+81 CompositeExtract 61 139 138 0
+81 CompositeExtract 61 140 138 1
+81 CompositeExtract 61 141 138 2
+81 CompositeExtract 61 142 138 3
 80 CompositeConstruct 116 143 139 140 141 142
-81 CompositeExtract 21 144 143 0
-61 Load 21 145 121
-129 FAdd 21 146 145 144
+81 CompositeExtract 61 144 143 0
+61 Load 61 145 121
+129 FAdd 61 146 145 144
 62 Store 121 146
 65 AccessChain 120 147 119 82
-65 AccessChain 148 149 36 57
-81 CompositeExtract 58 150 63 0
+65 AccessChain 148 149 27 48
+81 CompositeExtract 49 150 54 0
 62 Store 152 150
-65 AccessChain 153 154 152 34
+65 AccessChain 153 154 152 25
 61 Load 6 155 154
-61 Load 10 156 149
-65 AccessChain 68 157 156 34 155
-65 AccessChain 158 159 157 34
-61 Load 7 160 159 2 4
-400 CopyLogical 70 161 160
-65 AccessChain 83 162 36 82
-61 Load 8 163 162
-400 CopyLogical 70 164 163
-81 CompositeExtract 21 165 74 3
-81 CompositeExtract 6 166 161 0
-81 CompositeExtract 6 167 164 0
-65 AccessChain 94 168 93 166
-61 Load 90 169 168
-65 AccessChain 101 170 100 167
-61 Load 97 171 170
-86 SampledImage 104 172 169 171
-81 CompositeExtract 21 173 80 0
-81 CompositeExtract 21 174 80 1
-80 CompositeConstruct 106 175 173 174
-88 ImageSampleExplicitLod 110 176 172 175 2 165
-81 CompositeExtract 21 177 176 0
-81 CompositeExtract 21 178 176 1
-81 CompositeExtract 21 179 176 2
-81 CompositeExtract 21 180 176 3
-80 CompositeConstruct 116 181 177 178 179 180
-81 CompositeExtract 21 182 181 1
-61 Load 21 183 147
-129 FAdd 21 184 183 182
-62 Store 147 184
-62 Store 185 34
-249 Branch 186
-248 Label 186
-246 LoopMerge 188 189 0
-249 Branch 187
-248 Label 187
-61 Load 6 190 185
-176 ULessThan 191 192 190 64
-250 BranchConditional 192 193 188
+65 AccessChain 58 156 149 25
+61 Load 9 157 156
+120 ConvertUToPtr 160 161 157
+65 AccessChain 68 162 161 25 155
+65 AccessChain 163 164 162 25
+61 Load 7 165 164 2 4
+400 CopyLogical 70 166 165
+65 AccessChain 83 167 27 82
+61 Load 8 168 167
+400 CopyLogical 70 169 168
+81 CompositeExtract 61 170 74 3
+81 CompositeExtract 6 171 166 0
+81 CompositeExtract 6 172 169 0
+65 AccessChain 94 173 93 171
+61 Load 90 174 173
+65 AccessChain 101 175 100 172
+61 Load 97 176 175
+86 SampledImage 104 177 174 176
+81 CompositeExtract 61 178 80 0
+81 CompositeExtract 61 179 80 1
+80 CompositeConstruct 106 180 178 179
+88 ImageSampleExplicitLod 110 181 177 180 2 170
+81 CompositeExtract 61 182 181 0
+81 CompositeExtract 61 183 181 1
+81 CompositeExtract 61 184 181 2
+81 CompositeExtract 61 185 181 3
+80 CompositeConstruct 116 186 182 183 184 185
+81 CompositeExtract 61 187 186 1
+61 Load 61 188 147
+129 FAdd 61 189 188 187
+62 Store 147 189
+62 Store 190 25
+249 Branch 191
+248 Label 191
+246 LoopMerge 193 194 0
+249 Branch 192
+248 Label 192
+61 Load 6 195 190
+176 ULessThan 196 197 195 55
+250 BranchConditional 197 198 193
+248 Label 198
+65 AccessChain 120 199 119 55
+61 Load 6 200 190
+80 CompositeConstruct 70 201 200
+65 AccessChain 83 202 27 82
+61 Load 8 203 202
+400 CopyLogical 70 204 203
+81 CompositeExtract 6 206 201 0
+81 CompositeExtract 6 207 204 0
+65 AccessChain 94 208 93 206
+61 Load 90 209 208
+65 AccessChain 101 210 100 207
+61 Load 97 211 210
+86 SampledImage 104 212 209 211
+81 CompositeExtract 61 213 80 0
+81 CompositeExtract 61 214 80 1
+80 CompositeConstruct 106 215 213 214
+88 ImageSampleExplicitLod 110 216 212 215 2 205
+81 CompositeExtract 61 217 216 0
+81 CompositeExtract 61 218 216 1
+81 CompositeExtract 61 219 216 2
+81 CompositeExtract 61 220 216 3
+80 CompositeConstruct 116 221 217 218 219 220
+81 CompositeExtract 61 222 221 2
+61 Load 61 223 199
+129 FAdd 61 224 223 222
+62 Store 199 224
+61 Load 6 225 190
+128 IAdd 6 226 225 82
+62 Store 190 226
+249 Branch 194
+248 Label 194
+249 Branch 191
 248 Label 193
-65 AccessChain 120 194 119 64
-61 Load 6 195 185
-80 CompositeConstruct 70 196 195
-65 AccessChain 83 197 36 82
-61 Load 8 198 197
-400 CopyLogical 70 199 198
-81 CompositeExtract 6 201 196 0
-81 CompositeExtract 6 202 199 0
-65 AccessChain 94 203 93 201
-61 Load 90 204 203
-65 AccessChain 101 205 100 202
-61 Load 97 206 205
-86 SampledImage 104 207 204 206
-81 CompositeExtract 21 208 80 0
-81 CompositeExtract 21 209 80 1
-80 CompositeConstruct 106 210 208 209
-88 ImageSampleExplicitLod 110 211 207 210 2 200
-81 CompositeExtract 21 212 211 0
-81 CompositeExtract 21 213 211 1
-81 CompositeExtract 21 214 211 2
-81 CompositeExtract 21 215 211 3
-80 CompositeConstruct 116 216 212 213 214 215
-81 CompositeExtract 21 217 216 2
-61 Load 21 218 194
-129 FAdd 21 219 218 217
-62 Store 194 219
-61 Load 6 220 185
-128 IAdd 6 221 220 82
-62 Store 185 221
-249 Branch 189
-248 Label 189
-249 Branch 186
-248 Label 188
-81 CompositeExtract 58 222 63 0
-62 Store 223 222
-65 AccessChain 153 224 223 82
-61 Load 6 225 224
-80 CompositeConstruct 70 226 225
-80 CompositeConstruct 227 228 34 82
-61 Load 116 229 119
-81 CompositeExtract 6 230 226 0
-65 AccessChain 235 236 234 230
-61 Load 231 237 236
-81 CompositeExtract 6 239 228 0
-81 CompositeExtract 6 240 228 1
-80 CompositeConstruct 238 241 239 240
-81 CompositeExtract 21 242 229 0
-81 CompositeExtract 21 243 229 1
-81 CompositeExtract 21 244 229 2
-81 CompositeExtract 21 245 229 3
-80 CompositeConstruct 110 246 242 243 244 245
-99 ImageWrite 237 241 246
+81 CompositeExtract 49 227 54 0
+62 Store 228 227
+65 AccessChain 153 229 228 82
+61 Load 6 230 229
+80 CompositeConstruct 70 231 230
+80 CompositeConstruct 232 233 25 82
+61 Load 116 234 119
+81 CompositeExtract 6 235 231 0
+65 AccessChain 240 241 239 235
+61 Load 236 242 241
+81 CompositeExtract 6 244 233 0
+81 CompositeExtract 6 245 233 1
+80 CompositeConstruct 243 246 244 245
+81 CompositeExtract 61 247 234 0
+81 CompositeExtract 61 248 234 1
+81 CompositeExtract 61 249 234 2
+81 CompositeExtract 61 250 234 3
+80 CompositeConstruct 110 251 247 248 249 250
+99 ImageWrite 242 246 251
 253 Return
 56 FunctionEnd
 main.shapes
-0 Head 67072 0 240 0
+0 Head 67072 0 252 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 17 Capability 5302
 17 Capability 29
 17 Capability 5301
 17 Capability 5307
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 33 39 44 49 55 110 117 152 186 227
+15 EntryPoint 5 4 1852399981 0 24 30 35 40 46 116 123 160 196 239
 16 ExecutionMode 4 17 1 1 1
 72 MemberDecorate 7 0 35 0
 72 MemberDecorate 8 0 35 0
+72 MemberDecorate 10 0 35 0
+72 MemberDecorate 11 0 35 0
 72 MemberDecorate 12 0 35 0
 72 MemberDecorate 13 0 35 0
 72 MemberDecorate 14 0 35 0
@@ -668,76 +674,73 @@ main.shapes
 72 MemberDecorate 18 0 35 0
 72 MemberDecorate 19 0 35 0
 72 MemberDecorate 20 0 35 0
-72 MemberDecorate 20 1 35 4
-72 MemberDecorate 20 2 35 8
-72 MemberDecorate 20 3 35 16
-72 MemberDecorate 20 4 35 24
-72 MemberDecorate 20 5 35 32
-72 MemberDecorate 20 6 35 36
-72 MemberDecorate 20 7 35 40
-72 MemberDecorate 20 8 35 44
-72 MemberDecorate 20 9 35 48
-72 MemberDecorate 20 10 35 52
-72 MemberDecorate 20 11 35 56
-72 MemberDecorate 20 12 35 60
+72 MemberDecorate 21 0 35 0
+72 MemberDecorate 21 1 35 4
+72 MemberDecorate 21 2 35 8
+72 MemberDecorate 21 3 35 16
+72 MemberDecorate 21 4 35 24
+72 MemberDecorate 21 5 35 32
+72 MemberDecorate 21 6 35 36
+72 MemberDecorate 21 7 35 40
+72 MemberDecorate 21 8 35 44
+72 MemberDecorate 21 9 35 48
+72 MemberDecorate 21 10 35 52
+72 MemberDecorate 21 11 35 56
+72 MemberDecorate 21 12 35 60
+71 Decorate 22 2
 72 MemberDecorate 22 0 35 0
-72 MemberDecorate 22 1 35 4
-72 MemberDecorate 22 2 35 8
-72 MemberDecorate 22 3 35 12
-71 Decorate 23 6 16
-71 Decorate 24 2
-72 MemberDecorate 24 0 35 0
-72 MemberDecorate 25 0 35 0
-72 MemberDecorate 25 1 35 4
-72 MemberDecorate 25 2 35 8
-72 MemberDecorate 26 0 35 0
-72 MemberDecorate 26 1 35 4
-72 MemberDecorate 26 2 35 8
-72 MemberDecorate 26 3 35 20
-71 Decorate 27 6 24
-71 Decorate 28 2
-72 MemberDecorate 28 0 35 0
-72 MemberDecorate 28 0 24
-71 Decorate 29 6 24
-71 Decorate 30 2
-72 MemberDecorate 30 0 35 0
-71 Decorate 31 2
-72 MemberDecorate 31 0 35 0
-71 Decorate 39 11 28
-71 Decorate 44 11 26
-71 Decorate 49 11 27
-71 Decorate 55 11 29
-71 Decorate 110 34 0
-71 Decorate 110 33 0
-71 Decorate 117 34 0
-71 Decorate 117 33 2
-71 Decorate 119 5300
-71 Decorate 120 5300
-71 Decorate 122 5300
-71 Decorate 152 34 0
-71 Decorate 152 33 0
-71 Decorate 156 5300
-71 Decorate 157 5300
-71 Decorate 159 5300
-71 Decorate 186 34 0
-71 Decorate 186 33 0
-71 Decorate 190 5300
-71 Decorate 191 5300
-71 Decorate 193 5300
-71 Decorate 227 34 0
-71 Decorate 227 33 0
-71 Decorate 231 5300
-71 Decorate 232 5300
-71 Decorate 234 5300
+71 Decorate 30 11 28
+71 Decorate 35 11 26
+71 Decorate 40 11 27
+71 Decorate 46 11 29
+72 MemberDecorate 68 0 35 0
+72 MemberDecorate 68 1 35 4
+72 MemberDecorate 68 2 35 8
+72 MemberDecorate 69 0 35 0
+72 MemberDecorate 69 1 35 4
+72 MemberDecorate 69 2 35 8
+72 MemberDecorate 69 3 35 20
+71 Decorate 70 6 24
+71 Decorate 71 2
+72 MemberDecorate 71 0 35 0
+72 MemberDecorate 97 0 35 0
+72 MemberDecorate 97 1 35 4
+72 MemberDecorate 97 2 35 8
+72 MemberDecorate 97 3 35 12
+71 Decorate 98 6 16
+71 Decorate 99 2
+72 MemberDecorate 99 0 35 0
+71 Decorate 116 34 0
+71 Decorate 116 33 0
+71 Decorate 123 34 0
+71 Decorate 123 33 2
+71 Decorate 125 5300
+71 Decorate 126 5300
+71 Decorate 128 5300
+71 Decorate 160 34 0
+71 Decorate 160 33 0
+71 Decorate 164 5300
+71 Decorate 165 5300
+71 Decorate 167 5300
+71 Decorate 196 34 0
+71 Decorate 196 33 0
+71 Decorate 200 5300
+71 Decorate 201 5300
+71 Decorate 203 5300
+71 Decorate 239 34 0
+71 Decorate 239 33 0
+71 Decorate 243 5300
+71 Decorate 244 5300
+71 Decorate 246 5300
 19 TypeVoid 2
 33 TypeFunction 3 2
 21 TypeInt 6 32 0
 30 TypeStruct 7 6
 30 TypeStruct 8 6
-39 TypeForwardPointer 9 5349
-39 TypeForwardPointer 10 5349
-39 TypeForwardPointer 11 5349
-30 TypeStruct 12 6
+21 TypeInt 9 64 0
+30 TypeStruct 10 9
+30 TypeStruct 11 9
+30 TypeStruct 12 9
 30 TypeStruct 13 6
 30 TypeStruct 14 6
 30 TypeStruct 15 6
@@ -745,242 +748,252 @@ main.shapes
 30 TypeStruct 17 6
 30 TypeStruct 18 6
 30 TypeStruct 19 6
-30 TypeStruct 20 7 8 9 10 11 12 13 14 15 16 17 18 19
-22 TypeFloat 21 32
-30 TypeStruct 22 21 21 21 21
-29 TypeRuntimeArray 23 22
-30 TypeStruct 24 23
-32 TypePointer 11 5349 24
-30 TypeStruct 25 21 21 21
-30 TypeStruct 26 7 8 25 21
-29 TypeRuntimeArray 27 26
-30 TypeStruct 28 27
-32 TypePointer 10 5349 28
-29 TypeRuntimeArray 29 26
-30 TypeStruct 30 29
-32 TypePointer 9 5349 30
-30 TypeStruct 31 20
-32 TypePointer 32 9 31
-59 Variable 32 33 9
-43 Constant 6 34 0
-32 TypePointer 35 9 20
-23 TypeVector 37 6 3
-32 TypePointer 38 1 37
-59 Variable 38 39 1
-59 Variable 38 44 1
-59 Variable 38 49 1
-32 TypePointer 54 1 6
-59 Variable 54 55 1
-43 Constant 6 57 3
-28 TypeArray 58 6 57
-30 TypeStruct 62 58 58 58 6
-43 Constant 6 64 2
-32 TypePointer 65 9 9
-32 TypePointer 68 7 58
-32 TypePointer 70 7 6
-32 TypePointer 74 5349 26
+30 TypeStruct 20 6
+30 TypeStruct 21 7 8 10 11 12 13 14 15 16 17 18 19 20
+30 TypeStruct 22 21
+32 TypePointer 23 9 22
+59 Variable 23 24 9
+43 Constant 6 25 0
+32 TypePointer 26 9 21
+23 TypeVector 28 6 3
+32 TypePointer 29 1 28
+59 Variable 29 30 1
+59 Variable 29 35 1
+59 Variable 29 40 1
+32 TypePointer 45 1 6
+59 Variable 45 46 1
+43 Constant 6 48 3
+28 TypeArray 49 6 48
+30 TypeStruct 53 49 49 49 6
+43 Constant 6 55 2
+32 TypePointer 56 9 10
+32 TypePointer 59 7 49
+32 TypePointer 61 7 6
+32 TypePointer 64 9 9
+22 TypeFloat 67 32
+30 TypeStruct 68 67 67 67
+30 TypeStruct 69 7 8 68 67
+29 TypeRuntimeArray 70 69
+30 TypeStruct 71 70
+32 TypePointer 72 5349 71
+32 TypePointer 74 5349 69
 30 TypeStruct 76 6
-30 TypeStruct 77 21 21 21
-30 TypeStruct 78 76 76 77 21
-23 TypeVector 82 21 3
+30 TypeStruct 77 67 67 67
+30 TypeStruct 78 76 76 77 67
+23 TypeVector 82 67 3
 43 Constant 6 92 4
-32 TypePointer 93 9 11
-32 TypePointer 96 5349 22
-43 Constant 6 98 9
-32 TypePointer 99 9 16
-25 TypeImage 107 21 1 0 1 0 1 0
-29 TypeRuntimeArray 108 107
-32 TypePointer 109 0 108
-59 Variable 109 110 0
-32 TypePointer 111 0 107
-26 TypeSampler 114
-29 TypeRuntimeArray 115 114
-32 TypePointer 116 0 115
-59 Variable 116 117 0
-32 TypePointer 118 0 114
-27 TypeSampledImage 121 107
-23 TypeVector 127 21 4
-30 TypeStruct 133 21 21 21 21
-43 Constant 6 137 1
-43 Constant 6 140 10
-32 TypePointer 141 9 17
-25 TypeImage 149 21 3 0 0 0 1 0
-29 TypeRuntimeArray 150 149
-32 TypePointer 151 0 150
-59 Variable 151 152 0
-32 TypePointer 153 0 149
-27 TypeSampledImage 158 149
-43 Constant 6 174 11
-32 TypePointer 175 9 18
-25 TypeImage 183 21 2 0 0 0 1 0
-29 TypeRuntimeArray 184 183
-32 TypePointer 185 0 184
-59 Variable 185 186 0
-32 TypePointer 187 0 183
-27 TypeSampledImage 192 183
-30 TypeStruct 207 21 21
-32 TypePointer 212 5349 21
-43 Constant 6 214 12
-32 TypePointer 215 9 19
-25 TypeImage 224 21 1 1 0 0 1 0
-29 TypeRuntimeArray 225 224
-32 TypePointer 226 0 225
-59 Variable 226 227 0
-32 TypePointer 228 0 224
-27 TypeSampledImage 233 224
-23 TypeVector 235 21 2
+32 TypePointer 93 9 12
+30 TypeStruct 97 67 67 67 67
+29 TypeRuntimeArray 98 97
+30 TypeStruct 99 98
+32 TypePointer 100 5349 99
+32 TypePointer 102 5349 97
+43 Constant 6 104 9
+32 TypePointer 105 9 17
+25 TypeImage 113 67 1 0 1 0 1 0
+29 TypeRuntimeArray 114 113
+32 TypePointer 115 0 114
+59 Variable 115 116 0
+32 TypePointer 117 0 113
+26 TypeSampler 120
+29 TypeRuntimeArray 121 120
+32 TypePointer 122 0 121
+59 Variable 122 123 0
+32 TypePointer 124 0 120
+27 TypeSampledImage 127 113
+23 TypeVector 133 67 4
+30 TypeStruct 139 67 67 67 67
+43 Constant 6 143 1
+43 Constant 6 148 10
+32 TypePointer 149 9 18
+25 TypeImage 157 67 3 0 0 0 1 0
+29 TypeRuntimeArray 158 157
+32 TypePointer 159 0 158
+59 Variable 159 160 0
+32 TypePointer 161 0 157
+27 TypeSampledImage 166 157
+43 Constant 6 184 11
+32 TypePointer 185 9 19
+25 TypeImage 193 67 2 0 0 0 1 0
+29 TypeRuntimeArray 194 193
+32 TypePointer 195 0 194
+59 Variable 195 196 0
+32 TypePointer 197 0 193
+27 TypeSampledImage 202 193
+30 TypeStruct 217 67 67
+32 TypePointer 224 5349 67
+43 Constant 6 226 12
+32 TypePointer 227 9 20
+25 TypeImage 236 67 1 1 0 0 1 0
+29 TypeRuntimeArray 237 236
+32 TypePointer 238 0 237
+59 Variable 238 239 0
+32 TypePointer 240 0 236
+27 TypeSampledImage 245 236
+23 TypeVector 247 67 2
 54 Function 2 4 0 3
 248 Label 5
-59 Variable 68 69 7
-65 AccessChain 35 36 33 34
-61 Load 37 40 39
-81 CompositeExtract 6 41 40 0
-81 CompositeExtract 6 42 40 1
-81 CompositeExtract 6 43 40 2
-61 Load 37 45 44
-81 CompositeExtract 6 46 45 0
-81 CompositeExtract 6 47 45 1
-81 CompositeExtract 6 48 45 2
-61 Load 37 50 49
-81 CompositeExtract 6 51 50 0
-81 CompositeExtract 6 52 50 1
-81 CompositeExtract 6 53 50 2
-61 Load 6 56 55
-80 CompositeConstruct 58 59 41 42 43
-80 CompositeConstruct 58 60 46 47 48
-80 CompositeConstruct 58 61 51 52 53
-80 CompositeConstruct 62 63 59 60 61 56
-65 AccessChain 65 66 36 64
-81 CompositeExtract 58 67 63 0
-62 Store 69 67
-65 AccessChain 70 71 69 34
-61 Load 6 72 71
-61 Load 9 73 66
-65 AccessChain 74 75 73 34 72
-61 Load 26 79 75 2 4
+59 Variable 59 60 7
+65 AccessChain 26 27 24 25
+61 Load 28 31 30
+81 CompositeExtract 6 32 31 0
+81 CompositeExtract 6 33 31 1
+81 CompositeExtract 6 34 31 2
+61 Load 28 36 35
+81 CompositeExtract 6 37 36 0
+81 CompositeExtract 6 38 36 1
+81 CompositeExtract 6 39 36 2
+61 Load 28 41 40
+81 CompositeExtract 6 42 41 0
+81 CompositeExtract 6 43 41 1
+81 CompositeExtract 6 44 41 2
+61 Load 6 47 46
+80 CompositeConstruct 49 50 32 33 34
+80 CompositeConstruct 49 51 37 38 39
+80 CompositeConstruct 49 52 42 43 44
+80 CompositeConstruct 53 54 50 51 52 47
+65 AccessChain 56 57 27 55
+81 CompositeExtract 49 58 54 0
+62 Store 60 58
+65 AccessChain 61 62 60 25
+61 Load 6 63 62
+65 AccessChain 64 65 57 25
+61 Load 9 66 65
+120 ConvertUToPtr 72 73 66
+65 AccessChain 74 75 73 25 63
+61 Load 69 79 75 2 4
 400 CopyLogical 78 80 79
 81 CompositeExtract 77 81 80 2
-81 CompositeExtract 21 83 81 0
-81 CompositeExtract 21 84 81 1
-81 CompositeExtract 21 85 81 2
+81 CompositeExtract 67 83 81 0
+81 CompositeExtract 67 84 81 1
+81 CompositeExtract 67 85 81 2
 80 CompositeConstruct 82 86 83 84 85
 12 ExtInst 82 87 1 10 86
-81 CompositeExtract 21 88 87 0
-81 CompositeExtract 21 89 87 1
-81 CompositeExtract 21 90 87 2
+81 CompositeExtract 67 88 87 0
+81 CompositeExtract 67 89 87 1
+81 CompositeExtract 67 90 87 2
 80 CompositeConstruct 77 91 88 89 90
-65 AccessChain 93 94 36 92
-61 Load 11 95 94
-65 AccessChain 96 97 95 34 34
-65 AccessChain 99 100 36 98
-61 Load 16 101 100
-400 CopyLogical 76 102 101
-81 CompositeExtract 76 103 80 1
-81 CompositeExtract 21 104 80 3
-81 CompositeExtract 6 105 102 0
-81 CompositeExtract 6 106 103 0
-65 AccessChain 111 112 110 105
-61 Load 107 113 112
-65 AccessChain 118 119 117 106
-61 Load 114 120 119
-86 SampledImage 121 122 113 120
-81 CompositeExtract 21 123 91 0
-81 CompositeExtract 21 124 91 1
-81 CompositeExtract 21 125 91 2
-80 CompositeConstruct 82 126 123 124 125
-88 ImageSampleExplicitLod 127 128 122 126 2 104
-81 CompositeExtract 21 129 128 0
-81 CompositeExtract 21 130 128 1
-81 CompositeExtract 21 131 128 2
-81 CompositeExtract 21 132 128 3
-80 CompositeConstruct 133 134 129 130 131 132
-400 CopyLogical 22 135 134
-62 Store 97 135 2 4
-65 AccessChain 93 136 36 92
-61 Load 11 138 136
-65 AccessChain 96 139 138 34 137
-65 AccessChain 141 142 36 140
-61 Load 17 143 142
-400 CopyLogical 76 144 143
-81 CompositeExtract 76 145 80 1
-81 CompositeExtract 21 146 80 3
-81 CompositeExtract 6 147 144 0
-81 CompositeExtract 6 148 145 0
-65 AccessChain 153 154 152 147
-61 Load 149 155 154
-65 AccessChain 118 156 117 148
-61 Load 114 157 156
-86 SampledImage 158 159 155 157
-81 CompositeExtract 21 160 91 0
-81 CompositeExtract 21 161 91 1
-81 CompositeExtract 21 162 91 2
-80 CompositeConstruct 82 163 160 161 162
-88 ImageSampleExplicitLod 127 164 159 163 2 146
-81 CompositeExtract 21 165 164 0
-81 CompositeExtract 21 166 164 1
-81 CompositeExtract 21 167 164 2
-81 CompositeExtract 21 168 164 3
-80 CompositeConstruct 133 169 165 166 167 168
-400 CopyLogical 22 170 169
-62 Store 139 170 2 4
-65 AccessChain 93 171 36 92
-61 Load 11 172 171
-65 AccessChain 96 173 172 34 64
-65 AccessChain 175 176 36 174
-61 Load 18 177 176
-400 CopyLogical 76 178 177
-81 CompositeExtract 76 179 80 1
-81 CompositeExtract 21 180 80 3
-81 CompositeExtract 6 181 178 0
-81 CompositeExtract 6 182 179 0
-65 AccessChain 187 188 186 181
-61 Load 183 189 188
-65 AccessChain 118 190 117 182
-61 Load 114 191 190
-86 SampledImage 192 193 189 191
-81 CompositeExtract 21 194 91 0
-81 CompositeExtract 21 195 91 1
-81 CompositeExtract 21 196 91 2
-80 CompositeConstruct 82 197 194 195 196
-88 ImageSampleExplicitLod 127 198 193 197 2 180
-81 CompositeExtract 21 199 198 0
-81 CompositeExtract 21 200 198 1
-81 CompositeExtract 21 201 198 2
-81 CompositeExtract 21 202 198 3
-80 CompositeConstruct 133 203 199 200 201 202
-400 CopyLogical 22 204 203
-62 Store 173 204 2 4
-81 CompositeExtract 21 205 91 0
-81 CompositeExtract 21 206 91 1
-80 CompositeConstruct 207 208 205 206
-65 AccessChain 93 209 36 92
-61 Load 11 210 209
-65 AccessChain 96 211 210 34 57
-65 AccessChain 212 213 211 34
-65 AccessChain 215 216 36 214
-61 Load 19 217 216
-400 CopyLogical 76 218 217
-81 CompositeExtract 76 219 80 1
-81 CompositeExtract 21 220 91 2
-81 CompositeExtract 21 221 80 3
-81 CompositeExtract 6 222 218 0
-81 CompositeExtract 6 223 219 0
-65 AccessChain 228 229 227 222
-61 Load 224 230 229
-65 AccessChain 118 231 117 223
-61 Load 114 232 231
-86 SampledImage 233 234 230 232
-81 CompositeExtract 21 236 208 0
-81 CompositeExtract 21 237 208 1
-80 CompositeConstruct 235 238 236 237
-90 ImageSampleDrefExplicitLod 21 239 234 238 220 2 221
-62 Store 213 239 2 4
+65 AccessChain 93 94 27 92
+65 AccessChain 64 95 94 25
+61 Load 9 96 95
+120 ConvertUToPtr 100 101 96
+65 AccessChain 102 103 101 25 25
+65 AccessChain 105 106 27 104
+61 Load 17 107 106
+400 CopyLogical 76 108 107
+81 CompositeExtract 76 109 80 1
+81 CompositeExtract 67 110 80 3
+81 CompositeExtract 6 111 108 0
+81 CompositeExtract 6 112 109 0
+65 AccessChain 117 118 116 111
+61 Load 113 119 118
+65 AccessChain 124 125 123 112
+61 Load 120 126 125
+86 SampledImage 127 128 119 126
+81 CompositeExtract 67 129 91 0
+81 CompositeExtract 67 130 91 1
+81 CompositeExtract 67 131 91 2
+80 CompositeConstruct 82 132 129 130 131
+88 ImageSampleExplicitLod 133 134 128 132 2 110
+81 CompositeExtract 67 135 134 0
+81 CompositeExtract 67 136 134 1
+81 CompositeExtract 67 137 134 2
+81 CompositeExtract 67 138 134 3
+80 CompositeConstruct 139 140 135 136 137 138
+400 CopyLogical 97 141 140
+62 Store 103 141 2 4
+65 AccessChain 93 142 27 92
+65 AccessChain 64 144 142 25
+61 Load 9 145 144
+120 ConvertUToPtr 100 146 145
+65 AccessChain 102 147 146 25 143
+65 AccessChain 149 150 27 148
+61 Load 18 151 150
+400 CopyLogical 76 152 151
+81 CompositeExtract 76 153 80 1
+81 CompositeExtract 67 154 80 3
+81 CompositeExtract 6 155 152 0
+81 CompositeExtract 6 156 153 0
+65 AccessChain 161 162 160 155
+61 Load 157 163 162
+65 AccessChain 124 164 123 156
+61 Load 120 165 164
+86 SampledImage 166 167 163 165
+81 CompositeExtract 67 168 91 0
+81 CompositeExtract 67 169 91 1
+81 CompositeExtract 67 170 91 2
+80 CompositeConstruct 82 171 168 169 170
+88 ImageSampleExplicitLod 133 172 167 171 2 154
+81 CompositeExtract 67 173 172 0
+81 CompositeExtract 67 174 172 1
+81 CompositeExtract 67 175 172 2
+81 CompositeExtract 67 176 172 3
+80 CompositeConstruct 139 177 173 174 175 176
+400 CopyLogical 97 178 177
+62 Store 147 178 2 4
+65 AccessChain 93 179 27 92
+65 AccessChain 64 180 179 25
+61 Load 9 181 180
+120 ConvertUToPtr 100 182 181
+65 AccessChain 102 183 182 25 55
+65 AccessChain 185 186 27 184
+61 Load 19 187 186
+400 CopyLogical 76 188 187
+81 CompositeExtract 76 189 80 1
+81 CompositeExtract 67 190 80 3
+81 CompositeExtract 6 191 188 0
+81 CompositeExtract 6 192 189 0
+65 AccessChain 197 198 196 191
+61 Load 193 199 198
+65 AccessChain 124 200 123 192
+61 Load 120 201 200
+86 SampledImage 202 203 199 201
+81 CompositeExtract 67 204 91 0
+81 CompositeExtract 67 205 91 1
+81 CompositeExtract 67 206 91 2
+80 CompositeConstruct 82 207 204 205 206
+88 ImageSampleExplicitLod 133 208 203 207 2 190
+81 CompositeExtract 67 209 208 0
+81 CompositeExtract 67 210 208 1
+81 CompositeExtract 67 211 208 2
+81 CompositeExtract 67 212 208 3
+80 CompositeConstruct 139 213 209 210 211 212
+400 CopyLogical 97 214 213
+62 Store 183 214 2 4
+81 CompositeExtract 67 215 91 0
+81 CompositeExtract 67 216 91 1
+80 CompositeConstruct 217 218 215 216
+65 AccessChain 93 219 27 92
+65 AccessChain 64 220 219 25
+61 Load 9 221 220
+120 ConvertUToPtr 100 222 221
+65 AccessChain 102 223 222 25 48
+65 AccessChain 224 225 223 25
+65 AccessChain 227 228 27 226
+61 Load 20 229 228
+400 CopyLogical 76 230 229
+81 CompositeExtract 76 231 80 1
+81 CompositeExtract 67 232 91 2
+81 CompositeExtract 67 233 80 3
+81 CompositeExtract 6 234 230 0
+81 CompositeExtract 6 235 231 0
+65 AccessChain 240 241 239 234
+61 Load 236 242 241
+65 AccessChain 124 243 123 235
+61 Load 120 244 243
+86 SampledImage 245 246 242 244
+81 CompositeExtract 67 248 218 0
+81 CompositeExtract 67 249 218 1
+80 CompositeConstruct 247 250 248 249
+90 ImageSampleDrefExplicitLod 67 251 246 250 232 2 233
+62 Store 225 251 2 4
 253 Return
 56 FunctionEnd
 main.numbers
-0 Head 67072 0 217 0
+0 Head 67072 0 209 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 17 Capability 50
 17 Capability 5302
 17 Capability 29
@@ -988,10 +1001,12 @@ main.numbers
 17 Capability 31
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 5 4 1852399981 0 33 39 44 49 55 87 133 161 186 205
+15 EntryPoint 5 4 1852399981 0 24 30 35 40 46 78 124 152 178 197
 16 ExecutionMode 4 17 8 8 1
 72 MemberDecorate 7 0 35 0
 72 MemberDecorate 8 0 35 0
+72 MemberDecorate 10 0 35 0
+72 MemberDecorate 11 0 35 0
 72 MemberDecorate 12 0 35 0
 72 MemberDecorate 13 0 35 0
 72 MemberDecorate 14 0 35 0
@@ -1001,64 +1016,44 @@ main.numbers
 72 MemberDecorate 18 0 35 0
 72 MemberDecorate 19 0 35 0
 72 MemberDecorate 20 0 35 0
-72 MemberDecorate 20 1 35 4
-72 MemberDecorate 20 2 35 8
-72 MemberDecorate 20 3 35 16
-72 MemberDecorate 20 4 35 24
-72 MemberDecorate 20 5 35 32
-72 MemberDecorate 20 6 35 36
-72 MemberDecorate 20 7 35 40
-72 MemberDecorate 20 8 35 44
-72 MemberDecorate 20 9 35 48
-72 MemberDecorate 20 10 35 52
-72 MemberDecorate 20 11 35 56
-72 MemberDecorate 20 12 35 60
+72 MemberDecorate 21 0 35 0
+72 MemberDecorate 21 1 35 4
+72 MemberDecorate 21 2 35 8
+72 MemberDecorate 21 3 35 16
+72 MemberDecorate 21 4 35 24
+72 MemberDecorate 21 5 35 32
+72 MemberDecorate 21 6 35 36
+72 MemberDecorate 21 7 35 40
+72 MemberDecorate 21 8 35 44
+72 MemberDecorate 21 9 35 48
+72 MemberDecorate 21 10 35 52
+72 MemberDecorate 21 11 35 56
+72 MemberDecorate 21 12 35 60
+71 Decorate 22 2
 72 MemberDecorate 22 0 35 0
-72 MemberDecorate 22 1 35 4
-72 MemberDecorate 22 2 35 8
-72 MemberDecorate 22 3 35 12
-71 Decorate 23 6 16
-71 Decorate 24 2
-72 MemberDecorate 24 0 35 0
-72 MemberDecorate 25 0 35 0
-72 MemberDecorate 25 1 35 4
-72 MemberDecorate 25 2 35 8
-72 MemberDecorate 26 0 35 0
-72 MemberDecorate 26 1 35 4
-72 MemberDecorate 26 2 35 8
-72 MemberDecorate 26 3 35 20
-71 Decorate 27 6 24
-71 Decorate 28 2
-72 MemberDecorate 28 0 35 0
-72 MemberDecorate 28 0 24
-71 Decorate 29 6 24
-71 Decorate 30 2
-72 MemberDecorate 30 0 35 0
-71 Decorate 31 2
-72 MemberDecorate 31 0 35 0
-71 Decorate 39 11 28
-71 Decorate 44 11 26
-71 Decorate 49 11 27
-71 Decorate 55 11 29
-71 Decorate 87 34 0
-71 Decorate 87 33 0
-71 Decorate 133 34 0
-71 Decorate 133 33 0
-71 Decorate 161 34 0
-71 Decorate 161 33 1
-71 Decorate 186 34 0
-71 Decorate 186 33 0
-71 Decorate 205 34 0
-71 Decorate 205 33 1
+71 Decorate 30 11 28
+71 Decorate 35 11 26
+71 Decorate 40 11 27
+71 Decorate 46 11 29
+71 Decorate 78 34 0
+71 Decorate 78 33 0
+71 Decorate 124 34 0
+71 Decorate 124 33 0
+71 Decorate 152 34 0
+71 Decorate 152 33 1
+71 Decorate 178 34 0
+71 Decorate 178 33 0
+71 Decorate 197 34 0
+71 Decorate 197 33 1
 19 TypeVoid 2
 33 TypeFunction 3 2
 21 TypeInt 6 32 0
 30 TypeStruct 7 6
 30 TypeStruct 8 6
-39 TypeForwardPointer 9 5349
-39 TypeForwardPointer 10 5349
-39 TypeForwardPointer 11 5349
-30 TypeStruct 12 6
+21 TypeInt 9 64 0
+30 TypeStruct 10 9
+30 TypeStruct 11 9
+30 TypeStruct 12 9
 30 TypeStruct 13 6
 30 TypeStruct 14 6
 30 TypeStruct 15 6
@@ -1066,230 +1061,222 @@ main.numbers
 30 TypeStruct 17 6
 30 TypeStruct 18 6
 30 TypeStruct 19 6
-30 TypeStruct 20 7 8 9 10 11 12 13 14 15 16 17 18 19
-22 TypeFloat 21 32
-30 TypeStruct 22 21 21 21 21
-29 TypeRuntimeArray 23 22
-30 TypeStruct 24 23
-32 TypePointer 11 5349 24
-30 TypeStruct 25 21 21 21
-30 TypeStruct 26 7 8 25 21
-29 TypeRuntimeArray 27 26
-30 TypeStruct 28 27
-32 TypePointer 10 5349 28
-29 TypeRuntimeArray 29 26
-30 TypeStruct 30 29
-32 TypePointer 9 5349 30
-30 TypeStruct 31 20
-32 TypePointer 32 9 31
-59 Variable 32 33 9
-43 Constant 6 34 0
-32 TypePointer 35 9 20
-23 TypeVector 37 6 3
-32 TypePointer 38 1 37
-59 Variable 38 39 1
-59 Variable 38 44 1
-59 Variable 38 49 1
-32 TypePointer 54 1 6
-59 Variable 54 55 1
-43 Constant 6 57 3
-28 TypeArray 58 6 57
-30 TypeStruct 62 58 58 58 6
-32 TypePointer 65 7 58
-32 TypePointer 67 7 6
-43 Constant 6 71 1
-30 TypeStruct 75 6 6
-43 Constant 6 77 5
-32 TypePointer 78 9 12
-30 TypeStruct 80 6
-25 TypeImage 84 6 1 0 0 0 1 0
-29 TypeRuntimeArray 85 84
-32 TypePointer 86 0 85
-59 Variable 86 87 0
-32 TypePointer 88 0 84
-23 TypeVector 91 6 2
-20 TypeBool 98
-23 TypeVector 115 6 4
-30 TypeStruct 121 6 6 6 6
-43 Constant 6 123 6
-32 TypePointer 124 9 13
-21 TypeInt 129 32 1
-25 TypeImage 130 129 1 0 0 0 1 0
-29 TypeRuntimeArray 131 130
-32 TypePointer 132 0 131
-59 Variable 132 133 0
-32 TypePointer 134 0 130
-23 TypeVector 140 129 4
-30 TypeStruct 146 129 129 129 129
-43 Constant 6 148 8
-32 TypePointer 149 9 15
-25 TypeImage 158 6 1 0 0 0 2 0
-29 TypeRuntimeArray 159 158
-32 TypePointer 160 0 159
-59 Variable 160 161 0
-32 TypePointer 162 0 158
-43 Constant 6 173 7
-32 TypePointer 174 9 14
-32 TypePointer 178 9 7
-25 TypeImage 183 21 1 0 0 0 1 0
-29 TypeRuntimeArray 184 183
-32 TypePointer 185 0 184
-59 Variable 185 186 0
-32 TypePointer 187 0 183
-23 TypeVector 193 21 4
-30 TypeStruct 199 21 21 21 21
-25 TypeImage 202 21 1 0 0 0 2 0
-29 TypeRuntimeArray 203 202
-32 TypePointer 204 0 203
-59 Variable 204 205 0
-32 TypePointer 206 0 202
+30 TypeStruct 20 6
+30 TypeStruct 21 7 8 10 11 12 13 14 15 16 17 18 19 20
+30 TypeStruct 22 21
+32 TypePointer 23 9 22
+59 Variable 23 24 9
+43 Constant 6 25 0
+32 TypePointer 26 9 21
+23 TypeVector 28 6 3
+32 TypePointer 29 1 28
+59 Variable 29 30 1
+59 Variable 29 35 1
+59 Variable 29 40 1
+32 TypePointer 45 1 6
+59 Variable 45 46 1
+43 Constant 6 48 3
+28 TypeArray 49 6 48
+30 TypeStruct 53 49 49 49 6
+32 TypePointer 56 7 49
+32 TypePointer 58 7 6
+43 Constant 6 62 1
+30 TypeStruct 66 6 6
+43 Constant 6 68 5
+32 TypePointer 69 9 13
+30 TypeStruct 71 6
+25 TypeImage 75 6 1 0 0 0 1 0
+29 TypeRuntimeArray 76 75
+32 TypePointer 77 0 76
+59 Variable 77 78 0
+32 TypePointer 79 0 75
+23 TypeVector 82 6 2
+20 TypeBool 89
+23 TypeVector 106 6 4
+30 TypeStruct 112 6 6 6 6
+43 Constant 6 114 6
+32 TypePointer 115 9 14
+21 TypeInt 120 32 1
+25 TypeImage 121 120 1 0 0 0 1 0
+29 TypeRuntimeArray 122 121
+32 TypePointer 123 0 122
+59 Variable 123 124 0
+32 TypePointer 125 0 121
+23 TypeVector 131 120 4
+30 TypeStruct 137 120 120 120 120
+43 Constant 6 139 8
+32 TypePointer 140 9 16
+25 TypeImage 149 6 1 0 0 0 2 0
+29 TypeRuntimeArray 150 149
+32 TypePointer 151 0 150
+59 Variable 151 152 0
+32 TypePointer 153 0 149
+43 Constant 6 164 7
+32 TypePointer 165 9 15
+32 TypePointer 169 9 7
+22 TypeFloat 174 32
+25 TypeImage 175 174 1 0 0 0 1 0
+29 TypeRuntimeArray 176 175
+32 TypePointer 177 0 176
+59 Variable 177 178 0
+32 TypePointer 179 0 175
+23 TypeVector 185 174 4
+30 TypeStruct 191 174 174 174 174
+25 TypeImage 194 174 1 0 0 0 2 0
+29 TypeRuntimeArray 195 194
+32 TypePointer 196 0 195
+59 Variable 196 197 0
+32 TypePointer 198 0 194
 54 Function 2 4 0 3
 248 Label 5
-59 Variable 65 66 7
-59 Variable 65 72 7
-65 AccessChain 35 36 33 34
-61 Load 37 40 39
-81 CompositeExtract 6 41 40 0
-81 CompositeExtract 6 42 40 1
-81 CompositeExtract 6 43 40 2
-61 Load 37 45 44
-81 CompositeExtract 6 46 45 0
-81 CompositeExtract 6 47 45 1
-81 CompositeExtract 6 48 45 2
-61 Load 37 50 49
-81 CompositeExtract 6 51 50 0
-81 CompositeExtract 6 52 50 1
-81 CompositeExtract 6 53 50 2
-61 Load 6 56 55
-80 CompositeConstruct 58 59 41 42 43
-80 CompositeConstruct 58 60 46 47 48
-80 CompositeConstruct 58 61 51 52 53
-80 CompositeConstruct 62 63 59 60 61 56
-81 CompositeExtract 58 64 63 0
-62 Store 66 64
-65 AccessChain 67 68 66 34
-61 Load 6 69 68
-81 CompositeExtract 58 70 63 0
-62 Store 72 70
-65 AccessChain 67 73 72 71
-61 Load 6 74 73
-80 CompositeConstruct 75 76 69 74
-65 AccessChain 78 79 36 77
-61 Load 12 81 79
-400 CopyLogical 80 82 81
-81 CompositeExtract 6 83 82 0
-65 AccessChain 88 89 87 83
-61 Load 84 90 89
-103 ImageQuerySizeLod 91 92 90 34
-81 CompositeExtract 6 93 92 0
-81 CompositeExtract 6 94 92 1
-80 CompositeConstruct 75 95 93 94
-81 CompositeExtract 6 96 76 0
-81 CompositeExtract 6 97 95 0
-176 ULessThan 98 99 96 97
-81 CompositeExtract 6 100 76 1
-81 CompositeExtract 6 101 95 1
-176 ULessThan 98 102 100 101
-167 LogicalAnd 98 103 99 102
-247 SelectionMerge 104 0
-250 BranchConditional 103 105 104
-248 Label 105
-65 AccessChain 78 106 36 77
-61 Load 12 107 106
-400 CopyLogical 80 108 107
-81 CompositeExtract 6 109 108 0
-65 AccessChain 88 110 87 109
-61 Load 84 111 110
-81 CompositeExtract 6 112 76 0
-81 CompositeExtract 6 113 76 1
-80 CompositeConstruct 91 114 112 113
-95 ImageFetch 115 116 111 114 2 34
-81 CompositeExtract 6 117 116 0
-81 CompositeExtract 6 118 116 1
-81 CompositeExtract 6 119 116 2
-81 CompositeExtract 6 120 116 3
-80 CompositeConstruct 121 122 117 118 119 120
-65 AccessChain 124 125 36 123
-61 Load 13 126 125
-400 CopyLogical 80 127 126
-81 CompositeExtract 6 128 127 0
-65 AccessChain 134 135 133 128
-61 Load 130 136 135
-81 CompositeExtract 6 137 76 0
-81 CompositeExtract 6 138 76 1
-80 CompositeConstruct 91 139 137 138
-95 ImageFetch 140 141 136 139 2 71
-81 CompositeExtract 129 142 141 0
-81 CompositeExtract 129 143 141 1
-81 CompositeExtract 129 144 141 2
-81 CompositeExtract 129 145 141 3
-80 CompositeConstruct 146 147 142 143 144 145
-65 AccessChain 149 150 36 148
-61 Load 15 151 150
-400 CopyLogical 80 152 151
-81 CompositeExtract 6 153 122 0
-81 CompositeExtract 129 154 147 1
-124 Bitcast 6 155 154
-80 CompositeConstruct 121 156 153 155 34 71
-81 CompositeExtract 6 157 152 0
-65 AccessChain 162 163 161 157
-61 Load 158 164 163
-81 CompositeExtract 6 165 76 0
-81 CompositeExtract 6 166 76 1
-80 CompositeConstruct 91 167 165 166
-81 CompositeExtract 6 168 156 0
-81 CompositeExtract 6 169 156 1
-81 CompositeExtract 6 170 156 2
-81 CompositeExtract 6 171 156 3
-80 CompositeConstruct 115 172 168 169 170 171
-99 ImageWrite 164 167 172
-65 AccessChain 174 175 36 173
-61 Load 14 176 175
-400 CopyLogical 80 177 176
-65 AccessChain 178 179 36 34
-61 Load 7 180 179
-400 CopyLogical 80 181 180
-81 CompositeExtract 6 182 181 0
-65 AccessChain 187 188 186 182
-61 Load 183 189 188
-81 CompositeExtract 6 190 76 0
-81 CompositeExtract 6 191 76 1
-80 CompositeConstruct 91 192 190 191
-95 ImageFetch 193 194 189 192 2 34
-81 CompositeExtract 21 195 194 0
-81 CompositeExtract 21 196 194 1
-81 CompositeExtract 21 197 194 2
-81 CompositeExtract 21 198 194 3
-80 CompositeConstruct 199 200 195 196 197 198
-81 CompositeExtract 6 201 177 0
-65 AccessChain 206 207 205 201
-61 Load 202 208 207
-81 CompositeExtract 6 209 76 0
-81 CompositeExtract 6 210 76 1
-80 CompositeConstruct 91 211 209 210
-81 CompositeExtract 21 212 200 0
-81 CompositeExtract 21 213 200 1
-81 CompositeExtract 21 214 200 2
-81 CompositeExtract 21 215 200 3
-80 CompositeConstruct 193 216 212 213 214 215
-99 ImageWrite 208 211 216
-249 Branch 104
-248 Label 104
+59 Variable 56 57 7
+59 Variable 56 63 7
+65 AccessChain 26 27 24 25
+61 Load 28 31 30
+81 CompositeExtract 6 32 31 0
+81 CompositeExtract 6 33 31 1
+81 CompositeExtract 6 34 31 2
+61 Load 28 36 35
+81 CompositeExtract 6 37 36 0
+81 CompositeExtract 6 38 36 1
+81 CompositeExtract 6 39 36 2
+61 Load 28 41 40
+81 CompositeExtract 6 42 41 0
+81 CompositeExtract 6 43 41 1
+81 CompositeExtract 6 44 41 2
+61 Load 6 47 46
+80 CompositeConstruct 49 50 32 33 34
+80 CompositeConstruct 49 51 37 38 39
+80 CompositeConstruct 49 52 42 43 44
+80 CompositeConstruct 53 54 50 51 52 47
+81 CompositeExtract 49 55 54 0
+62 Store 57 55
+65 AccessChain 58 59 57 25
+61 Load 6 60 59
+81 CompositeExtract 49 61 54 0
+62 Store 63 61
+65 AccessChain 58 64 63 62
+61 Load 6 65 64
+80 CompositeConstruct 66 67 60 65
+65 AccessChain 69 70 27 68
+61 Load 13 72 70
+400 CopyLogical 71 73 72
+81 CompositeExtract 6 74 73 0
+65 AccessChain 79 80 78 74
+61 Load 75 81 80
+103 ImageQuerySizeLod 82 83 81 25
+81 CompositeExtract 6 84 83 0
+81 CompositeExtract 6 85 83 1
+80 CompositeConstruct 66 86 84 85
+81 CompositeExtract 6 87 67 0
+81 CompositeExtract 6 88 86 0
+176 ULessThan 89 90 87 88
+81 CompositeExtract 6 91 67 1
+81 CompositeExtract 6 92 86 1
+176 ULessThan 89 93 91 92
+167 LogicalAnd 89 94 90 93
+247 SelectionMerge 95 0
+250 BranchConditional 94 96 95
+248 Label 96
+65 AccessChain 69 97 27 68
+61 Load 13 98 97
+400 CopyLogical 71 99 98
+81 CompositeExtract 6 100 99 0
+65 AccessChain 79 101 78 100
+61 Load 75 102 101
+81 CompositeExtract 6 103 67 0
+81 CompositeExtract 6 104 67 1
+80 CompositeConstruct 82 105 103 104
+95 ImageFetch 106 107 102 105 2 25
+81 CompositeExtract 6 108 107 0
+81 CompositeExtract 6 109 107 1
+81 CompositeExtract 6 110 107 2
+81 CompositeExtract 6 111 107 3
+80 CompositeConstruct 112 113 108 109 110 111
+65 AccessChain 115 116 27 114
+61 Load 14 117 116
+400 CopyLogical 71 118 117
+81 CompositeExtract 6 119 118 0
+65 AccessChain 125 126 124 119
+61 Load 121 127 126
+81 CompositeExtract 6 128 67 0
+81 CompositeExtract 6 129 67 1
+80 CompositeConstruct 82 130 128 129
+95 ImageFetch 131 132 127 130 2 62
+81 CompositeExtract 120 133 132 0
+81 CompositeExtract 120 134 132 1
+81 CompositeExtract 120 135 132 2
+81 CompositeExtract 120 136 132 3
+80 CompositeConstruct 137 138 133 134 135 136
+65 AccessChain 140 141 27 139
+61 Load 16 142 141
+400 CopyLogical 71 143 142
+81 CompositeExtract 6 144 113 0
+81 CompositeExtract 120 145 138 1
+124 Bitcast 6 146 145
+80 CompositeConstruct 112 147 144 146 25 62
+81 CompositeExtract 6 148 143 0
+65 AccessChain 153 154 152 148
+61 Load 149 155 154
+81 CompositeExtract 6 156 67 0
+81 CompositeExtract 6 157 67 1
+80 CompositeConstruct 82 158 156 157
+81 CompositeExtract 6 159 147 0
+81 CompositeExtract 6 160 147 1
+81 CompositeExtract 6 161 147 2
+81 CompositeExtract 6 162 147 3
+80 CompositeConstruct 106 163 159 160 161 162
+99 ImageWrite 155 158 163
+65 AccessChain 165 166 27 164
+61 Load 15 167 166
+400 CopyLogical 71 168 167
+65 AccessChain 169 170 27 25
+61 Load 7 171 170
+400 CopyLogical 71 172 171
+81 CompositeExtract 6 173 172 0
+65 AccessChain 179 180 178 173
+61 Load 175 181 180
+81 CompositeExtract 6 182 67 0
+81 CompositeExtract 6 183 67 1
+80 CompositeConstruct 82 184 182 183
+95 ImageFetch 185 186 181 184 2 25
+81 CompositeExtract 174 187 186 0
+81 CompositeExtract 174 188 186 1
+81 CompositeExtract 174 189 186 2
+81 CompositeExtract 174 190 186 3
+80 CompositeConstruct 191 192 187 188 189 190
+81 CompositeExtract 6 193 168 0
+65 AccessChain 198 199 197 193
+61 Load 194 200 199
+81 CompositeExtract 6 201 67 0
+81 CompositeExtract 6 202 67 1
+80 CompositeConstruct 82 203 201 202
+81 CompositeExtract 174 204 192 0
+81 CompositeExtract 174 205 192 1
+81 CompositeExtract 174 206 192 2
+81 CompositeExtract 174 207 192 3
+80 CompositeConstruct 185 208 204 205 206 207
+99 ImageWrite 200 203 208
+249 Branch 95
+248 Label 95
 253 Return
 56 FunctionEnd
 main.corner
-0 Head 67072 0 85 0
+0 Head 67072 0 84 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 17 Capability 4427
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 0 4 1852399981 0 9 12 15 41 46 48 50
+15 EntryPoint 0 4 1852399981 0 9 12 15 33 38 40 42
 71 Decorate 9 11 0
 71 Decorate 12 30 0
 71 Decorate 15 30 1
 72 MemberDecorate 16 0 35 0
 72 MemberDecorate 17 0 35 0
+72 MemberDecorate 19 0 35 0
+72 MemberDecorate 20 0 35 0
 72 MemberDecorate 21 0 35 0
 72 MemberDecorate 22 0 35 0
 72 MemberDecorate 23 0 35 0
@@ -1299,44 +1286,31 @@ main.corner
 72 MemberDecorate 27 0 35 0
 72 MemberDecorate 28 0 35 0
 72 MemberDecorate 29 0 35 0
-72 MemberDecorate 29 1 35 4
-72 MemberDecorate 29 2 35 8
-72 MemberDecorate 29 3 35 16
-72 MemberDecorate 29 4 35 24
-72 MemberDecorate 29 5 35 32
-72 MemberDecorate 29 6 35 36
-72 MemberDecorate 29 7 35 40
-72 MemberDecorate 29 8 35 44
-72 MemberDecorate 29 9 35 48
-72 MemberDecorate 29 10 35 52
-72 MemberDecorate 29 11 35 56
-72 MemberDecorate 29 12 35 60
 72 MemberDecorate 30 0 35 0
 72 MemberDecorate 30 1 35 4
 72 MemberDecorate 30 2 35 8
-72 MemberDecorate 30 3 35 12
-71 Decorate 31 6 16
-71 Decorate 32 2
-72 MemberDecorate 32 0 35 0
-72 MemberDecorate 33 0 35 0
-72 MemberDecorate 33 1 35 4
-72 MemberDecorate 33 2 35 8
-72 MemberDecorate 34 0 35 0
-72 MemberDecorate 34 1 35 4
-72 MemberDecorate 34 2 35 8
-72 MemberDecorate 34 3 35 20
-71 Decorate 35 6 24
-71 Decorate 36 2
-72 MemberDecorate 36 0 35 0
-72 MemberDecorate 36 0 24
-71 Decorate 37 6 24
-71 Decorate 38 2
-72 MemberDecorate 38 0 35 0
-71 Decorate 39 2
-72 MemberDecorate 39 0 35 0
-71 Decorate 46 11 42
-71 Decorate 48 11 43
-71 Decorate 50 11 4426
+72 MemberDecorate 30 3 35 16
+72 MemberDecorate 30 4 35 24
+72 MemberDecorate 30 5 35 32
+72 MemberDecorate 30 6 35 36
+72 MemberDecorate 30 7 35 40
+72 MemberDecorate 30 8 35 44
+72 MemberDecorate 30 9 35 48
+72 MemberDecorate 30 10 35 52
+72 MemberDecorate 30 11 35 56
+72 MemberDecorate 30 12 35 60
+71 Decorate 31 2
+72 MemberDecorate 31 0 35 0
+71 Decorate 38 11 42
+71 Decorate 40 11 43
+71 Decorate 42 11 4426
+72 MemberDecorate 53 0 35 0
+72 MemberDecorate 53 1 35 4
+72 MemberDecorate 53 2 35 8
+72 MemberDecorate 53 3 35 12
+71 Decorate 54 6 16
+71 Decorate 55 2
+72 MemberDecorate 55 0 35 0
 19 TypeVoid 2
 33 TypeFunction 3 2
 22 TypeFloat 6 32
@@ -1351,10 +1325,10 @@ main.corner
 59 Variable 14 15 3
 30 TypeStruct 16 13
 30 TypeStruct 17 13
-39 TypeForwardPointer 18 5349
-39 TypeForwardPointer 19 5349
-39 TypeForwardPointer 20 5349
-30 TypeStruct 21 13
+21 TypeInt 18 64 0
+30 TypeStruct 19 18
+30 TypeStruct 20 18
+30 TypeStruct 21 18
 30 TypeStruct 22 13
 30 TypeStruct 23 13
 30 TypeStruct 24 13
@@ -1362,87 +1336,86 @@ main.corner
 30 TypeStruct 26 13
 30 TypeStruct 27 13
 30 TypeStruct 28 13
-30 TypeStruct 29 16 17 18 19 20 21 22 23 24 25 26 27 28
-30 TypeStruct 30 6 6 6 6
-29 TypeRuntimeArray 31 30
-30 TypeStruct 32 31
-32 TypePointer 20 5349 32
-30 TypeStruct 33 6 6 6
-30 TypeStruct 34 16 17 33 6
-29 TypeRuntimeArray 35 34
-30 TypeStruct 36 35
-32 TypePointer 19 5349 36
-29 TypeRuntimeArray 37 34
-30 TypeStruct 38 37
-32 TypePointer 18 5349 38
-30 TypeStruct 39 29
-32 TypePointer 40 9 39
-59 Variable 40 41 9
-43 Constant 13 42 0
-32 TypePointer 43 9 29
-32 TypePointer 45 1 13
-59 Variable 45 46 1
-59 Variable 45 48 1
-59 Variable 45 50 1
-30 TypeStruct 52 13 13 13
-43 Constant 13 54 4
-32 TypePointer 55 9 20
-32 TypePointer 59 5349 30
-30 TypeStruct 61 6 6 6 6
-43 Constant 6 64 0
-43 Constant 6 65 1065353216
-30 TypeStruct 66 6 6
-30 TypeStruct 69 66 13
-30 TypeStruct 71 61 69
+30 TypeStruct 29 13
+30 TypeStruct 30 16 17 19 20 21 22 23 24 25 26 27 28 29
+30 TypeStruct 31 30
+32 TypePointer 32 9 31
+59 Variable 32 33 9
+43 Constant 13 34 0
+32 TypePointer 35 9 30
+32 TypePointer 37 1 13
+59 Variable 37 38 1
+59 Variable 37 40 1
+59 Variable 37 42 1
+30 TypeStruct 44 13 13 13
+43 Constant 13 46 4
+32 TypePointer 47 9 21
+32 TypePointer 50 9 18
+30 TypeStruct 53 6 6 6 6
+29 TypeRuntimeArray 54 53
+30 TypeStruct 55 54
+32 TypePointer 56 5349 55
+32 TypePointer 58 5349 53
+30 TypeStruct 60 6 6 6 6
+43 Constant 6 63 0
+43 Constant 6 64 1065353216
+30 TypeStruct 65 6 6
+30 TypeStruct 68 65 13
+30 TypeStruct 70 60 68
 54 Function 2 4 0 3
 248 Label 5
-65 AccessChain 43 44 41 42
-61 Load 13 47 46
-61 Load 13 49 48
-61 Load 13 51 50
-80 CompositeConstruct 52 53 47 49 51
-65 AccessChain 55 56 44 54
-81 CompositeExtract 13 57 53 0
-61 Load 20 58 56
-65 AccessChain 59 60 58 42 57
-61 Load 30 62 60 2 4
-400 CopyLogical 61 63 62
-80 CompositeConstruct 66 67 64 65
-81 CompositeExtract 13 68 53 1
-80 CompositeConstruct 69 70 67 68
-80 CompositeConstruct 71 72 63 70
-81 CompositeExtract 61 73 72 0
-81 CompositeExtract 6 74 73 0
-81 CompositeExtract 6 75 73 1
-81 CompositeExtract 6 76 73 2
-81 CompositeExtract 6 77 73 3
-81 CompositeExtract 69 78 72 1
-81 CompositeExtract 66 79 78 0
-81 CompositeExtract 6 80 79 0
-81 CompositeExtract 6 81 79 1
-81 CompositeExtract 13 82 78 1
-80 CompositeConstruct 7 83 74 75 76 77
-62 Store 9 83
-80 CompositeConstruct 10 84 80 81
-62 Store 12 84
-62 Store 15 82
+65 AccessChain 35 36 33 34
+61 Load 13 39 38
+61 Load 13 41 40
+61 Load 13 43 42
+80 CompositeConstruct 44 45 39 41 43
+65 AccessChain 47 48 36 46
+81 CompositeExtract 13 49 45 0
+65 AccessChain 50 51 48 34
+61 Load 18 52 51
+120 ConvertUToPtr 56 57 52
+65 AccessChain 58 59 57 34 49
+61 Load 53 61 59 2 4
+400 CopyLogical 60 62 61
+80 CompositeConstruct 65 66 63 64
+81 CompositeExtract 13 67 45 1
+80 CompositeConstruct 68 69 66 67
+80 CompositeConstruct 70 71 62 69
+81 CompositeExtract 60 72 71 0
+81 CompositeExtract 6 73 72 0
+81 CompositeExtract 6 74 72 1
+81 CompositeExtract 6 75 72 2
+81 CompositeExtract 6 76 72 3
+81 CompositeExtract 68 77 71 1
+81 CompositeExtract 65 78 77 0
+81 CompositeExtract 6 79 78 0
+81 CompositeExtract 6 80 78 1
+81 CompositeExtract 13 81 77 1
+80 CompositeConstruct 7 82 73 74 75 76
+62 Store 9 82
+80 CompositeConstruct 10 83 79 80
+62 Store 12 83
+62 Store 15 81
 253 Return
 56 FunctionEnd
 main.pixel
-0 Head 67072 0 129 0
+0 Head 67072 0 121 0
 17 Capability 1
 17 Capability 5347
+17 Capability 11
 17 Capability 5302
 17 Capability 29
 17 Capability 5301
 17 Capability 5307
 11 ExtInstImport 1 1280527431 1685353262 808793134 0
 14 MemoryModel 5348 1
-15 EntryPoint 4 4 1852399981 0 9 36 42 47 74 81
+15 EntryPoint 4 4 1852399981 0 9 28 34 39 66 73
 16 ExecutionMode 4 7
 71 Decorate 9 30 0
 72 MemberDecorate 11 0 35 0
 72 MemberDecorate 12 0 35 0
+72 MemberDecorate 14 0 35 0
+72 MemberDecorate 15 0 35 0
 72 MemberDecorate 16 0 35 0
 72 MemberDecorate 17 0 35 0
 72 MemberDecorate 18 0 35 0
@@ -1452,51 +1425,31 @@ main.pixel
 72 MemberDecorate 22 0 35 0
 72 MemberDecorate 23 0 35 0
 72 MemberDecorate 24 0 35 0
-72 MemberDecorate 24 1 35 4
-72 MemberDecorate 24 2 35 8
-72 MemberDecorate 24 3 35 16
-72 MemberDecorate 24 4 35 24
-72 MemberDecorate 24 5 35 32
-72 MemberDecorate 24 6 35 36
-72 MemberDecorate 24 7 35 40
-72 MemberDecorate 24 8 35 44
-72 MemberDecorate 24 9 35 48
-72 MemberDecorate 24 10 35 52
-72 MemberDecorate 24 11 35 56
-72 MemberDecorate 24 12 35 60
 72 MemberDecorate 25 0 35 0
 72 MemberDecorate 25 1 35 4
 72 MemberDecorate 25 2 35 8
-72 MemberDecorate 25 3 35 12
-71 Decorate 26 6 16
-71 Decorate 27 2
-72 MemberDecorate 27 0 35 0
-72 MemberDecorate 28 0 35 0
-72 MemberDecorate 28 1 35 4
-72 MemberDecorate 28 2 35 8
-72 MemberDecorate 29 0 35 0
-72 MemberDecorate 29 1 35 4
-72 MemberDecorate 29 2 35 8
-72 MemberDecorate 29 3 35 20
-71 Decorate 30 6 24
-71 Decorate 31 2
-72 MemberDecorate 31 0 35 0
-72 MemberDecorate 31 0 24
-71 Decorate 32 6 24
-71 Decorate 33 2
-72 MemberDecorate 33 0 35 0
-71 Decorate 34 2
-72 MemberDecorate 34 0 35 0
-71 Decorate 42 30 0
-71 Decorate 47 30 1
-71 Decorate 47 14
-71 Decorate 74 34 0
-71 Decorate 74 33 0
-71 Decorate 81 34 0
-71 Decorate 81 33 2
-71 Decorate 110 5300
-71 Decorate 111 5300
-71 Decorate 114 5300
+72 MemberDecorate 25 3 35 16
+72 MemberDecorate 25 4 35 24
+72 MemberDecorate 25 5 35 32
+72 MemberDecorate 25 6 35 36
+72 MemberDecorate 25 7 35 40
+72 MemberDecorate 25 8 35 44
+72 MemberDecorate 25 9 35 48
+72 MemberDecorate 25 10 35 52
+72 MemberDecorate 25 11 35 56
+72 MemberDecorate 25 12 35 60
+71 Decorate 26 2
+72 MemberDecorate 26 0 35 0
+71 Decorate 34 30 0
+71 Decorate 39 30 1
+71 Decorate 39 14
+71 Decorate 66 34 0
+71 Decorate 66 33 0
+71 Decorate 73 34 0
+71 Decorate 73 33 2
+71 Decorate 102 5300
+71 Decorate 103 5300
+71 Decorate 106 5300
 19 TypeVoid 2
 33 TypeFunction 3 2
 22 TypeFloat 6 32
@@ -1506,10 +1459,10 @@ main.pixel
 21 TypeInt 10 32 0
 30 TypeStruct 11 10
 30 TypeStruct 12 10
-39 TypeForwardPointer 13 5349
-39 TypeForwardPointer 14 5349
-39 TypeForwardPointer 15 5349
-30 TypeStruct 16 10
+21 TypeInt 13 64 0
+30 TypeStruct 14 13
+30 TypeStruct 15 13
+30 TypeStruct 16 13
 30 TypeStruct 17 10
 30 TypeStruct 18 10
 30 TypeStruct 19 10
@@ -1517,120 +1470,109 @@ main.pixel
 30 TypeStruct 21 10
 30 TypeStruct 22 10
 30 TypeStruct 23 10
-30 TypeStruct 24 11 12 13 14 15 16 17 18 19 20 21 22 23
-30 TypeStruct 25 6 6 6 6
-29 TypeRuntimeArray 26 25
-30 TypeStruct 27 26
-32 TypePointer 15 5349 27
-30 TypeStruct 28 6 6 6
-30 TypeStruct 29 11 12 28 6
-29 TypeRuntimeArray 30 29
-30 TypeStruct 31 30
-32 TypePointer 14 5349 31
-29 TypeRuntimeArray 32 29
-30 TypeStruct 33 32
-32 TypePointer 13 5349 33
-30 TypeStruct 34 24
-32 TypePointer 35 9 34
-59 Variable 35 36 9
-43 Constant 10 37 0
-32 TypePointer 38 9 24
-23 TypeVector 40 6 2
-32 TypePointer 41 1 40
-59 Variable 41 42 1
-32 TypePointer 46 1 10
-59 Variable 46 47 1
-30 TypeStruct 49 6 6
-30 TypeStruct 51 49 10
-20 TypeBool 54
-32 TypePointer 58 9 11
-30 TypeStruct 60 10
-43 Constant 10 63 1
-32 TypePointer 64 9 12
-25 TypeImage 71 6 1 0 0 0 1 0
-29 TypeRuntimeArray 72 71
-32 TypePointer 73 0 72
-59 Variable 73 74 0
-32 TypePointer 75 0 71
-26 TypeSampler 78
-29 TypeRuntimeArray 79 78
-32 TypePointer 80 0 79
-59 Variable 80 81 0
-32 TypePointer 82 0 78
-27 TypeSampledImage 85 71
-30 TypeStruct 95 6 6 6 6
+30 TypeStruct 24 10
+30 TypeStruct 25 11 12 14 15 16 17 18 19 20 21 22 23 24
+30 TypeStruct 26 25
+32 TypePointer 27 9 26
+59 Variable 27 28 9
+43 Constant 10 29 0
+32 TypePointer 30 9 25
+23 TypeVector 32 6 2
+32 TypePointer 33 1 32
+59 Variable 33 34 1
+32 TypePointer 38 1 10
+59 Variable 38 39 1
+30 TypeStruct 41 6 6
+30 TypeStruct 43 41 10
+20 TypeBool 46
+32 TypePointer 50 9 11
+30 TypeStruct 52 10
+43 Constant 10 55 1
+32 TypePointer 56 9 12
+25 TypeImage 63 6 1 0 0 0 1 0
+29 TypeRuntimeArray 64 63
+32 TypePointer 65 0 64
+59 Variable 65 66 0
+32 TypePointer 67 0 63
+26 TypeSampler 70
+29 TypeRuntimeArray 71 70
+32 TypePointer 72 0 71
+59 Variable 72 73 0
+32 TypePointer 74 0 70
+27 TypeSampledImage 77 63
+30 TypeStruct 87 6 6 6 6
 54 Function 2 4 0 3
 248 Label 5
-65 AccessChain 38 39 36 37
-61 Load 40 43 42
-81 CompositeExtract 6 44 43 0
-81 CompositeExtract 6 45 43 1
-61 Load 10 48 47
-80 CompositeConstruct 49 50 44 45
-80 CompositeConstruct 51 52 50 48
-81 CompositeExtract 10 53 52 1
-170 IEqual 54 55 53 37
-247 SelectionMerge 56 0
-250 BranchConditional 55 57 56
-248 Label 57
-65 AccessChain 58 59 39 37
-61 Load 11 61 59
-400 CopyLogical 60 62 61
-65 AccessChain 64 65 39 63
-61 Load 12 66 65
-400 CopyLogical 60 67 66
-81 CompositeExtract 49 68 52 0
-81 CompositeExtract 10 69 62 0
-81 CompositeExtract 10 70 67 0
-65 AccessChain 75 76 74 69
-61 Load 71 77 76
-65 AccessChain 82 83 81 70
-61 Load 78 84 83
-86 SampledImage 85 86 77 84
-81 CompositeExtract 6 87 68 0
-81 CompositeExtract 6 88 68 1
-80 CompositeConstruct 40 89 87 88
-87 ImageSampleImplicitLod 7 90 86 89
-81 CompositeExtract 6 91 90 0
-81 CompositeExtract 6 92 90 1
-81 CompositeExtract 6 93 90 2
-81 CompositeExtract 6 94 90 3
-80 CompositeConstruct 95 96 91 92 93 94
-81 CompositeExtract 6 97 96 0
-81 CompositeExtract 6 98 96 1
-81 CompositeExtract 6 99 96 2
-81 CompositeExtract 6 100 96 3
-80 CompositeConstruct 7 101 97 98 99 100
-62 Store 9 101
+65 AccessChain 30 31 28 29
+61 Load 32 35 34
+81 CompositeExtract 6 36 35 0
+81 CompositeExtract 6 37 35 1
+61 Load 10 40 39
+80 CompositeConstruct 41 42 36 37
+80 CompositeConstruct 43 44 42 40
+81 CompositeExtract 10 45 44 1
+170 IEqual 46 47 45 29
+247 SelectionMerge 48 0
+250 BranchConditional 47 49 48
+248 Label 49
+65 AccessChain 50 51 31 29
+61 Load 11 53 51
+400 CopyLogical 52 54 53
+65 AccessChain 56 57 31 55
+61 Load 12 58 57
+400 CopyLogical 52 59 58
+81 CompositeExtract 41 60 44 0
+81 CompositeExtract 10 61 54 0
+81 CompositeExtract 10 62 59 0
+65 AccessChain 67 68 66 61
+61 Load 63 69 68
+65 AccessChain 74 75 73 62
+61 Load 70 76 75
+86 SampledImage 77 78 69 76
+81 CompositeExtract 6 79 60 0
+81 CompositeExtract 6 80 60 1
+80 CompositeConstruct 32 81 79 80
+87 ImageSampleImplicitLod 7 82 78 81
+81 CompositeExtract 6 83 82 0
+81 CompositeExtract 6 84 82 1
+81 CompositeExtract 6 85 82 2
+81 CompositeExtract 6 86 82 3
+80 CompositeConstruct 87 88 83 84 85 86
+81 CompositeExtract 6 89 88 0
+81 CompositeExtract 6 90 88 1
+81 CompositeExtract 6 91 88 2
+81 CompositeExtract 6 92 88 3
+80 CompositeConstruct 7 93 89 90 91 92
+62 Store 9 93
 253 Return
-248 Label 56
-81 CompositeExtract 10 102 52 1
-80 CompositeConstruct 60 103 102
-65 AccessChain 64 104 39 63
-61 Load 12 105 104
-400 CopyLogical 60 106 105
-81 CompositeExtract 49 107 52 0
-81 CompositeExtract 10 108 103 0
-81 CompositeExtract 10 109 106 0
-65 AccessChain 75 110 74 108
-61 Load 71 111 110
-65 AccessChain 82 112 81 109
-61 Load 78 113 112
-86 SampledImage 85 114 111 113
-81 CompositeExtract 6 115 107 0
-81 CompositeExtract 6 116 107 1
-80 CompositeConstruct 40 117 115 116
-87 ImageSampleImplicitLod 7 118 114 117
-81 CompositeExtract 6 119 118 0
-81 CompositeExtract 6 120 118 1
-81 CompositeExtract 6 121 118 2
-81 CompositeExtract 6 122 118 3
-80 CompositeConstruct 95 123 119 120 121 122
-81 CompositeExtract 6 124 123 0
-81 CompositeExtract 6 125 123 1
-81 CompositeExtract 6 126 123 2
-81 CompositeExtract 6 127 123 3
-80 CompositeConstruct 7 128 124 125 126 127
-62 Store 9 128
+248 Label 48
+81 CompositeExtract 10 94 44 1
+80 CompositeConstruct 52 95 94
+65 AccessChain 56 96 31 55
+61 Load 12 97 96
+400 CopyLogical 52 98 97
+81 CompositeExtract 41 99 44 0
+81 CompositeExtract 10 100 95 0
+81 CompositeExtract 10 101 98 0
+65 AccessChain 67 102 66 100
+61 Load 63 103 102
+65 AccessChain 74 104 73 101
+61 Load 70 105 104
+86 SampledImage 77 106 103 105
+81 CompositeExtract 6 107 99 0
+81 CompositeExtract 6 108 99 1
+80 CompositeConstruct 32 109 107 108
+87 ImageSampleImplicitLod 7 110 106 109
+81 CompositeExtract 6 111 110 0
+81 CompositeExtract 6 112 110 1
+81 CompositeExtract 6 113 110 2
+81 CompositeExtract 6 114 110 3
+80 CompositeConstruct 87 115 111 112 113 114
+81 CompositeExtract 6 116 115 0
+81 CompositeExtract 6 117 115 1
+81 CompositeExtract 6 118 115 2
+81 CompositeExtract 6 119 115 3
+80 CompositeConstruct 7 120 116 117 118 119
+62 Store 9 120
 253 Return
 56 FunctionEnd

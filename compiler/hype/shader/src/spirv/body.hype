@@ -19,8 +19,8 @@ use spirv.number.{binary, convert, data, literal, unary}
 use spirv.op.Op
 use spirv.pattern.{bind, is_sure, matches}
 use spirv.place.{
-    Lying, Place, address_of, bare, first_of, is_address, is_named, is_query, lend, place_of,
-    pointer_of, read, refer, write,
+    Lying, Place, bare, first_of, is_named, is_query, lend, place_of, pointer_of, read, refer,
+    write,
 }
 use spirv.types.Types
 
@@ -627,9 +627,6 @@ impl Body {
         }
         if self.is_empty(ty) {
             return None
-        }
-        if is_address(self.program, ty) {
-            return Some(address_of(self, ty, Word(number: parts[0]))?)
         }
         return Some(self.made(ty, &parts)?)
     }

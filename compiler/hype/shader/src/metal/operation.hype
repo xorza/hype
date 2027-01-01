@@ -49,10 +49,6 @@ pub fn operation(body: &mut Body, op: Op, operands: &[u32]) -> Result<(), OutOfM
             body.out.append('>')?
             in_parentheses(body, args[0])?
         },
-        .ConvertPtrToU => {
-            body.out.append("reinterpret_cast<ulong>")?
-            in_parentheses(body, args[0])?
-        },
         .ConvertUToPtr => {
             body.out.append("reinterpret_cast<")?
             body.types.push(body.listing, ty, &mut body.out)?

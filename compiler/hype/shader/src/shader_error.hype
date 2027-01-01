@@ -33,8 +33,6 @@ export enum ShaderError {
     Color(ty: TyId, started: DefId),
     /// The shader that `started` starts for each corner changes memory.
     Writes(started: DefId),
-    /// An address, a `ty`, in a constant that the shader that `started` starts reads. SPIR-V has no constant of one, not even of 0.
-    InData(ty: TyId, started: DefId),
 }
 
 impl From<OutOfMemory> for ShaderError {
@@ -123,14 +121,6 @@ impl ShaderError {
                 String.from(
                     heap,
                     "`${def_path(program, started)}` changes memory or a texture, and not every GPU lets a shader of corners: one of pixels does it, or a dispatch",
-                )?,
-            ),
-            .InData(ty:, started:) => Diagnostic.error(
-                heap,
-                .Span(program.def_location(started)),
-                String.from(
-                    heap,
-                    "`${def_path(program, started)}` reads a constant that holds a `${ty_name(program, ty)}`, and no address is one: it is made where the shader runs",
                 )?,
             ),
             .InFixed(ty:, started:) => Diagnostic.error(

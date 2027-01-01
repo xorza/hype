@@ -220,4 +220,16 @@ gpu fn small(root: PatchRoot) {
     root.patches[1].colors[root.count % 2] = patch.colors[0]
     root.to[0] = u32.from(PATCHES[root.count % 2].colors[root.count % 2].b) + u32.from(patch.count)
 }
+comptime NOWHERE: Array<Address<u32>, 2> = [Address(number: 0), Address(number: 1 << 40)]
+// An address is its number, wherever it is kept, and may lead to a type that holds it.
+@Compute(group: [1, 1, 1])
+gpu fn several(root: Root) {
+    let all = [root.to, root.again[0].to]
+    all[root.count % 2][0] = 1
+    let nodes = [root.nodes[0], root.nodes[1]]
+    root.to[1] = nodes[root.count % 2].next[0].value
+    if NOWHERE[root.count % 2].number == 0 {
+        root.to[2] = 3
+    }
+}
 fn main() { }

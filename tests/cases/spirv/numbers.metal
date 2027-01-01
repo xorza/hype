@@ -2,123 +2,127 @@
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S10;
-struct S16;
-struct S10 {
-    device uint* m0;
-    device float* m1;
-    device S16* m2;
+struct S7;
+struct S11;
+struct S7 {
+    ulong m0;
+};
+struct S11 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
     uint m3;
 };
-struct S16 {
-    ulong m0;
-    uchar m1;
-    char m2;
-    ushort m3;
-    half m4;
-    ushort m5;
-};
-static_assert(sizeof(S16) == 16, "it lies as the program has it");
 kernel void main0(
-    constant S10& v26 [[buffer(0)]]
+    constant S11& v14 [[buffer(0)]]
 ) {
-    constant S10* v29 = &v26;
-    constant uint* v32 = &v29->m3;
-    uint v33 = *v32;
-    device uint* constant* v35 = &v29->m0;
-    device uint* v36 = *v35;
-    device uint* v38 = &v36[0u];
-    uint v40 = v33 + 1u;
-    uint v42 = v40 * 2u;
-    uint v43 = v33 / 3u;
-    uint v44 = v42 - v43;
-    uint v46 = v33 % 5u;
-    uint v47 = v44 + v46;
-    *v38 = v47;
-    device uint* constant* v48 = &v29->m0;
-    device uint* v49 = *v48;
-    device uint* v50 = &v49[1u];
-    uint v51 = v33 << 3u;
-    uint v52 = v33 >> 1u;
-    uint v53 = v51 | v52;
-    uint v55 = v33 & 7u;
-    uint v56 = v53 ^ v55;
-    *v50 = v56;
-    device uint* constant* v57 = &v29->m0;
-    device uint* v58 = *v57;
-    device uint* v59 = &v58[2u];
-    uint v60 = uint(~v33);
-    *v59 = v60;
-    device uint* constant* v61 = &v29->m0;
-    device uint* v62 = *v61;
+    constant S11* v17 = &v14;
+    constant uint* v20 = &v17->m3;
+    uint v21 = *v20;
+    constant S7* v23 = &v17->m0;
+    constant ulong* v25 = &v23->m0;
+    ulong v26 = *v25;
+    device uint* v30 = reinterpret_cast<device uint*>(v26);
+    device uint* v32 = &v30[0u];
+    uint v34 = v21 + 1u;
+    uint v36 = v34 * 2u;
+    uint v37 = v21 / 3u;
+    uint v38 = v36 - v37;
+    uint v40 = v21 % 5u;
+    uint v41 = v38 + v40;
+    *v32 = v41;
+    constant S7* v42 = &v17->m0;
+    constant ulong* v43 = &v42->m0;
+    ulong v44 = *v43;
+    device uint* v45 = reinterpret_cast<device uint*>(v44);
+    device uint* v46 = &v45[1u];
+    uint v47 = v21 << 3u;
+    uint v48 = v21 >> 1u;
+    uint v49 = v47 | v48;
+    uint v51 = v21 & 7u;
+    uint v52 = v49 ^ v51;
+    *v46 = v52;
+    constant S7* v53 = &v17->m0;
+    constant ulong* v54 = &v53->m0;
+    ulong v55 = *v54;
+    device uint* v56 = reinterpret_cast<device uint*>(v55);
+    device uint* v57 = &v56[2u];
+    uint v58 = uint(~v21);
+    *v57 = v58;
+    constant S7* v59 = &v17->m0;
+    constant ulong* v60 = &v59->m0;
+    ulong v61 = *v60;
+    device uint* v62 = reinterpret_cast<device uint*>(v61);
     device uint* v63 = &v62[3u];
-    uint v64 = 31u - clz(v33);
+    uint v64 = 31u - clz(v21);
     uint v66 = 31u - v64;
-    uint v67 = v33 == 0u ? 4294967295u : ctz(v33);
+    uint v67 = v21 == 0u ? 4294967295u : ctz(v21);
     uint v69 = min(v67, 32u);
     uint v70 = v66 + v69;
-    uint v71 = popcount(v33);
+    uint v71 = popcount(v21);
     uint v72 = v70 + v71;
     *v63 = v72;
-    device uint* constant* v73 = &v29->m0;
-    device uint* v75 = *v73;
-    device uint* v76 = &v75[4u];
-    device uint* constant* v77 = &v29->m0;
-    device uint* v78 = *v77;
-    device uint* v79 = &v78[5u];
-    uint v80 = atomic_fetch_add_explicit((device atomic_uint*)v79, v33, memory_order_relaxed);
-    *v76 = v80;
+    constant S7* v73 = &v17->m0;
+    constant ulong* v75 = &v73->m0;
+    ulong v76 = *v75;
+    device uint* v77 = reinterpret_cast<device uint*>(v76);
+    device uint* v78 = &v77[4u];
+    constant S7* v79 = &v17->m0;
+    constant ulong* v80 = &v79->m0;
+    ulong v81 = *v80;
+    device uint* v82 = reinterpret_cast<device uint*>(v81);
+    device uint* v83 = &v82[5u];
+    uint v84 = atomic_fetch_add_explicit((device atomic_uint*)v83, v21, memory_order_relaxed);
+    *v78 = v84;
     return;
 }
 // main.signed
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S10;
-struct S16;
-struct S10 {
-    device uint* m0;
-    device float* m1;
-    device S16* m2;
+struct S7;
+struct S11;
+struct S7 {
+    ulong m0;
+};
+struct S11 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
     uint m3;
 };
-struct S16 {
-    ulong m0;
-    uchar m1;
-    char m2;
-    ushort m3;
-    half m4;
-    ushort m5;
-};
-static_assert(sizeof(S16) == 16, "it lies as the program has it");
 kernel void main0(
-    constant S10& v26 [[buffer(0)]]
+    constant S11& v14 [[buffer(0)]]
 ) {
-    constant S10* v29 = &v26;
-    constant uint* v32 = &v29->m3;
-    uint v33 = *v32;
-    int v35 = as_type<int>(v33);
-    device uint* constant* v37 = &v29->m0;
-    device uint* v38 = *v37;
-    device uint* v40 = &v38[0u];
-    int v41 = int(0u - uint(v35));
-    int v43 = v41 / 2;
-    int v45 = v35 % 4;
-    int v46 = int(uint(v43) + uint(v45));
-    int v48 = v35 >> 1;
-    int v49 = int(uint(v46) - uint(v48));
-    uint v50 = as_type<uint>(v49);
-    *v40 = v50;
-    bool v53 = v35 < 0;
-    bool v55 = v35 >= -5;
-    bool v56 = v53 && v55;
-    bool v58 = v35 == 7;
-    bool v59 = v56 || v58;
-    if (v59) {
-        device uint* constant* v62 = &v29->m0;
-        device uint* v64 = *v62;
-        device uint* v65 = &v64[1u];
-        *v65 = 1u;
+    constant S11* v17 = &v14;
+    constant uint* v20 = &v17->m3;
+    uint v21 = *v20;
+    int v23 = as_type<int>(v21);
+    constant S7* v25 = &v17->m0;
+    constant ulong* v27 = &v25->m0;
+    ulong v28 = *v27;
+    device uint* v32 = reinterpret_cast<device uint*>(v28);
+    device uint* v34 = &v32[0u];
+    int v35 = int(0u - uint(v23));
+    int v37 = v35 / 2;
+    int v39 = v23 % 4;
+    int v40 = int(uint(v37) + uint(v39));
+    int v42 = v23 >> 1;
+    int v43 = int(uint(v40) - uint(v42));
+    uint v44 = as_type<uint>(v43);
+    *v34 = v44;
+    bool v47 = v23 < 0;
+    bool v49 = v23 >= -5;
+    bool v50 = v47 && v49;
+    bool v52 = v23 == 7;
+    bool v53 = v50 || v52;
+    if (v53) {
+        constant S7* v56 = &v17->m0;
+        constant ulong* v58 = &v56->m0;
+        ulong v59 = *v58;
+        device uint* v60 = reinterpret_cast<device uint*>(v59);
+        device uint* v61 = &v60[1u];
+        *v61 = 1u;
     }
     return;
 }
@@ -126,15 +130,19 @@ kernel void main0(
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S10;
-struct S16;
-struct S10 {
-    device uint* m0;
-    device float* m1;
-    device S16* m2;
+struct S7;
+struct S11;
+struct S28;
+struct S7 {
+    ulong m0;
+};
+struct S11 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
     uint m3;
 };
-struct S16 {
+struct S28 {
     ulong m0;
     uchar m1;
     char m2;
@@ -142,186 +150,202 @@ struct S16 {
     half m4;
     ushort m5;
 };
-static_assert(sizeof(S16) == 16, "it lies as the program has it");
+static_assert(sizeof(S28) == 16, "it lies as the program has it");
 kernel void main0(
-    constant S10& v26 [[buffer(0)]]
+    constant S11& v14 [[buffer(0)]]
 ) {
-    constant S10* v29 = &v26;
-    device S16* constant* v32 = &v29->m2;
-    device S16* v33 = *v32;
-    device S16* v35 = &v33[0u];
-    S16 v37 = *v35;
-    S16 v38 = v37;
-    ulong v39 = v38.m0;
-    uchar v40 = v38.m1;
-    char v41 = v38.m2;
-    ushort v42 = v38.m3;
-    half v43 = v38.m4;
-    device uint* constant* v45 = &v29->m0;
-    device uint* v46 = *v45;
-    device uint* v48 = &v46[0u];
-    uint v49 = uint(v40);
-    uint v50 = uint(v42);
-    uint v51 = v49 + v50;
-    ulong v53 = v39 >> ulong(32ul);
-    uint v54 = uint(v53);
-    uint v55 = v51 + v54;
-    *v48 = v55;
-    device uint* constant* v56 = &v29->m0;
-    device uint* v58 = *v56;
-    device uint* v59 = &v58[1u];
-    uint v61 = uint(ushort(65280));
-    uint v62 = v61 == 0u ? 4294967295u : ctz(v61);
-    uint v64 = min(v62, 16u);
-    uint v65 = uint(v42);
-    uint v66 = 31u - clz(v65);
-    uint v68 = 15u - v66;
-    uint v69 = v64 + v68;
-    ulong v72 = ulong(1ul) << ulong(40ul);
-    uint v73 = uint(v72);
-    ulong v75 = v72 >> 32u;
-    uint v76 = uint(v75);
-    uint v77 = 31u - clz(v76);
-    uint v79 = 31u - v77;
-    uint v80 = 31u - clz(v73);
-    uint v81 = 31u - v80;
-    uint v83 = v81 + 32u;
-    bool v84 = v79 == 32u;
-    uint v85 = v84 ? v83 : v79;
-    uint v86 = v69 + v85;
-    *v59 = v86;
-    device uint* constant* v87 = &v29->m0;
-    device uint* v88 = *v87;
-    device uint* v89 = &v88[2u];
-    long v91 = long(v41);
-    long v93 = long(ulong(v91) * ulong(long(1000000000000ul)));
-    long v95 = v93 >> long(32ul);
-    int v97 = int(v95);
-    uint v98 = as_type<uint>(v97);
-    *v89 = v98;
-    device float* constant* v100 = &v29->m1;
-    device float* v101 = *v100;
-    device float* v103 = &v101[0u];
-    float v104 = float(v43);
-    float v106 = v104 * 4.0f;
-    *v103 = v106;
+    constant S11* v17 = &v14;
+    constant S7* v20 = &v17->m2;
+    constant ulong* v22 = &v20->m0;
+    ulong v23 = *v22;
+    device S28* v32 = reinterpret_cast<device S28*>(v23);
+    device S28* v34 = &v32[0u];
+    S28 v36 = *v34;
+    S28 v37 = v36;
+    ulong v38 = v37.m0;
+    uchar v39 = v37.m1;
+    char v40 = v37.m2;
+    ushort v41 = v37.m3;
+    half v42 = v37.m4;
+    constant S7* v44 = &v17->m0;
+    constant ulong* v45 = &v44->m0;
+    ulong v46 = *v45;
+    device uint* v50 = reinterpret_cast<device uint*>(v46);
+    device uint* v52 = &v50[0u];
+    uint v53 = uint(v39);
+    uint v54 = uint(v41);
+    uint v55 = v53 + v54;
+    ulong v57 = v38 >> ulong(32ul);
+    uint v58 = uint(v57);
+    uint v59 = v55 + v58;
+    *v52 = v59;
+    constant S7* v60 = &v17->m0;
+    constant ulong* v62 = &v60->m0;
+    ulong v63 = *v62;
+    device uint* v64 = reinterpret_cast<device uint*>(v63);
+    device uint* v65 = &v64[1u];
+    uint v67 = uint(ushort(65280));
+    uint v68 = v67 == 0u ? 4294967295u : ctz(v67);
+    uint v70 = min(v68, 16u);
+    uint v71 = uint(v41);
+    uint v72 = 31u - clz(v71);
+    uint v74 = 15u - v72;
+    uint v75 = v70 + v74;
+    ulong v78 = ulong(1ul) << ulong(40ul);
+    uint v79 = uint(v78);
+    ulong v81 = v78 >> 32u;
+    uint v82 = uint(v81);
+    uint v83 = 31u - clz(v82);
+    uint v85 = 31u - v83;
+    uint v86 = 31u - clz(v79);
+    uint v87 = 31u - v86;
+    uint v89 = v87 + 32u;
+    bool v90 = v85 == 32u;
+    uint v91 = v90 ? v89 : v85;
+    uint v92 = v75 + v91;
+    *v65 = v92;
+    constant S7* v93 = &v17->m0;
+    constant ulong* v94 = &v93->m0;
+    ulong v95 = *v94;
+    device uint* v96 = reinterpret_cast<device uint*>(v95);
+    device uint* v97 = &v96[2u];
+    long v99 = long(v40);
+    long v101 = long(ulong(v99) * ulong(long(1000000000000ul)));
+    long v103 = v101 >> long(32ul);
+    int v105 = int(v103);
+    uint v106 = as_type<uint>(v105);
+    *v97 = v106;
+    constant S7* v108 = &v17->m1;
+    constant ulong* v109 = &v108->m0;
+    ulong v110 = *v109;
+    device float* v115 = reinterpret_cast<device float*>(v110);
+    device float* v117 = &v115[0u];
+    float v118 = float(v42);
+    float v120 = v118 * 4.0f;
+    *v117 = v120;
     return;
 }
 // main.floats
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S10;
-struct S16;
-struct S10 {
-    device uint* m0;
-    device float* m1;
-    device S16* m2;
+struct S7;
+struct S11;
+struct S7 {
+    ulong m0;
+};
+struct S11 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
     uint m3;
 };
-struct S16 {
-    ulong m0;
-    uchar m1;
-    char m2;
-    ushort m3;
-    half m4;
-    ushort m5;
-};
-static_assert(sizeof(S16) == 16, "it lies as the program has it");
 kernel void main0(
-    constant S10& v26 [[buffer(0)]]
+    constant S11& v14 [[buffer(0)]]
 ) {
-    constant S10* v29 = &v26;
-    device float* constant* v32 = &v29->m1;
-    device float* v33 = *v32;
-    device float* v35 = &v33[0u];
-    float v36 = *v35;
-    device float* constant* v37 = &v29->m1;
-    device float* v38 = *v37;
-    device float* v39 = &v38[1u];
-    float v40 = -(v36);
-    float v42 = v40 / 2.0f;
-    float v43 = v36 * v36;
-    float v44 = sqrt(v43);
-    float v45 = v42 + v44;
-    float v47 = v45 - 3.0f;
-    *v39 = v47;
-    bool v50 = v36 > 1.0f;
-    bool v51 = v36 != 2.0f;
-    bool v52 = v50 && v51;
-    bool v54 = v36 <= 0.5f;
-    bool v55 = !(v54);
-    bool v56 = v52 || v55;
-    if (v56) {
-        device float* constant* v59 = &v29->m1;
-        device float* v61 = *v59;
-        device float* v62 = &v61[2u];
-        constant uint* v65 = &v29->m3;
-        uint v66 = *v65;
-        float v67 = float(v66);
-        *v62 = v67;
+    constant S11* v17 = &v14;
+    constant S7* v20 = &v17->m1;
+    constant ulong* v22 = &v20->m0;
+    ulong v23 = *v22;
+    device float* v28 = reinterpret_cast<device float*>(v23);
+    device float* v30 = &v28[0u];
+    float v31 = *v30;
+    constant S7* v32 = &v17->m1;
+    constant ulong* v33 = &v32->m0;
+    ulong v34 = *v33;
+    device float* v35 = reinterpret_cast<device float*>(v34);
+    device float* v36 = &v35[1u];
+    float v37 = -(v31);
+    float v39 = v37 / 2.0f;
+    float v40 = v31 * v31;
+    float v41 = sqrt(v40);
+    float v42 = v39 + v41;
+    float v44 = v42 - 3.0f;
+    *v36 = v44;
+    bool v47 = v31 > 1.0f;
+    bool v48 = v31 != 2.0f;
+    bool v49 = v47 && v48;
+    bool v51 = v31 <= 0.5f;
+    bool v52 = !(v51);
+    bool v53 = v49 || v52;
+    if (v53) {
+        constant S7* v56 = &v17->m1;
+        constant ulong* v58 = &v56->m0;
+        ulong v59 = *v58;
+        device float* v60 = reinterpret_cast<device float*>(v59);
+        device float* v61 = &v60[2u];
+        constant uint* v64 = &v17->m3;
+        uint v65 = *v64;
+        float v66 = float(v65);
+        *v61 = v66;
     }
-    device uint* constant* v69 = &v29->m0;
-    device uint* v70 = *v69;
-    device uint* v72 = &v70[0u];
-    float v75 = 5.5f * 10.0f;
-    uint v76 = uint(v75);
-    *v72 = v76;
+    constant S7* v68 = &v17->m0;
+    constant ulong* v69 = &v68->m0;
+    ulong v70 = *v69;
+    device uint* v74 = reinterpret_cast<device uint*>(v70);
+    device uint* v76 = &v74[0u];
+    float v79 = 5.5f * 10.0f;
+    uint v80 = uint(v79);
+    *v76 = v80;
     return;
 }
 // main.kinds
 #include <metal_stdlib>
 #pragma METAL fp math_mode(fast)
 using namespace metal;
-struct S10;
-struct S16;
-struct S10 {
-    device uint* m0;
-    device float* m1;
-    device S16* m2;
+struct S7;
+struct S11;
+struct S7 {
+    ulong m0;
+};
+struct S11 {
+    S7 m0;
+    S7 m1;
+    S7 m2;
     uint m3;
 };
-struct S16 {
-    ulong m0;
-    uchar m1;
-    char m2;
-    ushort m3;
-    half m4;
-    ushort m5;
-};
-static_assert(sizeof(S16) == 16, "it lies as the program has it");
 kernel void main0(
-    constant S10& v26 [[buffer(0)]]
+    constant S11& v14 [[buffer(0)]]
 ) {
-    constant S10* v29 = &v26;
-    constant uint* v32 = &v29->m3;
-    uint v33 = *v32;
-    device uint* constant* v35 = &v29->m0;
-    device uint* v36 = *v35;
-    device uint* v38 = &v36[0u];
-    uint v40 = min(v33, 5u);
-    int v42 = as_type<int>(v33);
-    int v44 = min(v42, -5);
-    uint v45 = as_type<uint>(v44);
-    uint v46 = v40 + v45;
-    *v38 = v46;
-    device float* constant* v49 = &v29->m1;
-    device float* v50 = *v49;
+    constant S11* v17 = &v14;
+    constant uint* v20 = &v17->m3;
+    uint v21 = *v20;
+    constant S7* v23 = &v17->m0;
+    constant ulong* v25 = &v23->m0;
+    ulong v26 = *v25;
+    device uint* v30 = reinterpret_cast<device uint*>(v26);
+    device uint* v32 = &v30[0u];
+    uint v34 = min(v21, 5u);
+    int v36 = as_type<int>(v21);
+    int v38 = min(v36, -5);
+    uint v39 = as_type<uint>(v38);
+    uint v40 = v34 + v39;
+    *v32 = v40;
+    constant S7* v43 = &v17->m1;
+    constant ulong* v44 = &v43->m0;
+    ulong v45 = *v44;
+    device float* v50 = reinterpret_cast<device float*>(v45);
     device float* v52 = &v50[0u];
-    device float* constant* v53 = &v29->m1;
-    device float* v54 = *v53;
-    device float* v55 = &v54[1u];
-    float v56 = *v55;
-    float v58 = min(v56, 0.5f);
-    *v52 = v58;
-    device uint* constant* v59 = &v29->m0;
-    device uint* v60 = *v59;
-    device uint* v61 = &v60[1u];
-    device uint* constant* v62 = &v29->m0;
-    device uint* v64 = *v62;
-    device uint* v65 = &v64[2u];
-    uint v66 = atomic_fetch_add_explicit((device atomic_uint*)v65, v33, memory_order_relaxed);
-    *v61 = v66;
+    constant S7* v53 = &v17->m1;
+    constant ulong* v54 = &v53->m0;
+    ulong v55 = *v54;
+    device float* v56 = reinterpret_cast<device float*>(v55);
+    device float* v57 = &v56[1u];
+    float v58 = *v57;
+    float v60 = min(v58, 0.5f);
+    *v52 = v60;
+    constant S7* v61 = &v17->m0;
+    constant ulong* v62 = &v61->m0;
+    ulong v63 = *v62;
+    device uint* v64 = reinterpret_cast<device uint*>(v63);
+    device uint* v65 = &v64[1u];
+    constant S7* v66 = &v17->m0;
+    constant ulong* v68 = &v66->m0;
+    ulong v69 = *v68;
+    device uint* v70 = reinterpret_cast<device uint*>(v69);
+    device uint* v71 = &v70[2u];
+    uint v72 = atomic_fetch_add_explicit((device atomic_uint*)v71, v21, memory_order_relaxed);
+    *v65 = v72;
     return;
 }
 // main.exact
@@ -329,83 +353,95 @@ kernel void main0(
 #pragma METAL fp math_mode(fast)
 using namespace metal;
 struct S7;
+struct S8;
 struct S7 {
-    device float* m0;
+    ulong m0;
+};
+struct S8 {
+    S7 m0;
 };
 kernel void main0(
-    constant S7& v13 [[buffer(0)]]
+    constant S8& v11 [[buffer(0)]]
 ) {
-    constant S7* v17 = &v13;
-    device float* constant* v19 = &v17->m0;
-    device float* v20 = *v19;
-    device float* v22 = &v20[0u];
-    device float* constant* v23 = &v17->m0;
-    device float* v25 = *v23;
-    device float* v26 = &v25[1u];
-    float v27 = *v26;
-    device float* constant* v28 = &v17->m0;
-    device float* v30 = *v28;
-    device float* v31 = &v30[2u];
-    float v32 = *v31;
-    uint v34 = max(3u, 1u);
-    bool v36;
+    constant S8* v15 = &v11;
+    constant S7* v17 = &v15->m0;
+    constant ulong* v19 = &v17->m0;
+    ulong v20 = *v19;
+    device float* v25 = reinterpret_cast<device float*>(v20);
+    device float* v27 = &v25[0u];
+    constant S7* v28 = &v15->m0;
+    constant ulong* v30 = &v28->m0;
+    ulong v31 = *v30;
+    device float* v32 = reinterpret_cast<device float*>(v31);
+    device float* v33 = &v32[1u];
+    float v34 = *v33;
+    constant S7* v35 = &v15->m0;
+    constant ulong* v37 = &v35->m0;
+    ulong v38 = *v37;
+    device float* v39 = reinterpret_cast<device float*>(v38);
+    device float* v40 = &v39[2u];
+    float v41 = *v40;
+    uint v43 = max(3u, 1u);
+    bool v45;
     {
         #pragma METAL fp math_mode(safe)
         #pragma METAL fp contract(off)
-        v36 = v27 < v32;
+        v45 = v34 < v41;
     }
-    float v49;
-    if (v36) {
-        float v40;
+    float v58;
+    if (v45) {
+        float v49;
         {
             #pragma METAL fp math_mode(safe)
             #pragma METAL fp contract(off)
-            v40 = -(v27);
+            v49 = -(v34);
         }
-        float v41;
+        float v50;
         {
             #pragma METAL fp math_mode(safe)
             #pragma METAL fp contract(off)
-            v41 = v40 / v32;
+            v50 = v49 / v41;
         }
-        float v42 = v27 * v32;
-        float v43 = v42 + v27;
-        float v44;
+        float v51 = v34 * v41;
+        float v52 = v51 + v34;
+        float v53;
         {
             #pragma METAL fp math_mode(safe)
             #pragma METAL fp contract(off)
-            v44 = max(v27, v32);
+            v53 = max(v34, v41);
         }
-        float v45;
+        float v54;
         {
             #pragma METAL fp math_mode(safe)
             #pragma METAL fp contract(off)
-            v45 = v43 * v44;
+            v54 = v52 * v53;
         }
-        float v46;
+        float v55;
         {
             #pragma METAL fp math_mode(safe)
             #pragma METAL fp contract(off)
-            v46 = v41 + v45;
+            v55 = v50 + v54;
         }
-        v49 = v46;
+        v58 = v55;
     } else {
-        float v47 = float(v34);
-        float v48;
+        float v56 = float(v43);
+        float v57;
         {
             #pragma METAL fp math_mode(safe)
             #pragma METAL fp contract(off)
-            v48 = v27 - v47;
+            v57 = v34 - v56;
         }
-        v49 = v48;
+        v58 = v57;
     }
-    device float* constant* v50 = &v17->m0;
-    device float* v51 = *v50;
-    device float* v52 = &v51[3u];
-    float v53 = *v52;
-    float v55 = v53 * 2.0f;
-    float v56 = v55 + v53;
-    float v57 = v49 + v56;
-    *v22 = v57;
+    constant S7* v59 = &v15->m0;
+    constant ulong* v60 = &v59->m0;
+    ulong v61 = *v60;
+    device float* v62 = reinterpret_cast<device float*>(v61);
+    device float* v63 = &v62[3u];
+    float v64 = *v63;
+    float v66 = v64 * 2.0f;
+    float v67 = v66 + v64;
+    float v68 = v58 + v67;
+    *v27 = v68;
     return;
 }
