@@ -45,6 +45,4 @@ Later:
 
 drop() like move - once in chain and make drops explicit?
 - linter or build dryrun - authoritative
-swizzles and other gpu only conveniences and syntax
-compitime struct with flags like test and comptime heap
 export struct Mesh<V> { private: () } - whats that empty private
