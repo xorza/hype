@@ -18,7 +18,7 @@ fn uses_known() -> bool { known(1) }
 @panics_at_caller
 struct Marked { a: i32 }
 fn field(m: &Marked) -> bool { m.a }
-@layout(c) @layout(packed) @non_exhaustive @inline
+@layout(c) @layout(packed) @non_exhaustive @inline @sealed
 enum Private { A }
 @non_exhaustive @non_exhaustive @layout(c)
 export enum Open { A }
@@ -33,12 +33,12 @@ enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
 struct Params<@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U> { t: T, u: U }
 fn params<@exact @must_close @lang @intrinsic T>(t: T) -> T { t }
 
-@exact @layout(c) @default @must_read @Skip @inline
+@exact @layout(c) @default @must_read @Skip @inline @sealed
 trait Same {
     @must_close @inline @Skip @lang @deprecated("x") type Out
     @inline @unsized @default fn same(self: &Self) -> i32
 }
-@must_close @unsized @default @Skip @derive(Same)
+@must_close @unsized @default @Skip @derive(Same) @sealed
 effect Clock { @cold @exact fn now() -> u64 }
 
 @default @inline @Skip @layout(c)
@@ -70,6 +70,8 @@ fn twice() { }
 struct ParamsTwice<@exact @exact A, @must_close @must_close B, @unsized @unsized C> { a: &A }
 @must_close @must_close @unsized @unsized
 trait Wide { @unsized @unsized type Out }
+@sealed @sealed
+export trait Shut { }
 @default @default
 impl Clock for Laid { fn now() -> u64 { 1 } }
 @derive(Same) @derive(Same) @Skip @Skip

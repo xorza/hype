@@ -1,0 +1,47 @@
+//- workspace.hon
+Workspace(
+    members: (here: ".", shut: "shut"),
+)
+//- package.hon
+Package(name: "corpus.sealed", dependencies: (shut: Workspace))
+//- shut/package.hon
+Package(name: "corpus.shut")
+//- shut/src/shut.hype
+@sealed
+export trait Shut { fn shut(self: &Self) -> i32 { 0 } }
+@sealed
+export trait Of<T> { }
+// An open one, that builds on it: so a type has it only where its package gives it the other.
+export trait Above: Shut { }
+
+// Its own package gives it, in any module.
+impl Shut for i32 { }
+impl Of<u8> for i32 { }
+//- shut/src/more.hype
+use shut.Shut
+@derive(Shut)
+export struct Own { }
+//- src/main.hype
+// An impl of a trait marked `@sealed` is written in its own package alone.
+use shut.shut.{Above, Of, Shut}
+
+struct Mine { }
+impl Shut for Mine { }
+@derive(Shut)
+struct Derived { }
+impl Of<Mine> for i32 { }
+impl<T> Of<T> for &Mine { }
+impl Above for Mine { }
+
+// The impl that is refused gives nothing.
+fn shut_of<T: Shut>(t: &T) -> i32 { t.shut() }
+fn use_it(m: &Mine) -> i32 { shut_of(m) }
+
+// No other package comes to give it to `bool`, nor one of `Above` with it.
+trait Seen { }
+impl<T: Shut> Seen for T { }
+impl Seen for bool { }
+impl Seen for i32 { }
+trait Read { }
+impl<T: Above> Read for T { }
+impl Read for bool { }

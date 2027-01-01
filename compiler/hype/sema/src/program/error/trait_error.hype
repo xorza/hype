@@ -54,6 +54,8 @@ pub enum TraitError {
     /// An impl of a trait written in neither the trait's module nor that of a struct or an
     /// enum its header names before any bare parameter. `at` is the trait written.
     ImplOrphan(at: Location, trait_at: Location),
+    /// An impl, in another package, of a trait marked `@sealed`. `at` is the trait written.
+    ImplOfSealed(at: Location, def: DefId),
     /// A parameter of an `impl` block that its header does not name, so no use tells its
     /// argument. `at` is the parameter.
     ImplParamUnused(at: Location),
@@ -286,6 +288,14 @@ impl TraitError {
                 let message = String.from(
                     program.heap,
                     "an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter",
+                )?
+                (message: message.move(), location: at)
+            },
+            .ImplOfSealed(at:, def:) => {
+                notes = note(program, "the trait is declared here", program.def_location(def))?
+                let message = String.from(
+                    program.heap,
+                    "`${program.name(def)}` is `@sealed`: its own package alone writes an impl of it",
                 )?
                 (message: message.move(), location: at)
             },

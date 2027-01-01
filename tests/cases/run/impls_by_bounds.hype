@@ -1,11 +1,25 @@
+//- workspace.hon
+Workspace(
+    members: (here: ".", shut: "shut"),
+)
 //- package.hon
 Package(
     name: "corpus.impls_by_bounds",
-    dependencies: (std: Compiler),
+    dependencies: (std: Compiler, shut: Workspace),
 )
+//- shut/package.hon
+Package(
+    name: "corpus.shut",
+)
+//- shut/src/shut.hype
+// An impl of it is here or nowhere.
+@sealed
+export trait Whole { }
+impl Whole for i32 { }
 //- src/main.hype
 // Two impls whose headers one type fits are apart where a bound of one never holds of it, and the
 // other is the one. A type parameter has the functions that an impl for every type gives.
+use shut.shut.Whole
 use std.out.Out
 
 trait Loud {
@@ -119,6 +133,26 @@ impl Own {
     }
 }
 
+// No package but its own gives another type a sealed trait, so a bound by it tells any type apart.
+trait Counted {
+    fn count(self: &Self) -> i32
+}
+impl<T: Whole> Counted for T {
+    fn count(self: &Self) -> i32 {
+        14
+    }
+}
+impl Counted for u8 {
+    fn count(self: &Self) -> i32 {
+        15
+    }
+}
+impl Counted for &i32 {
+    fn count(self: &Self) -> i32 {
+        16
+    }
+}
+
 fn main{Out}() {
     assert(Loud.loud(&Cat()) == 1)
     assert(Loud.loud(&Lion()) == 2)
@@ -139,5 +173,8 @@ fn main{Out}() {
     assert(named(&Cat()) == 11)
     assert(Cage(guest: Lion()).way() == 12)
     assert(Own().way() == 13)
+    assert(Counted.count(&1_i32) == 14)
+    assert(Counted.count(&1_u8) == 15)
+    assert(Counted.count(&&n) == 16)
     Out.print("each by its bounds")
 }

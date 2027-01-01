@@ -51,6 +51,8 @@ void define_trait(Checker *c, Item *item) {
             self->unsized = true;
         } else if (n->kind == N_TRAIT && kind == MARK_MUST_CLOSE) {
             self->must_close = true;
+        } else if (n->kind == N_TRAIT && kind == MARK_SEALED) {
+            trait->sealed = true;
         }
     }
     Generics outer = {.params = (Parameter **)NEW(c->arena, Parameter *, 1),

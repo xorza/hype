@@ -22,6 +22,7 @@ pub enum MarkerKind {
     Cases,
     MustClose,
     MustRead,
+    Sealed,
     NonExhaustive,
     Unsized,
     Exact,
@@ -49,6 +50,7 @@ impl MarkerKind {
             "cases", _ => .Cases,
             "must_close", None => .MustClose,
             "must_read", None => .MustRead,
+            "sealed", None => .Sealed,
             "non_exhaustive", None => .NonExhaustive,
             "unsized", None => .Unsized,
             "exact", None => .Exact,
@@ -100,7 +102,7 @@ pub enum Marked {
     Fn(has_body: bool, linkage: Linkage, of: MarkedPlace),
     /// A function of a library, with no body here.
     ExternFn,
-    Trait,
+    Trait(visibility: Visibility),
     Effect,
     /// A `comptime` binding, or a variable of a library.
     Binding(of: MarkedPlace),
@@ -130,7 +132,7 @@ impl Marked {
                     .Enum(..) |
                     .Fn(of: .Module, ..) |
                     .ExternFn |
-                    .Trait |
+                    .Trait(..) |
                     .Effect |
                     .Binding(.Module) |
                     .Impl |
@@ -141,7 +143,7 @@ impl Marked {
                     .Enum(..) |
                     .Fn(of: .Module, ..) |
                     .ExternFn |
-                    .Trait |
+                    .Trait(..) |
                     .Effect |
                     .Binding(.Module),
             .Layout => self == .Struct,
@@ -150,15 +152,16 @@ impl Marked {
                     .Enum(..) |
                     .Fn(of: .Module | .Own, ..) |
                     .ExternFn |
-                    .Trait |
+                    .Trait(..) |
                     .Effect |
                     .Binding(..) |
                     .Member,
             .Cases => self == .Test(.Test),
-            .MustClose => self is .Struct | .Enum(..) | .Trait | .AdtParam | .Param,
+            .MustClose => self is .Struct | .Enum(..) | .Trait(..) | .AdtParam | .Param,
             .MustRead => self is .Struct | .Enum(..),
+            .Sealed => self == .Trait(.Exported),
             .NonExhaustive => self == .Enum(.Exported),
-            .Unsized => self is .Trait | .AdtParam | .Param | .AssocType,
+            .Unsized => self is .Trait(..) | .AdtParam | .Param | .AssocType,
             .Exact => self == .AdtParam,
             .Intrinsic => self is .Fn(linkage: .Own, ..),
             .Inline | .Cold => self is .Fn(has_body: true, ..),

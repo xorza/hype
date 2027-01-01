@@ -146,6 +146,19 @@ fn never_holds(
             }
         }
     }
+    // A type has what the trait builds on as well.
+    let mark = holes.mark()
+    let of_trait = holes.side_of(args)?
+    for nth in program.defs.bounds[def] {
+        let bound = program.defs.predicates[nth].trait_ref
+        let above = SidedArgs(args: &program.types.args[bound.args], side: of_trait)
+        if is_self(program, self_arg(program, bound)) &&
+                never_holds(program, bound.def, above, holes, asked, depth + 1)? {
+            holes.undo(mark)
+            return true
+        }
+    }
+    holes.undo(mark)
     if asked.by is Some(package) && !is_known_to(program, def, args, holes, package) {
         return false
     }
@@ -168,7 +181,8 @@ fn never_holds(
 
 /// Whether no package but `package` may add an impl of the trait `def` for `args`, by where
 /// one stands: with its trait, or with a type of its arguments. One that `package` depends on knows no type
-/// of it, and one that depends on it may put a type of its own in place of a parameter.
+/// of it, and one that depends on it may put a type of its own in place of a parameter. Of a trait marked
+/// `@sealed` its own package alone writes one.
 fn is_known_to(
     program: &Program,
     def: DefId,
@@ -176,6 +190,9 @@ fn is_known_to(
     holes: &Holes,
     package: PackageId,
 ) -> bool {
+    if program.traits.sealed.contains(&def) {
+        return true
+    }
     mut is_own = program.package_of(def) == package
     for arg in args.args {
         mut part = holes.followed(program, Sided(arg: *arg, side: args.side))

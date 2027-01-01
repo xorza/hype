@@ -117,6 +117,12 @@ static bool allowed(Checker *c, const Implementation *impl) {
                     "an enum its header names before any bare parameter");
         return false;
     }
+    if (trait->sealed && trait->item->module->scope->package != impl->module->scope->package) {
+        trait_error(c, trait, span_of(at),
+                    COMBINE(c->arena, "`", trait->item->name,
+                            "` is `@sealed`: its own package alone writes an impl of it"));
+        return false;
+    }
     Generics used = fresh_arguments(c->arena, impl->generics);
     infer_arguments(used, header->args, header->args);
     if (!check_impl_parameters(c, used)) {

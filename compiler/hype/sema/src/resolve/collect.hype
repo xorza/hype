@@ -424,7 +424,7 @@ impl Collector {
                 .Fn(body:, linkage:, ..) => .Fn(has_body: body is Some(_), linkage:, of:),
                 .Struct(..) => .Struct,
                 .Enum(..) => .Enum(visibility),
-                .Trait(..) => .Trait,
+                .Trait(..) => .Trait(visibility),
                 .Effect(..) => .Effect,
                 .AssocType(..) => .AssocType,
                 _ => .Binding(of),

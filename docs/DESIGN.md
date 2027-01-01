@@ -1421,6 +1421,7 @@ As in Rust, without the complex parts. Included are methods, default implementat
   - Refused: anywhere in either package, [Rust's own width](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules), where an impl is found by a search of two packages.
 - **No two impls of one trait fit one type, by their headers and their bounds**: `impl<T: Tame> Loud for T` and `impl Loud for Lion` stand side by side where `Lion` is not `Tame`, and a `Lion` has the second. So a trait can be given to every type of a kind and by hand to others, in any package.
   - A bound tells two apart only where no package but these can come to meet it, as [Rust](https://rustc-dev-guide.rust-lang.org/coherence.html) has it. Where another one can, by an impl of `Tame` for `Lion` in the package of `Tame`, the two are an error that says so, or a new version of a dependency would break the program.
+  - A trait marked `@sealed` is given to types by its own package alone, so a bound by it tells apart whatever it has given it to. `Part` of `core`, what a `Simd` is of, is one: a type of a program is no part, and an impl that says so is an error where it is written.
   - What a bound states of an associated type tells none apart: `Iterator<Item = i32>` and `Iterator<Item = u8>` are one bound here.
   - Refused: the headers alone, by which one impl for every type is the last of its trait; the more special of two that do overlap, as Rust's [unstable](https://rust-lang.github.io/rfcs/1210-impl-specialization.html) specialization, where what a generic function calls depends on what it does not see.
 - **The header of an `impl` names no associated type, and neither does a bound**: `impl<I: Iterator> Holds<I.Item> for Held<I>` and `fn put<I: Iterator, T: Put<I.Item>>` are errors, as the bounds that give one are read after them. An argument left out there is written where its default is one: `Peek<I>`, of a `struct Peek<I: Iterator, V = I.Item>`.
@@ -2199,6 +2200,7 @@ struct Tower { level: u8, pos: Vec2 }
 | `@must_close` | a type, a type parameter, a trait | [a value is closed by a call](#destructors) |
 | `@must_read` | a struct, an enum | a name of a value that nothing reads is [a warning](#syntax) |
 | `@non_exhaustive` | an `export enum` | it may gain [variants](#enums) |
+| `@sealed` | an `export trait` | its own package alone [gives it to types](#traits) |
 | `@default` | the implementation of an effect | [`main` starts with it](#side-effects) |
 | `@unsized` | a type parameter, a trait, an associated type | [a type of no size of its own](#destructors) is taken |
 | `@exact` | a type parameter of a struct or an enum | its [lifetimes](#lifetimes) are exact |

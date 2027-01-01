@@ -1,0 +1,42 @@
+src/main.hype:5:6: error: `Shut` is `@sealed`: its own package alone writes an impl of it
+impl Shut for Mine { }
+     ^^^^
+shut/src/shut.hype:2:14: note: the trait is declared here
+export trait Shut { fn shut(self: &Self) -> i32 { 0 } }
+             ^^^^
+src/main.hype:6:9: error: `Shut` is `@sealed`: its own package alone writes an impl of it
+@derive(Shut)
+        ^^^^
+shut/src/shut.hype:2:14: note: the trait is declared here
+export trait Shut { fn shut(self: &Self) -> i32 { 0 } }
+             ^^^^
+src/main.hype:8:6: error: `Of` is `@sealed`: its own package alone writes an impl of it
+impl Of<Mine> for i32 { }
+     ^^^^^^^^
+shut/src/shut.hype:4:14: note: the trait is declared here
+export trait Of<T> { }
+             ^^
+src/main.hype:9:9: error: `Of` is `@sealed`: its own package alone writes an impl of it
+impl<T> Of<T> for &Mine { }
+        ^^^^^
+shut/src/shut.hype:4:14: note: the trait is declared here
+export trait Of<T> { }
+             ^^
+src/main.hype:10:6: error: `Mine` does not implement `Shut`
+impl Above for Mine { }
+     ^^^^^
+shut/src/shut.hype:6:21: note: required by this bound
+export trait Above: Shut { }
+                    ^^^^
+src/main.hype:14:30: error: `Mine` does not implement `Shut`
+fn use_it(m: &Mine) -> i32 { shut_of(m) }
+                             ^^^^^^^^^^
+src/main.hype:13:15: note: required by this bound
+fn shut_of<T: Shut>(t: &T) -> i32 { t.shut() }
+              ^^^^
+src/main.hype:20:6: error: this impl of `Seen` overlaps another: some type fits both
+impl Seen for i32 { }
+     ^^^^
+src/main.hype:18:15: note: the other impl
+impl<T: Shut> Seen for T { }
+              ^^^^

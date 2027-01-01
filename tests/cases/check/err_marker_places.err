@@ -77,17 +77,20 @@ src/main.hype:17:32: error: expected `bool`, found `i32`
 fn field(m: &Marked) -> bool { m.a }
                                ^^^
 src/main.hype:18:1: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
-@layout(c) @layout(packed) @non_exhaustive @inline
+@layout(c) @layout(packed) @non_exhaustive @inline @sealed
 ^^^^^^^^^^
 src/main.hype:18:12: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
-@layout(c) @layout(packed) @non_exhaustive @inline
+@layout(c) @layout(packed) @non_exhaustive @inline @sealed
            ^^^^^^^^^^^^^^^
 src/main.hype:18:28: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
-@layout(c) @layout(packed) @non_exhaustive @inline
+@layout(c) @layout(packed) @non_exhaustive @inline @sealed
                            ^^^^^^^^^^^^^^^
 src/main.hype:18:44: error: `@inline` hints how fast a function should be, and stands on one with a body
-@layout(c) @layout(packed) @non_exhaustive @inline
+@layout(c) @layout(packed) @non_exhaustive @inline @sealed
                                            ^^^^^^^
+src/main.hype:18:52: error: `@sealed` stands on an `export trait`, which other packages name
+@layout(c) @layout(packed) @non_exhaustive @inline @sealed
+                                                   ^^^^^^^
 src/main.hype:20:17: error: `@non_exhaustive` is written twice
 @non_exhaustive @non_exhaustive @layout(c)
                 ^^^^^^^^^^^^^^^
@@ -158,23 +161,26 @@ src/main.hype:31:36: error: `@intrinsic` stands on a function of a library that 
 fn params<@exact @must_close @lang @intrinsic T>(t: T) -> T { t }
                                    ^^^^^^^^^^
 src/main.hype:33:1: error: `@exact` stands on a type parameter of a struct or an enum
-@exact @layout(c) @default @must_read @Skip @inline
+@exact @layout(c) @default @must_read @Skip @inline @sealed
 ^^^^^^
 src/main.hype:33:8: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
-@exact @layout(c) @default @must_read @Skip @inline
+@exact @layout(c) @default @must_read @Skip @inline @sealed
        ^^^^^^^^^^
 src/main.hype:33:19: error: `@default` stands on the `impl` of an effect
-@exact @layout(c) @default @must_read @Skip @inline
+@exact @layout(c) @default @must_read @Skip @inline @sealed
                   ^^^^^^^^
 src/main.hype:33:28: error: `@must_read` stands on a struct or an enum
-@exact @layout(c) @default @must_read @Skip @inline
+@exact @layout(c) @default @must_read @Skip @inline @sealed
                            ^^^^^^^^^^
 src/main.hype:33:39: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
-@exact @layout(c) @default @must_read @Skip @inline
+@exact @layout(c) @default @must_read @Skip @inline @sealed
                                       ^^^^^
 src/main.hype:33:45: error: `@inline` hints how fast a function should be, and stands on one with a body
-@exact @layout(c) @default @must_read @Skip @inline
+@exact @layout(c) @default @must_read @Skip @inline @sealed
                                             ^^^^^^^
+src/main.hype:33:53: error: `@sealed` stands on an `export trait`, which other packages name
+@exact @layout(c) @default @must_read @Skip @inline @sealed
+                                                    ^^^^^^^
 src/main.hype:35:5: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
     @must_close @inline @Skip @lang @deprecated("x") type Out
     ^^^^^^^^^^^
@@ -200,20 +206,23 @@ src/main.hype:36:22: error: `@default` stands on the `impl` of an effect
     @inline @unsized @default fn same(self: &Self) -> i32
                      ^^^^^^^^
 src/main.hype:38:1: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
-@must_close @unsized @default @Skip @derive(Same)
+@must_close @unsized @default @Skip @derive(Same) @sealed
 ^^^^^^^^^^^
 src/main.hype:38:13: error: `@unsized` stands on a trait, an associated type of one or a type parameter
-@must_close @unsized @default @Skip @derive(Same)
+@must_close @unsized @default @Skip @derive(Same) @sealed
             ^^^^^^^^
 src/main.hype:38:22: error: `@default` stands on the `impl` of an effect
-@must_close @unsized @default @Skip @derive(Same)
+@must_close @unsized @default @Skip @derive(Same) @sealed
                      ^^^^^^^^
 src/main.hype:38:31: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
-@must_close @unsized @default @Skip @derive(Same)
+@must_close @unsized @default @Skip @derive(Same) @sealed
                               ^^^^^
 src/main.hype:38:37: error: `@derive` stands on a struct or an enum
-@must_close @unsized @default @Skip @derive(Same)
+@must_close @unsized @default @Skip @derive(Same) @sealed
                                     ^^^^^^^^^^^^^
+src/main.hype:38:51: error: `@sealed` stands on an `export trait`, which other packages name
+@must_close @unsized @default @Skip @derive(Same) @sealed
+                                                  ^^^^^^^
 src/main.hype:39:16: error: `@cold` hints how fast a function should be, and stands on one with a body
 effect Clock { @cold @exact fn now() -> u64 }
                ^^^^^
@@ -376,45 +385,51 @@ trait Wide { @unsized @unsized type Out }
 src/main.hype:69:14: note: the first is here
 trait Wide { @unsized @unsized type Out }
              ^^^^^^^^
-src/main.hype:70:10: error: `@default` is written twice
+src/main.hype:70:9: error: `@sealed` is written twice
+@sealed @sealed
+        ^^^^^^^
+src/main.hype:70:1: note: the first is here
+@sealed @sealed
+^^^^^^^
+src/main.hype:72:10: error: `@default` is written twice
 @default @default
          ^^^^^^^^
-src/main.hype:70:1: note: the first is here
+src/main.hype:72:1: note: the first is here
 @default @default
 ^^^^^^^^
-src/main.hype:72:9: error: the impl lacks `Out`, which the trait declares with no default
+src/main.hype:74:9: error: the impl lacks `Out`, which the trait declares with no default
 @derive(Same) @derive(Same) @Skip @Skip
         ^^^^
 src/main.hype:35:59: note: declared here
     @must_close @inline @Skip @lang @deprecated("x") type Out
                                                           ^^^
-src/main.hype:72:9: error: the impl lacks `same`, which the trait declares with no default
+src/main.hype:74:9: error: the impl lacks `same`, which the trait declares with no default
 @derive(Same) @derive(Same) @Skip @Skip
         ^^^^
 src/main.hype:36:34: note: declared here
     @inline @unsized @default fn same(self: &Self) -> i32
                                  ^^^^
-src/main.hype:72:23: error: the impl lacks `Out`, which the trait declares with no default
+src/main.hype:74:23: error: the impl lacks `Out`, which the trait declares with no default
 @derive(Same) @derive(Same) @Skip @Skip
                       ^^^^
 src/main.hype:35:59: note: declared here
     @must_close @inline @Skip @lang @deprecated("x") type Out
                                                           ^^^
-src/main.hype:72:23: error: the impl lacks `same`, which the trait declares with no default
+src/main.hype:74:23: error: the impl lacks `same`, which the trait declares with no default
 @derive(Same) @derive(Same) @Skip @Skip
                       ^^^^
 src/main.hype:36:34: note: declared here
     @inline @unsized @default fn same(self: &Self) -> i32
                                  ^^^^
-src/main.hype:72:23: error: this impl of `Same` overlaps another: some type fits both
+src/main.hype:74:23: error: this impl of `Same` overlaps another: some type fits both
 @derive(Same) @derive(Same) @Skip @Skip
                       ^^^^
-src/main.hype:72:9: note: the other impl
+src/main.hype:74:9: note: the other impl
 @derive(Same) @derive(Same) @Skip @Skip
         ^^^^
-src/main.hype:72:36: error: two markers of the type `Skip`
+src/main.hype:74:36: error: two markers of the type `Skip`
 @derive(Same) @derive(Same) @Skip @Skip
                                    ^^^^
-src/main.hype:72:30: note: the first is here
+src/main.hype:74:30: note: the first is here
 @derive(Same) @derive(Same) @Skip @Skip
                              ^^^^

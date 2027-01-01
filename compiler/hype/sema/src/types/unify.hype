@@ -68,6 +68,18 @@ impl Holes {
         self.sides - 1
     }
 
+    /// One more side, whose parameters are `args`: what a trait writes of its own, where those are the
+    /// trait's.
+    pub fn side_of(self: &mut Self, args: SidedArgs) -> Result<usize, OutOfMemory> {
+        let side = self.side()
+        for nth in 0..args.args.len() {
+            let hole = Hole(side:, index: nth)
+            self.bound.insert(hole, Sided(arg: args.args[nth], side: args.side))?.drop()
+            self.holes.push(hole)?
+        }
+        return side
+    }
+
     pub fn mark(self: &Self) -> Mark {
         Mark(holes: self.holes.len(), pairs: self.pairs.len(), sides: self.sides)
     }

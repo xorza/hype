@@ -292,6 +292,8 @@ struct Trait {
     Checked *checked;
     Associated *projections;
     Lang lang;
+    // An impl of it is written in its own package alone.
+    bool sealed;
     Generics generics;
     Bound *supers;
     Function *methods, *functions;

@@ -17,6 +17,8 @@ use program.used_effect.EffectsId
 /// All is found once the declarations are read, but for each `dyn` that a body writes and what is wrong
 /// with it.
 pub struct Traits {
+    /// The traits marked `@sealed`: an impl of one is written in its own package alone.
+    pub sealed: Set<DefId>,
     /// Whether some bound states an associated type: where none does, none is looked for.
     pub has_stated: bool,
     /// What each trait, or one that it builds on, states for an associated type, of the trait's own
@@ -66,6 +68,7 @@ pub struct Traits {
 impl Traits {
     pub fn new(heap: Heap) -> Traits {
         Traits(
+            sealed: Set.new(heap),
             has_stated: false,
             stated_by_traits: Map.new(heap),
             assumed_bounds: Map.new(heap),

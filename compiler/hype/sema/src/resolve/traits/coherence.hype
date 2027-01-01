@@ -30,6 +30,13 @@ pub fn coherence(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             resolver.error(.Trait(.ImplOrphan(at:, trait_at:)))?.drop()
             continue
         }
+        if resolver.program.traits.sealed.contains(&header.def) &&
+                resolver.program.package_of(header.def) !=
+                    resolver.program.sources.modules[module].package {
+            let at = resolver.program.header_location(block)
+            resolver.error(.Trait(.ImplOfSealed(at:, def: header.def)))?.drop()
+            continue
+        }
         let row = resolver.program.defs.impl_generics[block]
         let is_whole = names_each_param(resolver, header.args, row)?
         if is_whole && overlaps_builtin(resolver.program, header)? {

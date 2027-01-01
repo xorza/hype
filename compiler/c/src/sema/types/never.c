@@ -71,9 +71,13 @@ static bool builds_on(const Trait *trait, const Trait *other) {
 
 // Whether no package but `package` may add an impl of `trait` for `args` of `side`, by where one
 // stands: with its trait, or with a type of its arguments. One that `package` depends on knows no
-// type of it, and one that depends on it may put a type of its own in place of a parameter.
+// type of it, and one that depends on it may put a type of its own in place of a parameter. Of a
+// trait marked `@sealed` its own package alone writes one.
 static bool known_to(Headers *headers, const Package *package, const Trait *trait, Side *side,
                      Generics args) {
+    if (trait->sealed) {
+        return true;
+    }
     bool own = package_of(trait->item->module) == package;
     for (size_t i = 0; i < args.count; ++i) {
         Side *of = side;
