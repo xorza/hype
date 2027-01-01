@@ -36,12 +36,5 @@ Later:
 - Opus or MP3, read
 - PostgreSQL client
 
-## Faster code
-
-- byte loads joined into one
-- `Array.filled(0)` as one fill
-- failed `assert` out of loops
-- `Simd.le_each` without inversions
-
 drop() like move - once in chain and make drops explicit?
 - linter or build dryrun - authoritative

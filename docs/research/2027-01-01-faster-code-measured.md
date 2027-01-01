@@ -1,6 +1,6 @@
 # Fills, failing blocks, comparisons and joined loads, 2027-01-01
 
-Facts for [the proposal on faster code](../proposals/faster-code.md). Each change was a prototype on a copy of `855ecb747`, measured beside the same without it, on one performance core of a high-end x86-64 laptop. None was measured on AArch64 but for the size of code. Nothing here is a decision.
+Facts for what makes the code of programs faster. Each change was a prototype on a copy of `855ecb747`, measured beside the same without it, on one performance core of a high-end x86-64 laptop. None was measured on AArch64 but for the size of code. Nothing here is a decision.
 
 ## Small loops
 
@@ -114,3 +114,15 @@ No kernel moved on either processor. Of `crypto` on x86-64, RSA was 4 to 5% slow
 | AArch64, every integer | 2 | 1 |
 
 The PNG filter that takes it is the same code on x86-64, where a picture is read in the same time. On an AArch64 laptop it is read in 156 ms for 162, and on its side in 198 for 206, in each of two runs.
+
+## Joined loads as they landed
+
+A loop that reads 4,096 bytes as words of 32 bits at an index that is not known, two runs each.
+
+| | x86-64 before | After | AArch64 before | After |
+|---|---:|---:|---:|---:|
+| `b[at] \| b[at + 1] << 8 \| …` | 1.15 us | 0.75 us | 1.03 us | 0.89 us |
+| `b[at] << 24 \| … \| b[at + 3]` | 1.15 us | 0.76 us | 1.03 us | 0.89 us |
+| `w[at] \| w[at + 1] << 16` of `u16` | 0.65 us | 0.51 us | 0.89 us | 0.60 us |
+
+The second form had not been joined at known places either, as the last of it is not shifted. A check of the compiler takes the same cycles on both, its code is 624 bytes larger on x86-64, and no bench of `compress` moved. RSA was 9% faster on x86-64, by as much as it was slower with the change before.

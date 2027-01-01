@@ -1,4 +1,3 @@
-use core.cmp.min
 use function.Function
 use inst.{Access, Address, ValueId}
 use memory.Memory
@@ -18,10 +17,6 @@ comptime BYTES_MAX: usize = 8
 impl JoinedLoad {
     /// That which gives `lhs | rhs`, where all that they read is still in memory.
     pub fn of(function: &Function, memory: &Memory, lhs: ValueId, rhs: ValueId) -> Option<Self> {
-        let is_shifted = |value: ValueId| function.insts[value].op is .Int(op: .Shl, ..)
-        if !is_shifted(lhs) && !is_shifted(rhs) {
-            return None
-        }
         // Each that is left to look at has a byte, so with those found there are no more than a word's.
         mut left = Array<ValueId, BYTES_MAX>.filled(lhs)
         left[1] = rhs
@@ -54,7 +49,14 @@ impl JoinedLoad {
 
 /// Some of the bytes, which one load gives, from the one that is `at` bytes up in the word.
 @derive(Copy)
-struct Piece { load: ValueId, access: Access, from: Address, is_turned: bool, at: u64 }
+struct Piece {
+    load: ValueId,
+    access: Access,
+    from: Address,
+    split: Split,
+    is_turned: bool,
+    at: u64,
+}
 
 impl Piece {
     fn of(function: &Function, value: ValueId) -> Option<Self> {
@@ -73,21 +75,68 @@ impl Piece {
         }
         // None of its bits are dropped, as the type of the shift would those past its own.
         let is_kept = by % 8 == 0 && by + 8 * access.bytes() <= bits
-        return is_kept.then(|| Piece(load:, access:, from:, is_turned:, at: by / 8))
+        let split = Split.of(function, from)
+        return is_kept.then(|| Piece(load:, access:, from:, split:, is_turned:, at: by / 8))
+    }
+}
+
+/// An address as `base + past + offset`, so that two which a known number lies between differ by `offset` alone. Sums of addresses
+/// wrap, so it is the same one in any order.
+@derive(Copy)
+struct Split { base: ValueId, past: Option<Past>, offset: i64 }
+
+/// A number that is not known, shifted to the left.
+@derive(Copy, Eq)
+struct Past { value: ValueId, by: u64 }
+
+/// The most sums and shifts by known numbers that an index is looked through for the one that is not known: that of an item, of a
+/// field in it and of a part of that have two each.
+comptime STEPS_MAX: u32 = 6
+
+impl Split {
+    fn of(function: &Function, at: Address) -> Self {
+        // No address has one until the instructions of a processor are chosen.
+        assert(at.index is None)
+        mut offset = i64.from(at.offset)
+        let .Int(op: .AddWrapping, lhs: base, rhs: index, ..) = function.insts[at.base].op else {
+            return Split(base: at.base, past: None, offset:)
+        }
+        mut past = Past(value: index, by: 0)
+        for _ in 0..STEPS_MAX {
+            let .Int(op:, ty:, lhs:, rhs:) = function.insts[past.value].op else { break }
+            let number = constant(function, rhs) else { break }
+            if ty.bits() != 64 {
+                break
+            }
+            // One that is checked gives the same number, where it is read at all.
+            match op {
+                .Add | .AddWrapping =>
+                    offset = offset.wrapping_add(i64.wrapping_from(number << past.by)),
+                .Sub | .SubWrapping =>
+                    offset = offset.wrapping_sub(i64.wrapping_from(number << past.by)),
+                .Shl if number < 64 - past.by => past.by += number,
+                _ => break,
+            }
+            past.value = lhs
+        }
+        Split(base:, past: Some(past), offset:)
     }
 }
 
 /// The load that gives what pieces of it do together.
 fn whole(pieces: &[Option<Piece>]) -> Option<JoinedLoad> {
-    mut first = pieces[0]?.from
+    mut first = pieces[0]?
     mut bytes = 0_u64
     mut places = 0_u64
     for piece in pieces {
-        let Piece(from:, access:, at:, ..) = (*piece)?
-        if from.base != first.base || from.index != first.index {
+        let piece = (*piece)?
+        let Piece(split:, access:, at:, ..) = piece
+        if split.base != first.split.base || split.past != first.split.past {
             return None
         }
-        first.offset = min(first.offset, from.offset)
+        if split.offset < first.split.offset {
+            first = piece
+        }
         bytes += access.bytes()
         places |= (1 << access.bytes()) - 1 << at
     }
@@ -98,12 +147,12 @@ fn whole(pieces: &[Option<Piece>]) -> Option<JoinedLoad> {
     mut is_plain = true
     mut is_turned = true
     for piece in pieces {
-        let Piece(from:, access:, is_turned: is_own_turned, at:, ..) = (*piece)?
+        let Piece(split:, access:, is_turned: is_own_turned, at:, ..) = (*piece)?
         let own = access.bytes()
-        let past = u64.wrapping_from(i64.from(from.offset) - i64.from(first.offset))
+        let past = u64.wrapping_from(split.offset.wrapping_sub(first.split.offset))
         is_plain = is_plain && past == at && (own == 1 || !is_own_turned)
         is_turned = is_turned && past + own + at == bytes && (own == 1 || is_own_turned)
     }
     let is_one = is_plain || is_turned
-    return is_one.then(|| JoinedLoad(access: Access.raw(bytes), from: first, is_turned:))
+    return is_one.then(|| JoinedLoad(access: Access.raw(bytes), from: first.from, is_turned:))
 }

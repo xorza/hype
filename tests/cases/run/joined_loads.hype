@@ -39,6 +39,19 @@ fn mixed64(b: &[u8]) -> u64 {
     low | u64.from(b[5]) << 40 | high
 }
 
+/// The last is the one that is not shifted, or none is.
+fn down32(b: &[u8]) -> u32 {
+    u32.from(b[0]) << 24 | u32.from(b[1]) << 16 | u32.from(b[2]) << 8 | u32.from(b[3])
+}
+
+fn by_halves32(b: &[u8]) -> u32 {
+    (u32.from(b[0]) | u32.from(b[1]) << 8) | (u32.from(b[2]) << 16 | u32.from(b[3]) << 24)
+}
+
+fn unshifted(b: &[u8]) -> u32 {
+    u32.from(b[0]) | u32.from(b[1])
+}
+
 /// The halves are the lowest first, and the bytes of each the highest.
 fn middle32(b: &[u8]) -> u32 {
     u32.from(be16(b)) | u32.from(be16(&b[2..])) << 16
@@ -85,6 +98,77 @@ fn apart(a: &[u8], b: &[u8]) -> u16 {
     u16.from(a[0]) | u16.from(b[1]) << 8
 }
 
+// At an index that is not known.
+
+fn le32_at(b: &[u8], at: usize) -> u32 {
+    u32.from(b[at]) |
+        u32.from(b[at + 1]) << 8 |
+        u32.from(b[at + 2]) << 16 |
+        u32.from(b[at + 3]) << 24
+}
+
+fn be32_at(b: &[u8], at: usize) -> u32 {
+    u32.from(b[at + 3]) |
+        u32.from(b[at + 2]) << 8 |
+        u32.from(b[at + 1]) << 16 |
+        u32.from(b[at]) << 24
+}
+
+/// On both sides of it, and the first is read last.
+fn around(b: &[u8], at: usize) -> u32 {
+    u32.from(b[at + 1]) << 24 |
+        u32.from(b[at]) << 16 |
+        u32.from(b[at - 1]) << 8 |
+        u32.from(b[at - 2])
+}
+
+/// Past a known number of bytes and an index.
+fn in_part(b: &[u8], from: usize, at: usize) -> u16 {
+    let part = &b[from..][3..]
+    u16.from(part[at + 1]) | u16.from(part[at + 2]) << 8
+}
+
+/// The index is a product, with more to it than one number, or both.
+fn doubled(b: &[u8], at: usize) -> u16 {
+    u16.from(b[at * 2]) | u16.from(b[at * 2 + 1]) << 8
+}
+
+fn past_it(b: &[u8], at: usize) -> u16 {
+    u16.from(b[(at + 1) * 2 + 3]) | u16.from(b[(at + 3) * 2 - 2]) << 8
+}
+
+fn words_at(w: &[u16], at: usize) -> u64 {
+    u64.from(w[at]) |
+        u64.from(w[at + 1]) << 16 |
+        u64.from(w[at + 2]) << 32 |
+        u64.from(w[at + 3]) << 48
+}
+
+/// The shift panics, and only where it is reached.
+fn far(b: &[u8], at: usize) -> u16 {
+    u16.from(b[at << bits(2)]) | u16.from(b[(at + 1) << bits(2)]) << 8
+}
+
+fn bits(words: usize) -> usize {
+    words * 32
+}
+
+/// Two indexes, and one that is left out.
+fn two(b: &[u8], at: usize, other: usize) -> u16 {
+    u16.from(b[at]) | u16.from(b[other + 1]) << 8
+}
+
+fn gap_at(b: &[u8], at: usize) -> u16 {
+    u16.from(b[at]) | u16.from(b[at + 2]) << 8
+}
+
+/// Written to after the first of them is read, by another index that is the same number.
+fn written_at(b: &mut [u8], at: usize, other: usize) -> u16 {
+    let first = u16.from(b[at])
+    b[other] = 9
+    first | u16.from(b[at + 1]) << 8
+}
+
 fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     mut bytes: Vec<u8> = Vec.new(heap)
     for nth in 0_u8..32 {
@@ -95,10 +179,29 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
         Out.print("${le16(b)} ${be16(b)} ${le32(b)} ${be32(b)}")
         Out.print("${le64(b)} ${be64(b)} ${mixed64(b)}")
         Out.print("${middle32(b)} ${gap32(b)} ${double32(b)} ${over16(b)} ${dropped(b)}")
+        Out.print("${down32(b)} ${by_halves32(b)} ${unshifted(b)}")
         Out.print("${le24(b)} ${signed32(b)} ${apart(b, &bytes[9..])}")
     }
     let word = written(&mut bytes[4..])
     Out.print("${word} ${le32(&bytes[4..])}")
+    for at in 2_usize..5 {
+        Out.print("${le32_at(&bytes, at)} ${be32_at(&bytes, at)} ${around(&bytes, at)}")
+        Out.print("${in_part(&bytes, at, at + 1)} ${two(&bytes, at, at + 3)} ${gap_at(&bytes, at)}")
+    }
+    for at in 2_usize..5 {
+        Out.print("${doubled(&bytes, at)} ${past_it(&bytes, at)}")
+    }
+    if bytes.len() == 1 {
+        Out.print("${far(&bytes, 0)}")
+    }
+    let words = [0x1234_u16, 0xabcd, 0x0f0e, 0x8001, 0x7ffe]
+    for at in 0_usize..2 {
+        Out.print("${words_at(&words, at)}")
+    }
+    Out.print(
+        "${written_at(&mut bytes, 12, 12)} ${written_at(&mut bytes, 14, 15)} ${written_at(&mut bytes, 17, 20)}",
+    )
     // The last bytes of the list.
+    Out.print("${le32_at(&bytes, 28)} ${be32_at(&bytes, 28)}")
     Out.print("${le64(&bytes[24..])} ${be32(&bytes[28..])} ${be16(&bytes[30..])}")
 }

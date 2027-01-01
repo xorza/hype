@@ -16,6 +16,7 @@ b0:
     v41: word, v42: word, v43: f32 = Call main.from_floats(1.0)
     v45: f64 = Call main.to_floats(1)
     v48: word, v49: word = Call main.joined(const Array<u8, 6> "010203040506")
+    v53: word = Call main.joined_at(const Array<u8, 6> "010203040506", 6, 1)
     return
 main.sums
 b0(v0: word, v1: word):
@@ -158,3 +159,19 @@ b0(v0: word):
     v2: word = Load[u16](v0 + 4)
     v3: word = SwapBytes[2](v2)
     return v3, v1
+main.joined_at
+b0(v0: word, v1: word, v2: word):
+    ; b[0..8] = v0
+    ; b[8..16] = v1
+    ; at = v2
+    Check(v1 >u v2, "index out of bounds")
+    v6: word = AddWrapping[usize](v0, v2)
+    v7: word = AddWrapping[usize](v2, 1)
+    Check(v1 >u v7, "index out of bounds")
+    v10: word = Add[usize](v2, 2)
+    Check(v1 >u v10, "index out of bounds")
+    v13: word = Add[usize](v2, 3)
+    Check(v1 >u v13, "index out of bounds")
+    v15: word = Load[u32](v6)
+    v16: word = SwapBytes[4](v15)
+    return v16
