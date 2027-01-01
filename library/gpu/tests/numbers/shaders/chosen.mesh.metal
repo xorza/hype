@@ -15,7 +15,7 @@ struct Chosen { uint nth[4]; };
 
 struct Corner {
     float4 place [[position]];
-    float4 color [[flat]];
+    float4 color [[user(locn0), flat]];
 };
 
 using Rectangle = mesh<Corner, void, 4, 2, topology::triangle>;

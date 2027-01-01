@@ -192,7 +192,7 @@ pub comptime CHOSEN_MESH: ShaderForms = ShaderForms(
 
         struct Corner {
             float4 place [[position]];
-            float4 color [[flat]];
+            float4 color [[user(locn0), flat]];
         };
 
         using Rectangle = mesh<Corner, void, 4, 2, topology::triangle>;
@@ -325,7 +325,7 @@ pub comptime RECT_MESH: ShaderForms = ShaderForms(
 
         struct Corner {
             float4 place [[position]];
-            float4 color [[flat]];
+            float4 color [[user(locn0), flat]];
         };
 
         using Rectangle = mesh<Corner, void, 4, 2, topology::triangle>;
