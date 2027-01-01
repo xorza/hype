@@ -1,23 +1,26 @@
-//! What several threads change behind a `&`.
+//! What changes behind a `&`.
 
-/// A value that changes behind a `&`, where nothing else does. The compiler takes nothing from
-/// what one held before, and hides no tag in it. For `core` alone: another package has a `Mutex` or an
-/// `Atomic`, which hold one.
+/// A value that changes behind a `&`, where nothing else does: what a lock, a counter or a queue of a package is made of.
+/// The compiler takes nothing from what one held before, and hides no tag in it.
+///
+/// It is not `Sync`, as it lets two threads write at once. A type made of one that sees to it that they do not says so
+/// itself, `unsafe impl Sync for Lock { }`. What needs no such care holds a `Mutex`, an `Atomic` or a `Once`.
 @lang(unsafe_cell)
-pub struct UnsafeCell<@exact T> { value: T }
+export struct UnsafeCell<@exact T> { value: T }
 
 impl<T> UnsafeCell<T> {
-    pub fn new(value: T) -> UnsafeCell<T> {
+    export fn new(value: T) -> UnsafeCell<T> {
         UnsafeCell(value: value.move())
     }
 
-    /// Where the value is. Who reads or writes there sees to it that no other thread does.
-    pub fn at(self: &Self) -> *mut T {
+    /// Where the value is. Who reads or writes there sees to it that no other thread does, and that no `&mut` to it
+    /// stands beside another reference.
+    export fn at(self: &Self) -> *mut T {
         let value: *T = &self.value
         value.cast_mut()
     }
 
-    pub fn into_value(self: Self) -> T {
+    export fn into_value(self: Self) -> T {
         let UnsafeCell(value:) = self.move()
         value.move()
     }

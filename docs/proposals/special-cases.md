@@ -15,9 +15,6 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 6. **`Box` alone is reached through with nothing written**, `b.name`, and goes where one of its `dyn`, `fn` or slice is expected, until a second such type is wanted. It is the clearest breach of the rule. For that day: a marker on a struct that says which field it is reached through, by which no code runs; it has to cover raw pointers, and who may change what is behind them.
   - Refused: a trait, as Rust's [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose calls no line shows.
-7. **`Shared`, what may change behind a `&`, is exported as `UnsafeCell`**, with `unsafe` where it is written, as Rust's [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html), so a package can write its own lock or queue.
-  - Refused: the name `Shared`, which reads as a value of several owners, where this has one; it stays in `core` until a package needs it, as `DESIGN.md` has it until this is built.
-  - Cost: `core` exports a name that few packages need.
 8. **`assert` and [`test_assert`](gpu-fn.md) look into the comparison written in them, and no other function does**, as `DESIGN.md` says why.
   - Refused: a parameter that takes an expression apart, for any function, a small macro system for one use.
 
@@ -39,8 +36,9 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 ## Order
 
-By the [roadmap](../roadmap.md), all after what breaks the programs there are: item 7 is small, 4 and 5 are markers, and 2 and 3 each take a proposal. `test_assert` of item 5 may come [before](gpu-fn.md#the-plan), and then says its caller's line as `assert` does, by name until the marker is there.
+By the [roadmap](../roadmap.md), all after what breaks the programs there are: 4 and 5 are markers, and 2 and 3 each take a proposal. `test_assert` of item 5 may come [before](gpu-fn.md#the-plan), and then says its caller's line as `assert` does, by name until the marker is there.
 
 ## Decisions
 
 - **A number literal that a method is called on states its type**, `2.0_f64.sqrt()`, where `sqrt` and the other functions of the compiler once took it from the place of the result, and `abs` and `pow` beside them did not. One rule holds for every method, as in Rust.
+- **An `UnsafeCell` is never `Sync`**, as Rust's, where a struct of `Sync` fields is so by itself: a package's cell for one thread, made with an honest `unsafe`, would else be shared by threads in safe code, and nothing would tell of it.

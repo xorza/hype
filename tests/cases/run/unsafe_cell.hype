@@ -1,0 +1,57 @@
+//- package.hon
+Package(
+    name: "corpus.unsafe_cell",
+    has_unsafe: true,
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// A lock that a package makes of an `UnsafeCell`, held by several threads at once, and how many bytes one takes.
+use core.marker.{Send, Sync}
+use core.mem.size_of
+use core.sync.Atomic
+use core.unsafe_cell.UnsafeCell
+use std.out.Out
+use std.threads.Threads
+
+struct Spin<@exact T> { is_held: Atomic<bool>, value: UnsafeCell<T> }
+
+// One thread at a time has the value.
+unsafe impl<T: Send> Sync for Spin<T> { }
+
+impl<T> Spin<T> {
+    fn new(value: T) -> Spin<T> {
+        Spin(is_held: Atomic.new(false), value: UnsafeCell.new(value.move()))
+    }
+
+    fn lock<R>(self: &Self, f: fn(&mut T) -> R) -> R {
+        while self.is_held.swap(true) { }
+        let result = f(unsafe { &mut *self.value.at() })
+        self.is_held.store(false)
+        result.move()
+    }
+}
+
+fn main{Out, Threads}(heap: Heap) -> Result<(), OutOfMemory> {
+    let list = Spin.new(Vec<usize>.new(heap))
+    mut items = [1_usize, 2, 3, 4, 5, 6, 7, 8]
+    Threads.each(&mut items, |item| {
+        for _ in 0..100_i32 {
+            list.lock(|list| list.push(*item) catch _ { })
+        }
+    })?
+    let sum = list.lock(|list| {
+        mut sum = 0_usize
+        for n in &*list {
+            sum += *n
+        }
+        (count: list.len(), sum:)
+    })
+    Out.print("${sum.count} ${sum.sum}")
+
+    // A tag may hide in a `bool`, and in none that another thread writes.
+    Out.print("${size_of<Option<bool>>()} ${size_of<Option<UnsafeCell<bool>>>()}")
+
+    let cell = UnsafeCell.new(7_i32)
+    unsafe { *cell.at() += 1 }
+    Out.print("${cell.move().into_value()}")
+}

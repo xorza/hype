@@ -106,6 +106,9 @@ unsafe impl<T: Send + Sync> Sync for Once<T> { }
 /// `Atomic` runs in one order for all threads.
 export struct Atomic<T> { word: UnsafeCell<u64> }
 
+// Every operation is the processor's own.
+unsafe impl<T> Sync for Atomic<T> { }
+
 /// A pointer that several threads read and change, with no lock, in the one order of every `Atomic`. It is held as a
 /// pointer and not as a number, which the interpreter has none for.
 pub struct AtomicPointer<T> { pointer: UnsafeCell<Option<*mut T>> }

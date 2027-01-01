@@ -11,6 +11,7 @@ use lib.Box
 use lib.Heap
 use lib.Send
 use lib.Sync
+use lib.UnsafeCell
 use lib.Vec
 
 fn send<@must_close @unsized T: Send>() { }
@@ -257,6 +258,20 @@ fn of_given(all: &fn() -> &(dyn Named + Send), run: &fn() -> &dyn Named + Send) 
     let run: &fn() -> &(dyn Named + Send) = run
 }
 
+// Shared by nobody who does not say that it is, and sent as what it holds is.
+struct Counter { count: UnsafeCell<i32> }
+
+struct Spun { count: UnsafeCell<i32> }
+
+unsafe impl Sync for Spun { }
+
+fn cells() {
+    send<Counter>()
+    sync<Spun>()
+    sync<Counter>()
+    sync<UnsafeCell<i32>>()
+    send<UnsafeCell<*u8>>()
+}
 //- src/lib.hype
 @lang(send)
 @must_close
@@ -303,3 +318,6 @@ impl<A> Arena<A> {
 
     pub fn next(self: &Self) -> *mut u8 { self.cursor }
 }
+
+@lang(unsafe_cell)
+pub struct UnsafeCell<@exact T> { value: T }

@@ -288,6 +288,10 @@ fn solve_thread(
             if has_impl_for(program, goal.def, def) {
                 return solve_impl(program, goal, depth, search)?
             }
+            // Two threads that share one may write it at once.
+            if which == .Sync && program.lang.get(.UnsafeCell) == Some(def) {
+                fail .Unmet(search.unmet(program.heap, goal, .Absent)?)
+            }
             // A type may say that it is so where its fields are not, and a struct derived from it
             // has the fields alone.
             if is_derived(program, def) &&

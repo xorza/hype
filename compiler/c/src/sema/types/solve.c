@@ -210,6 +210,10 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
         if (r->derived && depends_on_arguments(type) && !type.open) {
             return (Selection){.reason = OPEN_FIELDS};
         }
+        // Two threads that share one may write it at once.
+        if (which == LI_SYNC && is_lang(type, LI_UNSAFE_CELL)) {
+            return (Selection){0};
+        }
         // The search has a limit of its own, so it goes through the fields as they are declared.
         const bool declared = r->item && !r->derived && !r->closure;
         const Record *fields = declared ? r->item->value.record : record_of(type);
