@@ -415,7 +415,7 @@ fn a_debugger_shows_what_a_callers_registers_held() {
         &[
             (
                 "package.hon",
-                b"Package(name: \"mona.pong\", has_unsafe: true)\n",
+                b"Package(name: \"mona.pong\", has_unsafe: true, dependencies: (std: Compiler))\n",
             ),
             ("src/main.hype", include_bytes!("debugger/holds.hype")),
         ],
@@ -444,7 +444,10 @@ fn a_debugger_shows_variables() {
     let package = SCRATCH.folder(
         "debugger/shown",
         &[
-            ("package.hon", b"Package(name: \"mona.pong\")\n"),
+            (
+                "package.hon",
+                b"Package(name: \"mona.pong\", dependencies: (std: Compiler))\n",
+            ),
             ("src/main.hype", include_bytes!("debugger/shown.hype")),
         ],
     );
