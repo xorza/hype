@@ -2,6 +2,7 @@
 
 use check.definition.check_body
 use check.started.{ComputeMark, compute_mark}
+use check.uniformity.hold_uniform
 use drive.instantiate.{check_own, declare_own, instantiate, signature_with}
 use hir.Hir
 use program.Program
@@ -10,6 +11,7 @@ use program.def.DefId
 use program.instance.Instance
 use program.layouts.NO_BOUNDS
 use program.reported.Stopped
+use program.spread.Uniformities
 use program.ty.ArgsId
 use program.types.NO_ARGS
 use types.called.instance_of
@@ -96,11 +98,29 @@ impl Shaders {
                     panic("a `gpu fn` has no `dyn`")
                 }
                 let runs = runs_of(program, found)?
-                shaders.called.insert(*call, runs)?.drop()
+                shaders.called.insert(*call, runs)?
                 open.push(runs)?
             }
         }
+        shaders.hold_uniform(program)?
         return shaders
+    }
+
+    /// Reports what is not the same where it has to be for the arguments that the program gives, by which more is known of what a call
+    /// runs than in the check.
+    fn hold_uniform(self: &Self, program: &mut Program) -> Result<(), Stopped> {
+        mut known = Uniformities.new(program.heap)
+        for entry in &self.called {
+            known.called.insert(*entry.key, Some(*entry.value))?
+        }
+        program.uniformities = known.move()
+        let told = program.told.errors().len()
+        for started in &self.started {
+            hold_uniform(program, started.runs)?
+        }
+        if program.told.errors().len() != told {
+            fail .Reported(program.assert_reported())
+        }
     }
 
     /// The function that the call of `callee` with `generics` runs.

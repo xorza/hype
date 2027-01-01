@@ -1,5 +1,7 @@
 //! Which thread of a dispatch runs a shader.
 
+use group.Group
+
 /// The thread that runs, a parameter of what a dispatch starts: where it is along x, y and z.
 @lang(gpu_thread)
 @derive(Copy)
@@ -16,6 +18,7 @@ export struct Thread {
 
 impl Thread {
     /// Waits until each thread of the group is here, after which each sees what the others wrote to a `Group` before.
+    @uniform(flow: group)
     @instruction(
         spirv: "OpControlBarrier 2 2 264",
         metal: "threadgroup_barrier(mem_flags::mem_threadgroup)",
@@ -23,10 +26,26 @@ impl Thread {
     export gpu fn wait(self: Self)
 
     /// As `wait`, after which each thread sees what the others of its group wrote behind an `Address` and to a texture too.
+    @uniform(flow: group)
     @instruction(
         spirv: "OpControlBarrier 2 2 2376",
         metal:
             "threadgroup_barrier(mem_flags::mem_threadgroup | mem_flags::mem_device | mem_flags::mem_texture)",
     )
     export gpu fn wait_for_memory(self: Self)
+
+    /// What is at `index` in `from` once each thread of the group is here. None of them writes to it until all have read it, so it is
+    /// the same for each. So is `index`, or the program does not compile.
+    @uniform(gives: group)
+    export gpu fn wait_to_read<T: Copy, N: usize>(self: Self, from: Group<T, N>, index: u32) -> T {
+        self.wait()
+        let held = from[same_in_group(index)]
+        self.wait()
+        held
+    }
+}
+
+@uniform(takes: group)
+gpu fn same_in_group(index: u32) -> u32 {
+    index
 }

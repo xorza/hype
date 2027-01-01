@@ -19,6 +19,7 @@ typedef enum {
     MARK_INTRINSIC,
     MARK_INSTRUCTION,
     MARK_PRECISE,
+    MARK_UNIFORM,
     MARK_INLINE,
     MARK_COLD,
     MARK_PANICS_AT_CALLER,
@@ -33,6 +34,8 @@ typedef enum {
 MarkerKind marker_kind(const Syntax *s, const Node *attr);
 // What names the marker: the last name of its path.
 const Token *marker_name(const Node *attr);
+// Whether the marker `attr`, a `@uniform`, says one to three things, each once.
+bool says_uniform(const Syntax *s, const Node *attr);
 // Whether a marker of the kind says something of `n`, which `parent` holds.
 bool takes_marker(MarkerKind kind, const Node *n, const Node *parent);
 // Tells of the marker `attr`, which says nothing where it stands.

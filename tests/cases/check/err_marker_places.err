@@ -457,3 +457,12 @@ src/main.hype:91:1: note: the first is here
 src/main.hype:93:1: error: the compiler has no marker `@precise(1)`, and one of the program's own is a struct, named with a capital
 @precise(1)
 ^^^^^^^^^^^
+src/main.hype:95:1: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
+@uniform(gives: group)
+^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:96:17: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
+struct Evenly { @uniform(gives: group) a: f32 }
+                ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:98:5: error: `@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it
+    @uniform(gives: group) gpu fn alike(self: Self) -> f32
+    ^^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,324 @@
+//- package.hon
+Package(name: "corpus.err_gpu_uniform", has_unsafe: true)
+//- src/main.hype
+// What has to be the same for all threads of a group or of a subgroup is known to be.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_read)
+struct Read<T> { number: u64 }
+impl<T> Copy for Read<T> { }
+impl<T> GpuIndex for Read<T> {
+    type Pointer = *T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *T
+}
+@lang(gpu_group)
+struct Group<T, N: usize> { private: () }
+impl<T, N: usize> Copy for Group<T, N> { }
+impl<T, N: usize> GpuIndex for Group<T, N> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "{0} + {1}")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_thread)
+@derive(Copy)
+struct Thread { at: Array<u32, 3>, group: Array<u32, 3>, in_group: Array<u32, 3>, nth_in_group: u32 }
+impl Thread {
+    @uniform(flow: group)
+    @instruction(spirv: "OpControlBarrier 2 2 264", metal: "none")
+    gpu fn wait(self: Self)
+    @uniform(gives: group)
+    gpu fn wait_to_read<T: Copy>(self: Self, place: &T) -> T {
+        self.wait()
+        let held = *place
+        self.wait()
+        held
+    }
+}
+@lang(gpu_subgroup)
+@derive(Copy)
+struct Subgroup { size: u32, nth: u32 }
+impl Subgroup {
+    @uniform(gives: subgroup)
+    @instruction(spirv: "OpGroupNonUniformUMax 3 #0 {1}", metal: "none")
+    gpu fn max(self: Self, value: u32) -> u32
+    @instruction(spirv: "OpGroupNonUniformElect 3", metal: "none")
+    gpu fn is_first(self: Self) -> bool
+}
+@lang(gpu_fixed)
+@derive(Copy)
+struct Fixed<C> { value: C }
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@uniform(takes: subgroup)
+gpu fn uniform<T: Copy>(value: T) { }
+@uniform(takes: group)
+gpu fn same<T: Copy>(value: T) { }
+@uniform(flow: subgroup)
+@instruction(spirv: "OpNop", metal: "none")
+gpu fn together()
+
+@derive(Copy)
+struct Root { to: Address<u32>, from: Read<u32>, count: u32, small: bool }
+@derive(Copy)
+struct Quality { high: bool }
+@derive(Copy)
+struct Pair { left: u32, right: u32 }
+
+// What the root holds is the same for all, as is a number, what is set with the pipeline and what a `Read` leads to.
+@Compute(group: [8, 1, 1])
+gpu fn right(root: Root, thread: Thread, subgroup: Subgroup, held: Group<u32, 8>, quality: Fixed<Quality>) {
+    if root.small && quality.value.high { thread.wait() }
+    for nth in 0_u32..root.count {
+        if nth == 3 { continue }
+        if root.from[nth] == 9 { break }
+        thread.wait()
+    }
+    same(thread.group[0] + root.from[root.count])
+    same(root.from[thread.group[1]])
+    uniform(subgroup.size)
+    uniform(subgroup.max(thread.nth_in_group))
+    if subgroup.max(thread.nth_in_group) > 3 { together() }
+    if thread.wait_to_read(&held[0]) == 1 { thread.wait() }
+    // Who comes here is who came before the `if`.
+    if thread.nth_in_group == 0 { held[0] = 1 }
+    thread.wait()
+}
+
+// What a thread is, and what it read of memory that others write to.
+@Compute(group: [8, 1, 1])
+gpu fn by_thread(root: Root, thread: Thread, subgroup: Subgroup, held: Group<u32, 8>) {
+    if thread.nth_in_group == 0 { thread.wait() }
+    if thread.at[0] == 0 { root.to[0] = 1 } else { thread.wait() }
+    if root.to[0] == 1 { thread.wait() }
+    if held[0] == 1 { thread.wait() }
+    if subgroup.is_first() { thread.wait() }
+    same(thread)
+    same(thread.in_group)
+    same(root.from[thread.nth_in_group])
+    uniform(subgroup.nth)
+    let whole = subgroup
+    uniform(whole)
+}
+
+// What is the same for a subgroup may not be for its group.
+@Compute(group: [8, 1, 1])
+gpu fn by_subgroup(root: Root, thread: Thread, subgroup: Subgroup) {
+    if subgroup.size == 4 { thread.wait() }
+    same(subgroup.max(thread.nth_in_group))
+    if subgroup.nth == 0 { together() }
+}
+
+// Who leaves is missing from what follows: for good by a `return`, and by a `break` or a `continue` until the loop ends.
+@Compute(group: [8, 1, 1])
+gpu fn returns(root: Root, thread: Thread) {
+    thread.wait()
+    if thread.nth_in_group > root.count { return }
+    thread.wait()
+}
+@Compute(group: [8, 1, 1])
+gpu fn breaks(root: Root, thread: Thread) {
+    loop {
+        // It comes back here without those that left.
+        thread.wait()
+        if thread.nth_in_group > root.count { break }
+    }
+    thread.wait()
+}
+@Compute(group: [8, 1, 1])
+gpu fn continues(root: Root, thread: Thread) {
+    for nth in 0_u32..root.count {
+        if nth == thread.nth_in_group { continue }
+        thread.wait()
+    }
+    while root.to[0] < 5 { thread.wait() }
+    thread.wait()
+}
+@Compute(group: [8, 1, 1])
+gpu fn defers(root: Root, thread: Thread) {
+    defer thread.wait()
+    if thread.nth_in_group > root.count { return }
+}
+
+// What a name holds is the worst of what it is given, and of who gives it.
+@Compute(group: [8, 1, 1])
+gpu fn changes(root: Root, thread: Thread) {
+    mut count = root.count
+    same(count)
+    if thread.nth_in_group == 0 { count = 2 }
+    mut later = 0_u32
+    for _ in 0_u32..4 {
+        same(later)
+        later = later + thread.nth_in_group
+    }
+    mut pair = Pair(left: 1, right: 2)
+    let part = &mut pair.left
+    *part = thread.nth_in_group
+    same(pair)
+    mut sides: Array<u32, 2> = [0, 1]
+    sides[thread.nth_in_group & 1] = 5
+    same(sides[0])
+    // It is of this turn alone.
+    for nth in 0_u32..4 {
+        mut own = nth
+        if nth == 2 { own = 3 }
+        same(own)
+    }
+}
+
+// A field of a `Thread` has a level of its own, however it is read.
+@Compute(group: [8, 1, 1])
+gpu fn reads(root: Root, thread: Thread, subgroup: Subgroup) {
+    let Thread(group:, nth_in_group:, ..) = thread
+    same(group)
+    same(nth_in_group)
+    let lent = &thread
+    same(lent.group)
+    same(lent.at)
+    let both = (of: thread, count: root.count)
+    same(both.of.group[1])
+    same(both.count)
+    match subgroup { Subgroup(size:, nth:) => {
+        uniform(size)
+        same(size)
+        uniform(nth)
+    } }
+}
+
+// Who leaves an inner loop is there again after it.
+@Compute(group: [8, 1, 1])
+gpu fn nests(root: Root, thread: Thread) {
+    for nth in 0_u32..root.count {
+        for inner in 0_u32..nth {
+            if inner == thread.nth_in_group { break }
+        }
+        thread.wait()
+    }
+}
+@Compute(group: [8, 1, 1])
+gpu fn returns_within(root: Root, thread: Thread) {
+    for nth in 0_u32..root.count {
+        thread.wait()
+        loop {
+            if root.small { break }
+            if nth == thread.nth_in_group { return }
+        }
+    }
+}
+
+// Where a value is chosen, so is what it is by.
+gpu fn waited(thread: Thread) -> bool {
+    thread.wait()
+    true
+}
+@Compute(group: [8, 1, 1])
+gpu fn chooses(root: Root, thread: Thread) {
+    same(if root.small { 1_u32 } else { 2 })
+    same(if thread.nth_in_group == 0 { 1_u32 } else { 2 })
+    same(match thread.nth_in_group { 0 => 1_u32, _ => 2 })
+    same(match root.count { 0 => 1_u32, nth => nth })
+    same(match root.count { 0 if thread.nth_in_group == 1 => 1_u32, _ => 2 })
+    same(root.small && thread.nth_in_group == 0)
+    if root.small && waited(thread) { }
+    if thread.nth_in_group == 0 || waited(thread) { }
+    let nth = if root.small { thread.nth_in_group } else { return }
+    same(nth)
+}
+
+// A function asks of its caller what it does not know, by its parameters and by who calls it.
+gpu fn waits(thread: Thread, when: bool) {
+    if when { thread.wait() }
+}
+gpu fn passes(thread: Thread, value: u32, other: u32) -> u32 {
+    waits(thread, value == 0)
+    other
+}
+gpu fn writes(to: &mut u32, value: u32) { *to = value }
+gpu fn writes_some(to: &mut u32, by: u32) {
+    if by == 0 { return }
+    *to = 1
+}
+gpu fn group_of(thread: Thread) -> u32 { thread.group[0] }
+gpu fn as_it_is(thread: Thread) -> Thread { thread }
+gpu fn first_of(held: Group<u32, 8>) -> u32 { held[0] }
+@Compute(group: [8, 1, 1])
+gpu fn calls(root: Root, thread: Thread, held: Group<u32, 8>) {
+    waits(thread, root.small)
+    waits(thread, thread.nth_in_group == 0)
+    same(passes(thread, 1, thread.nth_in_group))
+    passes(thread, thread.nth_in_group, 1).drop()
+    if thread.nth_in_group == 0 { waits(thread, root.small) }
+    mut place = 0_u32
+    writes(&mut place, root.count)
+    same(place)
+    writes(&mut place, thread.nth_in_group)
+    mut other = 0_u32
+    writes_some(&mut other, root.count)
+    same(other)
+    writes_some(&mut other, thread.nth_in_group)
+    same(other)
+    same(group_of(thread))
+    same(as_it_is(thread).group)
+    same(as_it_is(thread).at)
+    same(first_of(held))
+}
+
+// Nothing is told of one that leads to another error.
+gpu fn wrong(thread: Thread) -> u32 { thread.missing }
+gpu fn around(thread: Thread) { again(thread) }
+gpu fn again(thread: Thread) { around(thread) }
+@Compute(group: [8, 1, 1])
+gpu fn to_wrong(root: Root, thread: Thread) {
+    if thread.nth_in_group == wrong(thread) { thread.wait() }
+}
+@Compute(group: [8, 1, 1])
+gpu fn to_ring(root: Root, thread: Thread) {
+    if thread.nth_in_group == 0 { thread.wait() }
+    around(thread)
+}
+
+// What a trait's function of a type parameter gives is known where the type is.
+trait Level { gpu fn level(self: Self, thread: Thread) -> u32 }
+impl Level for u32 { gpu fn level(self: Self, thread: Thread) -> u32 { thread.nth_in_group } }
+impl Level for i32 { gpu fn level(self: Self, thread: Thread) -> u32 { 1 } }
+gpu fn of_any<T: Level + Copy>(value: T, thread: Thread) { same(value.level(thread)) }
+@Compute(group: [8, 1, 1])
+gpu fn of_trait(root: Root, thread: Thread) {
+    same(1_i32.level(thread))
+    same(1_u32.level(thread))
+    of_any(1_i32, thread)
+}
+
+// What the marker says, each once and for one of the two.
+@uniform
+gpu fn bare() { }
+@uniform()
+gpu fn empty() { }
+@uniform(flow: thread)
+gpu fn of_threads() { }
+@uniform(flow: group, flow: subgroup)
+gpu fn twice() { }
+@uniform(group)
+gpu fn no_name() { }
+@uniform(size: group)
+gpu fn other_name() { }
+@uniform(flow: group) @uniform(takes: group)
+gpu fn two_marks() { }
+@uniform(flow: group)
+fn of_processor() { }
+trait Marked { @uniform(flow: group) gpu fn of_trait(self: Self) }
+@uniform(flow: group)
+struct Struct { }
+fn main() { }

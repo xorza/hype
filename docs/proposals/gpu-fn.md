@@ -110,12 +110,8 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 
 ### The same for all threads
 
-- **The compiler works out for each value whether it is the same for the group, for the subgroup, or for no one.** What is the same for the whole dispatch is so for the group, and nothing asks for more. The root and what is read through a `Read` at such a place are, `thread.group` is for the group, `subgroup.first(x)` for the subgroup, and what is set under a branch that threads take differently is for no one. By [WGSL's rules](https://www.w3.org/TR/WGSL/#uniformity), over the function that starts and all it calls.
-- **A texture's index is marked as differing where it is not the same for the subgroup, by the compiler.**
-- **`uniform(x)` is `x`, and an error where the compiler cannot show that it is the same for the subgroup.** So a line that has to be cheap stays so, and one that stops being is told of.
-- **A `wait` where not the whole group comes, and a texture read whose level is found from its neighbors where not all of them come, are errors**, as in WGSL. `sample_level` and `sample_slopes` need no neighbors.
-- **An operation of a `Subgroup` may stand anywhere, and is of the threads that come to it**: `sum`, `min`, `max`, `any`, `all`, `count`, `first`, `sum_before`, `at`. Its size is the GPU's own and is asked by `subgroup.size`.
-  - Refused: WGSL's error where some do not come, by which the loop that takes one texture after another cannot be written; a size asked for, which Metal does not have.
+- **A texture's index is marked as differing where it is not the same for the subgroup, by the compiler**, which works that out for each value.
+- **A texture read whose level is found from its neighbors, where not all of them come, is an error**, as in WGSL. `sample_level` and `sample_slopes` need no neighbors.
 
 ### Known early
 
@@ -145,7 +141,6 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
   - Refused: from [`ir`](../../compiler/hype/ir/AGENTS.md), where vectors are taken apart, loops are jumps and every number is of 64 bits, so all of it would have to be found again. rust-gpu's branches show what is lost so.
 - **Calls stay calls, and nothing is optimized**: each driver has its own compiler, which puts calls in place. What only Hype knows is said to it: what is not written, what differs in a subgroup, what is known early. An `&&` of what costs little and cannot go wrong is written as one operation and no branch.
 - **`compiler/hype/shader`, a package after `sema` and beside `ir`**, has a writer for each form. `codegen` puts the bytes into the executable, of the target's own form alone, as data that has to do with no `comptime` value.
-- **What is the same for all threads is found in `sema`**, as it makes errors that `hype check` and an editor show.
 - **The [compiler's cache](../../compiler/hype/driver/AGENTS.md#what-the-compiler-made) keeps no shader at first**: one is written from its `Hir` in each build that names it, and lies in the executable as data, so a program that is built already is taken as any other. Whether they pay for an entry is measured with batch 6.
 - **Metal gets text**, as now, for version 3.2, which the system compiles as the pipeline is made.
 - **Both compilers implement `gpu fn`**, with the same cases and the same library, as [the language requires](../DESIGN.md#implementation).
@@ -191,8 +186,6 @@ export struct Pixel { export place: Vec4, export is_front: bool }
 export struct Mesh<V> { … }                             // set_counts, set_corner, set_triangle
 export struct Flat { }
 export struct NoPerspective { }
-
-export gpu fn uniform<T>(value: T) -> T
 ```
 
 `DrawPipelineOptions<R, P, V, C>` has a `Geometry<R, P, V>` and a `FragmentShader<R, V, C>`, and `DrawPipeline<R>` keeps the root alone. `P` is `()` where there is no task. `C` has a field of four numbers for each picture that is drawn to, or is one. `Shader.new`, `ShaderForms` and the groups stated beside them go.
@@ -205,47 +198,15 @@ export gpu fn uniform<T>(value: T) -> T
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-2. **What is the same for all threads**, [designed below](#what-is-the-same-for-all-threads).
 3. **The same to Metal's text**, held to Metal's language by hand in the same way.
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.
 6. **Meshes, tasks and rays.**
 7. **The shaders by hand go**, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
 
-## What is the same for all threads
-
-The inside of batch 2. It leaves with the batch.
-
-```
-@uniform(flow: group)                       // on `wait`: each thread of the group comes, or none
-@uniform(gives: subgroup)                   // on `first`, `sum`, `any` and the like
-@uniform(takes: subgroup)                   // on `uniform`, which gives its argument back
-@uniform(gives: group)
-export gpu fn wait_to_read<T: Copy>(self: Self, from: &T) -> T { self.wait(); let held = *from; self.wait(); held }
-```
-
-```
-enum Level { Group, Subgroup, Differs }
-struct Spread { level: Level, at: Span, params: u64, own: Option<Span> }
-struct GpuFacts { result: Spread, written: Vec<Spread>, flow: [u64 by level], takes: [u64 by level] }
-
-check_part ─ tell_recursion ─ tell_spreads ─▶ facts_of(def) ─▶ facts_of(each callee)   // memo in Program
-Shaders.of ─ runs_of (a body for its arguments) ─▶ facts_of(copy)                       // what only the arguments make wrong
-```
-
-- **One marker says what the compiler cannot see of an instruction**: what has to come (`flow`), what it takes (`takes`) and what it gives (`gives`), each for the `group` or the `subgroup`. With none, what it gives is the same where its arguments are. So no function is known by its name.
-  - Refused: to read it from the instruction's text, which the C compiler does not know.
-- **A function is read once, its parameters standing for themselves**, as in WGSL. What it asks of one is asked of each call, and what no argument could mend is told in the function itself.
-- **A name that changes has one spread for its whole body**, that of all it is given, and of each condition between its declaration and the assignment. WGSL follows each assignment.
-  - Cost: `x = subgroup.first(x)` leaves `x` as it was. A `let` has the new value.
-- **A `Thread` and a `Subgroup` are known by their fields**, also in a struct that holds one, as each shader has both kinds in one value. Of any other struct the whole has one spread.
-- **`thread.wait_to_read(&held[0])` is how a loop ends by what a group found.** A group's memory differs for all that the compiler knows, so no condition read from it may stand around a `wait`.
-- **The error stands at the call, and its note at the first thing in the body that differs.**
-
 ## Decisions
 
 Taken as the work went on, and there in the code.
-
 
 - **The traits of the vectors name their number by an associated type**, `type Number`, as the parameter of a trait is not found from its one `impl`.
 - **A shader named as a value is reached as a function whose address is taken**, so its instances are checked the usual way. The build writes the words of each that a body which runs names, between the check and the backend, and the executable has them once for all equal arguments.
@@ -259,3 +220,6 @@ Taken as the work went on, and there in the code.
 - **`ComputeShader.by_hand` takes what is written in GLSL**, until batch 7.
 - **What a dispatch gives holds no number of 8 or 16 bits**, which is an error of the compiler: a device of Vulkan 1.4 need not read one there, and GLSL's shaders have the same limit. Behind an address each width may stand.
 - **The address of a scene of rays is a type of its own**, `RaySceneAddress`, as what lies there has no form in Hype: an `Address<RayScene>` could be indexed.
+- **What is the same for all threads is told by one marker, `@uniform`**, with `flow`, `takes` and `gives`, and found from a summary of each function, read once.
+  - Refused: to read it from an instruction's text, which the C compiler does not know, and a spread for each assignment, as WGSL has it.
+- **`wait_to_read` takes a `Group` and an index that has to be the same**, and no `&`: one to a thread's own variable, or to another place for each thread, would be called the same and not be it.

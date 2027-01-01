@@ -10,7 +10,7 @@ use gpu.gpu.Gpu
 use gpu.gpu_atomic.GpuAtomic
 use gpu.gpu_error.GpuError
 use gpu.group.Group
-use gpu.subgroup.Subgroup
+use gpu.subgroup.{Subgroup, uniform}
 use gpu.thread.Thread
 use std.out.Out
 
@@ -88,7 +88,7 @@ gpu fn ask(root: AskRoot, thread: Thread, subgroup: Subgroup) {
     let nth = thread.at[0]
     root.to[nth] = Told(
         size: subgroup.size,
-        first: subgroup.first(nth),
+        first: uniform(subgroup.first(nth)),
         is_first: as_number(subgroup.is_first()),
         sum: subgroup.sum(nth),
         before: subgroup.sum_before(1_u32),
@@ -101,9 +101,29 @@ gpu fn ask(root: AskRoot, thread: Thread, subgroup: Subgroup) {
     )
 }
 
+@derive(Copy, GpuData)
+struct CountRoot { to: Address<u32>, step: u32, least: u32 }
+
+/// Each group goes around until the number that one of its threads writes is enough, which the others read of it.
+@Compute(group: [IN_GROUP, 1, 1])
+gpu fn count(root: CountRoot, thread: Thread, held: Group<u32, 2>) {
+    mut rounds = 0_u32
+    loop {
+        if thread.nth_in_group == rounds {
+            held[1] = (rounds + 1) * (thread.group[0] + 1) * root.step
+        }
+        if thread.wait_to_read(held, 1) >= root.least {
+            break
+        }
+        rounds += 1
+    }
+    root.to[thread.at[0]] = rounds
+}
+
 pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     changed(bench)?
     asked(bench)?
+    counted(bench)?
     Out.print("threads in Hype: ok")
 }
 
@@ -201,6 +221,19 @@ fn asked{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         assert(of.of_lowest == of.first)
         assert(of.least == -i32.wrapping_from(most))
         assert(of.most == f32.from(most) * 0.5)
+    }
+}
+
+fn counted{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let pipeline = ComputePipeline.new(bench.device, count)?
+    let to: Buffer<u32> = bench.buffer(usize.from(THREADS), .Gpu)?
+    let root = CountRoot(to: to.address(), step: 2, least: 24)
+    bench.run(|commands| commands.dispatch(&pipeline, &root, [GROUPS, 1, 1]))?
+    let found = bench.values(&to, usize.from(THREADS), 0)?
+    // The group `n` adds 2 × (n + 1) a round, and the first has been added before the first look: 24 / 2 / (n + 1) - 1.
+    let rounds: Array<u32, 4> = [11, 5, 3, 2]
+    for nth in 0..THREADS {
+        assert(found[usize.from(nth)] == rounds[usize.from(nth / IN_GROUP)])
     }
 }
 

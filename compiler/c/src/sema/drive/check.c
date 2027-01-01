@@ -14,6 +14,7 @@
 #include "sema/check/methods.h"
 #include "sema/check/on_gpu.h"
 #include "sema/check/reflection.h"
+#include "sema/check/uniformity.h"
 #include "sema/hir/hir.h"
 #include "sema/mir/lower.h"
 #include "sema/program/checked.h"
@@ -415,6 +416,7 @@ void check_all(Checked *checked) {
     for (Function *f = checked->functions; f; f = f->next) {
         finalize_mir(checked, f, checked->program->arena);
     }
+    tell_differing(checked);
     lay_out_frames(checked);
     check_all_grants(checked->program);
 }

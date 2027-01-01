@@ -1,0 +1,715 @@
+//! Holds each `gpu fn` to what has to be the same for a group or a subgroup of threads, as
+//! [WGSL](https://www.w3.org/TR/WGSL/#uniformity) does: a function is read once, with its parameters standing for themselves.
+
+use check.definition.check_body
+use check.started.compute_mark
+use collections.id.items_of
+use core.iter.DoubleEndedIterator
+use core.mem.replace
+use hir.{Arm, BindingId, ExprId, Hir, PatId}
+use hir.parts.{Part, parts_of}
+use program.Program
+use program.def.DefId
+use program.error.gpu_error.{Differing, GpuError}
+use program.gpu.gpu_ty
+use program.instance.{Instance, InstanceId}
+use program.marker.uniform_mark
+use program.reported.or_reported
+use program.spread.{FLOW, Level, SAME, Spread, UniformMark, Uniformity, param_bit}
+use program.ty.{ArgsId, TyId}
+use source.location.Location
+use source.span.Span
+use types.called.instance_of
+
+/// Reports what is not the same where it has to be in `def`, a `gpu fn`, and in each that calls of it lead to and that was not asked
+/// of yet. Nothing is told of one that leads to what has another error, or back to itself: what that gives is not known.
+pub fn hold_uniform(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
+    mut seen = Set<DefId>.new(program.heap)
+    mut open = Vec.from(program.heap, [Step(def:, has_called: false)])?
+    while open.pop() is Some(Step(def:, has_called:)) {
+        if !has_called {
+            if program.uniformities.of.get(&def) is Some(_) || !seen.insert(def)? {
+                continue
+            }
+            // One of a package that is known to be right is not checked before something asks.
+            if program.defs.bodies[def] == .Pending {
+                check_body(program, def)?
+            }
+        }
+        let hir = body_of(program, def) else { continue }
+        let calls = calls_of(program, hir)?
+        if !has_called {
+            open.push(Step(def:, has_called: true))?
+        }
+        mut is_known = true
+        for call in &calls {
+            let called = runs(program, *call)? else { continue }
+            if has_called {
+                is_known = is_known &&
+                    (!has_body(program, called) || program.uniformities.of.get(&called) is Some(_))
+            } else {
+                open.push(Step(def: called, has_called: false))?
+            }
+        }
+        if has_called && is_known {
+            walk(program, def)?
+        }
+    }
+}
+
+/// What `call` runs.
+fn runs(program: &mut Program, call: Instance) -> Result<Option<DefId>, OutOfMemory> {
+    if program.uniformities.called.get(&call) is Some(found) {
+        return *found
+    }
+    let found = if program.defs[call.def].parent is .Trait(_) {
+        let args = &program.types.args[call.args]
+        if args.iter().all(|arg| program.types.arg_facts(*arg).is_concrete()) {
+            match or_reported(instance_of(program, call.def, call.args))? {
+                Ok(.Instance(found)) => Some(found.def),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    } else {
+        Some(call.def)
+    }
+    program.uniformities.called.insert(call, found)?
+    return found
+}
+
+fn walk(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
+    let is_started = or_reported(compute_mark(program, def))? is Ok(Some(_))
+    let (found:, errors:) = gone_through(program, def, is_started)?
+    program.uniformities.of.insert(def, found.move())?
+    let start = program.told.errors().len()
+    for error in &errors {
+        program.report(.Gpu(*error))?.drop()
+    }
+    if !errors.is_empty() && copied_for(program, def) is Some(instance) {
+        program.told.in_instance(instance, start)?
+    }
+}
+
+/// What is known of `def` by its body, and what is wrong there.
+fn gone_through(
+    program: &Program,
+    def: DefId,
+    is_started: bool,
+) -> Result<(found: Uniformity, errors: Vec<GpuError>), OutOfMemory> {
+    let hir = body_of(program, def) else { panic("its calls were read from it") }
+    return Walk.new(program, def, hir, is_started)?.run()?
+}
+
+/// A function that is asked of, and then again once what it calls was.
+@derive(Copy)
+struct Step { def: DefId, has_called: bool }
+
+/// The instance whose body is that of `def`, where it is one of a function with parameters.
+fn copied_for(program: &Program, def: DefId) -> Option<InstanceId> {
+    for entry in &program.gpu_copies {
+        if *entry.value == def {
+            return Some(*entry.key)
+        }
+    }
+    return None
+}
+
+/// The body of `def`, a `gpu fn`, where it has nothing wrong.
+fn body_of(program: &Program, def: DefId) -> Option<&Hir> {
+    if program.gpu_bodies.get(&def) is Some(hir) {
+        return Some(hir)
+    }
+    return if &program.editor is Some(editor) {
+        Some(&editor.record.bodies.get(&def)?.hir)
+    } else {
+        None
+    }
+}
+
+/// Whether the `gpu fn` `def` has a body in the program, and is no instruction.
+fn has_body(program: &Program, def: DefId) -> bool {
+    let of = program.sources.ast(program.def_file(def)).node(program.defs[def].node)
+    return of is .Fn(body: Some(_), ..)
+}
+
+/// The calls of a `gpu fn` in `hir`.
+fn calls_of(program: &Program, hir: &Hir) -> Result<Vec<Instance>, OutOfMemory> {
+    mut calls = Vec<Instance>.new(program.heap)
+    for expr in &hir.tables.exprs {
+        if *expr is .Call(callee:, generics:, ..) && program.stage(callee) == .Gpu {
+            calls.push(Instance(def: callee, args: generics))?
+        }
+    }
+    return calls
+}
+
+/// What a function asks as [`Uniformity.asked`] has it, by its `mark`.
+fn asked_by(mark: UniformMark) -> Array<u64, 2> {
+    mut asked: Array<u64, 2> = [0, 0]
+    if mark.flow is Some(level) {
+        asked[if level == .Group { 0 } else { 1 }] |= FLOW
+    }
+    if mark.takes is Some(level) {
+        asked[if level == .Group { 0 } else { 1 }] |= FLOW - 1
+    }
+    return asked
+}
+
+/// For whom what `bit` stands for has to be the same. What is so for a group is for its subgroups.
+fn level_asked(asked: Array<u64, 2>, bit: u64) -> Option<Level> {
+    return if asked[0] & bit != 0 {
+        Some(.Group)
+    } else {
+        if asked[1] & bit != 0 { Some(.Subgroup) } else { None }
+    }
+}
+
+/// What a binding holds.
+struct Bound {
+    /// What it was given, and for a reference to a part of a place what chose the part.
+    spread: Spread,
+    /// The binding whose place it is another name for.
+    names: Option<BindingId>,
+    /// How many conditions stood around its declaration: who did not come there never reads it.
+    depth: usize,
+}
+
+/// One body, gone through until nothing in it is found to differ more than it was, as a loop comes back to what it changed.
+struct Walk {
+    program: &Program,
+    /// The function.
+    def: DefId,
+    hir: &Hir,
+    /// The types of its parameters.
+    params: &[TyId],
+    bounds: Vec<Bound>,
+    /// What says who comes to the place at hand: the first holds what each `return` before it was under, and then one of each branch
+    /// and loop around it, in which that of a loop has what left a turn of it was under too, as the next turn is without who did.
+    conditions: Vec<Spread>,
+    /// The conditions of the loops around the place, by their index.
+    loops: Vec<usize>,
+    /// What each loop's condition was found to be.
+    loop_conditions: Map<ExprId, Spread>,
+    result: Spread,
+    asked: Array<u64, 2>,
+    parts: Vec<Part>,
+    has_changed: bool,
+    /// What is told, once all is known.
+    errors: Option<Vec<GpuError>>,
+}
+
+impl Walk {
+    fn new(
+        program: &Program,
+        def: DefId,
+        hir: &Hir,
+        is_started: bool,
+    ) -> Result<Walk, OutOfMemory> from (program, hir) {
+        let params = &program.types.lists[program.signature(def).params]
+        mut bounds = Vec<Bound>.new(program.heap)
+        for nth in 0..hir.tables.bindings.len() {
+            bounds.push(Bound(spread: SAME, names: None, depth: 0))?
+        }
+        for nth in 0..hir.param_count {
+            let at = program.token_location(program.def_file(def), hir.tables.binding_tokens[nth])
+            let spread = if is_started { SAME } else { Spread.of_param(nth) }
+            bounds[nth].spread = match gpu_ty(program, params[nth]) {
+                Some(.Thread | .Subgroup) => spread.with_own(Some(at.span)),
+                _ => spread,
+            }
+            // A change of what a reference is to is seen by who calls, whoever returned before it.
+            bounds[nth].depth = if program.types[params[nth]] is .Ref(..) { 0 } else { 1 }
+        }
+        return Walk(
+            program:,
+            def:,
+            hir:,
+            params:,
+            bounds: bounds.move(),
+            conditions: Vec.new(program.heap),
+            loops: Vec.new(program.heap),
+            loop_conditions: Map.new(program.heap),
+            result: SAME,
+            asked: asked_by(uniform_mark(program, def)),
+            parts: Vec.new(program.heap),
+            has_changed: true,
+            errors: None,
+        )
+    }
+
+    fn run(self: &mut Self) -> Result<(found: Uniformity, errors: Vec<GpuError>), OutOfMemory> {
+        let heap = self.program.heap
+        // Each turn has a binding, a condition or the result differ more, which each does a few times at most.
+        while self.has_changed {
+            self.has_changed = false
+            self.body()?
+        }
+        self.errors = Some(Vec.new(heap))
+        self.body()?
+        let errors = replace(&mut self.errors, None) else { panic("they were just set") }
+        mut written = Vec<Spread>.new(heap)
+        for nth in 0..self.params.len() {
+            let is_written = self.program.types[self.params[nth]] is .Ref(mutability: .Mutable, ..)
+            written.push(if is_written { self.bounds[nth].spread } else { SAME })?
+        }
+        let found = Uniformity(result: self.result, written: written.move(), asked: self.asked)
+        return (found: found.move(), errors: errors.move())
+    }
+
+    fn body(self: &mut Self) -> Result<(), OutOfMemory> {
+        self.conditions.truncate(0)
+        self.conditions.push(SAME)?
+        let value = self.expr(self.hir.root)?
+        self.give(value)
+    }
+
+    /// Has the function give `value` here.
+    fn give(self: &mut Self, value: Spread) {
+        let result = self.result.join(value).join(self.under(0))
+        if result != self.result {
+            self.result = result
+            self.has_changed = true
+        }
+    }
+
+    /// Who comes here of those that came to where `depth` conditions stood around.
+    fn under(self: &Self, depth: usize) -> Spread {
+        mut found = SAME
+        for condition in &self.conditions[depth..] {
+            found = found.join(*condition)
+        }
+        return found
+    }
+
+    /// Has who leaves here be missing from where the condition `nth` is the last one around.
+    fn leave(self: &mut Self, nth: usize) {
+        self.conditions[nth] = self.conditions[nth].join(self.under(nth + 1))
+    }
+
+    fn all(self: &mut Self, parts: &[ExprId]) -> Result<Spread, OutOfMemory> {
+        mut found = SAME
+        for part in parts {
+            found = found.join(self.expr(*part)?)
+        }
+        return found
+    }
+
+    /// Goes through `expr`, and gives for whom its value is the same.
+    fn expr(self: &mut Self, expr: ExprId) -> Result<Spread, OutOfMemory> {
+        let hir = self.hir
+        match hir.tables.exprs[expr] {
+            .Binding(binding) => {
+                let Bound(spread:, names:, ..) = self.bounds[binding.index()]
+                let spread = match names {
+                    Some(place) => spread.join(self.bounds[place.index()].spread),
+                    None => spread,
+                }
+                return if spread.own() is Some(_) {
+                    spread.with_own(Some(self.span(expr)))
+                } else {
+                    spread
+                }
+            },
+            .Let(pat:, value:) => {
+                let spread = self.expr(value)?
+                self.bind(pat, spread, self.place_of(value))
+                return SAME
+            },
+            .LetElse(pat:, value:, otherwise:, ..) => {
+                let spread = self.expr(value)?
+                self.within(spread, otherwise)?.drop()
+                self.bind(pat, spread, self.place_of(value))
+                return SAME
+            },
+            .Call(callee:, generics:, args:) =>
+                return self.call(expr, callee, generics, hir.tables.lists.get(args))?,
+            .Field(base:, field:) => {
+                let spread = self.expr(base)?
+                return self.field(spread, hir.tables.tys[base], field, self.span(expr))
+            },
+            .Is(scrutinee:, pat:, ..) => {
+                let spread = self.expr(scrutinee)?
+                self.bind(pat, spread, self.place_of(scrutinee))
+                return spread
+            },
+            .Logic(lhs:, rhs:, ..) => {
+                let lhs = self.expr(lhs)?
+                return lhs.join(self.within(lhs, rhs)?)
+            },
+            .Assign(place:, value:, ..) => {
+                let value = self.expr(value)?
+                let spread = value.join(self.expr(place)?)
+                self.assign(place, spread)
+                return SAME
+            },
+            .Block(stmts:, tail:) => {
+                let stmts = hir.tables.lists.get(stmts)
+                for stmt in stmts {
+                    if !(hir.tables.exprs[*stmt] is .Defer(_)) {
+                        self.expr(*stmt)?.drop()
+                    }
+                }
+                let value = match tail {
+                    Some(tail) => self.expr(tail)?,
+                    None => SAME,
+                }
+                // Each runs here, also for who returned before.
+                for stmt in stmts.iter().rev() {
+                    if hir.tables.exprs[*stmt] is .Defer(call) {
+                        self.expr(call)?.drop()
+                    }
+                }
+                return value
+            },
+            .If(cond:, then:, otherwise:) => {
+                let cond = self.expr(cond)?
+                let value = self.within(cond, then)?
+                let otherwise = otherwise else { return SAME }
+                let other = self.within(cond, otherwise)?
+                let is_chosen = self.is_given(then) && self.is_given(otherwise)
+                let chosen = if is_chosen { cond } else { SAME }
+                return chosen.join(value).join(other)
+            },
+            .Chosen(branches:, nth:) => {
+                let branches = hir.tables.lists.get(branches)
+                return if nth < branches.len() { self.expr(branches[nth])? } else { SAME }
+            },
+            .While(cond:, body:) => {
+                let of_loop = self.enter(expr)?
+                let cond = self.expr(cond)?
+                self.conditions[of_loop] = self.conditions[of_loop].join(cond)
+                self.expr(body)?.drop()
+                self.end_loop(expr)?
+                return SAME
+            },
+            .Loop(body) => {
+                self.enter(expr)?.drop()
+                self.expr(body)?.drop()
+                self.end_loop(expr)?
+                return SAME
+            },
+            .Match(scrutinees:, arms:) => return self.choose(
+                hir.tables.lists.get(scrutinees),
+                items_of(&hir.tables.arms, arms),
+            )?,
+            .Break | .Continue => {
+                self.leave(self.loops[self.loops.len() - 1])
+                return SAME
+            },
+            .Return(value) => {
+                let spread = match value {
+                    Some(value) => self.expr(value)?,
+                    None => SAME,
+                }
+                self.give(spread)
+                self.leave(0)
+                for nth in 0..self.loops.len() {
+                    self.leave(self.loops[nth])
+                }
+                return SAME
+            },
+            _ => {
+                let start = self.parts.len()
+                parts_of(&hir.tables, expr, &mut self.parts)?
+                mut found = SAME
+                for nth in start..self.parts.len() {
+                    found = found.join(self.expr(self.parts[nth].part)?)
+                }
+                self.parts.truncate(start)
+                return found
+            },
+        }
+    }
+
+    /// Goes through `expr`, to which `condition` says who comes.
+    fn within(self: &mut Self, condition: Spread, expr: ExprId) -> Result<Spread, OutOfMemory> {
+        self.conditions.push(condition)?
+        let value = self.expr(expr)?
+        self.conditions.pop().drop()
+        return value
+    }
+
+    /// Whether `expr` has a value, and does not leave instead.
+    fn is_given(self: &Self, expr: ExprId) -> bool {
+        self.program.types[self.hir.tables.tys[expr]] != .NeverTy
+    }
+
+    /// Begins the loop `expr`. Gives the index of its condition.
+    fn enter(self: &mut Self, expr: ExprId) -> Result<usize, OutOfMemory> {
+        let of_loop = self.conditions.len()
+        self.conditions.push(match self.loop_conditions.get(&expr) {
+            Some(found) => *found,
+            None => SAME,
+        })?
+        self.loops.push(of_loop)?
+        return of_loop
+    }
+
+    fn end_loop(self: &mut Self, expr: ExprId) -> Result<(), OutOfMemory> {
+        self.loops.pop().drop()
+        let condition = self.conditions.pop() else { panic("the loop began") }
+        let is_as_before = self.loop_conditions.get(&expr) is Some(found) && *found == condition
+        if !is_as_before {
+            self.loop_conditions.insert(expr, condition)?
+            self.has_changed = true
+        }
+    }
+
+    fn choose(self: &mut Self, scrutinees: &[ExprId], arms: &[Arm]) -> Result<Spread, OutOfMemory> {
+        mut spreads = Vec<Spread>.new(self.program.heap)
+        mut chosen = SAME
+        for scrutinee in scrutinees {
+            let spread = self.expr(*scrutinee)?
+            spreads.push(spread)?
+            chosen = chosen.join(spread)
+        }
+        let hir = self.hir
+        mut value = SAME
+        mut given_count = 0_usize
+        for arm in arms {
+            let pats = hir.tables.pat_lists.get(arm.pats)
+            for nth in 0..pats.len() {
+                self.bind(pats[nth], spreads[nth], self.place_of(scrutinees[nth]))
+            }
+            if arm.guard is Some(guard) {
+                chosen = chosen.join(self.within(chosen, guard)?)
+            }
+            value = value.join(self.within(chosen, arm.value)?)
+            given_count += if self.is_given(arm.value) { 1 } else { 0 }
+        }
+        return if given_count > 1 { value.join(chosen) } else { value }
+    }
+
+    /// Has what `pat` binds hold `spread`, or its part of it. `place` is the binding whose place the value is in.
+    fn bind(self: &mut Self, pat: PatId, spread: Spread, place: Option<BindingId>) {
+        let hir = self.hir
+        match hir.tables.pats[pat] {
+            .Binding(binding) | .Lent(binding:, ..) => {
+                let is_ref = self.program.types[hir.tables.bindings[binding].ty] is .Ref(..)
+                let depth = self.conditions.len()
+                let bound = &mut self.bounds[binding.index()]
+                bound.names = if is_ref { place } else { None }
+                bound.depth = depth
+                self.widen(binding, spread)
+            },
+            .Deref(pat) => self.bind(pat, spread, place),
+            .Fields(fields) => {
+                let ty = hir.tables.pat_tys[pat]
+                let fields = hir.tables.pat_lists.get(fields)
+                for nth in 0..fields.len() {
+                    let at = match spread.own() {
+                        Some(at) => at,
+                        None => SAME.level().at,
+                    }
+                    self.bind(fields[nth], self.field(spread, ty, nth, at), place)
+                }
+            },
+            .Variant(fields:, ..) => for field in hir.tables.pat_lists.get(fields) {
+                self.bind(*field, spread, place)
+            },
+            .Or(sides) => for side in hir.tables.pat_lists.get(sides) {
+                self.bind(*side, spread, place)
+            },
+            .Wild | .Literal(_) | .Text(..) => { },
+        }
+    }
+
+    fn widen(self: &mut Self, binding: BindingId, by: Spread) {
+        let bound = &mut self.bounds[binding.index()]
+        let spread = bound.spread.join(by)
+        if spread != bound.spread {
+            bound.spread = spread
+            self.has_changed = true
+        }
+    }
+
+    /// Has the place that `expr` is hold `spread` for those who come here.
+    fn assign(self: &mut Self, expr: ExprId, spread: Spread) {
+        // What is behind an `Address` or in a `Group` differs as it is.
+        let binding = self.place_of(expr) else { return }
+        self.widen(binding, spread.join(self.under(self.bounds[binding.index()].depth)))
+    }
+
+    /// The binding in whose place the value of `expr` is, or what it refers to.
+    fn place_of(self: &Self, expr: ExprId) -> Option<BindingId> {
+        let tables = &self.hir.tables
+        mut expr = expr
+        loop {
+            expr = match tables.exprs[expr] {
+                .Binding(binding) => return match self.bounds[binding.index()].names {
+                    Some(place) => Some(place),
+                    None => Some(binding),
+                },
+                .Field(base:, ..) | .Index(base:, ..) => base,
+                .Deref(value) | .Move(value) => value,
+                .Ref(place:, ..) => place,
+                .Block(tail: Some(tail), ..) => tail,
+                _ => return None,
+            }
+        }
+    }
+
+    /// The field `nth` of a value of the type `ty` that is `spread`, read `at`.
+    fn field(self: &Self, spread: Spread, ty: TyId, nth: usize, at: Span) -> Spread {
+        if spread.own() is None {
+            return spread
+        }
+        let level = match gpu_ty(self.program, ty) {
+            // Its group's place among the groups.
+            Some(.Thread) if nth == 1 => Level.Group,
+            // How many threads it has.
+            Some(.Subgroup) if nth == 0 => Level.Subgroup,
+            Some(.Thread | .Subgroup) => Level.Differs,
+            _ => return spread,
+        }
+        return spread.with_own(None).join(Spread.of(level, at))
+    }
+
+    fn call(
+        self: &mut Self,
+        expr: ExprId,
+        callee: DefId,
+        generics: ArgsId,
+        args: &[ExprId],
+    ) -> Result<Spread, OutOfMemory> {
+        mut given = Vec<Spread>.new(self.program.heap)
+        mut all = SAME
+        for arg in args {
+            let spread = self.expr(*arg)?
+            given.push(spread)?
+            all = all.join(spread)
+        }
+        let program = self.program
+        if program.stage(callee) != .Gpu {
+            return all
+        }
+        // One that only an instance knows is asked of there.
+        let call = Instance(def: callee, args: generics)
+        let called = program.uniformities.called.get(&call) else { panic("each was looked up") }
+        let runs = *called else { return SAME }
+        let mark = uniform_mark(program, runs)
+        let found = program.uniformities.of.get(&runs)
+        let asked = match found {
+            Some(found) => found.asked,
+            None => asked_by(mark),
+        }
+        if level_asked(asked, FLOW) is Some(level) {
+            self.need(self.under(0), FLOW, .Flow, expr, callee, level)?
+        }
+        for nth in 0..args.len() {
+            if level_asked(asked, param_bit(nth)) is Some(level) {
+                let spread = if found is Some(_) {
+                    self.passed(given[nth], args[nth])
+                } else {
+                    given[nth]
+                }
+                self.need(spread, 0, .Value, args[nth], callee, level)?
+            }
+        }
+        mut result = all
+        if found is Some(found) {
+            result = self.put_in(found.result, expr, &given, args)
+        } else {
+            if self.leads_to_shared(expr, args) {
+                result = result.join(Spread.of(.Differs, self.span(expr)))
+            }
+        }
+        for nth in 0..args.len() {
+            if self.is_lent_mut(args[nth]) {
+                let written = match found {
+                    Some(found) => self.put_in(found.written[nth], expr, &given, args),
+                    None => all,
+                }
+                self.assign(args[nth], written)
+            }
+        }
+        if mark.gives is Some(level) && (result.level().level > level || result.params() != 0) {
+            return Spread.of(level, self.span(expr))
+        }
+        return result
+    }
+
+    /// Whether `expr`, a call of what has no body here, gives a pointer to what another thread may write to. What a `Read` leads to
+    /// stays as it is.
+    fn leads_to_shared(self: &Self, expr: ExprId, args: &[ExprId]) -> bool {
+        let tys = &self.hir.tables.tys
+        if !(self.program.types[tys[expr]] is .Ptr(..)) {
+            return false
+        }
+        let of = tys[args[0]]
+        return !(gpu_ty(self.program, of) is Some(.Read(_)))
+    }
+
+    fn is_lent_mut(self: &Self, arg: ExprId) -> bool {
+        self.program.types[self.hir.tables.tys[arg]] is .Ref(mutability: .Mutable, ..)
+    }
+
+    /// `spread`, of the argument `arg`, as a body has it that reads the fields of a `Thread` and a `Subgroup` itself.
+    fn passed(self: &Self, spread: Spread, arg: ExprId) -> Spread {
+        mut ty = self.hir.tables.tys[arg]
+        while self.program.types[ty] is .Ref(pointee:, ..) {
+            ty = pointee
+        }
+        return match gpu_ty(self.program, ty) {
+            Some(.Thread | .Subgroup) => spread.with_own(None),
+            _ => spread,
+        }
+    }
+
+    /// What `spread` of a function is where the call `expr` gives its parameters `given`, by the arguments `args`.
+    fn put_in(
+        self: &Self,
+        spread: Spread,
+        expr: ExprId,
+        given: &[Spread],
+        args: &[ExprId],
+    ) -> Spread {
+        mut found = spread.called(self.span(expr))
+        for nth in 0..args.len() {
+            if spread.params() & param_bit(nth) != 0 {
+                found = found.join(self.passed(given[nth], args[nth]))
+            }
+        }
+        return found
+    }
+
+    /// Has `spread`, and what the bits `more` stand for, be the same for `level`, for the call of `callee` that `expr` is or is given to.
+    fn need(
+        self: &mut Self,
+        spread: Spread,
+        more: u64,
+        what: Differing,
+        expr: ExprId,
+        callee: DefId,
+        level: Level,
+    ) -> Result<(), OutOfMemory> {
+        // What is asked hangs on all that is found.
+        if self.errors is None {
+            return
+        }
+        let (level: found, at:) = spread.level()
+        if found <= level {
+            self.asked[if level == .Group { 0 } else { 1 }] |= spread.params() | more
+            return
+        }
+        let file = self.program.def_file(self.def)
+        let error = GpuError.Differs(
+            what:,
+            def: callee,
+            needed: level,
+            found:,
+            at: self.program.node_location(file, self.hir.tables.nodes[expr]),
+            by: Location(file:, span: at),
+        )
+        if &mut self.errors is Some(errors) {
+            errors.push(error)?
+        }
+    }
+
+    fn span(self: &Self, expr: ExprId) -> Span {
+        let file = self.program.def_file(self.def)
+        return self.program.node_location(file, self.hir.tables.nodes[expr]).span
+    }
+}

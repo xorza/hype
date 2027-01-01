@@ -85,6 +85,8 @@ struct DestroyedMove {
 typedef struct GpuCall GpuCall;
 struct GpuCall {
     Function *callee;
+    // As it is written, with the arguments of the call.
+    Function *called;
     const Node *at;
     const GpuCall *next;
 };
@@ -165,6 +167,10 @@ struct Function {
     // it.
     const GpuCall *gpu_calls;
     size_t gpu_asked;
+    // Of a `gpu fn`, what has to be the same for which threads, where that is known, and whether it
+    // was asked for.
+    const struct Uniformity *uniformity;
+    bool uniform_asked;
     // Whether a dispatch starts it.
     bool is_started;
     Function *next_gpu;
@@ -447,6 +453,8 @@ struct Binding {
     Function *function;
     Trait *effect;
     const struct Expr *payload;
+    // In a `gpu fn`, for which threads what it holds is the same.
+    struct BoundSpread *spread;
     Binding *outer, *previous;
 };
 static inline bool extern_function(const Node *n) {

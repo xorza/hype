@@ -1,0 +1,43 @@
+//- package.hon
+Package(
+    name: "corpus.err_differs_of_arguments",
+    has_unsafe: true,
+)
+//- src/main.hype
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@lang(gpu_thread)
+@derive(Copy)
+struct Thread {
+    at: Array<u32, 3>,
+    group: Array<u32, 3>,
+    in_group: Array<u32, 3>,
+    nth_in_group: u32,
+}
+@derive(Copy)
+struct Root { count: u32 }
+@uniform(takes: group)
+gpu fn same(value: u32) { }
+// What the function of a trait gives is known for the arguments of a function alone.
+trait Level {
+    gpu fn level(self: Self, thread: Thread) -> u32
+}
+impl Level for u32 {
+    gpu fn level(self: Self, thread: Thread) -> u32 {
+        self + thread.group[0]
+    }
+}
+impl Level for f32 {
+    gpu fn level(self: Self, thread: Thread) -> u32 {
+        thread.nth_in_group
+    }
+}
+gpu fn leads<T: Level + Copy>(value: T, thread: Thread) {
+    same(value.level(thread))
+}
+@Compute(group: [8, 1, 1])
+gpu fn asks(root: Root, thread: Thread) {
+    leads(root.count, thread)
+    leads(1.0_f32, thread)
+}
+fn main() { }

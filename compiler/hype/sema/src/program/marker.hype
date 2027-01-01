@@ -2,7 +2,9 @@
 
 use program.Program
 use program.def.DefId
+use program.error.marker_error.MarkerError
 use program.error.resolve_error.ResolveError
+use program.spread.{Level, UniformMark}
 use source.location.Location
 use source.source_file.FileId
 use syntax.ast.Ast
@@ -31,6 +33,8 @@ pub enum MarkerKind {
     /// `@instruction(spirv: "…", metal: "…")`.
     Instruction,
     Precise,
+    /// `@uniform(flow: group, takes: subgroup, gives: subgroup)`, or some of these.
+    Uniform,
     Inline,
     Cold,
     PanicsAtCaller,
@@ -61,6 +65,7 @@ impl MarkerKind {
             "intrinsic", None => .Intrinsic,
             "instruction", _ => .Instruction,
             "precise", None => .Precise,
+            "uniform", _ => .Uniform,
             "inline", None => .Inline,
             "cold", None => .Cold,
             "panics_at_caller", None => .PanicsAtCaller,
@@ -175,6 +180,7 @@ impl Marked {
             .Instruction =>
                 self is .Fn(has_body: false, stage: .Gpu, of: .Module | .Own | .TraitImpl, ..),
             .Precise => self is .Fn(has_body: true, stage: .Gpu, ..),
+            .Uniform => self is .Fn(stage: .Gpu, of: .Module | .Own | .TraitImpl, ..),
             .Inline | .Cold => self is .Fn(has_body: true, ..),
             // Whether it waits, or has no body but the compiler's, is asked where its signature is read.
             .PanicsAtCaller => self is .Fn(linkage: .Own, of: .Module | .Own | .Trait, ..),
@@ -216,13 +222,27 @@ pub fn check_markers(
                 program.report(.Resolve(error))?.drop()
             } else {
                 firsts.push((kind:, at:))?
-                let text = program.sources.files()[file].text()
-                if kind == .Instruction &&
-                        !is_instruction(program.sources.ast(file), text, attribute) {
-                    program.report(.Marker(.InstructionForm(at)))?.drop()
+                if misformed(program, file, attribute, kind, at) is Some(error) {
+                    program.report(.Marker(error))?.drop()
                 }
             }
         }
+    }
+}
+
+/// What is wrong with the form of `attribute`, a marker of `kind` in `file` at `at`, where that is asked here.
+fn misformed(
+    program: &Program,
+    file: FileId,
+    attribute: NodeId,
+    kind: MarkerKind,
+    at: Location,
+) -> Option<MarkerError> {
+    let (ast:, text:) = (ast: program.sources.ast(file), text: program.sources.files()[file].text())
+    return match kind {
+        .Instruction if !is_instruction(ast, text, attribute) => Some(.InstructionForm(at)),
+        .Uniform if uniform_form(ast, text, attribute) is None => Some(.UniformForm(at)),
+        _ => None,
     }
 }
 
@@ -242,6 +262,43 @@ fn is_instruction(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
     args.len() == 2 &&
         is_labeled_text(ast, text, args[0], "spirv") &&
         is_labeled_text(ast, text, args[1], "metal")
+}
+
+/// What the marker `attribute`, a `@uniform`, says, where it is one of its form: `text` is the file's.
+fn uniform_form(ast: &Ast, text: &Str, attribute: NodeId) -> Option<UniformMark> {
+    let args = ast.list(ast.marker(text, attribute).args?)
+    mut mark = UniformMark(flow: None, takes: None, gives: None)
+    for arg in args {
+        let .Labeled(name:, value:) = ast.node(*arg) else { return None }
+        let level = if is_name(ast, text, value, "group") {
+            Level.Group
+        } else {
+            if !is_name(ast, text, value, "subgroup") {
+                return None
+            }
+            Level.Subgroup
+        }
+        let said = match token_text(ast.tokens(), text, name) {
+            "flow" => &mut mark.flow,
+            "takes" => &mut mark.takes,
+            "gives" => &mut mark.gives,
+            _ => return None,
+        }
+        if *said is Some(_) {
+            return None
+        }
+        *said = Some(level)
+    }
+    return if args.is_empty() { None } else { Some(mark) }
+}
+
+/// What the `@uniform` of the `gpu fn` `def` says, and nothing where it has none.
+pub fn uniform_mark(program: &Program, def: DefId) -> UniformMark {
+    let none = UniformMark(flow: None, takes: None, gives: None)
+    let attribute = marker_of(program, def, .Uniform) else { return none }
+    let file = program.def_file(def)
+    let text = program.sources.files()[file].text()
+    return uniform_form(program.sources.ast(file), text, attribute) else none
 }
 
 /// What the `gpu fn` `def` is in SPIR-V, where its `@instruction` says so.

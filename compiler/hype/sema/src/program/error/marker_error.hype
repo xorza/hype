@@ -28,6 +28,8 @@ pub enum MarkerError {
     DeprecatedForm(at: Location),
     /// `@instruction` without its two texts.
     InstructionForm(at: Location),
+    /// `@uniform` without one to three of what it says, each for a group or a subgroup.
+    UniformForm(at: Location),
     /// A marker that is no value of a struct. `at` is what it is.
     MarkerForm(at: Location),
     /// Two markers of the type `ty` on one field, variant, type or function.
@@ -95,6 +97,13 @@ impl MarkerError {
                 )?,
                 location: at,
             ),
+            .UniformForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@uniform` says what is the same for all threads of a `group` or of a `subgroup`: that they come to the function, by `flow`, each argument, by `takes`, or the result, by `gives`, as in `@uniform(flow: group)`",
+                )?,
+                location: at,
+            ),
             .MarkerForm(at) => (
                 message: String.from(
                     program.heap,
@@ -139,6 +148,8 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> Result<String
             "`@intrinsic` stands on a function of a library that the compiler has the body of",
         .Instruction =>
             "`@instruction` stands on a `gpu fn` with no body, of a module, a type or an impl of a trait",
+        .Uniform =>
+            "`@uniform` stands on a `gpu fn` of a module, a type or an impl of a trait, and says what of it is the same for the threads that call it",
         .Precise =>
             "`@precise` stands on a `gpu fn` with a body, whose operations on floats it has done as they are written",
         .Inline => "`@inline` hints how fast a function should be, and stands on one with a body",

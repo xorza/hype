@@ -1,0 +1,153 @@
+//! For which threads of a GPU a value is the same, and what a `gpu fn` asks and gives by that.
+
+use program.def.DefId
+use program.instance.Instance
+use source.span.Span
+
+/// For which threads a value is the same, or for which of them all come to a place where one does.
+@derive(Copy, Eq, Ord)
+pub enum Level {
+    /// Each of a group.
+    Group,
+    /// Each of a subgroup.
+    Subgroup,
+    Differs,
+}
+
+/// What `@uniform(flow: …, takes: …, gives: …)` says of a `gpu fn`, each for the threads that it names.
+@derive(Copy, Eq)
+pub struct UniformMark {
+    /// All of them call it or none does.
+    pub flow: Option<Level>,
+    /// Each argument is the same.
+    pub takes: Option<Level>,
+    /// What it gives is the same, whatever it takes.
+    pub gives: Option<Level>,
+}
+
+/// The bit of [`Spread.params`] that stands for the threads which call the function.
+pub comptime FLOW = 1_u64 << 63
+
+/// The bit of the parameter `nth`. Those from 62 on share one.
+pub fn param_bit(nth: usize) -> u64 {
+    1_u64 << if nth < 62 { u64.from(nth) } else { 62 }
+}
+
+/// For which threads a value is the same: for those that `level` says, where each thing that it is made of is the same for them.
+@derive(Copy, Eq)
+pub struct Spread {
+    level: Level,
+    /// The first thing in the body by which it is not the same for a group: nowhere where it is.
+    at: Span,
+    /// The parameters of the function that it is made of, a [bit](param_bit) each, and [`FLOW`].
+    params: u64,
+    /// Where it holds a `Thread` or a `Subgroup`, each of whose fields has a level of its own, as the GPU gave it: where that is
+    /// named. Anything but a field of one differs.
+    own: Option<Span>,
+}
+
+/// Of what no thread has another value of.
+pub comptime SAME = Spread(level: .Group, at: Span.new(0, 0), params: 0, own: None)
+
+impl Spread {
+    /// Of what is the same for `level` at most, by what stands `at`.
+    pub fn of(level: Level, at: Span) -> Self {
+        return if level == .Group { SAME } else { Spread(level:, at:, params: 0, own: None) }
+    }
+
+    /// Of the parameter `nth`, which is as the call says.
+    pub fn of_param(nth: usize) -> Self {
+        Spread(level: .Group, at: SAME.at, params: param_bit(nth), own: None)
+    }
+
+    /// Of a value that is made of this and `other`.
+    pub fn join(self: Self, other: Self) -> Self {
+        let (level:, at:) = if self.level == other.level {
+            (level: self.level, at: first(self.at, other.at))
+        } else {
+            let wider = if self.level > other.level { self } else { other }
+            (level: wider.level, at: wider.at)
+        }
+        let own = match self.own, other.own {
+            Some(a), Some(b) => Some(first(a, b)),
+            a, None => a,
+            None, b => b,
+        }
+        return Spread(level:, at:, params: self.params | other.params, own:)
+    }
+
+    pub fn params(self: Self) -> u64 {
+        self.params
+    }
+
+    /// What it is by this body alone, and where it is first more than the same for a group.
+    pub fn level(self: Self) -> (level: Level, at: Span) {
+        let own = self.own else { return (level: self.level, at: self.at) }
+        return (level: .Differs, at: if self.level == .Differs { first(self.at, own) } else { own })
+    }
+
+    /// That it holds a `Thread` or a `Subgroup` that is named at `own`, or none.
+    pub fn with_own(self: Self, own: Option<Span>) -> Self {
+        Spread(level: self.level, at: self.at, params: self.params, own:)
+    }
+
+    /// The same where the body that it is of is called `at`, without the parameters that it is made of.
+    pub fn called(self: Self, at: Span) -> Self {
+        let spread = Spread.of(self.level, at)
+        return spread.with_own(if self.own is Some(_) { Some(at) } else { None })
+    }
+
+    pub fn own(self: Self) -> Option<Span> {
+        return self.own
+    }
+}
+
+fn first(a: Span, b: Span) -> Span {
+    let is_before = a.start() < b.start() || a.start() == b.start() && a.end() <= b.end()
+    if is_before { a } else { b }
+}
+
+/// What a call of a `gpu fn` needs and leaves, by what its body says.
+pub struct Uniformity {
+    pub result: Spread,
+    /// What each parameter that is a `&mut` refers to after it, and `SAME` for any other.
+    pub written: Vec<Spread>,
+    /// The parameters and [`FLOW`], a bit each, that have to be the same for a group, and for a subgroup.
+    pub asked: Array<u64, 2>,
+}
+
+/// What is known of each `gpu fn` that was asked of so far.
+pub struct Uniformities {
+    /// Of each whose body has nothing else wrong, nor that of any that it leads to.
+    pub of: Map<DefId, Uniformity>,
+    /// What each call runs, by what is written: none for a trait's function of a type that only an instance knows.
+    pub called: Map<Instance, Option<DefId>>,
+}
+
+impl Uniformities {
+    pub fn new(heap: Heap) -> Self {
+        Uniformities(of: Map.new(heap), called: Map.new(heap))
+    }
+}
+
+test "what is made of two values is the same for whom both are" fn() {
+    let (a:, b:) = (a: Span.new(3, 5), b: Span.new(3, 4))
+    let (group:, subgroup:, differs:) = (
+        group: SAME,
+        subgroup: Spread.of(.Subgroup, a),
+        differs: Spread.of(.Differs, a),
+    )
+    assert(Spread.of(.Group, a) == group)
+    assert(subgroup.join(group) == subgroup && group.join(subgroup) == subgroup)
+    assert(subgroup.join(differs) == differs && differs.join(subgroup) == differs)
+    // The first of two causes is told of, in whichever order they are met.
+    let first = Spread.of(.Differs, b)
+    assert(differs.join(first) == first && first.join(differs) == first)
+    // A `Thread` differs as a whole alone.
+    let own = Spread.of_param(1).with_own(Some(a))
+    assert(own.level().level == .Differs)
+    assert(own.level().at == a)
+    assert(own.with_own(None).level().level == .Group)
+    assert(own.join(Spread.of_param(62)).join(Spread.of_param(70)).params() == 2 | 1 << 62)
+    assert(own.called(b) == SAME.with_own(Some(b)))
+}

@@ -51,6 +51,7 @@ use program.reported.{Reported, Stopped, or_reported}
 use program.signature.{Arity, Signature}
 use program.solver.Solver
 use program.sources.Sources
+use program.spread.Uniformities
 use program.told.Told
 use program.trait_ref.{BoundsOf, TraitRef}
 use program.traits.Traits
@@ -110,6 +111,7 @@ export struct Program {
     export gpu_bodies: Map<DefId, Hir>,
     /// The function that was checked for each instance of a `gpu fn` with parameters, whose body is there.
     pub gpu_copies: Map<InstanceId, DefId>,
+    pub uniformities: Uniformities,
     /// Each function that a dispatch starts which a body names.
     pub shaders: Set<Instance>,
     export markers: Markers,
@@ -157,6 +159,7 @@ impl Program {
             gpu_calls: Vec.new(heap),
             gpu_bodies: Map.new(heap),
             gpu_copies: Map.new(heap),
+            uniformities: Uniformities.new(heap),
             shaders: Set.new(heap),
             markers: Markers.new(heap),
             conditions: Conditions.new(heap)?,

@@ -3,6 +3,7 @@ use program.def.DefId
 use program.error.told
 use program.gpu.Lacking
 use program.names.{item_name, ty_phrase}
+use program.spread.Level
 use program.ty.TyId
 use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
@@ -28,6 +29,18 @@ pub enum GpuError {
     PlaceForm(ty: TyId, at: Location),
     /// A value of the type `ty` at `at`, which holds the type `held` or is of it.
     NoTy(ty: TyId, held: TyId, lacking: Lacking, at: Location),
+    /// What `def`, called at `at` or with what stands there, needs to be the same for `needed` is so for `found` alone, by what stands
+    /// at `by`.
+    Differs(what: Differing, def: DefId, needed: Level, found: Level, at: Location, by: Location),
+}
+
+/// What is not the same for each of some threads.
+@derive(Copy, Eq)
+pub enum Differing {
+    /// Whether they come to a call.
+    Flow,
+    /// What a call takes.
+    Value,
 }
 
 /// What a `gpu fn` cannot be.
@@ -62,6 +75,7 @@ pub enum Starting {
 
 impl GpuError {
     local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
+        mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
             .FnForm(why:, at:) => (
                 message: String.from(program.heap, match why {
@@ -165,7 +179,32 @@ impl GpuError {
                 })?
                 (message: message.move(), location: at)
             },
+            .Differs(what:, def:, needed:, found:, at:, by:) => {
+                let name = item_name(program, def)
+                let threads = if needed == .Group { "group" } else { "subgroup" }
+                if by != at {
+                    let differs = if found == .Subgroup {
+                        "this may differ from one subgroup to the next"
+                    } else {
+                        "this may differ from one thread to the next"
+                    }
+                    notes.push(
+                        Note(message: String.from(program.heap, differs)?, location: Some(by)),
+                    )?
+                }
+                let message = match what {
+                    .Flow => String.from(
+                        program.heap,
+                        "`${name}` is for all threads of a ${threads}, and here they may differ in whether they come to it",
+                    )?,
+                    .Value => String.from(
+                        program.heap,
+                        "`${name}` takes what is the same for all threads of a ${threads}, and this may differ",
+                    )?,
+                }
+                (message: message.move(), location: at)
+            },
         }
-        return told(message.move(), location, Vec<Note>.new(program.heap))
+        return told(message.move(), location, notes.move())
     }
 }

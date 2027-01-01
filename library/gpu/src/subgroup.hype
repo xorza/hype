@@ -25,8 +25,15 @@ impl SubgroupValue for u32 { }
 impl SubgroupValue for i32 { }
 impl SubgroupValue for f32 { }
 
+/// `value`, which has to be the same for each thread of a subgroup: a program of which it is not known does not compile.
+@uniform(takes: subgroup)
+export gpu fn uniform<T>(value: T) -> T {
+    value
+}
+
 impl Subgroup {
     /// The sum of what each thread has. Of floats it may differ a little from one GPU to the next, as they are added in any order.
+    @uniform(gives: subgroup)
     @instruction(spirv: "OpGroupNonUniform?Add 3 #0 {1}", metal: "simd_sum({1})")
     export gpu fn sum<T: SubgroupValue>(self: Self, value: T) -> T
 
@@ -35,18 +42,22 @@ impl Subgroup {
     export gpu fn sum_before<T: SubgroupValue>(self: Self, value: T) -> T
 
     /// The least of what each thread has.
+    @uniform(gives: subgroup)
     @instruction(spirv: "OpGroupNonUniform?Min 3 #0 {1}", metal: "simd_min({1})")
     export gpu fn min<T: SubgroupValue>(self: Self, value: T) -> T
 
     /// The greatest of what each thread has.
+    @uniform(gives: subgroup)
     @instruction(spirv: "OpGroupNonUniform?Max 3 #0 {1}", metal: "simd_max({1})")
     export gpu fn max<T: SubgroupValue>(self: Self, value: T) -> T
 
     /// Whether it is so for any thread.
+    @uniform(gives: subgroup)
     @instruction(spirv: "OpGroupNonUniformAny 3 {1}", metal: "simd_any({1})")
     export gpu fn any(self: Self, is_so: bool) -> bool
 
     /// Whether it is so for each thread.
+    @uniform(gives: subgroup)
     @instruction(spirv: "OpGroupNonUniformAll 3 {1}", metal: "simd_all({1})")
     export gpu fn all(self: Self, is_so: bool) -> bool
 
@@ -60,6 +71,7 @@ impl Subgroup {
     export gpu fn is_first(self: Self) -> bool
 
     /// What the thread with the lowest number has.
+    @uniform(gives: subgroup)
     @instruction(spirv: "OpGroupNonUniformBroadcastFirst 3 {1}", metal: "simd_broadcast_first({1})")
     export gpu fn first<T: SubgroupValue>(self: Self, value: T) -> T
 

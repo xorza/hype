@@ -1,0 +1,4 @@
+err_differs_of_arguments/src/main.hype:30:10: error: `same` takes what is the same for all threads of a group, and this may differ
+    same(value.level(thread))
+         ^^^^^^^^^^^^^^^^^^^
+note: found in the instance `leads<f32>`

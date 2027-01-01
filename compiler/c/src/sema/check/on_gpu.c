@@ -156,8 +156,10 @@ static bool calls_operator(Checker *c, const Function *f) {
 static bool refuse_call(Checker *c, const Node *n, Function *f) {
     if (stage_of(f) == V_GPU) {
         GpuCall *call = NEW(c->arena, GpuCall, 1);
-        *call =
-            (GpuCall){.callee = f->origin ? f->origin : f, .at = n, .next = c->function->gpu_calls};
+        *call = (GpuCall){.callee = f->origin ? f->origin : f,
+                          .called = f,
+                          .at = n,
+                          .next = c->function->gpu_calls};
         c->function->gpu_calls = call;
         return false;
     }

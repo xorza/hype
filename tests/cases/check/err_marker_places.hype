@@ -95,3 +95,11 @@ gpu fn added(a: f32, b: f32) -> f32
 gpu fn twice_precise(a: f32) -> f32 { a }
 @precise(1)
 gpu fn with_number(a: f32) -> f32 { a }
+@uniform(gives: group)
+struct Evenly { @uniform(gives: group) a: f32 }
+trait Alike {
+    @uniform(gives: group) gpu fn alike(self: Self) -> f32
+}
+impl Alike for f32 {
+    @uniform(gives: group) gpu fn alike(self: Self) -> f32 { self }
+}

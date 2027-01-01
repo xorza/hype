@@ -73,6 +73,11 @@ static const MarkerSpec specs[MARK_COUNT] = {
                       .bare = true,
                       .place = "`@precise` stands on a `gpu fn` with a body, whose operations on "
                                "floats it has done as they are written"},
+    [MARK_UNIFORM] = {.name = "uniform",
+                      .bare = false,
+                      .place =
+                          "`@uniform` stands on a `gpu fn` of a module, a type or an impl of a "
+                          "trait, and says what of it is the same for the threads that call it"},
     [MARK_INLINE] = {.name = "inline",
                      .bare = true,
                      .place =
@@ -170,6 +175,9 @@ bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
                parent->kind != N_TRAIT && parent->kind != N_EFFECT;
     case MARK_PRECISE:
         return n->kind == N_FN && tag_of(n, R_STAGE) == V_GPU && child(n, R_BODY);
+    case MARK_UNIFORM:
+        return n->kind == N_FN && tag_of(n, R_STAGE) == V_GPU && parent->kind != N_TRAIT &&
+               parent->kind != N_EFFECT;
     case MARK_INLINE:
     case MARK_COLD:
         return n->kind == N_FN && child(n, R_BODY);
@@ -213,6 +221,32 @@ static bool instruction(const Syntax *s, const Node *attr) {
     const Node *spirv = child_if_any(required(attr, R_VALUE), R_ARGS);
     return spirv && spirv->next && !spirv->next->next && labeled_text(s, spirv, "spirv") &&
            labeled_text(s, spirv->next, "metal");
+}
+
+bool says_uniform(const Syntax *s, const Node *attr) {
+    static const char *const names[] = {"flow", "takes", "gives"};
+    enum { NAME_COUNT = sizeof names / sizeof *names };
+    bool said[NAME_COUNT] = {false};
+    const Node *first = child_if_any(required(attr, R_VALUE), R_ARGS);
+    for (const Node *arg = first; arg; arg = arg->next) {
+        if (arg->kind != N_LABELED) {
+            return false;
+        }
+        const Node *value = required(arg, R_VALUE);
+        const Text level = span_text(s, span_of(value));
+        if (value->kind != N_NAME || !(equals(level, "group") || equals(level, "subgroup"))) {
+            return false;
+        }
+        size_t nth = 0;
+        while (nth < NAME_COUNT && !equals(spelling(s, token_of(arg, R_NAME)), names[nth])) {
+            ++nth;
+        }
+        if (nth == NAME_COUNT || said[nth]) {
+            return false;
+        }
+        said[nth] = true;
+    }
+    return first;
 }
 
 void place_markers(Syntax *s, const Node *n, const Node *parent) {
@@ -273,6 +307,14 @@ void place_markers(Syntax *s, const Node *n, const Node *parent) {
                         .span = span,
                         .text = "`@instruction` takes what the GPU has the function as, in two "
                                 "texts with no `${}`: `@instruction(spirv: \"…\", metal: \"…\")`"});
+            }
+            if (kind == MARK_UNIFORM && !says_uniform(s, a)) {
+                diagnose(s, (Problem){.span = span,
+                                      .text = "`@uniform` says what is the same for all threads of "
+                                              "a `group` or of a `subgroup`: that they come to the "
+                                              "function, by `flow`, each argument, by `takes`, or "
+                                              "the result, by `gives`, as in `@uniform(flow: "
+                                              "group)`"});
             }
         }
     }
