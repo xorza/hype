@@ -1,7 +1,5 @@
 # Open issues
 
-- **`Watch.start` leaves the watch going where memory fails after it began.** `start` in `watch.hype` of `std` has the number from `Watches.start`, and `tree.ask` ends it by a `?`, as does the copy of the path that the `Watch` is to hold. Nobody has the number then, so nothing ends the watch.
-
 - **The search for gamepads on Linux leaves `/dev/input` open where one finds no memory.** In `find_all` of `hype.window`, `linux/pad_devices.hype`, the `?` after `find` leaves before `closedir`.
 
 - **A text for the clipboard of Windows keeps its memory where that can't be locked.** In `give` of `hype.window`, `win32/clipboard.hype`, a `GlobalLock` that fails returns with no `GlobalFree`.

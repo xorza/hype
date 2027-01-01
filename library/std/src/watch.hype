@@ -199,6 +199,18 @@ impl Watch {
         return Tasks.blocking(|| start(heap, path, options)).await()?
     }
 
+    /// Finds what is there as the watch starts.
+    fn look_first{Watches}(self: &mut Self) -> Result<(), WatchError> {
+        self.tree.compare(self.watches, self.number)?
+        if self.tree.is_gone {
+            fail .NotFound
+        }
+        // Where a name alone is no text, the rest is told of.
+        if self.tree.trouble() is Some(why) && why != .NotUtf8 {
+            fail WatchError.from(why)
+        }
+    }
+
     /// Waits until something is another than it was last told, and gives each path once, in order. One that is stopped, as by a `timeout`,
     /// loses none. After an error the next call looks again.
     export async fn next{Clock, Tasks, Watches}(
@@ -291,30 +303,21 @@ fn start{Watches}(
     let below = if is_folder { Below.Watched } else { Below.Unwatched }
     let only = if is_folder { None } else { name(real) }
     mut tree = Tree.new(heap, root, only, options.skip, PATHS_MAX)?
-    let number = Watches.start(heap, root, below)?
     tree.ask("", .AllBelow)?.drop()
-    let compared = tree.compare(Watches, number)
-    if compared is Err(why) {
-        Watches.end(number)
-        fail why
-    }
-    if tree.is_gone {
-        Watches.end(number)
-        fail .NotFound
-    }
-    // Where a name alone is no text, the rest is told of.
-    if tree.trouble() is Some(why) && why != .NotUtf8 {
-        Watches.end(number)
-        fail WatchError.from(why)
-    }
-    return Watch(
-        path: String.from(heap, path)?,
+    let path = String.from(heap, path)?
+    mut watch = Watch(
+        path: path.move(),
         is_folder:,
         quiet: options.quiet,
-        number:,
+        number: Watches.start(heap, root, below)?,
         watches: Watches,
         tree: tree.move(),
     )
+    watch.look_first() catch why {
+        watch.move().close()
+        fail why
+    }
+    return watch.move()
 }
 
 struct SystemWatches { }

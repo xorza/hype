@@ -15,6 +15,7 @@ use random.Random
 use tasks.{Tasks, WaitError}
 use tasks.world.{Weather, World}
 use time.Time
+use usage.Usage
 use watch.{Below, Change, Watch, WatchError, WatchOptions, Watches, Where}
 use watch.tree.Tree
 
@@ -33,6 +34,7 @@ struct State {
     troubles: OrderedMap<String, Trouble>,
     /// Whether a folder tells other sizes than its files have.
     is_stale: bool,
+    is_started: bool,
     is_ended: bool,
 }
 
@@ -79,6 +81,7 @@ impl Disk {
             looks: 0,
             troubles: OrderedMap.new(heap),
             is_stale: false,
+            is_started: false,
             is_ended: false,
         )
         let disk = Disk(heap:, state: Mutex.new(state.move()), called: Channel.new(heap, 1)?)
@@ -144,6 +147,7 @@ struct OnDisk { disk: &Disk }
 impl Watches for OnDisk {
     fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError> {
         assert(root == "top")
+        self.disk.state.lock(|state| state.is_started = true)
         return 7
     }
 
@@ -237,6 +241,10 @@ impl Watches for OnDisk {
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result<String, IoError> {
+        mut path = path
+        while path.strip_prefix("./") is Some(rest) {
+            path = rest
+        }
         assert(self.disk.state.lock(|state| state.files.contains(path)))
         return String.from(heap, path)?
     }
@@ -619,6 +627,49 @@ test "after an error the same is looked at again" fn{Random, Tasks}(heap: Heap) 
     let shortage = String.from(heap, "150 system error ${SHORTAGE}")?
     let wanted = [shortage.as_str(), "200 +top/a "]
     run(heap, &disk, "top", &[], &steps, &wanted)?
+}
+
+test "a watch whose folder cannot be read as it starts is ended" fn{Random, Tasks}(heap: Heap) {
+    let disk = Disk.new(heap)?
+    disk.act(&.Trouble(path: "top", trouble: Some(.Unlisted)))?
+    let world = World.new(heap, Weather.USUAL)
+    with Watches = OnDisk(disk: &disk) {
+        match world.run(async || Watch.start(heap, "top", WatchOptions()).await()) {
+            Ok(watch) => {
+                watch.move().close()
+                panic("the folder was read")
+            },
+            Err(why) => assert(why == .Io(.NoPermission)),
+        }
+    }
+    assert(disk.state.lock(|state| state.is_started))
+    assert(disk.state.lock(|state| state.is_ended))
+}
+
+test "a watch whose path finds no memory is not left going" fn{Random, Tasks, Usage}(heap: Heap) {
+    let disk = Disk.new(heap)?
+    // `./././top`, in one piece, which the heap then has no room for a second of.
+    mut path = Vec.filled(heap, 0x100_0000, 0x2e_u8)?
+    for at in 0..path.len() / 2 {
+        path[2 * at + 1] = 0x2f
+    }
+    path.truncate(path.len() - 4)
+    path.push_all("top".as_bytes())?
+    let path = String.from_bytes(path.move()) else { panic("it is text") }
+    let usage = Usage.heap() else { panic("a test counts its heap") }
+    Usage.limit_heap(usage.mapped_max + 0x80_0000)
+    let world = World.new(heap, Weather.USUAL)
+    with Watches = OnDisk(disk: &disk) {
+        match world.run(async || Watch.start(heap, &path, WatchOptions()).await()) {
+            Ok(watch) => {
+                watch.move().close()
+                panic("there was memory")
+            },
+            Err(why) => assert(why == .OutOfMemory),
+        }
+    }
+    Usage.limit_heap(!0_u64)
+    assert(disk.state.lock(|state| state.is_started == state.is_ended))
 }
 
 test "a call that is stopped loses nothing" fn{Random, Tasks}(heap: Heap) {
