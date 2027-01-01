@@ -2,8 +2,8 @@
 Package(name: "hype.core")
 //- src/main.hype
 // What a trait says of its associated types holds of each impl's, and code generic over the trait
-// uses it. An iterator is an `IntoIterator` by itself, and a range in the brackets picks the impl of
-// its kind.
+// uses it. An iterator is an `IntoIterator` by an impl for each, and a range in the brackets picks the
+// impl of its kind.
 @lang(option)
 pub enum Option<@must_close T> { Some(value: T), None }
 
@@ -17,6 +17,11 @@ pub trait Iterator {
 pub trait IntoIterator {
     type IntoIter: Iterator
     fn into_iter(self: Self) -> Self.IntoIter
+}
+
+impl<I: Iterator> IntoIterator for I {
+    type IntoIter = I
+    fn into_iter(self: Self) -> I { self }
 }
 
 @lang(range)
@@ -67,7 +72,8 @@ fn passed<I: Iterator>(from: I) { counted(from.move()) }
 
 fn begin<I: IntoIterator>(from: I) -> I.IntoIter { from.move().into_iter() }
 
-// By its bound alone, or by a trait that asks for it, a parameter is what `into_iter` makes of it.
+// By its bound alone, or by a trait that asks for it, a parameter has the method of an impl for every type,
+// and is what `into_iter` makes of it.
 fn direct<I: Iterator>(from: I) -> I { from.move().into_iter() }
 
 fn same<I: Iterator>(from: I) -> I { begin(from.move()) }

@@ -80,7 +80,7 @@ fn make_body(program: &mut Program, instance: InstanceId) -> Result<(), Stopped>
 /// what a number has of the traits of its operators.
 local fn is_supplied(program: &Program, called: Instance) -> Result<bool, OutOfMemory> {
     return program.intrinsics.drop_in_place() == Some(called.def) ||
-        builtin_operator(program, called)? is Some(_)
+        builtin_operator(program, called) is Some(_)
 }
 
 /// Checks the body of `instance`, which is that of `own`. What is wrong with it is told to be so in the
@@ -112,7 +112,7 @@ fn write_body(
     mut mir = if program.intrinsics.drop_in_place() == Some(def) {
         let pointer = program.types.lists[signature.params][0]
         of_drop(program.heap, pointer, signature.ret, at)?
-    } else if builtin_operator(program, called)? is Some(_) {
+    } else if builtin_operator(program, called) is Some(_) {
         let params = &program.types.lists[signature.params]
         of_operator(program.heap, called, params, signature.ret, at)?
     } else {

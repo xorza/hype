@@ -1,0 +1,215 @@
+//! What no type that two impls share can have, by which the two are apart.
+
+use program.Program
+use program.def.DefId
+use program.goal.self_arg
+use program.impl_block.ImplId
+use program.package.PackageId
+use program.ty.Arg
+use types.bounds.is_self
+use types.impls.{header_of, impls_for}
+use types.ownership.copy_rule
+use types.solve.is_builtin
+use types.unify.{Holes, Sided, SidedArgs}
+
+/// How many impls a bound is followed through, each asked for by the one before it: past it nothing is said
+/// to hold never.
+comptime DEPTH_MAX: usize = 16
+/// How many impls are looked into for one question, as impls that ask for each other are met again and again:
+/// past it nothing is said to hold never.
+comptime LOOKED_MAX: usize = 1000
+
+/// One question, and what is left of its limit.
+struct Asked {
+    /// The package that has to know that an impl is missing, where one has to.
+    by: Option<PackageId>,
+    left: usize,
+}
+
+impl Asked {
+    fn by(package: Option<PackageId>) -> Asked {
+        Asked(by: package, left: LOOKED_MAX)
+    }
+}
+
+/// Whether some type is of two impls of a trait.
+@derive(Copy, Eq)
+pub enum Common {
+    No,
+    /// Not so far: another package may add an impl by which one is.
+    NotYet,
+    Yes,
+}
+
+/// Whether some type is of both the impls `a` and `b` of one trait: none where no arguments fit both headers, or
+/// where those that do leave a bound of one that never holds. What an impl elsewhere may come to
+/// say is no reason, as [Rust](https://rustc-dev-guide.rust-lang.org/coherence.html) has it.
+pub fn common(program: &Program, a: ImplId, b: ImplId) -> Result<Common, OutOfMemory> {
+    mut holes = Holes.new(program.heap, .Any)
+    let of_a = header(program, a, &mut holes)
+    let of_b = header(program, b, &mut holes)
+    if !holes.unify(program, of_a, of_b)? {
+        return .No
+    }
+    // The one that depends on the other, where they are of two packages.
+    let first = package_of(program, b)
+    let other = package_of(program, a)
+    let last = if program.sources.knows(program.heap, other, first)? { other } else { first }
+    for by in &[Some(last), None] {
+        mut asked = Asked.by(*by)
+        if is_never(program, a, of_a.side, &mut holes, &mut asked, 0)? ||
+                is_never(program, b, of_b.side, &mut holes, &mut asked, 0)? {
+            return if *by is Some(_) { Common.No } else { Common.NotYet }
+        }
+    }
+    return .Yes
+}
+
+/// Whether a bound of the impl `block` never holds where its header is `args`.
+pub fn is_never_of(program: &Program, block: ImplId, args: &[Arg]) -> Result<bool, OutOfMemory> {
+    mut holes = Holes.new(program.heap, .Any)
+    let own = header(program, block, &mut holes)
+    let of = SidedArgs(args:, side: holes.side())
+    return !holes.unify(program, own, of)? ||
+        is_never(program, block, own.side, &mut holes, &mut Asked.by(None), 0)?
+}
+
+/// The header of the impl `block`, as one more side of `holes`.
+fn header(program: &Program, block: ImplId, holes: &mut Holes) -> SidedArgs from program {
+    SidedArgs(args: &program.types.args[header_of(program, block).args], side: holes.side())
+}
+
+fn package_of(program: &Program, block: ImplId) -> PackageId {
+    program.sources.modules[program.defs.impls[block].module].package
+}
+
+/// Whether a bound of the impl `block`, the side `side`, never holds by what is found of its parameters. An impl
+/// that another package than the one of `asked` may add is counted as there.
+fn is_never(
+    program: &Program,
+    block: ImplId,
+    side: usize,
+    holes: &mut Holes,
+    asked: &mut Asked,
+    depth: usize,
+) -> Result<bool, OutOfMemory> {
+    for nth in program.defs.impl_bounds[block] {
+        let bound = program.defs.predicates[nth].trait_ref
+        let args = SidedArgs(args: &program.types.args[bound.args], side:)
+        if never_holds(program, bound.def, args, holes, asked, depth)? {
+            return true
+        }
+    }
+    return false
+}
+
+/// Whether nothing gives the trait `def` to the type that is the first of `args`, whatever their parameters
+/// are.
+fn never_holds(
+    program: &Program,
+    def: DefId,
+    args: SidedArgs,
+    holes: &mut Holes,
+    asked: &mut Asked,
+    depth: usize,
+) -> Result<bool, OutOfMemory> {
+    if depth > DEPTH_MAX {
+        return false
+    }
+    let of = holes.followed(program, Sided(arg: args.args[0], side: args.side))
+    let .Ty(ty) = of.arg else { panic("a trait's first argument is its type, `Self`") }
+    match program.types[ty] {
+        .Param(_) | .Assoc(_) | .Infer(_) | .Error => return false,
+        .Dyn(dyn_ty) => if builds_on(program, dyn_ty.def, def)? { return false },
+        _ => { },
+    }
+    if program.lang.item_of(def) is Some(item) {
+        // What a type holds says it, where no impl does.
+        if item.thread_trait() is Some(_) || is_builtin(program, item, ty) {
+            return false
+        }
+        if item == .Copy {
+            match copy_rule(program, ty)? {
+                .Copied => return false,
+                .Moved => return true,
+                .Parts(parts) => {
+                    for part in &parts {
+                        let args = [Arg.Ty(*part)]
+                        let args = SidedArgs(args: &args, side: of.side)
+                        if never_holds(program, def, args, holes, asked, depth + 1)? {
+                            return true
+                        }
+                    }
+                    return false
+                },
+                .Impl => { },
+            }
+        }
+    }
+    if asked.by is Some(package) && !is_known_to(program, def, args, holes, package) {
+        return false
+    }
+    for block in impls_for(program, def, ty) {
+        if asked.left == 0 {
+            return false
+        }
+        asked.left -= 1
+        let mark = holes.mark()
+        let own = header(program, block, holes)
+        let may_be = holes.unify(program, own, args)? &&
+            !is_never(program, block, own.side, holes, asked, depth + 1)?
+        holes.undo(mark)
+        if may_be {
+            return false
+        }
+    }
+    return true
+}
+
+/// Whether no package but `package` may add an impl of the trait `def` for `args`, by where
+/// one stands: with its trait, or with a type of its arguments. One that `package` depends on knows no type
+/// of it, and one that depends on it may put a type of its own in place of a parameter.
+fn is_known_to(
+    program: &Program,
+    def: DefId,
+    args: SidedArgs,
+    holes: &Holes,
+    package: PackageId,
+) -> bool {
+    mut is_own = program.package_of(def) == package
+    for arg in args.args {
+        mut part = holes.followed(program, Sided(arg: *arg, side: args.side))
+        while part.arg is .Ty(ty) {
+            match program.types[ty] {
+                .Ref(pointee:, ..) =>
+                    part = holes.followed(program, Sided(arg: .Ty(pointee), side: part.side)),
+                .Param(_) | .Assoc(_) | .Infer(_) | .Error => return false,
+                .Adt(def:, ..) => {
+                    is_own = is_own || program.package_of(def) == package
+                    break
+                },
+                _ => break,
+            }
+        }
+    }
+    is_own
+}
+
+/// Whether the trait `def` is `other` or builds on it, by itself or by another.
+fn builds_on(program: &Program, def: DefId, other: DefId) -> Result<bool, OutOfMemory> {
+    mut met = Vec.from(program.heap, [def])?
+    mut next = 0_usize
+    while next < met.len() {
+        if met[next] == other {
+            return true
+        }
+        for nth in program.defs.bounds[met[next]] {
+            let bound = program.defs.predicates[nth].trait_ref
+            if is_self(program, self_arg(program, bound)) && !met.contains(&bound.def) {
+                met.push(bound.def)?
+            }
+        }
+        next += 1
+    }
+    return false
+}

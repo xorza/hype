@@ -18,6 +18,10 @@ main.<Down as Iterator>.next(self: &mut Down) -> Option<i32>
   Block: Never
     value: Return: Never
       Variant None: Option<i32>
+main.<I as IntoIterator>.into_iter(self: I) -> I
+  Block: I
+    value: Move: I
+      Binding self: I
 main.<I as Paired>.is_empty(self: &mut I) -> bool
   Block: bool
     Let first: Option<I.Item>

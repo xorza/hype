@@ -18,7 +18,7 @@ use program.ty.{Arg, ClosureTy, ThreadTrait, TyId}
 use source.source_file.file_of
 use types.bounds.{bounds_for, bounds_hold, with_supertraits}
 use types.closure.fill_closure_met
-use types.impls.{has_impl_for, impl_of, impls_for, match_impl, self_bindings}
+use types.impls.{has_impl_for, impl_of, impls_for, self_bindings}
 use types.ownership.{copy_rule, is_must_close}
 use types.shape.{held_fields, is_derived}
 use types.stated.{asked_by, stated_other}
@@ -154,12 +154,7 @@ fn solve_at(
             return found.move()?
         }
     }
-    if item == Some(.IntoIterator) {
-        if solve_iterator(program, goal, depth, search)? is Some(found) {
-            return found.move()?
-        }
-    }
-    if item is Some(item) && has_builtin(program, item, goal)? {
+    if item is Some(item) && has_builtin(program, item, goal) {
         // What the library's trait bounds its `Self` by holds of a number too.
         for nth in program.defs.bounds[goal.def] {
             let asked = asked_by(
@@ -180,43 +175,6 @@ fn solve_at(
         return .Bound
     }
     return solve_impl(program, goal, depth, search)?
-}
-
-/// Whether the type `goal` asks `IntoIterator` of has it as an `Iterator`, which is made one by
-/// itself: `None` where the type is no iterator.
-fn solve_iterator(
-    program: &mut Program,
-    goal: TraitRef,
-    depth: usize,
-    search: &mut Search,
-) -> Result<Option<Result<Source, Unmet>>, OutOfMemory> {
-    let def = program.lang.get(.Iterator) else { return None }
-    let ty = self_arg(program, goal)
-    let is_open = program.types[ty] is .Param(..) | .Assoc(..)
-    let goal = TraitRef(def:, args: goal.args)
-    if !is_open {
-        if !is_iterator(program, ty)? {
-            return None
-        }
-        return Some(match or_unmet(holds(program, goal, depth + 1, search))? {
-            Ok(_) => Ok(.Builtin),
-            Err(unmet) => Err(unmet.move()),
-        })
-    }
-    // One of its own, as `search` goes on where this one fails.
-    let heap = program.heap
-    let chain = Vec.from_slice(heap, &search.chain)?
-    mut own = Search(env: search.env, chain: chain.move(), held: Set.new(heap))
-    return match or_unmet(solve_at(program, goal, depth + 1, &mut own))? {
-        Ok(_) => Some(Ok(.Builtin)),
-        Err(_) => None,
-    }
-}
-
-/// Whether an impl of `Iterator` is of the type `ty`. What its bounds ask is not looked at.
-local fn is_iterator(program: &Program, ty: TyId) -> Result<bool, OutOfMemory> {
-    let def = program.lang.get(.Iterator) else { return false }
-    return match_impl(program, def, &[.Ty(ty)])? is Some(_)
 }
 
 /// The impl that gives `goal`, whose every bound is met.
@@ -379,21 +337,15 @@ pub fn thread_goal(
 }
 
 /// Whether the compiler gives a type the trait `goal`, which is `item`: a number or a `bool` that of an
-/// operator it has, of two operands of the one type, and an iterator `IntoIterator`.
-local fn has_builtin(
-    program: &Program,
-    item: LangItem,
-    goal: TraitRef,
-) -> Result<bool, OutOfMemory> {
+/// operator it has, of two operands of the one type.
+local fn has_builtin(program: &Program, item: LangItem, goal: TraitRef) -> bool {
     let args = &program.types.args[goal.args]
-    return args.iter().all(|arg| *arg == args[0]) &&
-        is_builtin(program, item, self_arg(program, goal))?
+    args.iter().all(|arg| *arg == args[0]) && is_builtin(program, item, self_arg(program, goal))
 }
 
 /// Whether the compiler gives the type `ty` the trait `item`, with every argument the type.
-pub fn is_builtin(program: &Program, item: LangItem, ty: TyId) -> Result<bool, OutOfMemory> {
-    return LangOperator.is_builtin(item, program.types[ty]) ||
-        item == .IntoIterator && is_iterator(program, ty)?
+pub fn is_builtin(program: &Program, item: LangItem, ty: TyId) -> bool {
+    LangOperator.is_builtin(item, program.types[ty])
 }
 
 /// The operator that `def`, a function of a trait, is of.
@@ -405,26 +357,18 @@ pub fn operator_of(program: &Program, def: DefId) -> Option<LangOperator> {
 
 /// The operator that a call of `called`, whose arguments hold no parameter, is: where it
 /// is of a trait the compiler gives the type.
-pub fn builtin_operator(
-    program: &Program,
-    called: Instance,
-) -> Result<Option<LangOperator>, OutOfMemory> {
+pub fn builtin_operator(program: &Program, called: Instance) -> Option<LangOperator> {
     let Instance(def:, args:) = called
     let operator = operator_of(program, def) else { return None }
     let .Trait(trait_def) = program.defs[def].parent else {
         panic("an operator's function is of a trait")
     }
     let item = program.lang.item_of(trait_def) else { return None }
-    return has_builtin(program, item, TraitRef(def: trait_def, args:))?.then(|| operator)
+    return has_builtin(program, item, TraitRef(def: trait_def, args:)).then(|| operator)
 }
 
-/// Whether some type the compiler gives the trait `header` fits the header, of `count`
-/// parameters.
-pub fn overlaps_builtin(
-    program: &mut Program,
-    header: TraitRef,
-    count: usize,
-) -> Result<bool, OutOfMemory> {
+/// Whether some type the compiler gives the trait `header` fits the header.
+pub fn overlaps_builtin(program: &mut Program, header: TraitRef) -> Result<bool, OutOfMemory> {
     let item = program.lang.item_of(header.def) else { return false }
     // Every operand is of one type: the first the header states, or any number.
     mut stated: Option<TyId> = None
@@ -446,7 +390,7 @@ pub fn overlaps_builtin(
     let args = Vec.filled(program.heap, program.types.args[header.args].len(), Arg.Ty(ty))?
     let args = program.types.args.intern(&args)?
     let goal = TraitRef(def: header.def, args:)
-    return has_builtin(program, item, goal)? && overlaps(program, header.args, count, args, 0)?
+    return has_builtin(program, item, goal) && overlaps(program, header.args, args)?
 }
 
 /// Whether the language copies a value of the type `goal` asks `Copy` of, where it says:
@@ -492,7 +436,7 @@ pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> Result<bool
         if item.thread_trait() is Some(_) {
             return true
         }
-        if item is .Copy | .IntoIterator || is_builtin(program, item, ty)? {
+        if item == .Copy || is_builtin(program, item, ty) {
             return true
         }
     }

@@ -59,6 +59,9 @@ Type primitive(const char *name) {
     }
     return (Type){.kind = (uint8_t)kind, .bits = (uint8_t)bits, .name = name};
 }
+bool differing_records(Type a, Type b) {
+    return record_if_any(a) && record_if_any(b) && named_record(a)->item != named_record(b)->item;
+}
 bool reference(Type type) {
     return type.kind == SHARED_REF || type.kind == MUT_REF;
 }
@@ -283,9 +286,6 @@ bool same_type(Type a, Type b) {
     return !strcmp(a.name, b.name);
 }
 
-static uint64_t pointer_hash(uint64_t hash, const void *to) {
-    return hashed(hash, (uint64_t)(uintptr_t)to);
-}
 uint64_t type_hash(Type type) {
     uint64_t hash = 0;
     while (element_if_any(type)) {

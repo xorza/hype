@@ -26,3 +26,6 @@ static inline uint64_t hashed(uint64_t hash, uint64_t more) {
     const uint64_t product = (hash ^ more) * UINT64_C(0x9e3779b97f4a7c15);
     return product ^ (product >> 32U);
 }
+static inline uint64_t pointer_hash(uint64_t hash, const void *to) {
+    return hashed(hash, (uint64_t)(uintptr_t)to);
+}

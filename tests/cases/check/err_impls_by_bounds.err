@@ -1,0 +1,99 @@
+src/main.hype:10:6: error: this impl of `Loud` overlaps another: some type fits both
+impl Loud for Cat { fn loud(self: &Self) -> i32 { 1 } }
+     ^^^^
+ways/src/ways.hype:7:15: note: the other impl
+impl<T: Tame> Loud for T { fn loud(self: &Self) -> i32 { 1 } }
+              ^^^^
+src/main.hype:17:9: error: this impl of `Mine` may come to overlap another: no type fits both so far, and another package can make one that does, by an impl of a trait that a bound asks for
+impl<T> Mine for &T { }
+        ^^^^
+src/main.hype:16:15: note: the other impl
+impl<T: Mild> Mine for T { }
+              ^^^^
+src/main.hype:18:6: error: this impl of `Mine` overlaps another: some type fits both
+impl Mine for &Lion { }
+     ^^^^
+src/main.hype:17:9: note: the other impl
+impl<T> Mine for &T { }
+        ^^^^
+src/main.hype:23:6: error: this impl of `Seen` overlaps another: some type fits both
+impl Seen for i32 { }
+     ^^^^
+src/main.hype:22:15: note: the other impl
+impl<T: Show> Seen for T { }
+              ^^^^
+src/main.hype:25:9: error: this impl of `Seen` overlaps another: some type fits both
+impl<T> Seen for Vec<T> { }
+        ^^^^
+src/main.hype:22:15: note: the other impl
+impl<T: Show> Seen for T { }
+              ^^^^
+src/main.hype:26:9: error: this impl of `Seen` may come to overlap another: no type fits both so far, and another package can make one that does, by an impl of a trait that a bound asks for
+impl<T> Seen for Cage<T> { }
+        ^^^^
+src/main.hype:22:15: note: the other impl
+impl<T: Show> Seen for T { }
+              ^^^^
+src/main.hype:33:6: error: this impl of `Ways` overlaps another: some type fits both
+impl Ways for Held { }
+     ^^^^
+src/main.hype:32:15: note: the other impl
+impl<T: Copy> Ways for T { }
+              ^^^^
+src/main.hype:35:9: error: this impl of `Ways` overlaps another: some type fits both
+impl<T> Ways for Array<T, 2> { }
+        ^^^^
+src/main.hype:32:15: note: the other impl
+impl<T: Copy> Ways for T { }
+              ^^^^
+src/main.hype:37:9: error: this impl of `Ways` overlaps another: some type fits both
+impl<T> Ways for &T { }
+        ^^^^
+src/main.hype:32:15: note: the other impl
+impl<T: Copy> Ways for T { }
+              ^^^^
+src/main.hype:40:6: error: this impl of `Sent` overlaps another: some type fits both
+impl Sent for *mut i32 { }
+     ^^^^
+src/main.hype:39:15: note: the other impl
+impl<T: Send> Sent for T { }
+              ^^^^
+src/main.hype:49:6: error: this impl of `By` overlaps another: some type fits both
+impl By for dyn Above { }
+     ^^
+src/main.hype:48:24: note: the other impl
+impl<@unsized T: Base> By for T { }
+                       ^^
+src/main.hype:59:16: error: this impl of `Either` overlaps another: some type fits both
+impl<T: Right> Either for T { }
+               ^^^^^^
+src/main.hype:58:15: note: the other impl
+impl<T: Left> Either for T { }
+              ^^^^^^
+src/main.hype:67:6: error: this impl of `Deep` overlaps another: some type fits both
+impl Deep for Nest<Nest<Cat>> { }
+     ^^^^
+src/main.hype:65:15: note: the other impl
+impl<T: Left> Deep for T { }
+              ^^^^
+src/main.hype:68:9: error: this impl of `Deep` may come to overlap another: no type fits both so far, and another package can make one that does, by an impl of a trait that a bound asks for
+impl<T> Deep for Nest<&T> { }
+        ^^^^
+src/main.hype:65:15: note: the other impl
+impl<T: Left> Deep for T { }
+              ^^^^
+src/main.hype:85:6: error: this impl of `Ring` overlaps another: some type fits both
+impl Ring for Lion { }
+     ^^^^
+src/main.hype:84:14: note: the other impl
+impl<T: One> Ring for T { }
+             ^^^^
+src/main.hype:87:28: error: `T` does not implement `Tame`
+fn open<T>(t: &T) -> i32 { t.loud() }
+                           ^^^^^^^^
+ways/src/ways.hype:7:15: note: required by this impl
+impl<T: Tame> Loud for T { fn loud(self: &Self) -> i32 { 1 } }
+              ^^^^
+src/main.hype:88:20: error: `Lion` has no method `either`
+fn main() { Lion().either() }
+                   ^^^^^^

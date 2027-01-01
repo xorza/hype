@@ -28,15 +28,13 @@ pub enum LangOperator {
     /// `Hash.hash`, which no operator writes: what a value adds to a hash, as the library's
     /// `hash_number` does.
     Hash,
-    /// `IntoIterator.into_iter` of what is an `Iterator`: itself.
-    IntoIter,
 }
 
 /// The trait of an operator and the name of its function.
 @derive(Copy, Eq)
 pub struct OperatorMethod { pub item: LangItem, pub name: &Str }
 
-comptime LANG_OPERATORS: Array<LangOperator, 33> = [
+comptime LANG_OPERATORS: Array<LangOperator, 32> = [
     .Binary(.Add),
     .Binary(.Sub),
     .Binary(.Mul),
@@ -69,7 +67,6 @@ comptime LANG_OPERATORS: Array<LangOperator, 33> = [
     .Show,
     .Parse,
     .Hash,
-    .IntoIter,
 ]
 
 impl LangOperator {
@@ -108,7 +105,6 @@ impl LangOperator {
             .Show => OperatorMethod(item: .Show, name: "show"),
             .Parse => OperatorMethod(item: .Parse, name: "parse"),
             .Hash => OperatorMethod(item: .Hash, name: "hash"),
-            .IntoIter => OperatorMethod(item: .IntoIterator, name: "into_iter"),
             .Binary(.AddWrapping | .SubWrapping | .MulWrapping) | .Assign(..) => return None,
         })
     }
@@ -132,8 +128,7 @@ impl LangOperator {
         return None
     }
 
-    /// Whether `item` is the trait of an operator, which a number has with no impl, or
-    /// `IntoIterator`, which an iterator has so.
+    /// Whether `item` is the trait of an operator, which a number has with no impl.
     pub fn is_trait(item: LangItem) -> bool {
         LANG_OPERATORS.as_slice().iter().any(|operator| operator.is_of(item))
     }
@@ -160,8 +155,6 @@ impl LangOperator {
             .Cmp => is_int || ty == .Char,
             .Parse => is_int || is_float,
             .Hash => is_int || ty == .Char || ty == .Bool,
-            // Which types are iterators, impls say: `is_iterator`.
-            .IntoIter => false,
             .Neg => match ty {
                 .Int(ty) => ty.is_signed(),
                 _ => is_float,

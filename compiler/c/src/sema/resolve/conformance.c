@@ -17,6 +17,7 @@
 #include "sema/types/instance.h"
 #include "sema/types/layout.h"
 #include "sema/types/method.h"
+#include "sema/types/never.h"
 #include "sema/types/regions.h"
 #include "sema/types/solve.h"
 #include "sema/types/stated.h"
@@ -136,58 +137,31 @@ static void check_overlap(Checker *c, const Implementation *impl) {
         return;
     }
     const Type owner = header->args.args[0].type;
-    for (const Implementation *other = trait->impls; other; other = other->next) {
-        const Type peer = other->header.args.args[0].type;
-        if (record_if_any(owner) && record_if_any(peer) &&
-            named_record(owner)->item != named_record(peer)->item) {
+    for (const Implementation *other = trait->impls; other != impl; other = other->next) {
+        if (differing_records(owner, other->header.args.args[0].type)) {
             continue;
         }
-        if (overlapping_headers(c->arena->memory, other, impl)) {
-            diagnose(
-                c->syntax,
-                with_note(
-                    c->syntax->arena,
-                    (Problem){.span = span_of(header->at),
-                              .text =
-                                  COMBINE(c->arena, "this impl of `", bound_name(c->arena, header),
-                                          "` overlaps another: some type fits both")},
-                    note_at(other->module->syntax, span_of(other->header.at), "the other impl")));
+        const Common common = common_type(c->arena->memory, other, impl);
+        if (common != NONE_COMMON) {
+            const char *why = common == SOME_COMMON
+                                  ? "` overlaps another: some type fits both"
+                                  : "` may come to overlap another: no type fits both so far, and "
+                                    "another package can make one that does, by an impl of a trait "
+                                    "that a bound asks for";
+            diagnose(c->syntax,
+                     with_note(c->syntax->arena,
+                               (Problem){.span = span_of(header->at),
+                                         .text = COMBINE(c->arena, "this impl of `",
+                                                         bound_name(c->arena, header), why)},
+                               note_at(other->module->syntax, span_of(other->header.at),
+                                       "the other impl")));
             break;
         }
     }
 }
-static bool already_iterates(Checker *c, const Implementation *impl) {
-    const Bound *header = &impl->header;
-    const Node *at = header->at;
-    const Item *iterator = c->checked->lang.items[LI_ITERATOR];
-    if (header->args.count == 1 && iterator && iterator->value.trait &&
-        iterator->value.trait->generics.count == 1) {
-        for (const Implementation *it = iterator->value.trait->impls; it; it = it->next) {
-            if (overlapping_headers(c->arena->memory, it, impl)) {
-                diagnose(
-                    c->syntax,
-                    with_note(
-                        c->syntax->arena,
-                        (Problem){
-                            .span = span_of(at),
-                            .text =
-                                "this impl of `IntoIterator` fits an iterator, which is made one "
-                                "by itself: another way through its values is a method with a "
-                                "name"},
-                        note_at(it->module->syntax, span_of(it->header.at),
-                                "it is an iterator by this")));
-                return true;
-            }
-        }
-    }
-    return false;
-}
 
-static void insert_impl(Checker *c, Implementation *impl) {
+static void insert_impl(Implementation *impl) {
     Trait *trait = impl->header.trait;
-    if (impl->module->scope->package->role != ROLE_EMBEDDED) {
-        check_overlap(c, impl);
-    }
     *trait->impl_tail = impl;
     trait->impl_tail = &impl->next;
     trait->solutions = NULL;
@@ -215,28 +189,18 @@ void resolve_impls(Checker *c) {
             reject_impl(link);
             continue;
         }
-        if (impl->header.trait->lang != LI_INTO_ITERATOR) {
-            insert_impl(c, impl);
-        }
-        link = &impl->next_block;
-    }
-
-    // Every Iterator also implements IntoIterator, including those written later.
-    link = &c->checked->blocks;
-    while (*link) {
-        Implementation *impl = *link;
-        if (impl->header.trait->lang == LI_INTO_ITERATOR) {
-            c->module = impl->module;
-            c->syntax = impl->module->syntax;
-            if (impl->module->scope->package->role != ROLE_EMBEDDED && already_iterates(c, impl)) {
-                reject_impl(link);
-                continue;
-            }
-            insert_impl(c, impl);
-        }
+        insert_impl(impl);
         link = &impl->next_block;
     }
     c->checked->block_tail = link;
+    // Whether the bounds of two may hold of one type, every impl says.
+    for (Implementation *impl = c->checked->blocks; impl; impl = impl->next_block) {
+        if (impl->module->scope->package->role != ROLE_EMBEDDED) {
+            c->module = impl->module;
+            c->syntax = impl->module->syntax;
+            check_overlap(c, impl);
+        }
+    }
 }
 
 // The impl's parameter that an argument of its header is.

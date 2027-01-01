@@ -56,7 +56,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     const Lang lang = f->trait->lang;
-    if (lang != LI_INTO_ITERATOR && lang != LI_SHOW && (lang < LI_ADD || lang > LI_ORD)) {
+    if (lang != LI_SHOW && (lang < LI_ADD || lang > LI_ORD)) {
         return false;
     }
     Bound goal = {.trait = f->trait, .args = f->generics};
@@ -70,16 +70,6 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
     }
     const Text name = spelling(f->module->syntax, token_of(f->node, R_NAME));
     Builder builder = {.storage = arena, .checked = checked, .mir = mir, .at = call->at};
-    if (lang == LI_INTO_ITERATOR) {
-        if (call->arg_count != 1 || !equals(name, "into_iter")) {
-            return false;
-        }
-        const Instruction value = {
-            .kind = COPY, .dest = call->dest, .args = (Operand[1]){call->args[0]}};
-        BasicBlock *first = assign_operator(&builder, value, call->target);
-        *call = (Instruction){.kind = GOTO, .target = first};
-        return true;
-    }
     const bool cmp = lang == LI_ORD && equals(name, "cmp");
     Tag tag = V_PRIVATE;
     for (Tag op = V_NEG; op <= V_SHR_ASSIGN; op++) {

@@ -9,6 +9,7 @@ use program.names.owner_ref
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, ClosureTy, TyId}
 use types.closure.{given_in, given_params_in}
+use types.never.is_never_of
 use types.ownership.is_unsized
 use types.solve.is_builtin
 use value.ValueId
@@ -20,7 +21,7 @@ local fn has_impl_for(program: &Program, trait_def: DefId, def: DefId) -> bool {
 }
 
 /// Whether an impl gives the type `ty` the trait `trait_def`, or the compiler does: a number has
-/// those of its operators, and an iterator `IntoIterator`.
+/// those of its operators. What the impl's bounds ask is not looked at.
 pub fn is_given(program: &Program, trait_def: DefId, ty: TyId) -> Result<bool, OutOfMemory> {
     if impls_for(program, trait_def, ty).try_any(
         |block| Ok(self_bindings(program, block, ty)? is Some(_)),
@@ -28,7 +29,7 @@ pub fn is_given(program: &Program, trait_def: DefId, ty: TyId) -> Result<bool, O
         return true
     }
     let item = program.lang.item_of(trait_def) else { return false }
-    return is_builtin(program, item, ty)?
+    return is_builtin(program, item, ty)
 }
 
 /// The impls of the trait `trait_def` that may be for the type `ty`, by what it is outermost.
@@ -41,8 +42,9 @@ pub fn header_of(program: &Program, block: ImplId) -> TraitRef {
     program.defs.impls[block].header() else { panic("an impl is listed with its header read") }
 }
 
-/// The impl whose header is `goal`, with the arguments of its parameters: one or none,
-/// as no two impls overlap. Whether its bounds hold is not asked.
+/// The impl whose header is `goal`, with the arguments of its parameters: one or none, as no two impls
+/// overlap. Of two whose headers are, a bound of one never holds, and the other is the one. Whether the
+/// bounds hold is not asked else.
 local fn impl_of(
     program: &mut Program,
     goal: TraitRef,
@@ -65,18 +67,26 @@ pub fn match_impl(
         .Value(_) => panic("a trait's first argument is its type, `Self`"),
     }
     mut bindings = Vec<Option<Arg>>.new(program.heap)
+    mut found: Option<(block: ImplId, args: Vec<Arg>)> = None
     for block in impls_for(program, trait_def, ty) {
         let header = header_of(program, block)
         bindings.refill(program.defs.impl_generics[block].len(), None)?
         if match_args(program, &program.types.args[header.args], target, &mut bindings)? {
             mut args = Vec<Arg>.new(program.heap)
-            for arg in bindings.move() {
-                args.push(arg else { panic("an impl's every parameter is in its header") })?
+            for arg in &bindings {
+                args.push(*arg else { panic("an impl's every parameter is in its header") })?
             }
-            return Some((block:, args: args.move()))
+            let is_next = match &found {
+                Some((block: first, ..)) =>
+                    is_never_of(program, *first, target)? && !is_never_of(program, block, target)?,
+                None => true,
+            }
+            if is_next {
+                found = Some((block:, args: args.move()))
+            }
         }
     }
-    return None
+    return found.move()
 }
 
 /// Whether a type whose arguments are `args`, any of them not known yet, has `def`, a function of one of

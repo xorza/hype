@@ -220,22 +220,6 @@ const Bound *bounds_of(Checker *c, Type type) {
         bounds_of_associated(c, type, &held);
         found = held.bounds;
     }
-    bool iter = false;
-    for (const Bound *b = found; b; b = b->next) {
-        if (b->trait->lang == LI_INTO_ITERATOR) {
-            return found;
-        }
-        if (b->trait->lang == LI_ITERATOR) {
-            iter = true;
-        }
-    }
-    const Item *into = c->checked->lang.items[LI_INTO_ITERATOR];
-    if (iter && into && into->value.trait && into->value.trait->generics.count == 1) {
-        Bound *first = NEW(c->arena, Bound, 1);
-        *first = goal_for(c->arena, into->value.trait, type);
-        first->next = found;
-        return first;
-    }
     return found;
 }
 

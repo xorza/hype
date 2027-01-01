@@ -8,7 +8,7 @@ use check.generic_args.{declared, forget_args, item_args}
 use check.name.module_before_dot
 use check.place.{box_get, place}
 use check.resolved.{behind_references, resolved}
-use check.traits.{is_in_scope, traits_of}
+use check.traits.{is_in_scope, traits_held}
 use hir.ExprId
 use program.adt
 use program.adt.{is_enum, variant_fields}
@@ -166,7 +166,7 @@ fn trait_functions(
     out: &mut Vec<OfferedFunction>,
 ) -> Result<(), OutOfMemory> {
     let module = checker.names.scope.module
-    for candidate in traits_of(checker, ty, .All)? {
+    for candidate in traits_held(checker, ty, .All)? {
         // A bound of a parameter is as good as a `use`.
         let is_in_scope = candidate.args is Some(_) ||
             is_in_scope(checker.names.program, module, candidate.def)

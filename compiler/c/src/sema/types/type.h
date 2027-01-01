@@ -10,6 +10,8 @@ const char *type_phrase(Arena *arena, Type type);
 bool depends_on_arguments(Type type);
 bool abstract_arguments(Generics args);
 bool reference(Type type);
+// Whether `a` and `b` are of two structs or enums, whatever the arguments of each are.
+bool differing_records(Type a, Type b);
 static inline Type without_reference(Type type) {
     return reference(type) ? *element_of(type) : type;
 }

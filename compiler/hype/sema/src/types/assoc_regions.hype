@@ -58,8 +58,7 @@ comptime DEPTH_MAX: usize = 32
 /// What each region of `ty`, the type this one is for the arguments `env` of the parameters
 /// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
 /// argument where the impl gives the argument, and of each one the impl's header writes
-/// where the impl writes a reference, or of none where the header writes none. An iterator is
-/// made one by itself, with no impl, so its `IntoIter` has its own.
+/// where the impl writes a reference, or of none where the header writes none.
 pub fn regions<R: Copy>(
     assocty: AssocTy,
     program: &Program,

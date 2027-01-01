@@ -3,6 +3,7 @@
 #include "dynamic.h"
 #include "instance.h"
 #include "layout.h"
+#include "never.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
 #include "sema/program/program.h"
@@ -25,7 +26,7 @@ struct Solution {
     Selection result;
     Solution *next, *held_before;
 };
-static bool provided(Lang lang, Type type) {
+bool provided(Lang lang, Type type) {
     const bool integer = type.kind == SIGNED || type.kind == UNSIGNED;
     const bool number = integer || type.kind == FLOAT;
     switch (lang) {
@@ -270,30 +271,40 @@ static bool sized_arguments(Generics args) {
     }
     return true;
 }
+// Takes `impl` for the match where its header is `goal`, and where one was found before, where a
+// bound of that one never holds and none of its own: of two whose headers fit, the other is the
+// one.
+static void match_header(Arena *arena, const Implementation *impl, const Bound *goal,
+                         ImplMatch *match) {
+    const Generics header = impl->header.args;
+    Generics args = fresh_arguments(arena, impl->generics);
+    infer_arguments(args, header, goal->args);
+    if (!inferred(args) || !sized_arguments(args) ||
+        !same_arguments(substitute_arguments(arena, args, header), goal->args)) {
+        return;
+    }
+    if (!match->impl || (never_given(arena->memory, match->impl, goal->args) &&
+                         !never_given(arena->memory, impl, goal->args))) {
+        match->impl = impl;
+        match->args = args;
+    }
+}
 ImplMatch matching_impl(Arena *arena, const Bound *goal) {
     const Type type = goal->args.args[0].type;
     ImplMatch match = {0};
     for (const Implementation *impl = goal->trait->impls; impl; impl = impl->next) {
-        const Generics header = impl->header.args;
-        const Type pattern = header.args[0].type;
-        if (header.count != goal->args.count ||
-            (pattern.kind != TYPE_PARAM && pattern.kind != type.kind)) {
-            continue;
+        const Type pattern = impl->header.args.args[0].type;
+        if (impl->header.args.count == goal->args.count && pattern.kind != TYPE_PARAM &&
+            pattern.kind == type.kind && !differing_records(pattern, type)) {
+            match.explicit_impl = match.explicit_impl || record_if_any(type);
+            match_header(arena, impl, goal, &match);
         }
-        if (record_if_any(type) && record_if_any(pattern) &&
-            named_record(pattern)->item == named_record(type)->item) {
-            match.explicit_impl = true;
-        }
-        Generics args = fresh_arguments(arena, impl->generics);
-        infer_arguments(args, header, goal->args);
-        if (!inferred(args) || !sized_arguments(args)) {
-            continue;
-        }
-        Generics found = substitute_arguments(arena, args, header);
-        if (same_arguments(found, goal->args)) {
-            match.impl = impl;
-            match.args = args;
-            return match;
+    }
+    // Those for every type come after the ones of its kind.
+    for (const Implementation *impl = goal->trait->impls; impl; impl = impl->next) {
+        if (impl->header.args.count == goal->args.count &&
+            impl->header.args.args[0].type.kind == TYPE_PARAM) {
+            match_header(arena, impl, goal, &match);
         }
     }
     return match;
@@ -327,20 +338,6 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
     const Type type = goal->args.args[0].type;
     if (goal->trait->lang == LI_COPY && (type.kind == TUPLE_TYPE || type.kind == ARRAY_TYPE)) {
         return copied_parts(arena, goal, depth);
-    }
-    if (goal->trait->lang == LI_INTO_ITERATOR) {
-        const Item *item = goal->trait->checked->lang.items[LI_ITERATOR];
-        if (item && item->value.trait && item->value.trait->generics.count == 1) {
-            const Bound iter = goal_for(arena, item->value.trait, type);
-            const Selection found = prerequisite(arena, &iter, depth);
-            if (found.kind != MISSING) {
-                return (Selection){.kind = BUILT_IN, .provisional = found.provisional};
-            }
-            // An iterator but for a bound of its impl is told of by that bound.
-            if (type.kind != TYPE_PARAM && matching_impl(arena, &iter).impl) {
-                return found;
-            }
-        }
     }
     if (type.kind == DYN_TYPE && object_supertrait(type, goal)) {
         return (Selection){.kind = ASSUMED};
@@ -562,7 +559,7 @@ bool bound_may_hold(Arena *arena, const Bound *bound) {
     Generics self = bound->args;
     self.count = 1;
     if (open_arguments(self) || self.args[0].type.kind == DYN_TYPE || lang == LI_COPY ||
-        lang == LI_INTO_ITERATOR || thread_trait(lang)) {
+        thread_trait(lang)) {
         return true;
     }
     if (open_arguments(bound->args)) {

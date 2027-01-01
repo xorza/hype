@@ -529,10 +529,8 @@ fn dyn_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) -> Result<
     let at = resolver.program.header_location(block)
     match resolver.program.types[ty] {
         .Dyn(dyn_ty) => {
-            let count = resolver.program.defs.impl_generics[block].len()
             let has_own = dyn_traits(resolver.program, dyn_ty)?.iter().try_any(|held| {
-                return held.def == header.def &&
-                    overlaps(resolver.program, header.args, count, held.args, count)?
+                return held.def == header.def && overlaps(resolver.program, header.args, held.args)?
             })?
             if has_own {
                 resolver.error(.Trait(.ImplOfDyn(ty:, at:)))?.drop()

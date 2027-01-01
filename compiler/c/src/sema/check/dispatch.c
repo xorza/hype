@@ -2,7 +2,6 @@
 #include "inference.h"
 #include "methods.h"
 #include "sema/program/checked.h"
-#include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/resolve/brought.h"
@@ -20,14 +19,14 @@
 #include "syntax/node.h"
 #include "syntax/token.h"
 
+// Whether an impl, or the language, is of `trait` for `owner`, whatever its bounds ask.
 static bool candidate(Checker *c, Trait *trait, Type owner) {
     Generics args = fresh_arguments(c->arena, trait->generics);
     for (size_t i = 0; i < args.count; ++i) {
         args.args[i].type = owner;
     }
     const Bound goal = {.trait = trait, .args = args};
-    if (builtin_trait(&goal) ||
-        (trait->lang == LI_INTO_ITERATOR && select_impl(c->arena, &goal).kind == BUILT_IN)) {
+    if (builtin_trait(&goal)) {
         return true;
     }
     // Method lookup matches only the receiver. The call reports the bounds
@@ -44,10 +43,18 @@ static bool candidate(Checker *c, Trait *trait, Type owner) {
     }
     return false;
 }
+// Whether `trait` holds of `owner`, as far as that tells of its arguments.
+static bool held(Checker *c, Trait *trait, Type owner) {
+    if (owner.open || trait->generics.count > 1) {
+        return true;
+    }
+    const Bound goal = goal_for(c->arena, trait, owner);
+    return select_impl(c->arena, &goal).kind != MISSING;
+}
 Brought traits_brought(Checker *c, Type owner, const Token *at) {
     Brought found = {0};
-    if (owner.kind == TYPE_PARAM || owner.kind == DYN_TYPE) {
-        // It has the functions of its bounds, whatever the file names.
+    if (owner.kind == DYN_TYPE) {
+        // It has the functions of its trait, whatever the file names.
         return found;
     }
     const char *name = token_text(c->syntax, at);
@@ -63,7 +70,7 @@ Brought traits_brought(Checker *c, Type owner, const Token *at) {
                 // What the file declares by its name stands in the way of a `use`.
                 if (!file_declares(c->module, item->name) &&
                     item_named(c->module, item->name) != item &&
-                    candidate(c, item->value.trait, owner)) {
+                    candidate(c, item->value.trait, owner) && held(c, item->value.trait, owner)) {
                     add_brought(c->arena, &found, of, m, item->name);
                 }
             }
@@ -71,54 +78,83 @@ Brought traits_brought(Checker *c, Type owner, const Token *at) {
     }
     return found;
 }
-static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bound *b) {
-    if (owner.kind == UNKNOWN || owner.kind == NEVER ||
-        (owner.kind == ARRAY_TYPE && !element_if_any(owner))) {
+static void refuse_either(Checker *c, const Token *at, const Trait *first, const Trait *second) {
+    const char *name = token_text(c->syntax, at);
+    const Item *one = first->item, *other = second->item;
+    const Note notes[2] = {note_at(one->module->syntax, one->at->span, "one trait that gives it"),
+                           note_at(other->module->syntax, other->at->span, "another")};
+    diagnose(c->syntax, with_notes(c->arena,
+                                   (Problem){.span = at->span,
+                                             .text = COMBINE(c->arena, "two traits give `", name,
+                                                             "`: name the one called, `Trait.",
+                                                             name, "(value)`")},
+                                   notes, 2));
+}
+static bool has_methods(Type owner) {
+    return owner.kind != UNKNOWN && owner.kind != NEVER &&
+           (owner.kind != ARRAY_TYPE || element_if_any(owner));
+}
+
+// The function that one of `bounds`, those of `owner`, gives by the name at `at`.
+static Function *given_by_bound(Checker *c, Type owner, const Token *at, const Bound *bounds) {
+    if (!has_methods(owner)) {
         return NULL;
     }
     const char *name = token_text(c->syntax, at);
     Function *found = NULL;
-    const bool bounded = b != NULL;
     const Bound *giving = NULL;
-    const Scope *scope = c->module->scope;
-    for (size_t i = 0; bounded ? b != NULL : i < scope->trait_count; ++i) {
-        Trait *trait = NULL;
-        if (bounded) {
-            trait = b->trait;
-            // One that states other types beside is no other bound.
-            const bool is_same =
-                found && giving->trait == trait && same_arguments(giving->args, b->args);
-            const Bound *of = b;
-            b = b->next;
-            if (is_same) {
-                continue;
-            }
-            giving = found ? giving : of;
-        } else {
-            trait = scope->traits[i];
-        }
-        Function *f = method_of(trait, name);
-        // Two bounds by one trait differ in their arguments, and which is meant is not known.
-        if (!f || (!bounded && (f == found || !candidate(c, trait, owner)))) {
+    for (const Bound *b = bounds; b; b = b->next) {
+        Function *f = method_of(b->trait, name);
+        // One that states other types beside is no other bound.
+        if (!f || (found && giving->trait == b->trait && same_arguments(giving->args, b->args))) {
             continue;
         }
         if (found) {
-            const Item *one = found->trait->item, *other = trait->item;
-            const Note notes[2] = {
-                note_at(one->module->syntax, one->at->span, "one trait that gives it"),
-                note_at(other->module->syntax, other->at->span, "another")};
-            diagnose(c->syntax,
-                     with_notes(c->arena,
-                                (Problem){.span = at->span,
-                                          .text = COMBINE(c->arena, "two traits give `", name,
-                                                          "`: name the one called, `Trait.", name,
-                                                          "(value)`")},
-                                notes, 2));
+            // Two bounds by one trait differ in their arguments, and which is meant is not known.
+            refuse_either(c, at, found->trait, b->trait);
             break;
         }
         found = f;
+        giving = b;
     }
     return found;
+}
+
+static void note_giver(Function *two[2], Function *f) {
+    if (!two[0]) {
+        two[0] = f;
+    } else if (!two[1] && f != two[0]) {
+        two[1] = f;
+    }
+}
+
+// The function that a trait the file names gives `owner` by the name at `at`. An impl for every
+// type gives one to a type that lacks its bound too, which is told of the bound, where no other
+// trait gives one.
+static Function *given_by_impl(Checker *c, Type owner, const Token *at) {
+    if (!has_methods(owner)) {
+        return NULL;
+    }
+    const char *name = token_text(c->syntax, at);
+    const Scope *scope = c->module->scope;
+    // The first two of all that give one, and of those that hold of the type.
+    Function *all[2] = {NULL, NULL}, *kept[2] = {NULL, NULL};
+    for (size_t i = 0; i < scope->trait_count; ++i) {
+        Trait *trait = scope->traits[i];
+        Function *f = method_of(trait, name);
+        if (!f || !candidate(c, trait, owner)) {
+            continue;
+        }
+        note_giver(all, f);
+        if (held(c, trait, owner)) {
+            note_giver(kept, f);
+        }
+    }
+    Function **given = kept[0] ? kept : all;
+    if (given[1]) {
+        refuse_either(c, at, given[0]->trait, given[1]->trait);
+    }
+    return given[0];
 }
 
 typedef struct {
@@ -189,12 +225,14 @@ bool possible_method(Checker *c, Type owner, const Token *at) {
 }
 Function *bound_method(Checker *c, Type owner, const Token *at) {
     const Bound *bounds = bounds_of(c, owner);
-    return bounds ? lookup_method(c, owner, at, bounds) : NULL;
+    return given_by_bound(c, owner, at, bounds);
 }
 
+// A parameter has the functions of its bounds, and where these have none by the name, those that an
+// impl for every type gives.
 static Function *trait_method(Checker *c, Type owner, const Token *at) {
-    return owner.kind == TYPE_PARAM ? bound_method(c, owner, at)
-                                    : lookup_method(c, owner, at, NULL);
+    Function *bound = owner.kind == TYPE_PARAM ? bound_method(c, owner, at) : NULL;
+    return bound ? bound : given_by_impl(c, owner, at);
 }
 
 Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const Token *at) {
@@ -216,15 +254,18 @@ Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const 
 Function *receiver_method(Checker *c, Type owner, const Token *at) {
     const char *name = token_text(c->syntax, at);
     if (owner.kind == DYN_TYPE) {
-        return lookup_method(c, owner, at, object_bound(owner));
+        return given_by_bound(c, owner, at, object_bound(owner));
     }
     Function *method = bound_method(c, owner, at);
-    if (method || owner.kind == TYPE_PARAM) {
+    if (method) {
+        return method;
+    }
+    method = given_by_impl(c, owner, at);
+    if (owner.kind == TYPE_PARAM) {
         return method;
     }
     Function *own = method_named(c->checked, owner, name);
-    method = trait_method(c, owner, at);
-    if (!method) {
+    if (!method || (own && !held(c, method->trait, owner))) {
         return own;
     }
     if (!own || !visible_from(c->module, own->module, own->node)) {

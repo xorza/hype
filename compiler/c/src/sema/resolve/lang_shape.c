@@ -21,7 +21,7 @@
 // Traits whose items that the compiler does not call have a default.
 static bool builtin_operator(Lang which) {
     return (which >= LI_ADD && which <= LI_ORD) || which == LI_SHOW || which == LI_PARSE ||
-           which == LI_HASH || which == LI_INTO_ITERATOR;
+           which == LI_HASH;
 }
 static const char *separator(size_t i, size_t count) {
     return i == 0 ? "" : i + 1 == count ? " and " : ", ";

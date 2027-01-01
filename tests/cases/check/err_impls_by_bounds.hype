@@ -1,0 +1,108 @@
+//- workspace.hon
+Workspace(
+    members: (here: ".", ways: "ways"),
+)
+//- package.hon
+Package(name: "corpus.impls_by_bounds", dependencies: (ways: Workspace))
+//- ways/package.hon
+Package(name: "corpus.ways")
+//- ways/src/ways.hype
+export trait Tame { }
+export trait Loud { fn loud(self: &Self) -> i32 }
+
+// An impl of `Tame` for `Cub`, for `i32` or for a `Cage` stands in this package or nowhere, and there is none.
+export struct Cub { }
+export struct Cage<T> { export guest: T }
+impl<T: Tame> Loud for T { fn loud(self: &Self) -> i32 { 1 } }
+impl Loud for Cub { fn loud(self: &Self) -> i32 { 2 } }
+impl Loud for i32 { fn loud(self: &Self) -> i32 { 3 } }
+impl<T> Loud for Cage<&T> { fn loud(self: &Self) -> i32 { 4 } }
+//- src/main.hype
+// Two impls overlap where a type fits the headers and the bounds of both, and where no type does only so
+// far, as a package that is not here may add an impl that a bound asks for.
+use ways.ways.{Cage, Loud, Tame}
+use core.marker.Send
+
+// The trait `Tame` is another's, and the types are of this package alone.
+struct Cat { }
+struct Lion { }
+impl Tame for Cat { }
+impl Loud for Cat { fn loud(self: &Self) -> i32 { 1 } }
+impl Loud for Lion { fn loud(self: &Self) -> i32 { 2 } }
+
+// One for a reference to a type of its own another package may add, of any trait.
+trait Mild { }
+trait Mine { }
+impl<T: Mild> Mine for T { }
+impl<T> Mine for &T { }
+impl Mine for &Lion { }
+impl Mine for i32 { }
+
+trait Seen { }
+impl<T: Show> Seen for T { }
+impl Seen for i32 { }
+impl Seen for Lion { }
+impl<T> Seen for Vec<T> { }
+impl<T> Seen for Cage<T> { }
+
+// What is copied, and what may go to a thread, is so by what it holds.
+trait Ways { }
+@derive(Copy)
+struct Held { }
+impl<T: Copy> Ways for T { }
+impl Ways for Held { }
+impl Ways for Lion { }
+impl<T> Ways for Array<T, 2> { }
+impl<T> Ways for &mut T { }
+impl<T> Ways for &T { }
+trait Sent { }
+impl<T: Send> Sent for T { }
+impl Sent for *mut i32 { }
+
+// A `dyn` has its trait, and each that this builds on.
+@unsized
+trait By { }
+trait Base { fn base(self: &Self) { } }
+trait Above: Base { }
+trait Apart { }
+impl<@unsized T: Base> By for T { }
+impl By for dyn Above { }
+impl By for dyn Apart { }
+
+// Of two bounds, each of a trait of this package: some type may have both.
+trait Left { }
+trait Right { }
+impl Left for Cat { }
+impl Right for Cat { }
+trait Either { }
+impl<T: Left> Either for T { }
+impl<T: Right> Either for T { }
+
+// An impl whose own bound never holds gives nothing.
+struct Nest<T> { of: T }
+impl<T: Left> Left for Nest<T> { }
+trait Deep { }
+impl<T: Left> Deep for T { }
+impl Deep for Nest<Nest<Lion>> { }
+impl Deep for Nest<Nest<Cat>> { }
+impl<T> Deep for Nest<&T> { }
+
+// Impls that ask for each other are followed up to a limit, past which a bound may hold.
+trait One { }
+trait Two { }
+trait Three { }
+trait Four { }
+trait Five { }
+trait Six { }
+impl<T: Two + Three + Four + Five + Six> One for T { }
+impl<T: One + Three + Four + Five + Six> Two for T { }
+impl<T: One + Two + Four + Five + Six> Three for T { }
+impl<T: One + Two + Three + Five + Six> Four for T { }
+impl<T: One + Two + Three + Four + Six> Five for T { }
+impl<T: One + Two + Three + Four + Five> Six for T { }
+trait Ring { }
+impl<T: One> Ring for T { }
+impl Ring for Lion { }
+
+fn open<T>(t: &T) -> i32 { t.loud() }
+fn main() { Lion().either() }

@@ -58,7 +58,7 @@ static void number_needed(Checker *c, const Variable *v) {
 static const Variable *number_missed(const Checker *c, Type type) {
     const Variable *first = NULL;
     for (const Variable *v = c->body->variables; v; v = v->next) {
-        if (!v->assigned.name && holds_variable(type, v, 0, NULL)) {
+        if (!v->assigned.name && holds_variable(type, v, 0)) {
             if (v->name) {
                 return NULL;
             }
@@ -101,11 +101,11 @@ static bool open_variable(const Variable *v) {
 static bool is_noted(const Checker *c, Type type) {
     bool noted = false;
     for (const Variable *own = c->body->variables; own; own = own->next) {
-        if (!open_variable(own) || !holds_variable(type, own, 0, NULL)) {
+        if (!open_variable(own) || !holds_variable(type, own, 0)) {
             continue;
         }
         const OpenName *it = c->body->open_names;
-        while (it && !holds_variable(it->binding->type, own, 0, NULL)) {
+        while (it && !holds_variable(it->binding->type, own, 0)) {
             it = it->next;
         }
         noted = it != NULL;
@@ -556,8 +556,8 @@ static bool unknown_yet(Checker *c, Type type) {
 static bool waits_for_other(Checker *c, const Variable *v) {
     for (const Obligation *p = c->body->obligations; p; p = p->next) {
         if ((p->kind == TYPE_EQUALITY || p->kind == STATED_TYPE) &&
-            ((holds_variable(p->want, v, 0, NULL) && unknown_yet(c, p->input.found)) ||
-             (holds_variable(p->input.found, v, 0, NULL) && unknown_yet(c, p->want)))) {
+            ((holds_variable(p->want, v, 0) && unknown_yet(c, p->input.found)) ||
+             (holds_variable(p->input.found, v, 0) && unknown_yet(c, p->want)))) {
             return true;
         }
     }

@@ -28,7 +28,6 @@ use syntax.number_type.FloatType
 use syntax.token.TokenId
 use types.bounds.{assoc_bounds, with_supertraits}
 use types.impls.{header_of, is_given}
-use types.normalize.iterator_bound
 use types.solve.{may_hold, solve}
 use types.stated.{asked_by, push_built_on, stated_by_dyn, stated_pairs}
 use types.subst.subst
@@ -53,7 +52,14 @@ local fn trait_method(
 ) -> Result<Option<Result<(def: DefId, args: ArgsId), Reported>>, OutOfMemory> {
     let MethodName(at: name, written:) = method
     let symbol = checker.names.symbol(name)?
-    let found = trait_candidates(checker, ty, symbol)?
+    mut found = traits_of(checker, ty, .Method(symbol))?
+    if found.len() > 1 {
+        // An impl for every type gives a method to one that lacks its bound too, which is told of the bound.
+        let held = those_held(checker, ty, &found)?
+        if !held.is_empty() {
+            found = held.move()
+        }
+    }
     let first = *(found.first() else { return None })
     if found.as_slice().get(1) is Some(second) {
         let at = checker.names.at_token(name)
@@ -96,7 +102,7 @@ local fn no_method(
     let at = checker.names.at_token(name)
     let symbol = checker.names.symbol(name)?
     let from = checker.names.scope.module
-    let given = traits_of(checker, ty, .All)?
+    let given = traits_held(checker, ty, .All)?
     mut traits = Brought.new()
     for def in &traits_with(checker.names.program, from, symbol)? {
         if given.iter().any(|of| of.def == *def) {
@@ -120,7 +126,43 @@ local fn trait_candidates(
     ty: TyId,
     symbol: Symbol,
 ) -> Result<Vec<Candidate>, OutOfMemory> {
-    return traits_of(checker, ty, .Method(symbol))?
+    return traits_held(checker, ty, .Method(symbol))?
+}
+
+/// The traits of the type `ty` that are `sought`, each of which it has.
+local fn traits_held(
+    checker: &mut Checker,
+    ty: TyId,
+    sought: Sought,
+) -> Result<Vec<Candidate>, OutOfMemory> {
+    let found = traits_of(checker, ty, sought)?
+    return those_held(checker, ty, &found)?
+}
+
+/// Those of `found` whose bounds `ty` meets.
+fn those_held(
+    checker: &mut Checker,
+    ty: TyId,
+    found: &[Candidate],
+) -> Result<Vec<Candidate>, OutOfMemory> {
+    mut held = Vec<Candidate>.new(checker.heap)
+    for each in found {
+        if each.args is Some(_) || may_be_given(checker, each.def, ty)? {
+            held.push(*each)?
+        }
+    }
+    return held.move()
+}
+
+/// Whether the trait `def` holds of `ty` in the body being checked, as far as that tells of its arguments.
+fn may_be_given(checker: &mut Checker, def: DefId, ty: TyId) -> Result<bool, OutOfMemory> {
+    let env = checker.names.scope.env
+    let program = &mut *checker.names.program
+    if program.types.facts(ty).holds_infer || program.defs.generics[def].len() > 1 {
+        return true
+    }
+    let args = program.types.args.intern(&[.Ty(ty)])?
+    return or_unmet(solve(program, TraitRef(def:, args:), env))? is Ok(_)
 }
 
 /// Which traits of a type are asked for.
@@ -145,7 +187,8 @@ impl Sought {
     }
 }
 
-local fn traits_of(
+/// As [`traits_held`], with what an impl for every type gives to a type that lacks its bound.
+fn traits_of(
     checker: &mut Checker,
     ty: TyId,
     sought: Sought,
@@ -155,8 +198,8 @@ local fn traits_of(
     let bounds = bounds_on(checker, ty)?
     let is_in_instance = checker.names.is_in_instance()
     let program = &mut *checker.names.program
-    // A parameter has the functions of its bounds, and a `dyn` those of its trait, and
-    // of every trait each builds on.
+    // A parameter has the functions of its bounds, and a `dyn` those of its trait, and of every trait each
+    // builds on. Where its bounds have none, a parameter has those that an impl for every type gives.
     let held = match program.types[ty] {
         .Param(..) | .Assoc(..) => Some(with_supertraits(program, bounds.move())?),
         .Dyn(dyn_ty) => {
@@ -172,13 +215,16 @@ local fn traits_of(
             _ => None,
         },
     }
+    let is_held = held is Some(_)
     if held.move() is Some(held) {
         for held in held.move() {
             if sought.is_met_by(program, held.def) {
                 found.push(Candidate(def: held.def, args: Some(held.args)))?
             }
         }
-    } else {
+    }
+    let is_open = program.types[ty] is .Param(..) | .Assoc(..)
+    if !is_held || is_open && (sought == .All || found.is_empty()) {
         let traits = match sought {
             .Method(name) => program.members.traits_with(program.heap, name)?,
             .All => all_traits(program)?,
@@ -393,8 +439,7 @@ local fn has_bound_method(
 
 /// The bounds the function being checked states of `ty`, as a generic function sees them, and those
 /// of its trait where `ty` is an associated type: in the body of one instance, those of each
-/// parameter, and of each associated type of one, that stands for `ty`. An iterator by them is
-/// bounded by `IntoIterator` too.
+/// parameter, and of each associated type of one, that stands for `ty`.
 fn bounds_on(checker: &mut Checker, ty: TyId) -> Result<Vec<TraitRef>, OutOfMemory> {
     let env = checker.names.scope.env
     mut bounds = Vec<TraitRef>.new(checker.heap)
@@ -415,9 +460,6 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Result<Vec<TraitRef>, OutOfMemo
         if self_arg(checker.names.program, bound) == ty {
             bounds.push(bound)?
         }
-    }
-    if iterator_bound(checker.names.program, ty, &bounds)? is Some(into) {
-        bounds.push(into)?
     }
     return bounds.move()
 }

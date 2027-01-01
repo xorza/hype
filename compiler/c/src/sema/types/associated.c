@@ -165,8 +165,7 @@ static Type find_projection(Arena *arena, const Parameter *param, const Bound *a
     if (type.kind == INFER_TYPE || unbound_number(type)) {
         return project_type(&goal, a->name, param->node);
     }
-    if (builtin_trait(&goal) ||
-        (goal.trait->lang == LI_INTO_ITERATOR && select_impl(arena, &goal).kind == BUILT_IN)) {
+    if (builtin_trait(&goal)) {
         if (goal.trait->lang == LI_PARSE) {
             const Item *item = goal.trait->checked->lang.items[LI_PARSE_ERROR];
             return item ? item_type(item) : unknown_type();

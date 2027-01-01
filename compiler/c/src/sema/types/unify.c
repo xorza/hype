@@ -50,59 +50,130 @@ Argument resolve_value(Argument arg) {
 
 typedef struct {
     Type left, right;
+    const Side *left_side, *right_side;
 } TypePair;
 
 static bool pair_has(const void *value, const void *key) {
     const TypePair *a = value, *b = key;
-    return same_type(a->left, b->left) && same_type(a->right, b->right);
+    return a->left_side == b->left_side && a->right_side == b->right_side &&
+           same_type(a->left, b->left) && same_type(a->right, b->right);
 }
 
 // Whether `left` and `right` are met for the first time.
-static bool first_met(const Headers *headers, Type left, Type right) {
-    const TypePair key = {.left = left, .right = right};
-    const uint64_t hash = hashed(type_hash(left), type_hash(right));
-    if (interned(headers->unified, hash, pair_has, &key)) {
+static bool first_met(Unification mode, Type left, Type right) {
+    const TypePair key = {
+        .left = left, .right = right, .left_side = mode.left, .right_side = mode.right};
+    const uint64_t hash = pointer_hash(
+        pointer_hash(hashed(type_hash(left), type_hash(right)), mode.left), mode.right);
+    Headers *headers = mode.headers;
+    if (interned(&headers->unified, hash, pair_has, &key)) {
         return false;
     }
     TypePair *met = NEW(headers->arena, TypePair, 1);
     *met = key;
-    intern(headers->arena, headers->unified, hash, met);
+    intern(headers->arena, &headers->unified, hash, met);
     return true;
 }
 
-static const Argument *parameter_slot(const Headers *headers, const Parameter *p) {
-    const Argument *slot = argument_for(headers->left, p);
-    return slot ? slot : argument_for(headers->right, p);
+struct Assigned {
+    Variable *variable;
+    Assigned *before;
+};
+
+static void note_assigned(Headers *headers, Variable *v) {
+    if (headers) {
+        Assigned *last = NEW(headers->arena, Assigned, 1);
+        *last = (Assigned){.variable = v, .before = headers->assigned};
+        headers->assigned = last;
+    }
 }
 
-static Argument value_of(Argument arg, const Headers *headers) {
-    if (headers && arg.symbol) {
-        const Argument *slot = parameter_slot(headers, arg.symbol);
-        if (slot) {
-            arg = *slot;
+void forget_since(Headers *headers, const Assigned *mark) {
+    for (; headers->assigned != mark; headers->assigned = headers->assigned->before) {
+        Variable *v = headers->assigned->variable;
+        v->assigned = (Type){0};
+        v->value = (Argument){0};
+        v->side = NULL;
+    }
+}
+
+struct OpenParameter {
+    const Parameter *parameter;
+    Variable variable;
+    Argument argument;
+    OpenParameter *next;
+};
+
+// What stands for the parameter `p` of `side`, which may be any type: a variable of its own.
+static const Argument *parameter_slot(Headers *headers, Side *side, const Parameter *p) {
+    const Argument *slot = argument_for(side->opened, p);
+    if (slot) {
+        return slot;
+    }
+    for (const OpenParameter *s = side->met; s; s = s->next) {
+        if (s->parameter == p) {
+            return &s->argument;
         }
+    }
+    OpenParameter *open = NEW(headers->arena, OpenParameter, 1);
+    *open = (OpenParameter){
+        .parameter = p, .variable = {.of_header = true, .sized = !p->unsized}, .next = side->met};
+    open->argument = open_parameter(headers->arena, p, &open->variable);
+    side->met = open;
+    return &open->argument;
+}
+
+// Whether `type` may turn out to be any: one that the body around is still to find, an associated
+// type, or an error.
+static bool unknown_yet(Type type) {
+    return type.kind == UNKNOWN || unbound_number(type) ||
+           (type.kind == INFER_TYPE && !type.data.variable->of_header) ||
+           (type.kind == TYPE_PARAM && type_parameter(type)->projection);
+}
+
+Type followed(Headers *headers, Side **side, Type type) {
+    while (!unknown_yet(type)) {
+        if (type.kind == TYPE_PARAM) {
+            type = parameter_slot(headers, *side, type_parameter(type))->type;
+        }
+        if (type.kind != INFER_TYPE || !type.data.variable->assigned.name) {
+            break;
+        }
+        *side = type.data.variable->side;
+        type = type.data.variable->assigned;
+    }
+    return type;
+}
+
+static Argument followed_value(Headers *headers, Side *side, Argument arg) {
+    // Only what a header leaves open is assigned, and that holds no value of another.
+    if (arg.symbol && !arg.symbol->inferred) {
+        arg = *parameter_slot(headers, side, arg.symbol);
     }
     return resolve_value(arg);
 }
 
 static bool same_value(Argument a, Argument b, Unification mode) {
-    a = value_of(a, mode.headers);
-    b = value_of(b, mode.headers);
+    if (mode.headers) {
+        a = followed_value(mode.headers, mode.left, a);
+        b = followed_value(mode.headers, mode.right, b);
+    } else {
+        a = resolve_value(a);
+        b = resolve_value(b);
+    }
     if (a.type.kind == UNKNOWN || b.type.kind == UNKNOWN ||
         (a.symbol == b.symbol && a.bits == b.bits)) {
         return true;
     }
-    if (a.symbol && a.symbol->inferred) {
-        if (mode.action == ASSIGN_TYPES) {
-            a.symbol->inferred->value = b;
+    for (size_t i = 0; i < 2; ++i) {
+        const Argument one = i ? b : a, other = i ? a : b;
+        if (one.symbol && one.symbol->inferred) {
+            if (mode.action == ASSIGN_TYPES && (!mode.headers || one.symbol->inferred->of_header)) {
+                one.symbol->inferred->value = other;
+                note_assigned(mode.headers, one.symbol->inferred);
+            }
+            return true;
         }
-        return true;
-    }
-    if (b.symbol && b.symbol->inferred) {
-        if (mode.action == ASSIGN_TYPES) {
-            b.symbol->inferred->value = a;
-        }
-        return true;
     }
     return false;
 }
@@ -133,46 +204,15 @@ Generics variable_arguments(Type type) {
     return bound_if_any(type) ? object_bound(type)->args : named_record(type)->generics;
 }
 
-static Type type_of(Type type, const Headers *headers) {
-    if (headers && type.kind == TYPE_PARAM) {
-        const Argument *slot = parameter_slot(headers, type_parameter(type));
-        if (slot) {
-            type = slot->type;
-        }
-    }
-    return root_of(type);
-}
-
 // Whether what stands so many types deep in one that is found is no part of a type, as none is as
 // deep.
 bool too_deep(size_t depth) {
     return depth > TYPE_DEPTH_MAX;
 }
 
-bool holds_variable(Type type, const Variable *needle, size_t depth, const Headers *headers) {
-    if (headers && too_deep(depth)) {
-        return true;
-    }
-    // A variable of a header is assigned once, after one walk that looks for it: what it has been
-    // through is not gone through again.
-    while (headers && (type.kind == TYPE_PARAM || type.kind == INFER_TYPE)) {
-        if (type.kind == TYPE_PARAM) {
-            const Argument *slot = parameter_slot(headers, type_parameter(type));
-            if (!slot) {
-                break;
-            }
-            type = slot->type;
-            continue;
-        }
-        Variable *v = type.data.variable;
-        if (v == needle || v->seen_for == needle || !v->assigned.name) {
-            return v == needle;
-        }
-        v->seen_for = needle;
-        type = v->assigned;
-    }
-    type = type_of(type, headers);
-    if (!type.open && !headers) {
+bool holds_variable(Type type, const Variable *needle, size_t depth) {
+    type = root_of(type);
+    if (!type.open) {
         return false;
     }
     if (too_deep(depth)) {
@@ -184,14 +224,44 @@ bool holds_variable(Type type, const Variable *needle, size_t depth, const Heade
     if (type.kind == TYPE_PARAM && type.open) {
         const Generics g = variable_arguments(type);
         for (size_t i = 0; i < g.count; ++i) {
-            if (holds_variable(g.args[i].type, needle, depth + 1, headers)) {
+            if (holds_variable(g.args[i].type, needle, depth + 1)) {
                 return true;
             }
         }
         return false;
     }
     for (size_t i = 0; i < part_count(type); ++i) {
-        if (holds_variable(type_part(type, i), needle, depth + 1, headers)) {
+        if (holds_variable(type_part(type, i), needle, depth + 1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Whether `type` of `side` holds `needle`, by the walk `walk`: what that has been through is not
+// gone through again.
+static bool header_holds(Headers *headers, Side *side, Type type, const Variable *needle,
+                         size_t depth, size_t walk) {
+    if (too_deep(depth)) {
+        return true;
+    }
+    while (type.kind == TYPE_PARAM || type.kind == INFER_TYPE) {
+        if (unknown_yet(type)) {
+            return false;
+        }
+        if (type.kind == TYPE_PARAM) {
+            type = parameter_slot(headers, side, type_parameter(type))->type;
+        }
+        Variable *v = type.data.variable;
+        if (v == needle || v->walk == walk || !v->assigned.name) {
+            return v == needle;
+        }
+        v->walk = walk;
+        side = v->side;
+        type = v->assigned;
+    }
+    for (size_t i = 0; i < part_count(type); ++i) {
+        if (header_holds(headers, side, type_part(type, i), needle, depth + 1, walk)) {
             return true;
         }
     }
@@ -243,10 +313,22 @@ bool unify(Type a, Type b, size_t depth, Unification mode) {
     if (too_deep(depth)) {
         return false;
     }
-    a = type_of(a, mode.headers);
-    b = type_of(b, mode.headers);
-    if ((mode.action != MATCH_WRITTEN && (a.kind == UNKNOWN || b.kind == UNKNOWN)) ||
-        same_type(a, b)) {
+    if (mode.headers) {
+        a = followed(mode.headers, &mode.left, a);
+        b = followed(mode.headers, &mode.right, b);
+        if (unknown_yet(a) || unknown_yet(b)) {
+            return true;
+        }
+    } else {
+        a = root_of(a);
+        b = root_of(b);
+    }
+    if (mode.action != MATCH_WRITTEN && (a.kind == UNKNOWN || b.kind == UNKNOWN)) {
+        return true;
+    }
+    // A type that names a parameter is another type on another side, whose own it names.
+    if (same_type(a, b) &&
+        (mode.left == mode.right || a.kind == INFER_TYPE || !depends_on_arguments(a))) {
         return true;
     }
     if (a.kind == INFER_TYPE || b.kind == INFER_TYPE) {
@@ -262,10 +344,14 @@ bool unify(Type a, Type b, size_t depth, Unification mode) {
         if (v->sized && unsized(value)) {
             return false;
         }
-        if (holds_variable(value, v, depth, mode.headers)) {
+        Side *const side = second ? mode.left : mode.right;
+        if (mode.headers ? header_holds(mode.headers, side, value, v, depth, ++mode.headers->walks)
+                         : holds_variable(value, v, depth)) {
             return false;
         }
         v->assigned = value;
+        v->side = side;
+        note_assigned(mode.headers, v);
         return true;
     }
     if (mode.action == COMPATIBLE &&
@@ -292,7 +378,7 @@ bool unify(Type a, Type b, size_t depth, Unification mode) {
          !holds_error(a, depth) && !holds_error(b, depth))) {
         return false;
     }
-    if (mode.headers && !first_met(mode.headers, a, b)) {
+    if (mode.headers && !first_met(mode, a, b)) {
         return true;
     }
     if (element_if_any(a)) {
@@ -361,7 +447,7 @@ Generics open_header(Arena *arena, Generics params) {
     if (g.count) {
         Variable *variables = NEW(arena, Variable, g.count);
         for (size_t i = 0; i < g.count; ++i) {
-            variables[i] = (Variable){.sized = !g.params[i]->unsized};
+            variables[i] = (Variable){.of_header = true, .sized = !g.params[i]->unsized};
             g.args[i] = open_parameter(arena, g.params[i], &variables[i]);
         }
     }
@@ -378,19 +464,28 @@ bool valid_header(const Implementation *impl) {
     return true;
 }
 
+Side *side_of(Arena *arena, const Implementation *impl) {
+    Side *side = NEW(arena, Side, 1);
+    *side = (Side){.opened = open_header(arena, impl->generics)};
+    return side;
+}
+
+bool unify_headers(Headers *headers, Side *left, Generics a, Side *right, Generics b) {
+    headers->unified = (Interner){0};
+    return unify_arguments(
+        a, b, 0,
+        (Unification){.action = ASSIGN_TYPES, .headers = headers, .left = left, .right = right});
+}
+
 bool overlapping_headers(Memory *memory, const Implementation *a, const Implementation *b) {
     if (!valid_header(a) || !valid_header(b)) {
         return false;
     }
     // Both sides can bind a parameter, as in `Pair<T, u8>` and `Pair<i32, U>`.
     Arena scratch = {.memory = memory};
-    Interner unified = {0};
-    const Headers headers = {.left = open_header(&scratch, a->generics),
-                             .right = open_header(&scratch, b->generics),
-                             .unified = &unified,
-                             .arena = &scratch};
-    const Unification mode = {.action = ASSIGN_TYPES, .headers = &headers};
-    const bool overlap = unify_arguments(a->header.args, b->header.args, 0, mode);
+    Headers headers = {.arena = &scratch};
+    const bool overlap = unify_headers(&headers, side_of(&scratch, a), a->header.args,
+                                       side_of(&scratch, b), b->header.args);
     arena_clear(&scratch);
     return overlap;
 }

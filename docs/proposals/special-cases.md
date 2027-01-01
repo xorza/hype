@@ -6,8 +6,6 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 
 2. **`T.from`, `T.wrapping_from`, `T.checked_from`** are known by name too, as is that a number has `Show` and `Parse`, and an integer `Hash`, with no impl. What is missing is a way to say "any number" in a signature. *Pick:* traits `Number`, `Integer` and `Float` of `core` that number types alone have; the conversions are then declared by them, and `Show`, `Parse` and `Hash` are impls written in Hype. A package writes `fn mean<T: Float>(xs: &[T]) -> T` by the same traits.
   - Cost: a piece of design of its own.
-3. **An iterator is an `IntoIterator` by itself**, by the solver, as `impl<I: Iterator> IntoIterator for I` would overlap the impl of `Vec`: two impls overlap here where their types fit, whatever the bounds ask. A package that wants the same for a trait of its own gets that error. *Pick:* bounds count where they are known not to hold, as in [Rust](https://rust-lang.github.io/chalk/book/clauses/coherence.html), and the impl is written in `core`.
-  - Cost: a type of another package that gains a trait later can then make two impls overlap, so which absence may be counted on has to be researched first.
 
 ## Decided by the user
 
@@ -32,10 +30,6 @@ Each function, type and rule that the compiler treats in its own way, read anew 
 - **What [`gpu fn`](gpu-fn.md) will bring**: the word, the markers of its five stages, the types whose values only a GPU has, and the parts of a vector, `v.xyz`. Each has its reason there.
 - **`target_os` and `target_arch`** are known by name in a condition, `@when`, which is answered before any function is run.
 
-## Order
-
-By the [roadmap](../roadmap.md), 2 and then 3, each a piece of design of its own.
-
 ## Decisions
 
 - **A number literal that a method is called on states its type**, `2.0_f64.sqrt()`, where `sqrt` and the other functions of the compiler once took it from the place of the result, and `abs` and `pow` beside them did not. One rule holds for every method, as in Rust.
@@ -44,3 +38,5 @@ By the [roadmap](../roadmap.md), 2 and then 3, each a piece of design of its own
 - **`@panics_at_caller` moves the panics that hold a caller to something, and leaves overflow, division and memory at their own line.** Rust's moves each that is made by a call and none that an operator makes, by which `a[i]` in such a function names the function's own line: here the index is what the caller gave.
 - **A check in such a function stays one instruction of the IR**, and its line is read off the chain of what it was put into. Where it stays a function of its own, the check becomes a call as code is made. A branch and a call for each from the start cost the compiler 5 to 8% of its time.
 - **Of the traits behind syntax, `Index` and `IndexMut` alone may be marked**, as the compiler calls the functions of the others from no line that a program wrote.
+- **A bound tells two impls apart where the last of their two packages knows that it never holds**, by the placement of impls: no other may write the one that is missing. What is only so for now is an error of its own, which names that. The same test picks the impl, so the solver has one rule.
+- **A type parameter has the methods of an impl for every type**, after those of its bounds. Without it `fn f<I: Iterator>(i: I)` could not call `i.into_iter()`, which the compiler gave by a case of its own.

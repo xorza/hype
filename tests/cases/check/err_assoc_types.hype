@@ -2,7 +2,7 @@
 Package(name: "hype.core")
 //- src/main.hype
 // An impl gives an associated type what the trait says of it: its bounds, and a size where it is not
-// marked `@unsized`. An iterator is given no other `IntoIterator`, and a range in the brackets needs
+// marked `@unsized`. An iterator is an `IntoIterator` by an impl for each, and a range in the brackets needs
 // an impl of its kind.
 @lang(option)
 pub enum Option<@must_close T> { Some(value: T), None }
@@ -17,6 +17,11 @@ pub trait Iterator {
 pub trait IntoIterator {
     type IntoIter: Iterator
     fn into_iter(self: Self) -> Self.IntoIter
+}
+
+impl<I: Iterator> IntoIterator for I {
+    type IntoIter = I
+    fn into_iter(self: Self) -> I { self }
 }
 
 @lang(range)

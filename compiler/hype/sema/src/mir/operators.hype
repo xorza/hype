@@ -33,7 +33,7 @@ impl Operators {
                 written.terminator else { continue }
             let node = written.node
             let called = Instance(def:, args: generics)
-            let operator = builtin_operator(operators.program, called)? else { continue }
+            let operator = builtin_operator(operators.program, called) else { continue }
             if operator.runs() is Some(item) {
                 let def = operators.program.lang.get(item)
                 operators.mir.blocks[block].terminator = .Call(
@@ -64,7 +64,6 @@ impl Operators {
                     let value = match operator {
                         .Neg => Rvalue.Unary(op: .Neg, operand: lhs),
                         .Not => .Unary(op: .Not, operand: lhs),
-                        .IntoIter => .Use(lhs),
                         _ => panic("it takes two operands"),
                     }
                     operators.assign(dest, value, written)?
@@ -99,7 +98,7 @@ impl Operators {
                 let rhs = Operand.Copy(self.lent(heap, rhs)?)
                 self.cmp(lhs, rhs, written)?
             },
-            .Neg | .Not | .Show | .Parse | .Hash | .IntoIter => panic("it is no binary operator"),
+            .Neg | .Not | .Show | .Parse | .Hash => panic("it is no binary operator"),
         }
     }
 

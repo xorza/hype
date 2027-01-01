@@ -1,0 +1,143 @@
+//- package.hon
+Package(
+    name: "corpus.impls_by_bounds",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// Two impls whose headers one type fits are apart where a bound of one never holds of it, and the
+// other is the one. A type parameter has the functions that an impl for every type gives.
+use std.out.Out
+
+trait Loud {
+    fn loud(self: &Self) -> i32
+}
+trait Tame { }
+
+impl<T: Tame> Loud for T {
+    fn loud(self: &Self) -> i32 {
+        1
+    }
+}
+
+struct Cat { }
+impl Tame for Cat { }
+struct Lion { }
+impl Loud for Lion {
+    fn loud(self: &Self) -> i32 {
+        2
+    }
+}
+
+// `Tame` is of a `Cage` whose guest is, and of no other.
+struct Cage<T> { guest: T }
+impl<T: Tame> Tame for Cage<T> { }
+impl Loud for Cage<Lion> {
+    fn loud(self: &Self) -> i32 {
+        3
+    }
+}
+impl Loud for Cage<Cage<bool>> {
+    fn loud(self: &Self) -> i32 {
+        4
+    }
+}
+
+// By a second argument, which one of them leaves to a parameter.
+trait Conv<T> {
+    fn conv(self: &Self) -> i32
+}
+struct Bag<T> { of: T }
+impl Tame for Bag<Lion> { }
+impl<T: Tame> Conv<Lion> for T {
+    fn conv(self: &Self) -> i32 {
+        5
+    }
+}
+impl<T: Copy> Conv<T> for Bag<T> {
+    fn conv(self: &Self) -> i32 {
+        6
+    }
+}
+
+// What is copied has its way, and what is not another.
+trait Ways {
+    fn way(self: Self) -> i32
+}
+impl<T: Copy> Ways for T {
+    fn way(self: Self) -> i32 {
+        7
+    }
+}
+impl Ways for Lion {
+    fn way(self: Self) -> i32 {
+        8
+    }
+}
+impl Ways for &mut i32 {
+    fn way(self: Self) -> i32 {
+        9
+    }
+}
+impl Ways for Array<Lion, 1> {
+    fn way(self: Self) -> i32 {
+        10
+    }
+}
+
+fn loud_of<T: Tame>(t: &T) -> i32 {
+    t.loud()
+}
+
+// A trait of the bounds comes before one of an impl for every type.
+trait Named {
+    fn loud(self: &Self) -> i32
+}
+impl Named for Cat {
+    fn loud(self: &Self) -> i32 {
+        11
+    }
+}
+fn named<T: Tame + Named>(t: &T) -> i32 {
+    t.loud()
+}
+
+// Of two traits with one name, the one that holds.
+trait Other {
+    fn way(self: Self) -> i32
+}
+impl Other for Cage<Lion> {
+    fn way(self: Self) -> i32 {
+        12
+    }
+}
+
+// A method of the type's own, beside one whose bound it lacks.
+struct Own { }
+impl Own {
+    fn way(self: Self) -> i32 {
+        13
+    }
+}
+
+fn main{Out}() {
+    assert(Loud.loud(&Cat()) == 1)
+    assert(Loud.loud(&Lion()) == 2)
+    assert(Loud.loud(&Cage(guest: Cat())) == 1)
+    assert(Loud.loud(&Cage(guest: Lion())) == 3)
+    assert(Loud.loud(&Cage(guest: Cage(guest: true))) == 4)
+    assert(Conv<Lion>.conv(&Bag(of: Lion())) == 5)
+    assert(Conv<Lion>.conv(&Cat()) == 5)
+    assert(Conv<u8>.conv(&Bag(of: 1_u8)) == 6)
+    mut n = 1_i32
+    assert(5_i32.way() == 7)
+    assert(Lion().way() == 8)
+    assert(Ways.way(&mut n) == 9)
+    assert([Lion()].way() == 10)
+    assert([2_u8].way() == 7)
+    assert(loud_of(&Cat()) == 1)
+    assert(loud_of(&Cage(guest: Cat())) == 1)
+    assert(named(&Cat()) == 11)
+    assert(Cage(guest: Lion()).way() == 12)
+    assert(Own().way() == 13)
+    Out.print("each by its bounds")
+}

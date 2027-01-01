@@ -783,8 +783,7 @@ loop {
 - **In an index an end may be left out**, `xs[1..]`, `xs[..n]` or `xs[..=n]`, as in Rust: a type of the program is asked for an `Index` of a `RangeFrom` where the end is, and of a range from the `usize` 0 where the start is.
   - Refused: `a..b + 1` for a range with its end, which overflows at the last value of a type; `xs[..]`, as `&xs` is the whole; an open range outside an index, until somebody needs one.
 - **`for` goes through three things**: the integers of a range; an array or a slice, of each value of which it lends a `&` or a `&mut`; and a value that implements `Iterator`, whose `next` it calls until that gives `None`, or `IntoIterator`, whose `into_iter` gives one. The value is given as any other, and the pattern matches every value.
-- **An iterator is an `IntoIterator` by itself**, whose `into_iter` gives the iterator, so a loop and an explicit call agree on every type, a parameter bounded by `Iterator` among them. An impl of `IntoIterator` that fits one is an error.
-  - Refused: the library's `impl<I: Iterator> IntoIterator for I`, as [Rust's](https://doc.rust-lang.org/std/iter/trait.IntoIterator.html#impl-IntoIterator-for-I), which no module may write, as each impl stands with its trait or its type.
+- **An iterator is an `IntoIterator`, by the library's `impl<I: Iterator> IntoIterator for I`**, whose `into_iter` gives the iterator, so a loop and an explicit call agree on every type, a parameter bounded by `Iterator` among them. It is an impl as any package writes one, and as [Rust has it](https://doc.rust-lang.org/std/iter/trait.IntoIterator.html#impl-IntoIterator-for-I).
 
 ### Modules
 
@@ -1418,15 +1417,19 @@ As in Rust, without the complex parts. Included are methods, default implementat
 
 **Impls**
 
-- **An impl of a trait is written in the module that declares the trait, or the type it is for, or a type given to the trait**: `impl Mul<Vec2> for f32` stands in `Vec2`'s module. Such a type is written itself, with no bare type parameter before it, and a `&T` stands for its `T`. An effect's impl is placed the same way. No two impls of one trait fit one type.
+- **An impl of a trait is written in the module that declares the trait, or the type it is for, or a type given to the trait**: `impl Mul<Vec2> for f32` stands in `Vec2`'s module. Such a type is written itself, with no bare type parameter before it, and a `&T` stands for its `T`. An effect's impl is placed the same way.
   - Refused: anywhere in either package, [Rust's own width](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules), where an impl is found by a search of two packages.
-- **The header of an `impl` names no associated type, and neither does a bound**: `impl<I: Iterator> Holds<I.Item> for Held<I>` and `fn put<I: Iterator, T: Put<I.Item>>` are errors, as the bounds that give one are read after them, and whether two impls overlap is told from the headers alone. An argument left out there is written where its default is one: `Peek<I>`, of a `struct Peek<I: Iterator, V = I.Item>`.
+- **No two impls of one trait fit one type, by their headers and their bounds**: `impl<T: Tame> Loud for T` and `impl Loud for Lion` stand side by side where `Lion` is not `Tame`, and a `Lion` has the second. So a trait can be given to every type of a kind and by hand to others, in any package.
+  - A bound tells two apart only where no package but these can come to meet it, as [Rust](https://rustc-dev-guide.rust-lang.org/coherence.html) has it. Where another one can, by an impl of `Tame` for `Lion` in the package of `Tame`, the two are an error that says so, or a new version of a dependency would break the program.
+  - What a bound states of an associated type tells none apart: `Iterator<Item = i32>` and `Iterator<Item = u8>` are one bound here.
+  - Refused: the headers alone, by which one impl for every type is the last of its trait; the more special of two that do overlap, as Rust's [unstable](https://rust-lang.github.io/rfcs/1210-impl-specialization.html) specialization, where what a generic function calls depends on what it does not see.
+- **The header of an `impl` names no associated type, and neither does a bound**: `impl<I: Iterator> Holds<I.Item> for Held<I>` and `fn put<I: Iterator, T: Put<I.Item>>` are errors, as the bounds that give one are read after them. An argument left out there is written where its default is one: `Peek<I>`, of a `struct Peek<I: Iterator, V = I.Item>`.
 - **Nor do they name a `comptime` value**: `impl Show for Grid<u8, WIDE>` is an error that asks for the number, as to compute one may call what an impl holds.
   - Refused: the value computed as the header is read, as Rust does, where one that calls a function of a trait waits on the impls it is there to find.
 
 **Which method a call names**
 
-- **A method is looked for in its type's own `impl` blocks and in the traits the file declares or names with `use` that the type implements**, or for a type parameter in its bounds. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
+- **A method is looked for in its type's own `impl` blocks and in the traits the file declares or names with `use` that the type implements**. A type parameter has the methods of its bounds, and where these have none of the name, that of an impl for every type: `fn f<T: Tame>(t: &T)` may call `t.loud()`. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
 - **A call that a method of the type itself and one of a trait both fit is an error**, where the module has both in scope: `Point.score(&p)` names the first and `Count.score(&p)` the second. One private to another module does not fit, and a call on a type parameter goes by its bounds.
   - Refused: the type's own first, as in Rust, [Kotlin](https://kotlinlang.org/docs/extensions.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/extension-methods), by which a method added to a dependency takes over a call without a word.
   - Cost: such an addition may stop a program that uses the package until its call names one.
@@ -1452,7 +1455,6 @@ As in Rust, without the complex parts. Included are methods, default implementat
 - **A bound states one as a `dyn` does**, `fn total<I: Iterator<Item = i32>>(it: &mut I)`, as in [Rust](https://doc.rust-lang.org/reference/paths.html#grammar-GenericArgsBinding): in its scope `I.Item` is `i32`, a call is held to it, and a type parameter stated there is found from what the type gives, `T` of `[T, I: Iterator<Item = T>]`.
   - What a trait states of one it builds on, `trait Numbers: Iterator<Item = i32>`, is so for whoever has the trait, and a `dyn Numbers` leaves it out.
   - A bound states no type that holds a reference or a `dyn`, as nothing there says which value's the lifetime is: a type parameter stands for it, whose lifetimes are those of what the type gives.
-  - Whether two impls overlap goes by their headers alone.
   - Refused: an associated type with the lifetimes of whichever type is given, which a body could let out for any.
 - **A type that holds itself by what an `impl` gives is an error at the field that names the associated type**: with `type Item = Peek<Chain>` in the `Iterator` of `Chain`, a `Peek<Chain>` has no end.
 

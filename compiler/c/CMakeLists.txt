@@ -194,6 +194,7 @@ add_library(compiler OBJECT
     src/sema/types/type.c
     src/sema/types/type_pair.c
     src/sema/types/unify.c
+    src/sema/types/never.c
     src/sema/types/variance.c
     src/sema/value/builtin.c
     src/sema/value/decimal.c

@@ -7,7 +7,6 @@
 #include "requirements.h"
 #include "scope.h"
 #include "sema/program/checked.h"
-#include "sema/program/lang.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/types/associated.h"
@@ -173,10 +172,6 @@ Type associated_type(Checker *c, Type base, const Node *path) {
             }
         }
         if (found) {
-            if (found->trait->lang == LI_INTO_ITERATOR &&
-                select_impl(c->arena, found).kind == BUILT_IN) {
-                return base;
-            }
             const Type stated = stated_in(c->arena, bounds_of(c, base), found, node);
             return stated.kind == UNKNOWN ? project_type(found, name, node) : stated;
         }

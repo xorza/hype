@@ -179,6 +179,9 @@ fn each_shown() { each(Shown(value: Dull())) }
 src/main.hype:256:12: note: required by this bound
 fn each<I: IntoIterator>(items: I) { }
            ^^^^^^^^^^^^
+hype.core/src/iter.hype:LL:COL: note: required by this impl
+impl<I: Iterator> IntoIterator for I {
+                  ^^^^^^^^^^^^
 src/main.hype:251:17: note: required by this impl
 impl<T: Bright> Iterator for Shown<T> {
                 ^^^^^^^^

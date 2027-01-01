@@ -148,10 +148,18 @@ export trait DoubleEndedIterator: Iterator {
     }
 }
 
-/// What `for` makes an `Iterator` of first. An iterator is one by itself, with no impl.
+/// What `for` makes an `Iterator` of first.
 @lang(into_iterator)
 export trait IntoIterator {
     type IntoIter: Iterator
 
     fn into_iter(self: Self) -> Self.IntoIter
+}
+
+impl<I: Iterator> IntoIterator for I {
+    type IntoIter = I
+
+    fn into_iter(self: Self) -> I {
+        self
+    }
 }

@@ -1,86 +1,138 @@
 //! Whether two headers, each with parameters of its own, may be one.
 
-use collections.bit_set.BitSet
-use collections.id.Id
 use program.Program
 use program.ty.{Arg, ArgsId, ClosureTy, TyId}
 use program.types.DEPTH_MAX
 use types.ownership.is_unsized
 
-/// Which of two impls' headers a parameter of a unification is of.
-@derive(Copy, Eq, Hash)
-enum Side { A, B }
-
-/// The arguments two impls' headers bind as they are unified, each side's by position.
-struct Holes {
-    a: Vec<Option<Sided>>,
-    b: Vec<Option<Sided>>,
-    /// The parameters that the walk of [`holds_hole`] under way has been through.
-    seen_a: BitSet<Hole>,
-    seen_b: BitSet<Hole>,
+/// What was found of the parameters of several headers as they are unified. Each header is a side of its
+/// own, by its number, and what it writes is never rewritten: an argument is known with the side it is of.
+pub struct Holes {
+    bound: Map<Hole, Sided>,
     /// The types that were unified, or are being: one pair that does not fit ends it all.
     unified: Set<SidedPair>,
+    /// What was put in the two, in order, for [`Holes.undo`].
+    holes: Vec<Hole>,
+    pairs: Vec<SidedPair>,
+    /// The parameters that the walk of [`holds_hole`] under way has been through.
+    seen: Set<Hole>,
+    /// How many sides there are.
+    sides: usize,
+    unknown: Unknown,
 }
 
-/// A parameter of a header, by its position.
-struct Hole { }
+/// What stands for a type that is not known: an associated type, one that is inferred, or an error.
+@derive(Copy, Eq)
+pub enum Unknown {
+    /// Itself alone.
+    Itself,
+    /// Any type, as it may turn out to be each.
+    Any,
+}
+
+/// A parameter of a header, by its position there.
+@derive(Copy, Eq, Hash)
+struct Hole { side: usize, index: usize }
 
 /// An argument, and the header it is of.
 @derive(Copy, Eq, Hash)
-struct Sided { arg: Arg, side: Side }
+pub struct Sided { pub arg: Arg, pub side: usize }
 
 @derive(Copy, Eq, Hash)
 struct SidedPair { a: Sided, b: Sided }
 
+/// Arguments of a trait, and the header they are of.
+@derive(Copy)
+pub struct SidedArgs { pub args: &[Arg], pub side: usize }
+
+/// How much was found at some time.
+@derive(Copy)
+pub struct Mark { holes: usize, pairs: usize, sides: usize }
+
 impl Holes {
-    fn new(heap: Heap, a: usize, b: usize) -> Result<Holes, OutOfMemory> {
-        return Holes(
-            a: Vec.filled(heap, a, None)?,
-            b: Vec.filled(heap, b, None)?,
-            seen_a: BitSet.new(heap, a)?,
-            seen_b: BitSet.new(heap, b)?,
+    pub fn new(heap: Heap, unknown: Unknown) -> Holes {
+        Holes(
+            bound: Map.new(heap),
             unified: Set.new(heap),
+            holes: Vec.new(heap),
+            pairs: Vec.new(heap),
+            seen: Set.new(heap),
+            sides: 0,
+            unknown:,
         )
     }
 
-    fn of(self: &mut Self, side: Side) -> &mut Vec<Option<Sided>> {
-        match side {
-            .A => &mut self.a,
-            .B => &mut self.b,
-        }
+    /// One more header, whose parameters may be anything.
+    pub fn side(self: &mut Self) -> usize {
+        self.sides += 1
+        self.sides - 1
     }
 
-    /// Whether the walk under way comes to a parameter for the first time.
-    fn see(self: &mut Self, side: Side, index: usize) -> bool {
-        let seen = match side {
-            .A => &mut self.seen_a,
-            .B => &mut self.seen_b,
+    pub fn mark(self: &Self) -> Mark {
+        Mark(holes: self.holes.len(), pairs: self.pairs.len(), sides: self.sides)
+    }
+
+    /// Forgets what was found since `mark`.
+    pub fn undo(self: &mut Self, mark: Mark) {
+        for hole in &self.holes[mark.holes..] {
+            self.bound.remove(hole).drop()
         }
-        let is_first = !seen.contains(Id.new(index))
-        seen.insert(Id.new(index))
-        is_first
+        for pair in &self.pairs[mark.pairs..] {
+            self.unified.remove(pair).drop()
+        }
+        self.holes.truncate(mark.holes)
+        self.pairs.truncate(mark.pairs)
+        self.sides = mark.sides
+    }
+
+    /// Whether `a` and `b` may be the same, by what is found so far. What that asks of the parameters is found
+    /// with it.
+    pub fn unify(
+        self: &mut Self,
+        program: &Program,
+        a: SidedArgs,
+        b: SidedArgs,
+    ) -> Result<bool, OutOfMemory> {
+        if a.args.len() != b.args.len() {
+            return false
+        }
+        let of = Sides(program:, a: a.side, b: b.side)
+        for nth in 0..a.args.len() {
+            if !of.unify(a.args[nth], b.args[nth], self, 0)? {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// An argument, or what its parameter is bound to, followed to the end.
+    pub fn followed(self: &Self, program: &Program, mut arg: Sided) -> Sided {
+        // None is bound to what holds it, so no way through them comes to one twice.
+        for _ in 0..=self.bound.len() {
+            let index = param_index(program, arg.arg) else { return arg }
+            match self.bound.get(&Hole(side: arg.side, index:)) {
+                Some(bound) => arg = *bound,
+                None => return arg,
+            }
+        }
+        panic("a parameter is bound to no type that holds it")
+    }
+
+    /// Whether `arg` may turn out to be any type.
+    fn is_unknown(self: &Self, program: &Program, arg: Arg) -> bool {
+        self.unknown == .Any && match arg {
+            .Ty(ty) => program.types[ty] is .Assoc(_) | .Infer(_) | .Error,
+            .Value(value) => program.types.values[value] is .Infer(..),
+        }
     }
 }
 
-/// Whether some arguments fit both impls' headers `a` and `b`: the parameters of each
-/// may be anything, `a_count` and `b_count` of them.
-pub fn overlaps(
-    program: &Program,
-    a: ArgsId,
-    a_count: usize,
-    b: ArgsId,
-    b_count: usize,
-) -> Result<bool, OutOfMemory> {
-    mut holes = Holes.new(program.heap, a_count, b_count)?
-    let of = Sides(program:, a: .A, b: .B)
-    let a = &program.types.args[a]
-    let b = &program.types.args[b]
-    return a.len() == b.len() &&
-        (0..a.len()).try_all(|nth| {
-            let a = a[nth]
-            let b = b[nth]
-            return of.unify(a, b, &mut holes, 0)?
-        })?
+/// Whether some arguments fit both impls' headers `a` and `b`: the parameters of each may be anything.
+pub fn overlaps(program: &Program, a: ArgsId, b: ArgsId) -> Result<bool, OutOfMemory> {
+    mut holes = Holes.new(program.heap, .Itself)
+    let a = SidedArgs(args: &program.types.args[a], side: holes.side())
+    let b = SidedArgs(args: &program.types.args[b], side: holes.side())
+    return holes.unify(program, a, b)?
 }
 
 /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
@@ -92,24 +144,24 @@ pub fn is_written_alike(
     b: TyId,
     count: usize,
 ) -> Result<bool, OutOfMemory> {
-    mut holes = Holes.new(program.heap, count, count)?
-    let of = Sides(program:, a: .A, b: .B)
+    mut holes = Holes.new(program.heap, .Itself)
+    let of = Sides(program:, a: holes.side(), b: holes.side())
     if !of.unify(.Ty(a), .Ty(b), &mut holes, 0)? {
         return false
     }
     // Each parameter stands for itself alone.
     for nth in 0..count {
-        if holes.a[nth] is Some(bound) &&
-                (bound.side != .B || param_index(program, bound.arg) != Some(nth)) {
+        if holes.bound.get(&Hole(side: of.a, index: nth)) is Some(bound) &&
+                (bound.side != of.b || param_index(program, bound.arg) != Some(nth)) {
             return false
         }
     }
-    return holes.b.iter().all(|bound| bound is None)
+    return holes.holes.iter().all(|hole| hole.side == of.a)
 }
 
 /// The sides of two headers that are unified.
 @derive(Copy)
-struct Sides { program: &Program, a: Side, b: Side }
+struct Sides { program: &Program, a: usize, b: usize }
 
 impl Sides {
     /// Unifies two arguments of the sides' headers, binding the parameters of each in
@@ -126,18 +178,18 @@ impl Sides {
             return false
         }
         let program = self.program
-        let a = bound_hole(program, Sided(arg: a, side: self.a), holes)
-        let b = bound_hole(program, Sided(arg: b, side: self.b), holes)
-        if a == b {
+        let a = holes.followed(program, Sided(arg: a, side: self.a))
+        let b = holes.followed(program, Sided(arg: b, side: self.b))
+        if a == b || holes.is_unknown(program, a.arg) || holes.is_unknown(program, b.arg) {
             return true
         }
         let of_a = param_index(program, a.arg)
         let of_b = param_index(program, b.arg)
         if of_a is Some(index) && may_stand_for(program, a.arg, b.arg) {
-            return bind(program, index, a.side, b, holes, depth)?
+            return bind(program, Hole(side: a.side, index:), b, holes, depth)?
         }
         if of_b is Some(index) && may_stand_for(program, b.arg, a.arg) {
-            return bind(program, index, b.side, a, holes, depth)?
+            return bind(program, Hole(side: b.side, index:), a, holes, depth)?
         }
         if of_a is Some(_) || of_b is Some(_) {
             return false
@@ -155,6 +207,7 @@ impl Sides {
         if !holes.unified.insert(SidedPair(a:, b:))? {
             return true
         }
+        holes.pairs.push(SidedPair(a:, b:))?
         let of = Sides(program:, a: a.side, b: b.side)
         let inner = depth + 1
         return match program.types[x], program.types[y] {
@@ -282,41 +335,27 @@ pub fn param_index(program: &Program, arg: Arg) -> Option<usize> {
     }
 }
 
-/// An argument, or what its hole is bound to, followed to the end.
-fn bound_hole(program: &Program, mut arg: Sided, holes: &mut Holes) -> Sided {
-    // None is bound to what holds it, so no way through them comes to one twice.
-    for _ in 0..=holes.a.len() + holes.b.len() {
-        let index = param_index(program, arg.arg) else { return arg }
-        match holes.of(arg.side)[index] {
-            Some(bound) => arg = bound,
-            None => return arg,
-        }
-    }
-    panic("a parameter is bound to no type that holds it")
-}
-
-/// Binds the hole `index` of `side` to `to`, which stands `depth` types deep, where `to` does not hold it.
+/// Binds `hole` to `to`, which stands `depth` types deep, where `to` does not hold it.
 fn bind(
     program: &Program,
-    index: usize,
-    side: Side,
+    hole: Hole,
     to: Sided,
     holes: &mut Holes,
     depth: usize,
 ) -> Result<bool, OutOfMemory> {
-    holes.seen_a.clear()
-    holes.seen_b.clear()
-    if holds_hole(program, to, (index:, side:), holes, depth)? {
+    holes.seen.clear()
+    if holds_hole(program, to, hole, holes, depth)? {
         return false
     }
-    holes.of(side)[index] = Some(to)
+    holes.bound.insert(hole, to)?
+    holes.holes.push(hole)?
     return true
 }
 
 fn holds_hole(
     program: &Program,
     mut arg: Sided,
-    wanted: (index: usize, side: Side),
+    wanted: Hole,
     holes: &mut Holes,
     depth: usize,
 ) -> Result<bool, OutOfMemory> {
@@ -325,14 +364,15 @@ fn holds_hole(
         return true
     }
     while param_index(program, arg.arg) is Some(index) {
-        if index == wanted.index && arg.side == wanted.side {
+        let hole = Hole(side: arg.side, index:)
+        if hole == wanted {
             return true
         }
-        if !holes.see(arg.side, index) {
+        if !holes.seen.insert(hole)? {
             return false
         }
-        match holes.of(arg.side)[index] {
-            Some(bound) => arg = bound,
+        match holes.bound.get(&hole) {
+            Some(bound) => arg = *bound,
             None => return false,
         }
     }
