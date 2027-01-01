@@ -110,7 +110,7 @@ Who calls one, what it may hold and what stands beside it is [in the design](../
 
 ### The same for all threads
 
-- **The compiler works out for each value whether it is the same for the whole dispatch or draw, for the group, for the subgroup, or for no one.** The root and what is read through a `Read` at such a place are, `thread.group` is for the group, `subgroup.first(x)` for the subgroup, and what is set under a branch that threads take differently is for no one. By [WGSL's rules](https://www.w3.org/TR/WGSL/#uniformity), over the function that starts and all it calls.
+- **The compiler works out for each value whether it is the same for the group, for the subgroup, or for no one.** What is the same for the whole dispatch is so for the group, and nothing asks for more. The root and what is read through a `Read` at such a place are, `thread.group` is for the group, `subgroup.first(x)` for the subgroup, and what is set under a branch that threads take differently is for no one. By [WGSL's rules](https://www.w3.org/TR/WGSL/#uniformity), over the function that starts and all it calls.
 - **A texture's index is marked as differing where it is not the same for the subgroup, by the compiler.**
 - **`uniform(x)` is `x`, and an error where the compiler cannot show that it is the same for the subgroup.** So a line that has to be cheap stays so, and one that stops being is told of.
 - **A `wait` where not the whole group comes, and a texture read whose level is found from its neighbors where not all of them come, are errors**, as in WGSL. `sample_level` and `sample_slopes` need no neighbors.
@@ -205,28 +205,51 @@ export gpu fn uniform<T>(value: T) -> T
 
 Each batch ends with its cases in `tests/`, and with those of `library/gpu/tests/numbers` held to the shaders by hand on three GPUs until these go. `spirv-val` checks each form in CI.
 
-1. **Compute to SPIR-V**, [designed below](#compute-to-spir-v): `@Compute`, what its function may take and its name as a value, the package `shader`, the matrices of `hype.linear`, whose columns are the processor's `Simd` and private today, the texts of `@instruction`, `@precise`, `ComputePipeline<R>`, `GpuIndex` with `Address`, `Read`, `Group`, `GpuAtomic`, `Subgroup`, `Fixed`, `f16`. Its matrices sum from the last column, which was 12% faster.
-2. **What is the same for all threads**, over the function that starts and all it calls.
+2. **What is the same for all threads**, [designed below](#what-is-the-same-for-all-threads).
 3. **The same to Metal's text**, held to Metal's language by hand in the same way.
 4. **The checks in tests**: the record, the lookup, the texts. Cases: each kind of check fails once, a neighbor in the same block, a buffer that is gone, two threads at once, a barrier after a failure.
 5. **Vertices and fragments**, with `Geometry`, `DrawPipeline<R>` and the textures, and `examples/triangle` and `examples/cube` written anew.
 6. **Meshes, tasks and rays.**
 7. **The shaders by hand go**, with `compile_shaders.py`, which asks for `glslc`, and `ShaderForms`. A struct may then end in bytes of no field, written as 0: only GLSL puts what follows it elsewhere. `library/gpu/AGENTS.md` and `DESIGN.md` take what lasts of this, and this file is deleted.
 
-## Compute to SPIR-V
+## What is the same for all threads
 
-The inside of batch 1. It leaves with the batch.
+The inside of batch 2. It leaves with the batch.
 
-- **The writer is there**, [the package `shader`](../../compiler/hype/shader/AGENTS.md), seen by `check --dump spirv`. Both compilers hold what a dispatch starts to its form.
-- **The ten rows hold**, [each within 1.5% of its GLSL](../research/2027-01-01-gpu-fn-measured.md), on the one GPU that was at hand. So the work goes on. They are `library/gpu`'s benches now.
-- **The value `blur<33>` is there, and `ComputePipeline<R>` takes one**, with `Address`, `Read`, `Group` and `Thread`. `library/gpu/tests/numbers` runs shaders written in Hype, on the one GPU.
+```
+@uniform(flow: group)                       // on `wait`: each thread of the group comes, or none
+@uniform(gives: subgroup)                   // on `first`, `sum`, `any` and the like
+@uniform(takes: subgroup)                   // on `uniform`, which gives its argument back
+@uniform(gives: group)
+export gpu fn wait_to_read<T: Copy>(self: Self, from: &T) -> T { self.wait(); let held = *from; self.wait(); held }
+```
 
-What is left is a `Group` held in the check as a reference is, so both compilers tell of one that an `if` chooses.
+```
+enum Level { Group, Subgroup, Differs }
+struct Spread { level: Level, at: Span, params: u64, own: Option<Span> }
+struct GpuFacts { result: Spread, written: Vec<Spread>, flow: [u64 by level], takes: [u64 by level] }
 
-Decided on the way:
+check_part ─ tell_recursion ─ tell_spreads ─▶ facts_of(def) ─▶ facts_of(each callee)   // memo in Program
+Shaders.of ─ runs_of (a body for its arguments) ─▶ facts_of(copy)                       // what only the arguments make wrong
+```
+
+- **One marker says what the compiler cannot see of an instruction**: what has to come (`flow`), what it takes (`takes`) and what it gives (`gives`), each for the `group` or the `subgroup`. With none, what it gives is the same where its arguments are. So no function is known by its name.
+  - Refused: to read it from the instruction's text, which the C compiler does not know.
+- **A function is read once, its parameters standing for themselves**, as in WGSL. What it asks of one is asked of each call, and what no argument could mend is told in the function itself.
+- **A name that changes has one spread for its whole body**, that of all it is given, and of each condition between its declaration and the assignment. WGSL follows each assignment.
+  - Cost: `x = subgroup.first(x)` leaves `x` as it was. A `let` has the new value.
+- **A `Thread` and a `Subgroup` are known by their fields**, also in a struct that holds one, as each shader has both kinds in one value. Of any other struct the whole has one spread.
+- **`thread.wait_to_read(&held[0])` is how a loop ends by what a group found.** A group's memory differs for all that the compiler knows, so no condition read from it may stand around a `wait`.
+- **The error stands at the call, and its note at the first thing in the body that differs.**
+
+## Decisions
+
+Taken as the work went on, and there in the code.
+
 
 - **The traits of the vectors name their number by an associated type**, `type Number`, as the parameter of a trait is not found from its one `impl`.
 - **A shader named as a value is reached as a function whose address is taken**, so its instances are checked the usual way. The build writes the words of each that a body which runs names, between the check and the backend, and the executable has them once for all equal arguments.
+- **A generic `gpu fn` takes no type argument that no GPU has or that names a place**, so its body, which is checked once, is right for each. What a type argument leads to by an associated type is known for its arguments alone, and is told of as the shader is written.
 - **The type of the value is that of its root and of what is to be set**, `ComputeShader<BlurRoot, Quality>`, whatever is expected of it, so a wrong root is the usual error of two types.
 - **What is set is 16 numbers at most**, as words within the value, so it holds no memory of the heap and a pipeline is given one value. Each is a `u32`, an `i32`, an `f32` or a `bool`, which both drivers take.
 - **A dispatch starts a function of a module alone**, as the name of a type's function is no value.
