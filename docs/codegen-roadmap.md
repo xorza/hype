@@ -130,11 +130,12 @@ A check may move only where the panic stays the same, so most of them need two v
 | More proofs that a check cannot fail | checks are guessed right. Taking 6% of them away made [nothing faster](research/2026-12-26-optimizer-measured.md#what-was-counted-and-not-built) |
 | Ordering instructions for the units | these processors reorder by themselves, and without it clang's code is as fast within 1% |
 | Tables of jumps for a `match` | a third of the compiler's wrong guesses are in such chains, yet without tables clang's code is as fast within 1% |
+| Blocks of a failed `?` and of `@cold` calls after all others | a check takes [0.2 to 0.4% less time on two processors and 0.6% more on the third](research/2027-01-02-block-order.md#what-is-rare-after-all-else), with 1.6% more code |
 | An e-graph | its author measured [0.1%](https://www.cfallin.org/blog/2026/04/09/aegraph) for what it adds to a walk like ours |
 | Equal runs of code made functions | smaller and [slower](https://discourse.llvm.org/t/state-of-the-art-for-reducing-executable-size-with-heavily-optimized-program/87952) |
 
 ## Decisions
 
 - **The order of blocks comes before fewer instructions.** It is worth less by itself, but it decides what a move and a loop cost: two experiments before it ended with a jump that only it can take away.
-- **Whether a block is rare is one fact, kept with the block in `ir`.** Items 1, 5, 8 and 9 read it, so none of them finds it again by its own rule.
+- **Whether a block is rare is one fact, kept with the block in `ir`.** Items 5, 8 and 9 read it, so none of them finds it again by its own rule.
 - **What clang gains is a guide and no proof.** Its code is another program's, so it can lower an item and does not strike one off.

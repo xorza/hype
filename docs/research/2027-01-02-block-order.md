@@ -49,22 +49,40 @@ A check runs 1% fewer instructions, and takes longer. A likely reason, not prove
 
 ## The test written again
 
-What ends by a jump back to a short test ends by that test itself, and the loop is entered as before, by the test at its top. So each turn has one jump fewer and no way in costs more. .NET copies the test before the loop to the same end, which needs each value of the test a second time in the form. Here the emitter writes the block again from the plan it has, as each way to a block leaves the registers alike. A test that may panic or write is left alone, as is one of more than 6 steps. Against the loops together alone:
+A loop that ends by a jump back to a short test ends by that test itself, and is entered as before, by the test at its top. So each turn has one jump fewer and no way in costs more. .NET copies the test before the loop to the same end, which needs each value of the test a second time in the form. Here the emitter writes the block again from the plan it has, as each way to a block leaves the registers alike. A test that may panic or write is left alone, as is one of more than 6 steps, and so is a loop with a call. Against the loops together alone:
 
 | | Intel | AMD | Apple |
 |---|---:|---:|---:|
-| Check of the compiler | **−1.5**, −1.7 to −1.3 | **−2.1**, −2.4 to −1.8 | **−1.0**, −1.1 to −0.9 |
-| The ten kernels together | **−0.8**, −1.5 to −0.1 | −1.7, −4.7 to +1.5 | **−1.2**, −1.5 to −0.8 |
-| The benches of the library together | **−0.7**, −1.0 to −0.3 | **−0.6**, −1.0 to −0.2 | **−0.5**, −0.6 to −0.3 |
-| Of them Fannkuch | −2.0, −5.3 to +1.3 | **−3.7**, −5.2 to −2.2 | **−13.2**, −15.4 to −10.9 |
-| The product of matrices | **−6.2**, −7.0 to −5.4 | −5.6, −11.8 to +1.0 | **−4.8**, −5.4 to −4.1 |
-| A sum of bytes | **+7.5**, +5.7 to +9.4 | −0.1, −26.1 to +35.2 | **+9.7**, +8.6 to +10.8 |
-| A log packed by DEFLATE | −0.7, −1.4 to 0.0 | −0.1, −0.6 to +0.4 | **+1.7**, +1.4 to +2.0 |
-| Lines read from JSON | **−3.1**, −4.6 to −1.6 | −2.4, −5.0 to +0.3 | **−4.1**, −4.7 to −3.6 |
+| Check of the compiler | **−0.3**, −0.5 to −0.1 | **−0.8**, −1.1 to −0.5 | **−0.4**, −0.5 to −0.2 |
+| The ten kernels together | **−0.9**, −1.7 to −0.1 | **−3.3**, −6.0 to −0.6 | **−1.7**, −2.0 to −1.3 |
+| The benches of the library together | **−0.8**, −1.2 to −0.5 | **−0.5**, −0.8 to −0.1 | **−0.6**, −0.8 to −0.5 |
+| Of them Fannkuch | −1.1, −4.5 to +2.4 | **−2.4**, −4.5 to −0.2 | **−14.9**, −16.3 to −13.5 |
+| The product of matrices | **−6.0**, −6.8 to −5.1 | −6.0, −12.2 to +0.5 | **−4.6**, −5.3 to −3.8 |
+| The sieve | **−4.2**, −7.8 to −0.3 | **−8.3**, −12.8 to −3.5 | **−3.4**, −3.8 to −2.9 |
+| A sum of bytes | **+7.2**, +5.1 to +9.5 | −15.9, −35.8 to +10.0 | **+6.7**, +5.6 to +7.8 |
+| A log packed by DEFLATE | **−0.9**, −1.5 to −0.3 | −0.3, −1.0 to +0.4 | **+1.5**, +0.8 to +2.1 |
+| Lines read from JSON | **−2.3**, −3.6 to −1.0 | **−3.2**, −5.8 to −0.7 | **−4.1**, −4.7 to −3.6 |
 
-A check runs 1.8% fewer instructions and takes 4.4% fewer jumps. The compiler is 0.5% larger, and a build costs no more.
+A check runs 1.3% fewer instructions, and the compiler is 0.1% smaller.
 
 - **The sum of bytes loses** though its loop has an instruction fewer. It runs at one turn a cycle before and after, which is as often as these processors jump, so there is nothing to gain. On Intel more of it then comes from the cache of decoded instructions and not from the loop buffer. Whether that is the cause is not proven.
-- **Only in loops without a call** it gained a check 0.3% on Intel, 0.8% on AMD and 0.4% on Apple: most of the gain is in loops that call.
+- **What follows the test is where a turn begins**, so the filling to 16 bytes stands there and no longer before the test. A loop with a call gets none, which pays for the bytes of the tests.
 - **A limit of 3, 6 or 12 steps makes no difference**, as hardly a test has more than three.
-- **What follows the test is where a turn begins**, so the filling to 16 bytes stands there and no longer before the test. A loop with a call gets none: a check then runs 0.3% fewer instructions, and the compiler is 0.5% smaller.
+
+## What is rare after all else
+
+A failed `?` and a block with a call of a `@cold` function are rare by what they mean, and so is what leads only to such blocks or is led to by them alone. LLVM gives a block with a [cold call](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Analysis/BranchProbabilityInfo.cpp) a low weight too, and .NET keeps [`isRunRarely`](https://github.com/dotnet/runtime/blob/main/src/coreclr/jit/block.cpp) with each block. Each block of the form carried whether it is rare, and these were written after the others and before those that only fail. Against the test written again in every loop:
+
+| | Intel | AMD | Apple |
+|---|---:|---:|---:|
+| Check of the compiler | **−0.4**, −0.6 to −0.1 | **+0.6**, +0.2 to +1.0 | **−0.2**, −0.3 to 0.0 |
+| The ten kernels together | −0.2, −0.9 to +0.4 | +2.1, −0.5 to +4.7 | **−0.7**, −1.1 to −0.3 |
+| The benches of the library together | **−0.7**, −1.1 to −0.2 | **−0.7**, −1.0 to −0.4 | **−0.3**, −0.5 to −0.2 |
+| Of them lines to `text` | **−3.7**, −6.3 to −1.1 | **−4.2**, −6.1 to −2.4 | **−4.9**, −5.5 to −4.3 |
+| Zstandard unpacked | 0.0, −0.3 to +0.3 | **−1.9**, −2.9 to −1.0 | **+1.3**, +0.8 to +1.9 |
+| The sieve | −2.5, −6.1 to +1.2 | +3.7, −4.0 to +12.0 | **−3.3**, −4.3 to −2.3 |
+
+It is refused: a check gains less than 1% on two processors and loses on the third, and the compiler is 1.6% larger, as a branch to the end of a function is longer and one leads back from there.
+
+- **A failed `?` alone changes nothing**: 0.2% fewer jumps. The order that the form has puts the way that returns last already.
+- **The calls of `@cold` functions are all of it**, 4.6% of the jumps that a check takes.

@@ -167,17 +167,19 @@ impl Plan {
         return Some(to)
     }
 
-    /// Whether there is no call from one block to a later one, so that a turn of a loop of these is short enough to gain
-    /// by where its first instruction lies.
+    /// Whether there is no call from one block to a later one, so that what a turn of a loop of these takes besides its
+    /// work is worth the bytes that save some of it.
     pub fn is_tight(self: &Self, first: BlockId, last: BlockId) -> bool {
         return self.calls_before[first.index()] == self.calls_before[last.index() + 1]
     }
 
-    /// The block that is written again at the end of another, in place of a jump back to it: the test that a loop begins
-    /// with. So a turn ends by its test and has no jump besides, and none leads into the loop either.
+    /// The block that is written again at the end of another, in place of a jump back to it: the test that a tight loop
+    /// begins with. So a turn ends by its test and has no jump besides, and none leads into the loop either.
     pub fn repeated(self: &Self, function: &Function, id: BlockId) -> Option<BlockId> {
         let .Jump(to:, ..) = function.blocks[id].end else { return None }
-        let is_repeated = to.index() <= id.index() && self.is_short_test(function, to)
+        let is_repeated = to.index() <= id.index() &&
+            self.is_tight(to, id) &&
+            self.is_short_test(function, to)
         return if is_repeated { Some(to) } else { None }
     }
 

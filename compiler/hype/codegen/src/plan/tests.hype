@@ -95,7 +95,7 @@ fn looped(
     return (function: draft.function.move(), plan: plan.move())
 }
 
-test "the short test of a loop is written again where the loop jumps back" fn(heap: Heap) {
+test "the short test of a tight loop is written again where the loop jumps back" fn(heap: Heap) {
     let test = BlockId.new(1)
     let back = BlockId.new(2)
     mut (function:, plan:) = looped(heap, None)?
@@ -119,19 +119,10 @@ test "the short test of a loop is written again where the loop jumps back" fn(he
     plan.blocks[2] = NO_RUN
     assert(plan.over(&function, test, back, BlockId.new(3)) == Some(test))
     assert(plan.repeated(&function, back) is None)
-}
 
-test "a loop is tight if none of its own blocks has a call" fn(heap: Heap) {
-    let first = BlockId.new(1)
-    let last = BlockId.new(2)
-    for (call_in:, is_tight:) in &[
-        (call_in: None, is_tight: true),
-        (call_in: Some(2_usize), is_tight: false),
-        (call_in: Some(3), is_tight: true),
-    ] {
-        let (function:, plan:) = looped(heap, *call_in)?
-        assert(plan.is_tight(first, last) == *is_tight)
-        // Its test is written again all the same.
-        assert(plan.repeated(&function, last) == Some(first))
-    }
+    // A call in the loop takes longer than the jump, and one after the loop is none of its.
+    let (function:, plan:) = looped(heap, Some(2))?
+    assert(plan.repeated(&function, back) is None)
+    let (function:, plan:) = looped(heap, Some(3))?
+    assert(plan.repeated(&function, back) == Some(test))
 }
