@@ -97,7 +97,8 @@ fn assert_failed_at(comparison: &Str, left: &dyn Show, right: &dyn Show) -> Neve
 - `check_failed_at` writes no `${}`, so a program that only calls `unreachable` has none of the code for a `Fmt`.
 - The words `: panic: ` are the library's. Today the compiler puts them behind each place.
 - `panic`, `unreachable` and `out_of_memory` are no intrinsics, `panic_at` is no item, and three kinds of panic leave both compilers. The four calls of `out_of_memory()` become `panic("memory allocation failed")`, the text that they print.
-- **`not_implemented` is a `@lang` item**: a function of the library that the compiler finds, to warn of each call.
+- **`not_implemented` is a `@lang` item**: a function of the library that the compiler finds, to warn of each call. The user's choice.
+  - Refused: a marker by which any function warns of each call, one more for both compilers.
 - **A `gpu fn` that calls a function which gives `Never` is told that it ends a program**, where the check names `panic`, `assert` and `not_implemented` today and says something else of `unreachable`.
 - **`assert` and `test_assert` stay.** They look into the comparison. A type that holds one, as `Fmt` holds a text, would let any function do so, and each `assert` would make it where it holds too.
 - Cost: a call of `unreachable` passes the length of its place beside it, one instruction more than a check has.
