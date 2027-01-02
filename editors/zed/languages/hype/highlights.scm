@@ -45,6 +45,10 @@
 (fn
   name: (name) @function.definition)
 
+(fn
+  made_name: (made_name
+    (name_text) @function.definition))
+
 (param
   name: (name) @variable.parameter)
 

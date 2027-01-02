@@ -9,7 +9,10 @@
   "unsafe"? @context
   "extern"? @context
   "fn" @context
-  name: (name) @name) @item
+  [
+    name: (name)
+    made_name: (_)
+  ] @name) @item
 
 (test
   ["test" "bench"] @context
