@@ -272,6 +272,12 @@ test "a name stays where another would make another program" fn(heap: Heap) {
             why: "`Self` stands for `S`, whose name may be changed",
         ),
         (
+            text:
+                "struct V { x: u8 }\nstruct T<A> { comptime for f in A.fields { \${f.name}_y: u8 } }\nfn f(a: &T<V>) -> u8 { a.x|_y }\n",
+            name: "b",
+            why: "`x_y` is put together, as `\${f.name}_y`, and changes with what that names",
+        ),
+        (
             text: "unsafe extern fn wri|te(a: u8)\n",
             name: "b",
             why: "`write` is a name of another language",

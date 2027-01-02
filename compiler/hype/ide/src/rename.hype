@@ -59,9 +59,19 @@ export fn renamable(
                 String.from(heap, "`${name}` is declared outside of this folder, in ${source}")?,
             )
         }
-        if program.sources.ast(node.file).node(node.node) is
-                .Fn(linkage: .Extern, ..) | .ExternLet(..) {
+        let ast = program.sources.ast(node.file)
+        if ast.node(node.node) is .Fn(linkage: .Extern, ..) | .ExternLet(..) {
             fail .Refused(String.from(heap, "`${name}` is a name of another language")?)
+        }
+        if ast.node(node.node) is .FieldDecl(name: own, ..) && ast.node(own) is .MadeName(_) {
+            let place = program.node_location(node.file, own)
+            let written = program.sources.files()[node.file].slice(place.span)
+            fail .Refused(
+                String.from(
+                    heap,
+                    "`${name}` is put together, as `${written}`, and changes with what that names",
+                )?,
+            )
         }
     }
     let place = declared_at(program, meaning) else { panic("what a name stands for is declared") }

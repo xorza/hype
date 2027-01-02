@@ -279,6 +279,27 @@ test "what the compiler names itself is no name of the text" fn(heap: Heap) {
     assert(hinted(&program, Span.new(0, main.len()))?.as_str() == hints)
 }
 
+test "a field whose name is put together is declared where that is" fn(heap: Heap) {
+    let main = "
+        struct Vec2 { x: f32 }
+        struct Tracked<T> { comptime for f in T.fields { pub was_\${f.name}_ok: f.type } }
+        fn main() {
+            let it = Tracked<Vec2>(was_x_ok: 1.0)
+            it.was_x_ok.drop()
+        }
+    "
+    let program = TestProgram(main:).checked(heap)?
+    for nth in 0_usize..2 {
+        let at = offset_of(main, "was_x_ok", nth)
+        // The whole of `was_${f.name}_ok`.
+        let places = definitions(&program, MAIN, at)?
+        assert(places.len() == 1)
+        assert(&main[places[0].span.start()..places[0].span.end()] == "was_\${f.name}_ok")
+        let hover = hover(&program, MAIN, at)? else { panic("it is a name") }
+        assert(hover.text.as_str() == "```hype\npub was_\${f.name}_ok: f.type\n```")
+    }
+}
+
 test "a hover takes only spaces and tabs for the depth of a line" fn(heap: Heap) {
     // The parameter stands after two spaces of three bytes each.
     let wide = "impl u8 {\n    fn go(\n\u{3000}\u{3000}self: u8,\n    ) { }\n}\n"

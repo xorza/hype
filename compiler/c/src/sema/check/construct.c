@@ -99,8 +99,8 @@ FoundMember find_member(Checker *c, Type type, const Token *at) {
     bool is_seen = field != NULL;
     if (field && field->declaration) {
         note_use(c->module, at, named_record(type)->item->module, field->at, field->name);
-        is_seen = check_field_visibility(c, type, field, at->span,
-                                         at->kind == T_MADE ? IMPLICIT_FIELD : WRITTEN_FIELD);
+        const FieldAccess use = at->kind == T_MADE ? IMPLICIT_FIELD : WRITTEN_FIELD;
+        is_seen = check_field_visibility(c, type, field, at->span, use);
     } else if (!field && type.kind != UNKNOWN) {
         const char *prefix = unbound_number(type)
                                  ? COMBINE(c->arena, type.name, " has no field `")

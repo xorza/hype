@@ -108,8 +108,13 @@ export fn definitions(
 pub fn declared_at(program: &Program, meaning: Meaning) -> Option<Location> {
     return Some(match meaning {
         .Declared(node) => {
-            let name = program.sources.ast(node.file).declared_name(node.node)
-            program.token_location(node.file, name else { panic("what is meant has a name") })
+            let ast = program.sources.ast(node.file)
+            // A field's may be put together, of several tokens.
+            if ast.node(node.node) is .FieldDecl(name:, ..) {
+                return Some(program.node_location(node.file, name))
+            }
+            let name = ast.declared_name(node.node) else { panic("what is meant has a name") }
+            program.token_location(node.file, name)
         },
         .Binding(place) => program.token_location(place.file, place.token),
         .Module(module) =>
