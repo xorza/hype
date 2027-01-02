@@ -59,11 +59,13 @@ A roadmap in `codegen/` is deleted with its last item, as a proposal is. The ord
 
 ### 1. Blocks in the order they run
 
-Each block is rare or not, and blocks are chained so that the likely way falls through, a loop's test at its end included. [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/MachineBlockPlacement.cpp), [.NET](https://github.com/dotnet/runtime/blob/main/src/coreclr/jit/fgopt.cpp) and [Go](https://github.com/golang/go/blob/master/src/cmd/compile/internal/ssacompile/layout.go) all do this.
+Blocks are written so that the likely way falls through. [What was tried](research/2027-01-02-block-order.md), and what came of it:
 
-- **What is rare comes from the language.** A failed `?`, a lack of memory and a `@cold` call are rare by what they mean, where a C compiler has to guess. Blocks that end in a panic are last already. A profile would know more, and is [postponed](roadmap.md#postponed).
-- **Loops alone save 15% of the jumps taken.** Knowing each way that never runs would save 34%, which is the limit for what the language tells.
-- **It reopens two refusals** of the [backend](../compiler/hype/codegen/AGENTS.md), a loop's test after its body and the form's own order. The first was refused for 0.5%, by itself and before panics were moved.
+- **Landed:** the blocks of a loop together, and the test of a loop without a call written again where it jumps back.
+- **Refused:** loops turned as Go has them, and blocks that are rare by what they mean after all others.
+- **[Waits for a decision](codegen/undecided/copied-blocks/README.md):** returns and the test of every loop written again, a check 1.2 to 2.6% faster for 2.1% more code.
+
+What is left is to measure what landed as a whole against the order before it. Then the item goes.
 
 ### 2. Fewer moves
 

@@ -1,0 +1,336 @@
+diff --git a/compiler/hype/codegen/src/emit.hype b/compiler/hype/codegen/src/emit.hype
+index deda864939ee8ec7260663a31d9dd72f73532557..96f678218d3db003280506dc211389ebdec394f1 100644
+--- a/compiler/hype/codegen/src/emit.hype
++++ b/compiler/hype/codegen/src/emit.hype
+@@ -373,24 +373,14 @@ impl<M: Machine> Emitter<M> {
+                 if id == ENTRY && self.plan.blocks[id.index()].is_empty() {
+                     self.row(block.origin)?
+                 }
+-                if self.plan.repeated(self.function, id) is Some(test) {
++                if self.plan.repeated(self.function, id) is Some(other) {
+                     self.moves(self.plan.way(id, 0))?
+-                    self.repeat(test, next)?
++                    self.repeat(other, next)?
+                 } else {
+                     self.go(id, 0, to)?
+                 }
+             },
+-            .Return(..) => {
+-                self.row(block.origin)?
+-                if self.selected.linkage == .Extern {
+-                    self.asm.hand_to_c()?
+-                }
+-                for nth in 0..self.plan.saved_floats.len() {
+-                    let reg = self.plan.saved_floats[nth]
+-                    self.asm.load_low(reg, self.frame.saved_float(nth), WHOLE_FLOAT)?
+-                }
+-                self.asm.leave(&self.plan.saved, self.frame.size)?
+-            },
++            .Return(..) => self.give_back(id)?,
+             // The call before does not return.
+             .Stop => { },
+             .Branch(test:, yes:, no:) => {
+@@ -423,6 +413,19 @@ impl<M: Machine> Emitter<M> {
+         return next
+     }
+ 
++    /// Returns to the caller.
++    fn give_back(self: &mut Self, id: BlockId) -> Result<(), OutOfMemory> {
++        self.row(self.function.blocks[id].origin)?
++        if self.selected.linkage == .Extern {
++            self.asm.hand_to_c()?
++        }
++        for nth in 0..self.plan.saved_floats.len() {
++            let reg = self.plan.saved_floats[nth]
++            self.asm.load_low(reg, self.frame.saved_float(nth), WHOLE_FLOAT)?
++        }
++        self.asm.leave(&self.plan.saved, self.frame.size)?
++    }
++
+     /// Branches by the test that a block ends with, and `next` is the way that is written next.
+     fn branch(
+         self: &mut Self,
+@@ -443,10 +446,9 @@ impl<M: Machine> Emitter<M> {
+         self.asm.branch_by(step, yes, no, next)?
+     }
+ 
+-    /// Writes a block again which ends by a test, where the block of the index `next` follows.
++    /// Writes a block again which ends by a test or a return, where the block of the index `next` follows.
+     fn repeat(self: &mut Self, id: BlockId, next: usize) -> Result<(), OutOfMemory> {
+         let block = self.function.blocks[id]
+-        let .Branch(test:, yes:, no:) = block.end else { panic("only a test is written again") }
+         for nth in block.params {
+             self.keep(ValueId.new(nth))?
+         }
+@@ -455,6 +457,7 @@ impl<M: Machine> Emitter<M> {
+             self.row_before(nth, run, id)?
+             self.write(self.plan.actions[nth])?
+         }
++        let .Branch(test:, yes:, no:) = block.end else { return self.give_back(id)? }
+         self.row(block.origin)?
+         // The turns go on with what follows the test where it stands first, and the other way is that out of the loop.
+         let goes_on_by_yes = no.index() == next || yes.index() == id.index() + 1
+diff --git a/compiler/hype/codegen/src/locate/tests.hype b/compiler/hype/codegen/src/locate/tests.hype
+index b6e657224ba2019260c75076403b792f8f384169..fc0a911c60a61bd142dc7431dcd5ac34390d4760 100644
+--- a/compiler/hype/codegen/src/locate/tests.hype
++++ b/compiler/hype/codegen/src/locate/tests.hype
+@@ -580,6 +580,34 @@ test "a test that is written again changes what it gives and keeps all else" fn(
+     )
+ }
+ 
++test "a return that is written again gives the caller its registers back" fn(heap: Heap) {
++    // 0(v0): to 1 or to 2.
++    // 1: jump to 3, and there 3 again.
++    // 2: jump to 3.
++    // 3: return.
++    mut draft = Draft.new(heap)?
++    draft.block(&[.Word])?.drop()
++    branch(&mut draft, 0, 0, 1, 2)
++    for _ in 0..2_usize {
++        draft.block(&[])?.drop()
++        draft.jump(3, &[])?
++    }
++    draft.block(&[])?.drop()
++    give_back(&mut draft)?
++    mut case = Case.new(heap, draft.function.move())?
++    case.plan.saved.push(AnyReg.of(RBX))?
++    let held = [(reg: RBX, value: 0_usize)]
++    case.block(&held, &[], &[])?
++    case.block(&held, &[], &[])?
++    assert(case.plan.repeated(&case.function, BlockId.new(1)) == Some(BlockId.new(3)))
++    // The return from 8 on.
++    case.step().drop()
++    case.block(&held, &[], &[moved(RCX, RBX)])?
++    case.block(&held, &[], &[])?
++    case.word(&[(block: 0, before: 1, shown: value(0))])?
++    is_told(&case.locate()?, &[whole(0, 0, 8, reg(RBX)), whole(0, 12, 17, reg(RBX))])
++}
++
+ test "where two ways meet a value is in the register that both have it in" fn(heap: Heap) {
+     // 0(v0, v1): on to 1 or 2.
+     // 1: v2 = v0 + v0, and a jump to 3.
+diff --git a/compiler/hype/codegen/src/locate/walk.hype b/compiler/hype/codegen/src/locate/walk.hype
+index bb98a2bffd89d63d11e5806106f9bd92736c41bf..dd1a96c38f50a8d2aaaea8fb99e73ec404db7af2 100644
+--- a/compiler/hype/codegen/src/locate/walk.hype
++++ b/compiler/hype/codegen/src/locate/walk.hype
+@@ -345,19 +345,11 @@ impl Walking {
+         match end {
+             .Jump(to:, args:) => {
+                 self.go(id, 0, to)?
+-                if known.plan.repeated(known.function, id) is Some(test) {
+-                    self.repeat(id, test, args)?
+-                }
+-            },
+-            .Return(..) => {
+-                // The caller has these back.
+-                for reg in &known.plan.saved {
+-                    self.lose(*reg, at + 1)?
+-                }
+-                for reg in &known.plan.saved_floats {
+-                    self.lose(*reg, at + 1)?
++                if known.plan.repeated(known.function, id) is Some(other) {
++                    self.repeat(id, other, args)?
+                 }
+             },
++            .Return(..) => self.give_back(at + 1)?,
+             .Stop => { },
+             // One way's moves stand apart.
+             .Branch(yes:, no:, ..) => if yes.index() == id.index() + 1 {
+@@ -373,7 +365,7 @@ impl Walking {
+     /// Goes through the block that is written again after another, in which each variable is what it was as the other
+     /// ended. One that the block changes is gone until the next begins, and so is one that has what the block gave in
+     /// this turn: where that was is what the next turn has.
+-    fn repeat(self: &mut Self, id: BlockId, test: BlockId, args: Run) -> Result<(), OutOfMemory> {
++    fn repeat(self: &mut Self, id: BlockId, other: BlockId, args: Run) -> Result<(), OutOfMemory> {
+         let known = self.known
+         let way = known.plan.way(id, 0)
+         let at = if way.is_empty() {
+@@ -381,7 +373,7 @@ impl Walking {
+         } else {
+             known.spots.actions[way.end() - 1].end
+         }
+-        let block = known.function.blocks[test]
++        let block = known.function.blocks[other]
+         for nth in block.marks {
+             // What is marked as the block begins is what the other one gives it.
+             if known.function.marks[nth].before <= block.insts.start() {
+@@ -403,9 +395,23 @@ impl Walking {
+         for nth in block.insts {
+             self.hide_all(ValueId.new(nth), at)?
+         }
+-        for nth in known.plan.blocks[test.index()] {
++        for nth in known.plan.blocks[other.index()] {
+             self.act(known.plan.actions[nth], at, at)?
+         }
++        if block.end is .Return(..) {
++            self.give_back(at)?
++        }
++    }
++
++    /// The caller has the registers back that it keeps.
++    fn give_back(self: &mut Self, at: usize) -> Result<(), OutOfMemory> {
++        let known = self.known
++        for reg in &known.plan.saved {
++            self.lose(*reg, at)?
++        }
++        for reg in &known.plan.saved_floats {
++            self.lose(*reg, at)?
++        }
+     }
+ 
+     /// Hides each cell that has a value.
+diff --git a/compiler/hype/codegen/src/plan.hype b/compiler/hype/codegen/src/plan.hype
+index 8f9deae74442c03e98581003c93804efd46d7d09..65fad80d20823bb27bd2d1bbb6cceea44d84f78b 100644
+--- a/compiler/hype/codegen/src/plan.hype
++++ b/compiler/hype/codegen/src/plan.hype
+@@ -53,7 +53,10 @@ pub comptime NO_READS: Reads = [None, None, None]
+ 
+ /// The most steps of a test that is written again where its loop jumps back: as many as the instructions that the form
+ /// copies for a jump. In the compiler hardly one has more than three.
+-comptime REPEATED_MAX: usize = 6
++comptime TEST_MAX: usize = 6
++
++/// The most steps of a return that is written again, each register that the caller has back among them.
++comptime RETURN_MAX: usize = 10
+ 
+ /// What is written, a step at a time.
+ @derive(Copy, Eq)
+@@ -173,25 +176,26 @@ impl Plan {
+         return self.calls_before[first.index()] == self.calls_before[last.index() + 1]
+     }
+ 
+-    /// The block that is written again at the end of another, in place of a jump back to it: the test that a tight loop
+-    /// begins with. So a turn ends by its test and has no jump besides, and none leads into the loop either.
++    /// The block that is written again at the end of another, in place of a jump to it: the test that a loop begins with,
++    /// where the jump leads back, or a return. So a turn ends by its test, and a function where its work does.
+     pub fn repeated(self: &Self, function: &Function, id: BlockId) -> Option<BlockId> {
+         let .Jump(to:, ..) = function.blocks[id].end else { return None }
+-        let is_repeated = to.index() <= id.index() &&
+-            self.is_tight(to, id) &&
+-            self.is_short_test(function, to)
+-        return if is_repeated { Some(to) } else { None }
++        let steps = self.blocks[to.index()].len()
++        let is_short = match function.blocks[to].end {
++            // A block that a branch goes over is written without its end, for that branch alone.
++            .Branch(yes:, no:, ..) => to.index() <= id.index() &&
++                steps <= TEST_MAX &&
++                self.over(function, to, yes, no) is None,
++            .Return(..) => to.index() != id.index() + 1 &&
++                steps + self.saved.len() + self.saved_floats.len() <= RETURN_MAX,
++            _ => false,
++        }
++        return if is_short && self.is_quiet(function, to) { Some(to) } else { None }
+     }
+ 
+-    /// Whether a block does little but test, and may do that in two places.
+-    fn is_short_test(self: &Self, function: &Function, id: BlockId) -> bool {
+-        let .Branch(yes:, no:, ..) = function.blocks[id].end else { return false }
+-        let run = self.blocks[id.index()]
+-        // A block that a branch goes over is written without its end, for that branch alone.
+-        if run.len() > REPEATED_MAX || self.over(function, id, yes, no) is Some(_) {
+-            return false
+-        }
+-        for nth in run {
++    /// Whether a block neither writes nor panics, and so may stand in two places.
++    fn is_quiet(self: &Self, function: &Function, id: BlockId) -> bool {
++        for nth in self.blocks[id.index()] {
+             if self.actions[nth] is .Inst(value) && has_effect(function, function.insts[value].op) {
+                 return false
+             }
+diff --git a/compiler/hype/codegen/src/plan/tests.hype b/compiler/hype/codegen/src/plan/tests.hype
+index a58821c20d938505fd99e39ba8ebf86110ce1ada..e90d464841e73aa54d7f5186cf083881d1f460da 100644
+--- a/compiler/hype/codegen/src/plan/tests.hype
++++ b/compiler/hype/codegen/src/plan/tests.hype
+@@ -95,7 +95,7 @@ fn looped(
+     return (function: draft.function.move(), plan: plan.move())
+ }
+ 
+-test "the short test of a tight loop is written again where the loop jumps back" fn(heap: Heap) {
++test "the short test of a loop is written again where the loop jumps back" fn(heap: Heap) {
+     let test = BlockId.new(1)
+     let back = BlockId.new(2)
+     mut (function:, plan:) = looped(heap, None)?
+@@ -119,10 +119,43 @@ test "the short test of a tight loop is written again where the loop jumps back"
+     plan.blocks[2] = NO_RUN
+     assert(plan.over(&function, test, back, BlockId.new(3)) == Some(test))
+     assert(plan.repeated(&function, back) is None)
++}
+ 
+-    // A call in the loop takes longer than the jump, and one after the loop is none of its.
+-    let (function:, plan:) = looped(heap, Some(2))?
+-    assert(plan.repeated(&function, back) is None)
+-    let (function:, plan:) = looped(heap, Some(3))?
+-    assert(plan.repeated(&function, back) == Some(test))
++test "a short return is written again in place of a jump to it" fn(heap: Heap) {
++    // 0(v0): to 1 or to 2.
++    // 1: jump to 3.
++    // 2: jump to 3.
++    // 3: return.
++    mut draft = Draft.new(heap)?
++    draft.block(&[.Word])?.drop()
++    draft.branch(.Eq, ValueId.new(0), ValueId.new(0), (yes: 1, no: 2))
++    for _ in 0..2_usize {
++        draft.block(&[])?.drop()
++        draft.jump(3, &[])?
++    }
++    draft.block(&[])?.drop()
++    draft.end(.Return(NO_RUN))
++    mut plan = Plan.new(heap)
++    let function = &draft.function
++    plan.start(function)?
++    for _ in 0..9_usize {
++        plan.actions.push(.Move(to: AnyReg.of(0), from: AnyReg.of(1), class: .Word))?
++    }
++    let far = BlockId.new(1)
++    let done = BlockId.new(3)
++    plan.blocks[3] = Run.new(0, 8)
++    plan.saved.push(AnyReg.of(3))?
++    plan.saved_floats.push(AnyReg.of(20))?
++    assert(plan.repeated(function, far) == Some(done))
++    // The one before it goes on to it with no jump.
++    assert(plan.repeated(function, BlockId.new(2)) is None)
++    // Each of the three counts: 9 + 1 + 1, 8 + 2 + 1 and 8 + 1 + 2 steps are too many.
++    plan.blocks[3] = Run.new(0, 9)
++    assert(plan.repeated(function, far) is None)
++    plan.blocks[3] = Run.new(0, 8)
++    plan.saved.push(AnyReg.of(12))?
++    assert(plan.repeated(function, far) is None)
++    plan.saved.pop().drop()
++    plan.saved_floats.push(AnyReg.of(21))?
++    assert(plan.repeated(function, far) is None)
+ }
+diff --git a/tests/harness/tests/hype/debug_info.rs b/tests/harness/tests/hype/debug_info.rs
+index f66b4e7049745b6ed344de316c39859a38ac81a2..c77b6c410fa934ee74445f0b6424b32c959deb1d 100644
+--- a/tests/harness/tests/hype/debug_info.rs
++++ b/tests/harness/tests/hype/debug_info.rs
+@@ -352,13 +352,13 @@ fn a_step_of_a_body_begins_a_row() {
+         ("main.add", &[1, 2, 3, 2]),
+         // Each way of an `if` is of its own lines, and neither goes back to the `if` as it ends. No
+         // instruction is of line 12, as the value is in its register. The panics are last, and the way
+-        // of the `else` comes first, by the order of the form.
+-        ("main.pick", &[5, 6, 7, 10, 8, 13, 6, 10, 8]),
++        // of the `else` comes first, by the order of the form, with a return of its own.
++        ("main.pick", &[5, 6, 7, 10, 13, 8, 13, 6, 10, 8]),
+         // The loop is entered at a row of its own, as no other step is ahead of it.
+         // The end of a loop's body goes on to the condition, and the call in it to the next step.
+         // What follows the loop is after it, and the sum's panic is last.
+-        ("main.count", &[15, 17, 17, 18, 19, 21, 23, 21]),
+-        // Without a call in it, the condition stands again where the loop goes round.
++        ("main.count", &[15, 17, 17, 18, 19, 21, 17, 23, 21]),
++        // The condition stands again where a loop goes round.
+         ("main.mix", &[39, 42, 42, 43, 44, 42, 47]),
+     ];
+     for (target, _) in TARGETS {
+diff --git a/tests/kernels/code_sizes.txt b/tests/kernels/code_sizes.txt
+index f2bef5500e9be3cbd7ceaf991e0f41f79f2fa77f..65a0c5b69ae64bcbd16fceb7eeb5c8986854ddf4 100644
+--- a/tests/kernels/code_sizes.txt
++++ b/tests/kernels/code_sizes.txt
+@@ -1,4 +1,4 @@
+-tests/kernels x86_64-linux 36960
+-tests/kernels aarch64-linux 33888
+-examples/tour x86_64-linux 29504
+-examples/tour aarch64-linux 28352
++tests/kernels x86_64-linux 37600
++tests/kernels aarch64-linux 34816
++examples/tour x86_64-linux 30112
++examples/tour aarch64-linux 29216
