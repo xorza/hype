@@ -10,7 +10,7 @@ use manifest.package_option.SetOptions
 use packages.listed_fs.ListedFs
 use packages.made_key.{Key, KeyWriter}
 use packages.package_graph.PackageGraph
-use packages.package_texts.PackageTexts
+use packages.package_texts.{PackageText, PackageTexts}
 use source.asset_file.AssetFile
 use source.source_file.SourceFile
 use std.clock.Clock
@@ -103,8 +103,7 @@ impl Keying {
                 module: start.module + package.module_count,
                 asset: start.asset + package.asset_count,
             )
-            // The one that the compiler holds is known by the compiler.
-            if package.node() is Some(_) {
+            if !is_of_compiler(package) {
                 files.push(.Source(&package.manifest))?
                 for module in modules {
                     files.push(.Source(&module.file))?
@@ -135,6 +134,11 @@ impl Keying {
         }
         return keying.move()
     }
+}
+
+/// Whether the compiler, which each key is made of, says all that there is in the files of a package.
+fn is_of_compiler(package: &PackageText) -> bool {
+    package.of is .Held(is_edited: false, ..)
 }
 
 /// A file whose hash is part of a key.
@@ -319,7 +323,7 @@ impl Keying {
         }
         writer.put_text(package.name(self.graph))?
         self.put_options(package.name(self.graph), &mut writer)?
-        if package.node() is Some(node) {
+        if !is_of_compiler(package) {
             writer.put(package.manifest.digest())?
             writer.put_count(package.module_count)?
             let start = self.starts[nth]
@@ -335,6 +339,8 @@ impl Keying {
                 writer.put_text(&asset.path)?
                 writer.put(asset.digest())?
             }
+        }
+        if package.node() is Some(node) {
             let graph = self.graph
             let node = &graph.nodes[node]
             // A panic names it, in the bodies that are kept and in what is built.

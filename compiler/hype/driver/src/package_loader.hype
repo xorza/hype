@@ -110,7 +110,7 @@ fn declare{Fs}(
     for PackageText(of:, manifest:, module_count:, asset_count:, ..) in packages.move() {
         let place = match of {
             .Node(node) => package_place(heap, program, graph, node, &mut workspaces)?,
-            .Held(_) => PackagePlace(
+            .Held(..) => PackagePlace(
                 workspace: None,
                 role: .Dependency,
                 library: Some(.Compiler),

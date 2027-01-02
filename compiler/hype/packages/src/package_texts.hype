@@ -48,8 +48,8 @@ export struct PackageText {
 export enum TextOf {
     /// One of the graph.
     Node(node: usize),
-    /// One that this compiler holds, which no graph has.
-    Held(library: Library),
+    /// One that this compiler holds, which no graph has. It `is_edited` where an editor has another text of a file of it.
+    Held(library: Library, is_edited: bool),
 }
 
 impl PackageText {
@@ -57,7 +57,7 @@ impl PackageText {
     export fn node(self: &Self) -> Option<usize> {
         return match self.of {
             .Node(node) => Some(node),
-            .Held(_) => None,
+            .Held(..) => None,
         }
     }
 
@@ -65,7 +65,7 @@ impl PackageText {
     export fn library(self: &Self, graph: &PackageGraph) -> Option<Library> {
         return match self.of {
             .Node(node) => graph.library_of(node),
-            .Held(library) => Some(library),
+            .Held(library:, ..) => Some(library),
         }
     }
 
@@ -73,7 +73,7 @@ impl PackageText {
     export fn name(self: &Self, graph: &PackageGraph) -> &Str from graph {
         match self.of {
             .Node(node) => graph.nodes[node].name() else "",
-            .Held(library) => library.name(),
+            .Held(library:, ..) => library.name(),
         }
     }
 }
@@ -82,8 +82,6 @@ export struct ModuleText {
     /// Its path in the package: `["world", "map"]`.
     export path: Vec<String>,
     export file: SourceFile,
-    /// Whether the text is the one that this compiler holds, and not another that an editor has of it.
-    export is_held: bool,
     /// Its tree, once it is known.
     export ast: Option<Ast>,
 }
@@ -167,7 +165,9 @@ impl Reading {
                 continue
             }
             // The `std` that this compiler holds is written for the `core` that it holds.
-            let holds_core = self.texts.packages.iter().any(|one| one.of == .Held(.Core))
+            let holds_core = self.texts.packages
+                .iter()
+                .any(|one| one.of is .Held(library: .Core, ..))
             if *library == .Core || holds_core && (std == .Always || self.may_need_std(graph)) {
                 self.hold(graph.reader, *library)?
             }
@@ -206,6 +206,7 @@ impl Reading {
         let folder = library_folder(heap, reader)?
         mut manifest: Option<SourceFile> = None
         mut module_count = 0_usize
+        mut is_edited = false
         for held in held_files(heap)? {
             if held.library != library {
                 continue
@@ -215,9 +216,12 @@ impl Reading {
                 Some(folder) => join(heap, folder, held.path)?,
                 None => String.from(heap, "${library.name()}/${held.inner()}")?,
             }
-            let (text:, is_held:) = match reader.text(heap, &shown)? {
-                Some(text) => (text:, is_held: text == held.text),
-                None => (text: held.text, is_held: true),
+            let text = match reader.text(heap, &shown)? {
+                Some(text) => {
+                    is_edited = is_edited || text != held.text
+                    text
+                },
+                None => held.text,
             }
             let file = package_files.source(heap, shown.move(), String.from(heap, text)?)?
             if held.inner() == MANIFEST_FILE {
@@ -225,15 +229,13 @@ impl Reading {
                 continue
             }
             let path = module_path(heap, &held.inner()[FOLDER.len() + 1..])?
-            self.texts.modules.push(
-                ModuleText(path: path.move(), file: file.move(), is_held:, ast: None),
-            )?
+            self.texts.modules.push(ModuleText(path: path.move(), file: file.move(), ast: None))?
             module_count += 1
         }
         let manifest = manifest.move() else { panic("each package has one") }
         self.texts.packages.push(
             PackageText(
-                of: .Held(library),
+                of: .Held(library:, is_edited:),
                 manifest: manifest.move(),
                 module_count:,
                 asset_count: 0,
@@ -287,7 +289,7 @@ impl Reading {
         for (at: place, item: package) in packages.iter().enumerate() {
             let depth = match package.of {
                 .Node(node) => depths[node],
-                .Held(library) => library_depth(Some(library)),
+                .Held(library:, ..) => library_depth(Some(library)),
             }
             ranks.push(Rank(depth:, name: String.from(heap, package.name(graph))?, place:))?
         }
@@ -388,12 +390,7 @@ impl Reading {
                 None => package_files.read_as(heap, path, shown.move(), reader)?,
             }
             self.texts.modules.push(
-                ModuleText(
-                    path: module_path(heap, &below)?,
-                    file: file.move(),
-                    is_held: false,
-                    ast: None,
-                ),
+                ModuleText(path: module_path(heap, &below)?, file: file.move(), ast: None),
             )?
         }
         for asset in assets.move() {

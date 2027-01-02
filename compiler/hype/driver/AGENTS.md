@@ -15,7 +15,7 @@ What is kept:
 
 - **The trees of the `core` and of the `std` that the compiler holds are kept**, by its build alone, as parsing those 54,000 lines was [two thirds of a small check](../../../docs/research/2027-01-02-kept-trees.md). They are taken behind the answer that is known, where there is one, which reads none of them.
   - Every command takes them, `check --dump` and `check --stdin` too: a tree is no answer of a check, and `held_trees.hype` holds each that is kept to the one that is parsed. `--stdin` keeps none, as its files are only read.
-  - A file of the library that an editor has another text of is parsed, and then none of its library is kept.
+  - Where an editor has another text of a file of it, that library is a package like any other: it is parsed, and its key is made of its files.
   - Refused: a process that stays for many checks, which is some 10 ms faster still, as what one check leaves behind could reach the next; the trees in the executable, as the compiler that builds it may have another form of them.
   - Cost: 8 MB in the cache for each build of the compiler.
 - **A dependency that is known to be right has its bodies checked as they are reached**, as those of the compiler's `core` are, and its defaults that reflect too, so instances, layouts and errors have one rule. That takes off [a quarter to four fifths](../../../docs/research/2026-12-26-compiler-cache.md#with-what-was-checked-and-built) of a build.

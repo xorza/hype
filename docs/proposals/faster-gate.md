@@ -41,10 +41,6 @@ The drive reads 0.11 GB in a gate and writes 0.92. The 5.9 GB that programs read
 - **A file of `assets/` that is too large is refused by its size, before it is read**, in both compilers. Each reads 256 MiB of it today, which is 0.54 GB in `a_link_is_no_asset`, and as much memory for whoever has such a file.
 - **The record of what is right in `std`**, 2.6 MB, is read by each build, 3.2 GB in all. It stays, as it comes from memory.
 
-## Found
-
-- An editor that has another text of a file of the held `core` or `std` may leave records of what it checked against that text under the key of the library as the compiler holds it: `package_key.hype` hashes no file of a held package.
-
 ## Decisions
 
 - **The compiler is built for the other targets by CI alone.** Refused: one other in turn, by which two runs of one tree may differ. The user's choice.

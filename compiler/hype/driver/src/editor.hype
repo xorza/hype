@@ -145,9 +145,9 @@ fn known_texts(
 ) -> Result<PackageTexts, OutOfMemory> {
     let PackageTexts(packages:, modules:, assets:, ..) = texts.move()
     mut known = Vec<ModuleText>.new(heap)
-    for ModuleText(path:, file:, is_held:, ..) in modules.move() {
+    for ModuleText(path:, file:, ..) in modules.move() {
         let KnownFile(file:, ast:, ..) = program.known(file.move())
-        known.push(ModuleText(path: path.move(), file: file.move(), is_held:, ast: ast.move()))?
+        known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))?
     }
     mut known_assets = Vec<AssetFile>.new(heap)
     mut assets = assets.move().into_iter()

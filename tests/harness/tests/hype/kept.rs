@@ -16,7 +16,7 @@ use crate::changed::is_tested;
 use crate::compared::first_difference;
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
-use crate::lsp::{Server, asked, changed, opened, real, uri, written};
+use crate::lsp::{Server, asked, changed, opened, opened_as, real, told, uri, written};
 use crate::program::Program;
 use crate::run::{CACHE, End, Run, ended, gave, printed};
 
@@ -895,4 +895,44 @@ fn an_editor_keeps_which_dependencies_are_right_and_takes_it() {
             assert_eq!(fs::read(of_editor).unwrap(), fs::read(of_check).unwrap());
         }
     }
+}
+
+/// An editor that has another text of a file of the library open keeps nothing by it that a later check takes: that has the
+/// library that the compiler holds.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn what_is_right_by_an_edited_library_is_not_kept_as_right() {
+    let main = "use core.cmp\nfn main() { let _ = cmp.brand_new() }\n";
+    let files: [(&str, &[u8]); 2] = [
+        (
+            "package.hon",
+            b"Package(name: \"t.app\", dependencies: (std: Compiler))\n",
+        ),
+        ("src/main.hype", main.as_bytes()),
+    ];
+    let root = real(&SCRATCH.folder("self/kept/edited", &files));
+    let cache = Cache::empty("self/kept/edited_cache");
+    let wrong = cache.run(&root, &["check"]);
+    assert!(wrong.stderr.contains("`brand_new`"), "{wrong:?}");
+
+    let mut server = Server::with(&cache.0, "{}");
+    server.send(&opened(&root, "src/main.hype", main));
+    let main = uri(&root.join("src/main.hype"));
+    assert!(server.next().contains("brand_new"));
+    // By now the files of the library are there, for an editor to open.
+    let library = cache.0.join("repositories");
+    let of_compiler = fs::read_dir(&library).unwrap().next().unwrap().unwrap();
+    let path = real(&of_compiler.path().join("core/src/cmp.hype"));
+    let text = fs::read_to_string(&path).unwrap();
+    let edited = format!("{text}\nexport fn brand_new() -> u8 {{ 1 }}\n");
+    server.send(&opened_as(&uri(&path), &edited));
+    assert_eq!(server.next(), told(&main, Some(1), &[]));
+    // Which is answered once all is checked.
+    server.send(&asked("references", &main, 1, 26));
+    let is_answer = |said: &String| said.contains(r#""id":1"#);
+    let answer = std::iter::from_fn(|| server.next_or_end()).find(is_answer);
+    assert!(answer.unwrap().contains("cmp.hype"));
+    server.end();
+
+    assert_eq!(cache.run(&root, &["check"]), wrong);
 }
