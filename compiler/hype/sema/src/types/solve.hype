@@ -193,7 +193,7 @@ fn solve_impl(
     let of = self_arg(program, goal)
     // The impls of a sealed trait are all it has, so which of their bounds is missing says more.
     let is_open = !program.traits.sealed.contains(&goal.def)
-    if is_open && is_shut_out(program, block, of)? {
+    if is_open && is_shut_out(program, block, 0, of)? {
         fail .Unmet(search.unmet(program.heap, goal, .Absent)?)
     }
     let bounds = program.defs.impl_bounds[block]

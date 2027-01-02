@@ -129,20 +129,21 @@ static Selection explain(Arena *arena, Selection result, Note note) {
     return result;
 }
 // Whether `impl` is for every type that its parameter `p` stands for, as `impl<T: Number> Show for
-// T`.
-static bool for_every(const Implementation *impl, const Parameter *p) {
-    return parameter_if_any(impl->header.args.args[0].type) == p;
+// T`: that of the argument at `nth` of its header, `Self` at 0.
+static bool for_every(const Implementation *impl, size_t nth, const Parameter *p) {
+    return parameter_if_any(impl->header.args.args[nth].type) == p;
 }
 // Whether `impl` is for every type that has a trait marked `@sealed`, and nothing gives `type` that
-// one: the impl is then for other types, as no program can give it.
-bool shut_out(Arena *arena, const Implementation *impl, Type type) {
+// one: the impl is then for other types, as no program can give it. So is its argument at `nth`:
+// `impl<T: Number> Mul<T> for V<T>` takes no `V` as its operand.
+bool shut_out(Arena *arena, const Implementation *impl, size_t nth, Type type) {
     if (type.kind == TYPE_PARAM || type.kind == INFER_TYPE || unbound_number(type) ||
         type.kind == UNKNOWN) {
         return false;
     }
     for (size_t i = 0; i < impl->generics.count; ++i) {
         const Parameter *p = impl->generics.params[i];
-        for (const Bound *b = for_every(impl, p) ? p->bounds : NULL; b; b = b->next) {
+        for (const Bound *b = for_every(impl, nth, p) ? p->bounds : NULL; b; b = b->next) {
             Argument self = {.type = type};
             const Bound given = {.trait = b->trait,
                                  .args = {.params = b->args.params, .args = &self, .count = 1}};
@@ -157,7 +158,7 @@ static Selection requirements(Arena *arena, const Implementation *impl, const Bo
                               Generics args, size_t depth) {
     // The impls of a sealed trait are all it has, so which of their bounds is missing says more.
     const bool open = !goal->trait->sealed;
-    if (open && shut_out(arena, impl, goal->args.args[0].type)) {
+    if (open && shut_out(arena, impl, 0, goal->args.args[0].type)) {
         return (Selection){0};
     }
     for (size_t i = 0; i < args.count; ++i) {
@@ -182,7 +183,7 @@ static Selection requirements(Arena *arena, const Implementation *impl, const Bo
             provisional = provisional || selected.provisional;
             if (selected.kind == MISSING) {
                 // A parameter whose bounds do not give it that one is told of by what was asked.
-                if (open && b->trait->sealed && for_every(impl, args.params[i])) {
+                if (open && b->trait->sealed && for_every(impl, 0, args.params[i])) {
                     return (Selection){0};
                 }
                 if (impl->header.at) {
@@ -588,7 +589,7 @@ static bool given_to_type(Arena *arena, const Bound *bound) {
         const Generics args = fresh_arguments(arena, impl->generics);
         infer_arguments(args, header, self);
         if (same_type(substitute(arena, args, header.args[0].type), type) &&
-            !shut_out(arena, impl, type)) {
+            !shut_out(arena, impl, 0, type)) {
             return true;
         }
     }

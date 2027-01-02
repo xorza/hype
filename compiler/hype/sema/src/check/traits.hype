@@ -420,7 +420,7 @@ local fn impls_that_may_be(
     mut blocks = Vec<ImplId>.new(checker.heap)
     // Its arguments, and what it is, may be told later.
     for row in checker.names.program.solver.impls().of_trait(def) {
-        if !is_shut_out(checker.names.program, row.block, ty)? {
+        if !is_shut_out(checker.names.program, row.block, 0, ty)? {
             blocks.push(row.block)?
         }
     }

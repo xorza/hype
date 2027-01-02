@@ -174,16 +174,19 @@ static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
     return hint;
 }
 
-// Where several impls take an operand and `value` could be of one alone, it is of that.
+// Where several impls take an operand and `value` could be of one alone, it is of that: `v -
+// Vec3.X` of a `Sub<Vec3>`, as no `Sub<T>` with a `T: Part` beside it takes a vector.
 static void settle_operand(Checker *c, Lang lang, Type owner, Expr *value) {
     const Trait *trait = operand_trait(c, lang);
     if (!trait || owner.kind == TYPE_PARAM || value->type.kind == UNKNOWN) {
         return;
     }
+    const Type found = resolve_type(c->arena, value->type);
     Type only = unknown_type();
     for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
         const StatedOperand stated = stated_operand(c, impl, owner);
-        if (!stated.fits || (!stated.open && !could_be(stated.type, value->type))) {
+        if (!stated.fits || shut_out(c->arena, impl, 1, found) ||
+            (!stated.open && !could_be(stated.type, value->type))) {
             continue;
         }
         if (stated.open || only.kind != UNKNOWN) {

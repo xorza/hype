@@ -1,0 +1,81 @@
+//- package.hon
+Package(name: "corpus.err_operand_by_bounds")
+//- src/main.hype
+use core.ops.{Add, Mul, Sub, SubAssign}
+
+@sealed
+export trait Part: Copy { }
+impl Part for i32 { }
+impl Part for u8 { }
+
+@derive(Copy)
+struct V<T: Part> { x: T }
+impl<T: Part> V<T> {
+    fn of(x: T) -> Self { V(x:) }
+    fn zero() -> Self { panic("nobody calls it") }
+}
+
+// One takes another, and one a part.
+impl<T: Part> Sub<V<T>> for V<T> {
+    type Output = V<T>
+    fn sub(self: Self, b: V<T>) -> V<T> { self }
+}
+impl<T: Part> Sub<T> for V<T> {
+    type Output = V<T>
+    fn sub(self: Self, b: T) -> V<T> { self }
+}
+
+impl<T: Part> SubAssign<V<T>> for V<T> {
+    fn sub_assign(self: &mut Self, b: V<T>) { }
+}
+impl<T: Part> SubAssign<T> for V<T> {
+    fn sub_assign(self: &mut Self, b: T) { }
+}
+
+// The part is of any type.
+impl<T: Part> Mul<V<T>> for V<T> {
+    type Output = V<T>
+    fn mul(self: Self, b: V<T>) -> V<T> { self }
+}
+impl<T: Part, U: Part> Mul<U> for V<T> {
+    type Output = V<T>
+    fn mul(self: Self, b: U) -> V<T> { self }
+}
+
+fn take(v: V<u8>) { }
+
+fn meets<T: Part>(a: V<T>, b: T) {
+    take(V.zero() - V.zero())
+    take(V.zero() * V.zero())
+    take(V.of(1) - V.of(2))
+    take(V.zero() - 1)
+    take(V.zero() * 1_i32)
+    (a - b).drop()
+    mut changed = a
+    changed -= V.zero()
+    changed -= b
+    let from_part: V<T> = V.zero() - b
+    let from_other: V<T> = V.zero() - V.of(b)
+}
+
+/// Any package may give it, so another `impl` may come.
+export trait Loose: Copy { }
+impl Loose for u8 { }
+
+@derive(Copy)
+struct W<T: Loose> { x: T }
+impl<T: Loose> W<T> { fn zero() -> Self { panic("nobody calls it") } }
+impl<T: Loose> Add<W<T>> for W<T> {
+    type Output = W<T>
+    fn add(self: Self, b: W<T>) -> W<T> { self }
+}
+impl<T: Loose> Add<T> for W<T> {
+    type Output = W<T>
+    fn add(self: Self, b: T) -> W<T> { self }
+}
+
+fn differs() {
+    let of_loose: W<u8> = W.zero() + W.zero()
+}
+
+fn main() { meets(V.of(1_u8), 2) }

@@ -15,17 +15,17 @@ use hir.{Expr, ExprId}
 use program.def.DefId
 use program.error.lang_error.LangUse
 use program.goal.or_unmet
+use program.impl_block.ImplId
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
 use program.reported.{Stopped, or_reported}
-use program.trait_ref.TraitRef
 use program.ty.{Arg, InferVar, TyId}
 use program.used_effect.written_count
 use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.{listed, reference}
 use syntax.node.NodeId
-use types.impls.{header_of, impls_for, self_bindings}
+use types.impls.{header_of, impls_for, is_shut_out, self_bindings}
 use types.solve.solve
 use types.subst.subst
 use value.bin_op.BinOp
@@ -349,8 +349,8 @@ fn rhs_hint(
     fits: &fn(OperandKind) -> bool,
 ) -> Result<Expect, OutOfMemory> {
     mut hint: Option<Expect> = None
-    for stated in stated_operands(checker, method, ty)?.iter() {
-        let own = match *stated {
+    for operand in stated_operands(checker, method, ty)?.iter() {
+        let own = match operand.stated {
             Some(stated) => if fits(OperandKind.of(checker, stated)) {
                 Expect.Ty(stated)
             } else {
@@ -367,7 +367,8 @@ fn rhs_hint(
 }
 
 /// Has `operand`, given after a value of `ty`, be of what the one impl takes that takes what it could be: so
-/// `v * 2.0` is of the `Mul<f32>` of a vector that has a `Mul<Vec3>` too.
+/// `v * 2.0` is of the `Mul<f32>` of a vector that has a `Mul<Vec3>` too, and `v - Vec3.X` of its `Sub<Vec3>`,
+/// as no `Sub<T>` with a `T: Part` takes a vector.
 fn settle_operand(
     checker: &mut Checker,
     method: DefId,
@@ -375,9 +376,13 @@ fn settle_operand(
     operand: ExprId,
 ) -> Result<(), OutOfMemory> {
     let found = checker.ty(operand)?
+    let found = resolved(checker, found)?
     mut only: Option<TyId> = None
-    for stated in stated_operands(checker, method, ty)?.iter() {
-        let stated = *stated else { return }
+    for Operand(block:, stated:) in stated_operands(checker, method, ty)? {
+        if is_shut_out(checker.names.program, block, 1, found)? {
+            continue
+        }
+        let stated = stated else { return }
         if could_be(checker, found, stated)? {
             if only is Some(_) {
                 return
@@ -391,28 +396,30 @@ fn settle_operand(
     }
 }
 
-/// The type of the parameter after `Self` in each impl for `ty` of the trait of `method`: `None` where
-/// `Self` leaves an argument of the impl to it. None at all for a type parameter's `ty`.
+/// What the impl `block` states of the parameter after `Self`: `None` where `Self` leaves an argument of the impl to it.
+struct Operand { block: ImplId, stated: Option<TyId> }
+
+/// That of each impl for `ty` of the trait of `method`. None at all for a type parameter's `ty`.
 fn stated_operands(
     checker: &mut Checker,
     method: DefId,
     ty: TyId,
-) -> Result<Vec<Option<TyId>>, OutOfMemory> {
+) -> Result<Vec<Operand>, OutOfMemory> {
     let .Trait(trait_def) = checker.names.program.defs[method].parent else {
         panic("an operator calls a trait's function")
     }
-    mut found = Vec<Option<TyId>>.new(checker.heap)
+    mut found = Vec<Operand>.new(checker.heap)
     if checker.kind(ty) is .Param(..) | .Assoc(..) {
         return found.move()
     }
-    mut fitting = Vec<(bindings: Vec<Option<Arg>>, header: TraitRef)>.new(checker.heap)
+    mut fitting = Vec<(block: ImplId, bindings: Vec<Option<Arg>>)>.new(checker.heap)
     for block in impls_for(checker.names.program, trait_def, ty) {
         if self_bindings(checker.names.program, block, ty)? is Some(bindings) {
-            let header = header_of(checker.names.program, block)
-            fitting.push((header:, bindings: bindings.move()))?
+            fitting.push((block:, bindings: bindings.move()))?
         }
     }
-    for (header:, bindings:) in fitting.move() {
+    for (block:, bindings:) in fitting.move() {
+        let header = header_of(checker.names.program, block)
         let stated = match checker.names.program.types.args[header.args].get(1) {
             Some(.Ty(stated)) => *stated,
             _ => panic("an operand has a type"),
@@ -424,14 +431,13 @@ fn stated_operands(
             }
         }
         let is_open = args.len() < bindings.len()
-        found.push(
-            if is_open {
-                None
-            } else {
-                let args = checker.names.program.types.args.intern(&args)?
-                Some(subst(checker.names.program, stated, args, .InForce(checker.names.scope.env))?)
-            },
-        )?
+        let stated = if is_open {
+            None
+        } else {
+            let args = checker.names.program.types.args.intern(&args)?
+            Some(subst(checker.names.program, stated, args, .InForce(checker.names.scope.env))?)
+        }
+        found.push(Operand(block:, stated:))?
     }
     return found.move()
 }

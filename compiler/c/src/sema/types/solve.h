@@ -28,7 +28,7 @@ typedef enum { ALL_BOUNDS, STATING_BOUNDS } AskedBounds;
 bool wrong_argument(Generics args);
 // Whether the language gives `type`, a number, a `bool` or a `char`, the trait of `lang`.
 bool provided(Lang lang, Type type);
-bool shut_out(Arena *arena, const Implementation *impl, Type type);
+bool shut_out(Arena *arena, const Implementation *impl, size_t nth, Type type);
 bool builtin_trait(const Bound *goal);
 ImplMatch matching_impl(Arena *arena, const Bound *goal);
 Selection select_impl(Arena *arena, const Bound *goal);

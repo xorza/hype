@@ -104,10 +104,16 @@ pub fn may_have_function(program: &Program, def: DefId, args: ArgsId) -> Result<
 }
 
 /// Whether the impl `block` is for every type that has a trait marked `@sealed`, as `impl<T: Number> Show for T`, and
-/// nothing gives `ty` that one: the impl is then for other types, as no program can give it.
-pub fn is_shut_out(program: &Program, block: ImplId, ty: TyId) -> Result<bool, OutOfMemory> {
+/// nothing gives `ty` that one: the impl is then for other types, as no program can give it. That is of the argument at
+/// `nth` of its header, `Self` at 0: `impl<T: Number> Mul<T> for V<T>` takes no `V` as its operand.
+pub fn is_shut_out(
+    program: &Program,
+    block: ImplId,
+    nth: usize,
+    ty: TyId,
+) -> Result<bool, OutOfMemory> {
     let header = program.defs.impls[block].header() else { return false }
-    let own = self_arg(program, header)
+    let .Ty(own) = program.types.args[header.args][nth] else { return false }
     if !(program.types[own] is .Param(_)) ||
             program.types[ty] is .Param(_) | .Assoc(_) | .Infer(_) | .Error {
         return false
@@ -131,7 +137,7 @@ pub fn self_bindings(
     ty: TyId,
 ) -> Result<Option<Vec<Option<Arg>>>, OutOfMemory> {
     let header = program.defs.impls[block].header() else { return None }
-    if is_shut_out(program, block, ty)? {
+    if is_shut_out(program, block, 0, ty)? {
         return None
     }
     mut bindings = Vec<Option<Arg>>.filled(

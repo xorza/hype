@@ -1,0 +1,6 @@
+src/main.hype:75:27: error: nothing here states the argument of `T`: a call states it in `< >`
+    let of_loose: W<u8> = W.zero() + W.zero()
+                          ^
+src/main.hype:75:38: error: nothing here states the argument of `T`: a call states it in `< >`
+    let of_loose: W<u8> = W.zero() + W.zero()
+                                     ^
