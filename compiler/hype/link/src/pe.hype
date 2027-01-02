@@ -103,9 +103,6 @@ comptime IMAGE_DEBUG_TYPE_CODEVIEW: usize = 2
 
 pub comptime PDB_MARK: &Str = "RSDS"
 
-/// What the name of the PDB is without.
-comptime EXE: &Str = ".exe"
-
 /// The entry of the debug directory, which is at `addr`, and the record it is of, whose id is zeros.
 fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> Result<File, OutOfMemory> {
     mut record = File.new(heap)
@@ -399,16 +396,15 @@ fn end_section(file: &mut File) -> Result<(), OutOfMemory> {
     file.pad_to(end)?
 }
 
-/// `name` is that of the executable's file.
+/// A debugger looks for the debug file by `pdb_name`.
 pub fn link{Threads}(
     heap: Heap,
     object: &Object,
-    name: &Str,
+    pdb_name: &Str,
     is_windowed: bool,
 ) -> Result<Linked, LinkError> {
-    let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")?
     mut data = lay_out_data(heap, object)?
-    let layout = Layout.new(heap, object, &data, &pdb_name, is_windowed)?
+    let layout = Layout.new(heap, object, &data, pdb_name, is_windowed)?
     let addrs = layout.addrs()
     patch_data(object, &mut data, addrs)?
     let placed = Placed(object:, arch: .X86_64, data: &data, addrs:)
@@ -441,7 +437,7 @@ pub fn link{Threads}(
     mut debug = pdb.write(heap, object, &sections)?
     identify(heap, &mut file.bytes, record_at + PDB_MARK.len(), &mut debug)?
     let DebugFile(bytes:, ..) = debug.move()
-    return Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: pdb_name.move())
+    return Linked(executable: file.bytes.move(), debug: bytes.move())
 }
 
 test "an image ends no later than 32 bits with a sign reach" fn() {

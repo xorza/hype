@@ -409,8 +409,7 @@ pub fn link{Threads}(
     sign(heap, &mut file, layout.text_segment_size)?
     assert(file.len() == layout.signature.end())
     let DebugFile(bytes:, ..) = debug.move()
-    let debug_path = String.from(heap, "${name}.dSYM/Contents/Resources/DWARF/${name}")?
-    return Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_path.move())
+    return Linked(executable: file.bytes.move(), debug: bytes.move())
 }
 
 test "the names of the imports fit the bits an import has for them" fn{Threads}(heap: Heap) {

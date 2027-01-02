@@ -1,0 +1,110 @@
+//! Another program, run to its end.
+
+use core.io_error.IoError
+use load_error.LoadError
+use std.env.Env
+use std.fs.Fs
+use std.lossy
+use std.process.{Command, Ended, Output, Processes, find_program}
+
+/// The most bytes that are kept of what a command says is wrong, which are the last: what a server greets by comes before why it
+/// refuses.
+comptime ERROR_LEN_MAX: usize = 0x1000
+
+/// How a program ended, and what it printed.
+pub struct Finished { pub ended: Ended, pub output: Vec<u8>, pub error: String }
+
+/// Why one has no end to tell of.
+pub enum NotFinished {
+    /// It prints more than is read of it.
+    TooLarge,
+    /// It is not run, or not to its end.
+    NotRun(program: String, cause: IoError),
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl From<OutOfMemory> for NotFinished {
+    fn from(_error: OutOfMemory) -> NotFinished {
+        NotFinished.OutOfMemory
+    }
+}
+
+/// Where the program `name` is, by the folders of `PATH`.
+pub fn program_named{Env, Fs}(heap: Heap, name: &Str) -> Result<Option<String>, LoadError> {
+    return match find_program{Env, Fs}(heap, name) {
+        Ok(program) => program.move(),
+        Err(.OutOfMemory) => fail .OutOfMemory,
+        Err(_) => fail .Variable(String.from(heap, "PATH")?),
+    }
+}
+
+/// Runs a command to its end, which prints `len_max` bytes at most.
+pub fn output_of{Processes}(
+    heap: Heap,
+    command: &Command,
+    len_max: usize,
+) -> Result<Finished, NotFinished> {
+    let Output(ended:, output:, error:, ..) = command.output{Processes}(heap, len_max) catch error {
+        fail match error {
+            .TooLarge => .TooLarge,
+            .OutOfMemory | .Io(.OutOfMemory) => .OutOfMemory,
+            .Io(cause) => .NotRun(program: String.from(heap, command.program)?, cause:),
+            _ => panic("${error}"),
+        }
+    }
+    let error = lossy.shown(heap, last_lines(&error, ERROR_LEN_MAX))?
+    return Finished(ended:, output: output.move(), error: error.move())
+}
+
+/// The end of `text`, `len_max` bytes at most, from the start of a line where that is among them.
+fn last_lines(text: &[u8], len_max: usize) -> &[u8] {
+    if text.len() <= len_max {
+        return text
+    }
+    let start = text.len() - len_max
+    // What comes before may end a line.
+    for at in start..text.len() {
+        if text[at - 1] == 0x0a {
+            return &text[at..]
+        }
+    }
+    &text[start..]
+}
+
+impl Finished {
+    pub fn is_well(self: &Self) -> bool {
+        self.ended == .Exited(0)
+    }
+}
+
+test "a command that prints more than is read of it is ended" fn{Env, Fs, Processes}(heap: Heap) {
+    let git = program_named(heap, "git") catch _ { panic("`PATH` is a text") }
+    let git = git.move() else { panic("these tests need `git`") }
+    let args = ["--version"]
+    let command = Command(program: &git, args: &args, vars: &[], streams: .Read(&[]))
+    let given = output_of(heap, &command, 4096) catch _ { panic("it ends well") }
+    assert(given.output.as_slice().starts_with("git version".as_bytes()))
+    let len = given.output.len()
+    assert(output_of(heap, &command, len) is Ok(_))
+    assert(output_of(heap, &command, len - 1) is Err(.TooLarge))
+    let missing = Command(program: "build/no-such-git", args: &args, vars: &[], streams: .Read(&[]))
+    match output_of(heap, &missing, 0) {
+        Err(.NotRun(program:, cause: .NotFound)) => assert(program.as_str() == "build/no-such-git"),
+        _ => panic("there is none"),
+    }
+}
+
+test "of a long text its last lines are kept" fn() {
+    for (text:, len_max:, kept:) in &[
+        (text: "", len_max: 0_usize, kept: ""),
+        (text: "ab\nc\n", len_max: 5, kept: "ab\nc\n"),
+        (text: "ab\nc\n", len_max: 4, kept: "c\n"),
+        (text: "ab\nc\n", len_max: 2, kept: "c\n"),
+        // No line starts there.
+        (text: "ab\ncde", len_max: 2, kept: "de"),
+        (text: "ab\nc\n", len_max: 1, kept: "\n"),
+    ] {
+        assert(last_lines(text.as_bytes(), *len_max) == kept.as_bytes())
+    }
+}

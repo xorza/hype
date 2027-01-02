@@ -4,6 +4,7 @@
 use child.end
 use core.build.test
 use core.number.Parse
+use finished.{Finished, output_of, program_named}
 use load_error.LoadError
 use manifest.content_list.ContentFile
 use manifest.package.MANIFEST_FILE
@@ -16,7 +17,7 @@ use release_error.ReleaseError
 use std.env.Env
 use std.fs.Fs
 use std.lossy
-use std.process.{Command, Ended, Output, Processes, Variable, find_program}
+use std.process.{Command, Processes, Variable}
 
 /// The most bytes of files that are taken from a repository, and of what `git` lists of one.
 comptime BYTES_MAX: usize = 0x400_0000
@@ -83,10 +84,6 @@ comptime SMALL_FILES: &Str = "--filter=blob:limit=1m"
 /// The most bytes that `git cat-file --batch` prints beside those of a file: `0a1b… blob 12`, and the end of two lines.
 comptime ABOUT_LEN_MAX: usize = 0x80
 
-/// The most bytes that are kept of what a command says is wrong, which are the last: what a server greets by comes before why it
-/// refuses.
-comptime ERROR_LEN_MAX: usize = 0x1000
-
 pub struct Git {
     heap: Heap,
     program: String,
@@ -97,9 +94,6 @@ pub struct Git {
 
 /// The files of a commit that are its packages', and which commit that is.
 pub struct CommitFiles { pub commit: CommitId, pub files: Vec<ContentFile> }
-
-/// What a command gave.
-struct Given { ended: Ended, output: Vec<u8>, error: String }
 
 /// How much of a repository is fetched beside the commits asked for.
 @derive(Copy, Eq)
@@ -115,12 +109,7 @@ struct Listed { object: String, path: String }
 
 impl Git {
     pub fn find{Env, Fs}(heap: Heap) -> Result<Git, LoadError> {
-        let program = match find_program{Env, Fs}(heap, "git") {
-            Ok(program) => program.move(),
-            Err(.OutOfMemory) => fail .OutOfMemory,
-            Err(_) => fail .Variable(String.from(heap, "PATH")?),
-        }
-        let program = program.move() else { fail .NoGit }
+        let program = program_named(heap, "git")? else { fail .NoGit }
         return Git(
             heap:,
             program: program.move(),
@@ -316,7 +305,7 @@ impl Git {
     }
 
     /// Runs a command over the repository at `scratch` to its end.
-    fn run{Processes}(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Given, ReleaseError> {
+    fn run{Processes}(self: &Self, scratch: &Str, args: &[&Str]) -> Result<Finished, ReleaseError> {
         return self.run_with(scratch, args, &[], BYTES_MAX)?
     }
 
@@ -327,7 +316,7 @@ impl Git {
         args: &[&Str],
         input: &[u8],
         len_max: usize,
-    ) -> Result<Given, ReleaseError> {
+    ) -> Result<Finished, ReleaseError> {
         let heap = self.heap
         let git_dir = String.from(heap, "--git-dir=${scratch}")?
         mut all = Vec<&Str>.new(heap)
@@ -357,45 +346,6 @@ impl Git {
             streams: .Read(input),
         )
         return output_of(heap, &command, len_max)?
-    }
-}
-
-/// Runs a command to its end, which prints `len_max` bytes at most.
-fn output_of{Processes}(
-    heap: Heap,
-    command: &Command,
-    len_max: usize,
-) -> Result<Given, ReleaseError> {
-    let Output(ended:, output:, error:, ..) = command.output{Processes}(heap, len_max) catch error {
-        fail match error {
-            .TooLarge => .TooManyNames,
-            .OutOfMemory | .Io(.OutOfMemory) => .OutOfMemory,
-            .Io(cause) => .NotRun(program: String.from(heap, command.program)?, cause:),
-            _ => panic("${error}"),
-        }
-    }
-    let error = lossy.shown(heap, last_lines(&error, ERROR_LEN_MAX))?
-    return Given(ended:, output: output.move(), error: error.move())
-}
-
-/// The end of `text`, `len_max` bytes at most, from the start of a line where that is among them.
-fn last_lines(text: &[u8], len_max: usize) -> &[u8] {
-    if text.len() <= len_max {
-        return text
-    }
-    let start = text.len() - len_max
-    // What comes before may end a line.
-    for at in start..text.len() {
-        if text[at - 1] == 0x0a {
-            return &text[at..]
-        }
-    }
-    &text[start..]
-}
-
-impl Given {
-    fn is_well(self: &Self) -> bool {
-        self.ended == .Exited(0)
     }
 }
 
@@ -527,36 +477,6 @@ fn is_refused(heap: Heap, error: &Str, commits: &[At]) -> Result<bool, OutOfMemo
 
 fn is_set{Env}(name: &Str) -> bool {
     !(Env.var(name) is Ok(None))
-}
-
-test "a command that prints more than is read of it is ended" fn{Env, Fs, Processes}(heap: Heap) {
-    let git = Git.find(heap) catch _ { panic("these tests need `git`") }
-    let args = ["--version"]
-    let command = Command(program: &git.program, args: &args, vars: &[], streams: .Read(&[]))
-    let given = output_of(heap, &command, 4096) catch _ { panic("it ends well") }
-    assert(given.output.as_slice().starts_with("git version".as_bytes()))
-    let len = given.output.len()
-    assert(output_of(heap, &command, len) is Ok(_))
-    assert(output_of(heap, &command, len - 1) is Err(.TooManyNames))
-    let missing = Command(program: "build/no-such-git", args: &args, vars: &[], streams: .Read(&[]))
-    match output_of(heap, &missing, 0) {
-        Err(.NotRun(program:, cause: .NotFound)) => assert(program.as_str() == "build/no-such-git"),
-        _ => panic("there is none"),
-    }
-}
-
-test "of a long text its last lines are kept" fn() {
-    for (text:, len_max:, kept:) in &[
-        (text: "", len_max: 0_usize, kept: ""),
-        (text: "ab\nc\n", len_max: 5, kept: "ab\nc\n"),
-        (text: "ab\nc\n", len_max: 4, kept: "c\n"),
-        (text: "ab\nc\n", len_max: 2, kept: "c\n"),
-        // No line starts there.
-        (text: "ab\ncde", len_max: 2, kept: "de"),
-        (text: "ab\nc\n", len_max: 1, kept: "\n"),
-    ] {
-        assert(last_lines(text.as_bytes(), *len_max) == kept.as_bytes())
-    }
 }
 
 /// The paths of the files among those that `ls-tree` prints the lines of, or why they are not taken.

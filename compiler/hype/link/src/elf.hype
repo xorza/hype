@@ -334,12 +334,12 @@ impl Executable {
     }
 }
 
-/// `name` is that of the executable's file.
+/// A debugger looks for the debug file by `debug_name`.
 pub fn link{Threads}(
     heap: Heap,
     object: &Object,
     target: Target,
-    name: &Str,
+    debug_name: &Str,
 ) -> Result<Linked, LinkError> {
     mut data = lay_out_data(heap, object)?
     let layout = Layout.new(heap, object, target, &data)?
@@ -350,13 +350,12 @@ pub fn link{Threads}(
     let header = Header(arch: target.arch, entry: addrs.text + object.entry())
     let headers = layout.headers(heap, header)?
     mut debug = debug_file.write(heap, placed, &headers)?
-    let debug_name = String.from(heap, "${name}.debug")?
     mut Executable(file:, id_at:, checksum_at:) = Executable.new(
         heap,
         placed,
         &layout,
         headers.move(),
-        &debug_name,
+        debug_name,
     )?
 
     identify(heap, &mut file.bytes, id_at, &mut debug)?
@@ -365,7 +364,7 @@ pub fn link{Threads}(
     let checksum = crc32.of_file(heap, &debug.bytes)?
     checksum.put_le(&mut file.bytes[checksum_at..])
     let DebugFile(bytes:, ..) = debug.move()
-    return Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: debug_name.move())
+    return Linked(executable: file.bytes.move(), debug: bytes.move())
 }
 
 /// What a program header says that a test holds.

@@ -15,11 +15,21 @@ use target.platform.Target
 export fn link{Threads}(heap: Heap, object: &Object, output: &Output) -> Result<Linked, LinkError> {
     assert(object.functions.len() != 0)
     let Output(target:, name:, is_windowed:, macos:) = *output
+    let debug = debug_path(heap, target, name)?
     return match target.os, target.arch {
-        .Linux, _ => elf.link(heap, object, target, name)?,
+        .Linux, _ => elf.link(heap, object, target, &debug)?,
         .Macos, .Aarch64 => macho.link(heap, object, name, macos)?,
-        .Windows, .X86_64 => pe.link(heap, object, name, is_windowed)?,
+        .Windows, .X86_64 => pe.link(heap, object, &debug, is_windowed)?,
         _, _ => panic("no code is generated for `${target}`"),
+    }
+}
+
+/// Where a debugger looks for the debug file of the executable `name`, from the folder of that: `pong.pdb`.
+export fn debug_path(heap: Heap, target: Target, name: &Str) -> Result<String, OutOfMemory> {
+    return match target.os {
+        .Linux => String.from(heap, "${name}.debug")?,
+        .Macos => String.from(heap, "${name}.dSYM/Contents/Resources/DWARF/${name}")?,
+        .Windows => String.from(heap, "${name.strip_suffix(".exe") else name}.pdb")?,
     }
 }
 
@@ -54,7 +64,7 @@ test "an executable is of the format of its target" fn{Threads}(heap: Heap) {
             &Output(target:, name: "a.exe", is_windowed: false, macos: None),
         ) {
             Ok(linked) => {
-                assert(linked.debug_path.as_str() == *debug)
+                assert(debug_path(heap, target, "a.exe")?.as_str() == *debug)
                 assert(linked.executable.as_slice().starts_with(start))
             },
             Err(error) => panic("${error}"),

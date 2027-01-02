@@ -13,7 +13,7 @@ use ir.forms.Forms
 use ir.program.Functions
 use ir.verify.Verify
 use link.error.LinkError
-use link.executable.{Output, link}
+use link.executable.{Output, debug_path, link}
 use link.linked.Linked
 use loading.Loading
 use metrics.Metrics
@@ -186,7 +186,8 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     }
     let linked = linked(heap, program, entry, name, verify, forms)?
     Metrics.begin(.Write)
-    let Linked(executable: bytes, debug: debug_bytes, debug_path:, ..) = linked.move()
+    let Linked(executable: bytes, debug: debug_bytes, ..) = linked.move()
+    let debug_path = debug_path(heap, program.target, name)?
     let files = [
         // Another run may start the one that is there. It goes first: where it cannot be written, as Windows has it of one
         // that runs, the debugger's file stays that of the program which is there.

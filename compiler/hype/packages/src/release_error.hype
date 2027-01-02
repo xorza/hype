@@ -1,4 +1,5 @@
 use core.io_error.IoError
+use finished.NotFinished
 use manifest.content_hash.ContentHash
 use source.hidden_char.Untrusted
 use source.page.Page
@@ -82,6 +83,16 @@ impl Show for ReleaseError {
 impl From<OutOfMemory> for ReleaseError {
     fn from(_error: OutOfMemory) -> ReleaseError {
         ReleaseError.OutOfMemory
+    }
+}
+
+impl From<NotFinished> for ReleaseError {
+    fn from(error: NotFinished) -> ReleaseError {
+        match error.move() {
+            .TooLarge => .TooManyNames,
+            .NotRun(program:, cause:) => .NotRun(program: program.move(), cause:),
+            .OutOfMemory => .OutOfMemory,
+        }
     }
 }
 
