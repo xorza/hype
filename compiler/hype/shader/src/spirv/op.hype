@@ -4,7 +4,6 @@
 @derive(Copy, Eq)
 pub enum Op {
     Undef,
-    FRem,
     Extension,
     ExtInstImport,
     ExtInst,
@@ -40,17 +39,30 @@ pub enum Op {
     AccessChain,
     Decorate,
     MemberDecorate,
+    VectorExtractDynamic,
+    VectorInsertDynamic,
+    VectorShuffle,
     CompositeConstruct,
     CompositeExtract,
+    CompositeInsert,
+    CopyObject,
     SampledImage,
     ImageSampleImplicitLod,
     ImageSampleExplicitLod,
     ImageSampleDrefImplicitLod,
     ImageSampleDrefExplicitLod,
+    ImageSampleProjImplicitLod,
+    ImageSampleProjExplicitLod,
+    ImageSampleProjDrefImplicitLod,
+    ImageSampleProjDrefExplicitLod,
     ImageFetch,
+    ImageGather,
+    ImageDrefGather,
     ImageWrite,
     ImageQuerySizeLod,
     ImageQuerySize,
+    ImageQueryLod,
+    ImageQueryLevels,
     ConvertFToU,
     ConvertFToS,
     ConvertSToF,
@@ -58,6 +70,7 @@ pub enum Op {
     UConvert,
     SConvert,
     FConvert,
+    QuantizeToF16,
     ConvertUToPtr,
     Bitcast,
     SNegate,
@@ -73,6 +86,15 @@ pub enum Op {
     FDiv,
     UMod,
     SRem,
+    SMod,
+    FRem,
+    FMod,
+    VectorTimesScalar,
+    Dot,
+    Any,
+    All,
+    IsNan,
+    IsInf,
     LogicalEqual,
     LogicalNotEqual,
     LogicalOr,
@@ -90,11 +112,17 @@ pub enum Op {
     ULessThanEqual,
     SLessThanEqual,
     FOrdEqual,
+    FUnordEqual,
+    FOrdNotEqual,
     FUnordNotEqual,
     FOrdLessThan,
+    FUnordLessThan,
     FOrdGreaterThan,
+    FUnordGreaterThan,
     FOrdLessThanEqual,
+    FUnordLessThanEqual,
     FOrdGreaterThanEqual,
+    FUnordGreaterThanEqual,
     ShiftRightLogical,
     ShiftRightArithmetic,
     ShiftLeftLogical,
@@ -102,7 +130,20 @@ pub enum Op {
     BitwiseXor,
     BitwiseAnd,
     Not,
+    BitFieldInsert,
+    BitFieldSExtract,
+    BitFieldUExtract,
+    BitReverse,
     BitCount,
+    DPdx,
+    DPdy,
+    Fwidth,
+    DPdxFine,
+    DPdyFine,
+    FwidthFine,
+    DPdxCoarse,
+    DPdyCoarse,
+    FwidthCoarse,
     ControlBarrier,
     MemoryBarrier,
     AtomicLoad,
@@ -131,6 +172,12 @@ pub enum Op {
     SetMeshOutputsEXT,
     EmitMeshTasksEXT,
     ConvertUToAccelerationStructureKHR,
+    SDot,
+    UDot,
+    SUDot,
+    SDotAccSat,
+    UDotAccSat,
+    SUDotAccSat,
     TypeRayQueryKHR,
     RayQueryInitializeKHR,
     RayQueryTerminateKHR,
@@ -146,16 +193,37 @@ pub enum Op {
     GroupNonUniformElect,
     GroupNonUniformAll,
     GroupNonUniformAny,
+    GroupNonUniformAllEqual,
+    GroupNonUniformBroadcast,
     GroupNonUniformBroadcastFirst,
+    GroupNonUniformBallot,
+    GroupNonUniformInverseBallot,
+    GroupNonUniformBallotBitExtract,
+    GroupNonUniformBallotBitCount,
+    GroupNonUniformBallotFindLSB,
+    GroupNonUniformBallotFindMSB,
     GroupNonUniformShuffle,
+    GroupNonUniformShuffleXor,
+    GroupNonUniformShuffleUp,
+    GroupNonUniformShuffleDown,
     GroupNonUniformIAdd,
     GroupNonUniformFAdd,
+    GroupNonUniformIMul,
+    GroupNonUniformFMul,
     GroupNonUniformSMin,
     GroupNonUniformUMin,
     GroupNonUniformFMin,
     GroupNonUniformSMax,
     GroupNonUniformUMax,
     GroupNonUniformFMax,
+    GroupNonUniformBitwiseAnd,
+    GroupNonUniformBitwiseOr,
+    GroupNonUniformBitwiseXor,
+    GroupNonUniformLogicalAnd,
+    GroupNonUniformLogicalOr,
+    GroupNonUniformLogicalXor,
+    GroupNonUniformQuadBroadcast,
+    GroupNonUniformQuadSwap,
     CopyLogical,
 }
 
@@ -183,7 +251,6 @@ impl Op {
     pub fn code(self: Self) -> u16 {
         match self {
             .Undef => 1,
-            .FRem => 140,
             .Extension => 10,
             .ExtInstImport => 11,
             .ExtInst => 12,
@@ -219,17 +286,30 @@ impl Op {
             .AccessChain => 65,
             .Decorate => 71,
             .MemberDecorate => 72,
+            .VectorExtractDynamic => 77,
+            .VectorInsertDynamic => 78,
+            .VectorShuffle => 79,
             .CompositeConstruct => 80,
             .CompositeExtract => 81,
+            .CompositeInsert => 82,
+            .CopyObject => 83,
             .SampledImage => 86,
             .ImageSampleImplicitLod => 87,
             .ImageSampleExplicitLod => 88,
             .ImageSampleDrefImplicitLod => 89,
             .ImageSampleDrefExplicitLod => 90,
+            .ImageSampleProjImplicitLod => 91,
+            .ImageSampleProjExplicitLod => 92,
+            .ImageSampleProjDrefImplicitLod => 93,
+            .ImageSampleProjDrefExplicitLod => 94,
             .ImageFetch => 95,
+            .ImageGather => 96,
+            .ImageDrefGather => 97,
             .ImageWrite => 99,
             .ImageQuerySizeLod => 103,
             .ImageQuerySize => 104,
+            .ImageQueryLod => 105,
+            .ImageQueryLevels => 106,
             .ConvertFToU => 109,
             .ConvertFToS => 110,
             .ConvertSToF => 111,
@@ -237,6 +317,7 @@ impl Op {
             .UConvert => 113,
             .SConvert => 114,
             .FConvert => 115,
+            .QuantizeToF16 => 116,
             .ConvertUToPtr => 120,
             .Bitcast => 124,
             .SNegate => 126,
@@ -252,6 +333,15 @@ impl Op {
             .FDiv => 136,
             .UMod => 137,
             .SRem => 138,
+            .SMod => 139,
+            .FRem => 140,
+            .FMod => 141,
+            .VectorTimesScalar => 142,
+            .Dot => 148,
+            .Any => 154,
+            .All => 155,
+            .IsNan => 156,
+            .IsInf => 157,
             .LogicalEqual => 164,
             .LogicalNotEqual => 165,
             .LogicalOr => 166,
@@ -269,11 +359,17 @@ impl Op {
             .ULessThanEqual => 178,
             .SLessThanEqual => 179,
             .FOrdEqual => 180,
+            .FUnordEqual => 181,
+            .FOrdNotEqual => 182,
             .FUnordNotEqual => 183,
             .FOrdLessThan => 184,
+            .FUnordLessThan => 185,
             .FOrdGreaterThan => 186,
+            .FUnordGreaterThan => 187,
             .FOrdLessThanEqual => 188,
+            .FUnordLessThanEqual => 189,
             .FOrdGreaterThanEqual => 190,
+            .FUnordGreaterThanEqual => 191,
             .ShiftRightLogical => 194,
             .ShiftRightArithmetic => 195,
             .ShiftLeftLogical => 196,
@@ -281,7 +377,20 @@ impl Op {
             .BitwiseXor => 198,
             .BitwiseAnd => 199,
             .Not => 200,
+            .BitFieldInsert => 201,
+            .BitFieldSExtract => 202,
+            .BitFieldUExtract => 203,
+            .BitReverse => 204,
             .BitCount => 205,
+            .DPdx => 207,
+            .DPdy => 208,
+            .Fwidth => 209,
+            .DPdxFine => 210,
+            .DPdyFine => 211,
+            .FwidthFine => 212,
+            .DPdxCoarse => 213,
+            .DPdyCoarse => 214,
+            .FwidthCoarse => 215,
             .ControlBarrier => 224,
             .MemoryBarrier => 225,
             .AtomicLoad => 227,
@@ -310,6 +419,12 @@ impl Op {
             .EmitMeshTasksEXT => 5294,
             .SetMeshOutputsEXT => 5295,
             .ConvertUToAccelerationStructureKHR => 4447,
+            .SDot => 4450,
+            .UDot => 4451,
+            .SUDot => 4452,
+            .SDotAccSat => 4453,
+            .UDotAccSat => 4454,
+            .SUDotAccSat => 4455,
             .TypeRayQueryKHR => 4472,
             .RayQueryInitializeKHR => 4473,
             .RayQueryTerminateKHR => 4474,
@@ -325,16 +440,37 @@ impl Op {
             .GroupNonUniformElect => 333,
             .GroupNonUniformAll => 334,
             .GroupNonUniformAny => 335,
+            .GroupNonUniformAllEqual => 336,
+            .GroupNonUniformBroadcast => 337,
             .GroupNonUniformBroadcastFirst => 338,
+            .GroupNonUniformBallot => 339,
+            .GroupNonUniformInverseBallot => 340,
+            .GroupNonUniformBallotBitExtract => 341,
+            .GroupNonUniformBallotBitCount => 342,
+            .GroupNonUniformBallotFindLSB => 343,
+            .GroupNonUniformBallotFindMSB => 344,
             .GroupNonUniformShuffle => 345,
+            .GroupNonUniformShuffleXor => 346,
+            .GroupNonUniformShuffleUp => 347,
+            .GroupNonUniformShuffleDown => 348,
             .GroupNonUniformIAdd => 349,
             .GroupNonUniformFAdd => 350,
+            .GroupNonUniformIMul => 351,
+            .GroupNonUniformFMul => 352,
             .GroupNonUniformSMin => 353,
             .GroupNonUniformUMin => 354,
             .GroupNonUniformFMin => 355,
             .GroupNonUniformSMax => 356,
             .GroupNonUniformUMax => 357,
             .GroupNonUniformFMax => 358,
+            .GroupNonUniformBitwiseAnd => 359,
+            .GroupNonUniformBitwiseOr => 360,
+            .GroupNonUniformBitwiseXor => 361,
+            .GroupNonUniformLogicalAnd => 362,
+            .GroupNonUniformLogicalOr => 363,
+            .GroupNonUniformLogicalXor => 364,
+            .GroupNonUniformQuadBroadcast => 365,
+            .GroupNonUniformQuadSwap => 366,
             .CopyLogical => 400,
         }
     }
@@ -349,12 +485,21 @@ impl Op {
                 .FMul |
                 .FDiv |
                 .FRem |
+                .FMod |
+                .VectorTimesScalar |
+                .Dot |
                 .FOrdEqual |
+                .FUnordEqual |
+                .FOrdNotEqual |
                 .FUnordNotEqual |
                 .FOrdLessThan |
+                .FUnordLessThan |
                 .FOrdGreaterThan |
+                .FUnordGreaterThan |
                 .FOrdLessThanEqual |
-                .FOrdGreaterThanEqual
+                .FUnordLessThanEqual |
+                .FOrdGreaterThanEqual |
+                .FUnordGreaterThanEqual
     }
 
     /// Whether it is an atomic operation, or changes what a pointer leads to.
@@ -381,6 +526,12 @@ impl Op {
         self.is_of_floats() ||
             self is
                 .CompositeConstruct |
+                    .CompositeInsert |
+                    .VectorExtractDynamic |
+                    .VectorInsertDynamic |
+                    .VectorShuffle |
+                    .CopyObject |
+                    .QuantizeToF16 |
                     .ConvertFToU |
                     .ConvertFToS |
                     .ConvertSToF |
@@ -397,6 +548,17 @@ impl Op {
                     .SDiv |
                     .UMod |
                     .SRem |
+                    .SMod |
+                    .SDot |
+                    .UDot |
+                    .SUDot |
+                    .SDotAccSat |
+                    .UDotAccSat |
+                    .SUDotAccSat |
+                    .Any |
+                    .All |
+                    .IsNan |
+                    .IsInf |
                     .LogicalEqual |
                     .LogicalNotEqual |
                     .LogicalOr |
@@ -420,169 +582,77 @@ impl Op {
                     .BitwiseXor |
                     .BitwiseAnd |
                     .Not |
+                    .BitFieldInsert |
+                    .BitFieldSExtract |
+                    .BitFieldUExtract |
+                    .BitReverse |
                     .BitCount |
                     .CopyLogical
     }
 
-    /// The one that an `@instruction` names, as `OpIAdd`.
+    /// The one that an `@instruction` names, as `OpIAdd`, which takes values or what stands in memory and gives one value at most.
+    /// Those that only the writer has use for are none: a shader is not right with one of them alone.
     pub fn from_name(name: &Str) -> Option<Op> {
-        return Some(match name.strip_prefix("Op")? {
-            "Undef" => .Undef,
-            "FRem" => .FRem,
-            "Extension" => .Extension,
-            "ExtInstImport" => .ExtInstImport,
-            "ExtInst" => .ExtInst,
-            "MemoryModel" => .MemoryModel,
-            "EntryPoint" => .EntryPoint,
-            "ExecutionMode" => .ExecutionMode,
-            "Capability" => .Capability,
-            "TypeVoid" => .TypeVoid,
-            "TypeBool" => .TypeBool,
-            "TypeInt" => .TypeInt,
-            "TypeFloat" => .TypeFloat,
-            "TypeVector" => .TypeVector,
-            "TypeImage" => .TypeImage,
-            "TypeSampler" => .TypeSampler,
-            "TypeSampledImage" => .TypeSampledImage,
-            "TypeArray" => .TypeArray,
-            "TypeRuntimeArray" => .TypeRuntimeArray,
-            "TypeStruct" => .TypeStruct,
-            "TypePointer" => .TypePointer,
-            "TypeFunction" => .TypeFunction,
-            "ConstantTrue" => .ConstantTrue,
-            "ConstantFalse" => .ConstantFalse,
-            "Constant" => .Constant,
-            "ConstantComposite" => .ConstantComposite,
-            "ConstantNull" => .ConstantNull,
-            "SpecConstantFalse" => .SpecConstantFalse,
-            "SpecConstant" => .SpecConstant,
-            "Function" => .Function,
-            "FunctionEnd" => .FunctionEnd,
-            "Variable" => .Variable,
-            "Load" => .Load,
-            "Store" => .Store,
-            "AccessChain" => .AccessChain,
-            "Decorate" => .Decorate,
-            "MemberDecorate" => .MemberDecorate,
-            "CompositeConstruct" => .CompositeConstruct,
-            "CompositeExtract" => .CompositeExtract,
-            "SampledImage" => .SampledImage,
-            "ImageSampleImplicitLod" => .ImageSampleImplicitLod,
-            "ImageSampleExplicitLod" => .ImageSampleExplicitLod,
-            "ImageSampleDrefImplicitLod" => .ImageSampleDrefImplicitLod,
-            "ImageSampleDrefExplicitLod" => .ImageSampleDrefExplicitLod,
-            "ImageFetch" => .ImageFetch,
-            "ImageWrite" => .ImageWrite,
-            "ImageQuerySizeLod" => .ImageQuerySizeLod,
-            "ImageQuerySize" => .ImageQuerySize,
-            "ConvertFToU" => .ConvertFToU,
-            "ConvertFToS" => .ConvertFToS,
-            "ConvertSToF" => .ConvertSToF,
-            "ConvertUToF" => .ConvertUToF,
-            "UConvert" => .UConvert,
-            "SConvert" => .SConvert,
-            "FConvert" => .FConvert,
-            "ConvertUToPtr" => .ConvertUToPtr,
-            "Bitcast" => .Bitcast,
-            "SNegate" => .SNegate,
-            "FNegate" => .FNegate,
-            "IAdd" => .IAdd,
-            "FAdd" => .FAdd,
-            "ISub" => .ISub,
-            "FSub" => .FSub,
-            "IMul" => .IMul,
-            "FMul" => .FMul,
-            "UDiv" => .UDiv,
-            "SDiv" => .SDiv,
-            "FDiv" => .FDiv,
-            "UMod" => .UMod,
-            "SRem" => .SRem,
-            "LogicalEqual" => .LogicalEqual,
-            "LogicalNotEqual" => .LogicalNotEqual,
-            "LogicalOr" => .LogicalOr,
-            "LogicalAnd" => .LogicalAnd,
-            "LogicalNot" => .LogicalNot,
-            "Select" => .Select,
-            "IEqual" => .IEqual,
-            "INotEqual" => .INotEqual,
-            "UGreaterThan" => .UGreaterThan,
-            "SGreaterThan" => .SGreaterThan,
-            "UGreaterThanEqual" => .UGreaterThanEqual,
-            "SGreaterThanEqual" => .SGreaterThanEqual,
-            "ULessThan" => .ULessThan,
-            "SLessThan" => .SLessThan,
-            "ULessThanEqual" => .ULessThanEqual,
-            "SLessThanEqual" => .SLessThanEqual,
-            "FOrdEqual" => .FOrdEqual,
-            "FUnordNotEqual" => .FUnordNotEqual,
-            "FOrdLessThan" => .FOrdLessThan,
-            "FOrdGreaterThan" => .FOrdGreaterThan,
-            "FOrdLessThanEqual" => .FOrdLessThanEqual,
-            "FOrdGreaterThanEqual" => .FOrdGreaterThanEqual,
-            "ShiftRightLogical" => .ShiftRightLogical,
-            "ShiftRightArithmetic" => .ShiftRightArithmetic,
-            "ShiftLeftLogical" => .ShiftLeftLogical,
-            "BitwiseOr" => .BitwiseOr,
-            "BitwiseXor" => .BitwiseXor,
-            "BitwiseAnd" => .BitwiseAnd,
-            "Not" => .Not,
-            "BitCount" => .BitCount,
-            "ControlBarrier" => .ControlBarrier,
-            "MemoryBarrier" => .MemoryBarrier,
-            "AtomicLoad" => .AtomicLoad,
-            "AtomicStore" => .AtomicStore,
-            "AtomicExchange" => .AtomicExchange,
-            "AtomicCompareExchange" => .AtomicCompareExchange,
-            "AtomicIAdd" => .AtomicIAdd,
-            "AtomicISub" => .AtomicISub,
-            "AtomicSMin" => .AtomicSMin,
-            "AtomicUMin" => .AtomicUMin,
-            "AtomicSMax" => .AtomicSMax,
-            "AtomicUMax" => .AtomicUMax,
-            "AtomicAnd" => .AtomicAnd,
-            "AtomicOr" => .AtomicOr,
-            "AtomicXor" => .AtomicXor,
-            "Phi" => .Phi,
-            "LoopMerge" => .LoopMerge,
-            "SelectionMerge" => .SelectionMerge,
-            "Label" => .Label,
-            "Branch" => .Branch,
-            "BranchConditional" => .BranchConditional,
-            "Switch" => .Switch,
-            "Return" => .Return,
-            "Unreachable" => .Unreachable,
-            "TerminateInvocation" => .TerminateInvocation,
-            "EmitMeshTasksEXT" => .EmitMeshTasksEXT,
-            "SetMeshOutputsEXT" => .SetMeshOutputsEXT,
-            "ConvertUToAccelerationStructureKHR" => .ConvertUToAccelerationStructureKHR,
-            "TypeRayQueryKHR" => .TypeRayQueryKHR,
-            "RayQueryInitializeKHR" => .RayQueryInitializeKHR,
-            "RayQueryTerminateKHR" => .RayQueryTerminateKHR,
-            "RayQueryConfirmIntersectionKHR" => .RayQueryConfirmIntersectionKHR,
-            "RayQueryProceedKHR" => .RayQueryProceedKHR,
-            "RayQueryGetIntersectionTypeKHR" => .RayQueryGetIntersectionTypeKHR,
-            "TypeAccelerationStructureKHR" => .TypeAccelerationStructureKHR,
-            "RayQueryGetIntersectionTKHR" => .RayQueryGetIntersectionTKHR,
-            "RayQueryGetIntersectionInstanceCustomIndexKHR" =>
-                .RayQueryGetIntersectionInstanceCustomIndexKHR,
-            "RayQueryGetIntersectionPrimitiveIndexKHR" => .RayQueryGetIntersectionPrimitiveIndexKHR,
-            "RayQueryGetIntersectionBarycentricsKHR" => .RayQueryGetIntersectionBarycentricsKHR,
-            "RayQueryGetIntersectionFrontFaceKHR" => .RayQueryGetIntersectionFrontFaceKHR,
-            "GroupNonUniformElect" => .GroupNonUniformElect,
-            "GroupNonUniformAll" => .GroupNonUniformAll,
-            "GroupNonUniformAny" => .GroupNonUniformAny,
-            "GroupNonUniformBroadcastFirst" => .GroupNonUniformBroadcastFirst,
-            "GroupNonUniformShuffle" => .GroupNonUniformShuffle,
-            "GroupNonUniformIAdd" => .GroupNonUniformIAdd,
-            "GroupNonUniformFAdd" => .GroupNonUniformFAdd,
-            "GroupNonUniformSMin" => .GroupNonUniformSMin,
-            "GroupNonUniformUMin" => .GroupNonUniformUMin,
-            "GroupNonUniformFMin" => .GroupNonUniformFMin,
-            "GroupNonUniformSMax" => .GroupNonUniformSMax,
-            "GroupNonUniformUMax" => .GroupNonUniformUMax,
-            "GroupNonUniformFMax" => .GroupNonUniformFMax,
-            "CopyLogical" => .CopyLogical,
-            _ => return None,
-        })
+        let name = name.strip_prefix("Op")?
+        comptime for v in Self.variants {
+            if v.name == name {
+                return if v().is_of_writer() { None } else { Some(v()) }
+            }
+        }
+        return None
+    }
+
+    /// Whether it declares something or says where the code goes, or makes what no value of a program is.
+    fn is_of_writer(self: Self) -> bool {
+        self is
+            .Extension |
+                .ExtInstImport |
+                .MemoryModel |
+                .EntryPoint |
+                .ExecutionMode |
+                .Capability |
+                .TypeVoid |
+                .TypeBool |
+                .TypeInt |
+                .TypeFloat |
+                .TypeVector |
+                .TypeImage |
+                .TypeSampler |
+                .TypeSampledImage |
+                .TypeArray |
+                .TypeRuntimeArray |
+                .TypeStruct |
+                .TypePointer |
+                .TypeFunction |
+                .TypeRayQueryKHR |
+                .TypeAccelerationStructureKHR |
+                .ConstantTrue |
+                .ConstantFalse |
+                .Constant |
+                .ConstantComposite |
+                .ConstantNull |
+                .SpecConstantFalse |
+                .SpecConstant |
+                .Function |
+                .FunctionEnd |
+                .Variable |
+                .AccessChain |
+                .Decorate |
+                .MemberDecorate |
+                .SampledImage |
+                .ConvertUToPtr |
+                .ConvertUToAccelerationStructureKHR |
+                .Phi |
+                .LoopMerge |
+                .SelectionMerge |
+                .Label |
+                .Branch |
+                .BranchConditional |
+                .Switch |
+                .Return |
+                .Unreachable |
+                .TerminateInvocation |
+                .SetMeshOutputsEXT |
+                .EmitMeshTasksEXT
     }
 }

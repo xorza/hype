@@ -49,6 +49,7 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **An `Image2d` is written to and never read.** No shader states its format, for which the device has to have `shaderStorageImageWriteWithoutFormat`. To be read it is a `Texture2d`.
   - Refused: the format as a type argument, as a shader would be made for each.
 - **A sampler reads floats alone**: whole numbers are not blended, and are there by `load`.
+- **`gather` is four functions**, `gather_x` to `gather_w`, as [Vulkan wants the part as a constant](https://github.com/KhronosGroup/SPIRV-Tools/blob/main/source/val/validate_image.cpp), which the value of a parameter is not.
 - **The compiler writes each shader in the form that a driver takes**, `ShaderForms`: SPIR-V, or text in Metal's language, with how many threads a group has, which Metal's compiler does not say. No program makes one, as a driver takes it on trust: one that is not valid may do anything to the process.
   - Cost: a Mac compiles the text as the pipeline is made.
 - **A mesh is sized by giving it away**: `Mesh` is no `Copy`, and `sized` gives the `SizedMesh` that has corners and triangles.

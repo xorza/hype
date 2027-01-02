@@ -5,14 +5,22 @@ use spirv.image.{ImageOperand, ImageShape}
 use spirv.number.Kind
 use spirv.op.Op
 
-/// The functions of `GLSL.std.450` that a text names, by [its numbers](https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html).
-comptime FUNCTIONS: Array<(name: &Str, number: u32), 38> = [
+/// The functions of `GLSL.std.450` that a text names, by [its numbers](https://registry.khronos.org/SPIR-V/specs/unified1/GLSL.std.450.html):
+/// all but those that write through a pointer, take one to what is between two stages, give two values, or take or give a matrix or an
+/// `f64`, which is no one value of a program's.
+comptime FUNCTIONS: Array<(name: &Str, number: u32), 69> = [
     (name: "Round", number: 1),
+    (name: "RoundEven", number: 2),
+    (name: "Trunc", number: 3),
     (name: "FAbs", number: 4),
     (name: "SAbs", number: 5),
     (name: "FSign", number: 6),
     (name: "SSign", number: 7),
+    (name: "Floor", number: 8),
+    (name: "Ceil", number: 9),
     (name: "Fract", number: 10),
+    (name: "Radians", number: 11),
+    (name: "Degrees", number: 12),
     (name: "Sin", number: 13),
     (name: "Cos", number: 14),
     (name: "Tan", number: 15),
@@ -45,6 +53,31 @@ comptime FUNCTIONS: Array<(name: &Str, number: u32), 38> = [
     (name: "FMix", number: 46),
     (name: "Step", number: 48),
     (name: "SmoothStep", number: 49),
+    (name: "Fma", number: 50),
+    (name: "Ldexp", number: 53),
+    (name: "PackSnorm4x8", number: 54),
+    (name: "PackUnorm4x8", number: 55),
+    (name: "PackSnorm2x16", number: 56),
+    (name: "PackUnorm2x16", number: 57),
+    (name: "PackHalf2x16", number: 58),
+    (name: "UnpackSnorm2x16", number: 60),
+    (name: "UnpackUnorm2x16", number: 61),
+    (name: "UnpackHalf2x16", number: 62),
+    (name: "UnpackSnorm4x8", number: 63),
+    (name: "UnpackUnorm4x8", number: 64),
+    (name: "Length", number: 66),
+    (name: "Distance", number: 67),
+    (name: "Cross", number: 68),
+    (name: "Normalize", number: 69),
+    (name: "FaceForward", number: 70),
+    (name: "Reflect", number: 71),
+    (name: "Refract", number: 72),
+    (name: "FindILsb", number: 73),
+    (name: "FindSMsb", number: 74),
+    (name: "FindUMsb", number: 75),
+    (name: "NMin", number: 79),
+    (name: "NMax", number: 80),
+    (name: "NClamp", number: 81),
 ]
 
 /// What a GPU has whose threads may ask each other, `GroupNonUniform`.
@@ -117,18 +150,42 @@ impl Operand {
     pub fn capability(op: Op) -> Option<&[u32]> {
         return match op {
             .GroupNonUniformElect => Some(&[SUBGROUPS]),
-            .GroupNonUniformAll | .GroupNonUniformAny => Some(&[SUBGROUPS, 62]),
+            .GroupNonUniformAll | .GroupNonUniformAny | .GroupNonUniformAllEqual =>
+                Some(&[SUBGROUPS, 62]),
             .GroupNonUniformIAdd |
             .GroupNonUniformFAdd |
+            .GroupNonUniformIMul |
+            .GroupNonUniformFMul |
+            .GroupNonUniformBitwiseAnd |
+            .GroupNonUniformBitwiseOr |
+            .GroupNonUniformBitwiseXor |
+            .GroupNonUniformLogicalAnd |
+            .GroupNonUniformLogicalOr |
+            .GroupNonUniformLogicalXor |
             .GroupNonUniformSMin |
             .GroupNonUniformUMin |
             .GroupNonUniformFMin |
             .GroupNonUniformSMax |
             .GroupNonUniformUMax |
             .GroupNonUniformFMax => Some(&[SUBGROUPS, 63]),
-            .GroupNonUniformBroadcastFirst => Some(&[SUBGROUPS, 64]),
-            .GroupNonUniformShuffle => Some(&[SUBGROUPS, 65]),
-            .ImageQuerySize | .ImageQuerySizeLod => Some(&[50]),
+            .GroupNonUniformBroadcastFirst |
+            .GroupNonUniformBroadcast |
+            .GroupNonUniformBallot |
+            .GroupNonUniformInverseBallot |
+            .GroupNonUniformBallotBitExtract |
+            .GroupNonUniformBallotBitCount |
+            .GroupNonUniformBallotFindLSB |
+            .GroupNonUniformBallotFindMSB => Some(&[SUBGROUPS, 64]),
+            .GroupNonUniformShuffle | .GroupNonUniformShuffleXor => Some(&[SUBGROUPS, 65]),
+            .GroupNonUniformShuffleUp | .GroupNonUniformShuffleDown => Some(&[SUBGROUPS, 66]),
+            .GroupNonUniformQuadBroadcast | .GroupNonUniformQuadSwap => Some(&[SUBGROUPS, 68]),
+            .ImageQuerySize | .ImageQuerySizeLod | .ImageQueryLod | .ImageQueryLevels =>
+                Some(&[50]),
+            .DPdxFine | .DPdyFine | .FwidthFine | .DPdxCoarse | .DPdyCoarse | .FwidthCoarse =>
+                Some(&[51]),
+            // Of any vector, of four numbers of 8 bits, and of such in one of 32.
+            .SDot | .UDot | .SUDot | .SDotAccSat | .UDotAccSat | .SUDotAccSat =>
+                Some(&[6016, 6017, 6018, 6019]),
             .ImageWrite => Some(&[56]),
             _ => None,
         }

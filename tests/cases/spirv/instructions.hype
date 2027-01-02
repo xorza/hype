@@ -1,0 +1,495 @@
+//- package.hon
+Package(
+    name: "corpus.instructions",
+    has_unsafe: true,
+)
+//- src/main.hype
+// What a text may name beside what the other cases do: each instruction that takes values and gives one, and each function of
+// `GLSL.std.450`.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_subgroup)
+@derive(Copy)
+struct Subgroup { size: u32, nth: u32 }
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+@lang(gpu_vertex_stage)
+struct VertexStage { }
+@lang(gpu_fragment_stage)
+struct FragmentStage { }
+@derive(Copy)
+struct Vec2<T = f32> { x: T, y: T }
+@derive(Copy)
+struct Vec3<T = f32> { x: T, y: T, z: T }
+@derive(Copy)
+struct Vec4<T = f32> { x: T, y: T, z: T, w: T }
+@derive(Copy)
+struct Are { x: bool, y: bool, z: bool }
+@lang(gpu_vertex)
+@derive(Copy)
+struct Vertex { index: u32, instance: u32, draw: u32 }
+@lang(gpu_corner)
+@derive(Copy)
+struct Corner<V> { place: Vec4, given: V }
+@derive(Copy)
+struct Reader { number: u32 }
+@derive(Copy)
+struct Flat { number: u32 }
+@derive(Copy)
+struct Depths { number: u32 }
+@derive(Copy)
+struct Root {
+    f: Address<f32>,
+    v: Address<Vec3>,
+    i: Address<i32>,
+    u: Address<u32>,
+    four: Address<Vec4>,
+    fours: Address<Vec4<u32>>,
+    texture: Flat,
+    depths: Depths,
+    reader: Reader,
+}
+
+@instruction(spirv: "OpExtInst RoundEven", metal: "rint({0})")
+gpu fn of_round_even(a: f32) -> f32
+@instruction(spirv: "OpExtInst Trunc", metal: "trunc({0})")
+gpu fn of_trunc(a: f32) -> f32
+@instruction(spirv: "OpExtInst Floor", metal: "floor({0})")
+gpu fn of_floor(a: f32) -> f32
+@instruction(spirv: "OpExtInst Ceil", metal: "ceil({0})")
+gpu fn of_ceil(a: f32) -> f32
+@instruction(spirv: "OpExtInst Radians", metal: "({0} * 0.017453292f)")
+gpu fn of_radians(a: f32) -> f32
+@instruction(spirv: "OpExtInst Degrees", metal: "({0} * 57.29578f)")
+gpu fn of_degrees(a: f32) -> f32
+@instruction(spirv: "OpExtInst Step", metal: "step({0}, {1})")
+gpu fn of_step(a: f32, b: f32) -> f32
+@instruction(spirv: "OpExtInst Fma", metal: "fma({0}, {1}, {2})")
+gpu fn of_fma(a: f32, b: f32, c: f32) -> f32
+@instruction(spirv: "OpExtInst Ldexp", metal: "ldexp({0}, {1})")
+gpu fn of_ldexp(a: f32, b: i32) -> f32
+@instruction(spirv: "OpExtInst NMin", metal: "fmin({0}, {1})")
+gpu fn of_nmin(a: f32, b: f32) -> f32
+@instruction(spirv: "OpExtInst NMax", metal: "fmax({0}, {1})")
+gpu fn of_nmax(a: f32, b: f32) -> f32
+@instruction(spirv: "OpExtInst NClamp", metal: "fmin(fmax({0}, {1}), {2})")
+gpu fn of_nclamp(a: f32, b: f32, c: f32) -> f32
+@instruction(spirv: "OpExtInst FSign", metal: "sign({0})")
+gpu fn of_fsign(a: f32) -> f32
+@instruction(spirv: "OpExtInst Length", metal: "length({0})")
+gpu fn of_length(a: Vec3) -> f32
+@instruction(spirv: "OpExtInst Distance", metal: "distance({0}, {1})")
+gpu fn of_distance(a: Vec3, b: Vec3) -> f32
+@instruction(spirv: "OpExtInst Cross", metal: "cross({0}, {1})")
+gpu fn of_cross(a: Vec3, b: Vec3) -> Vec3
+@instruction(spirv: "OpExtInst Normalize", metal: "normalize({0})")
+gpu fn of_normalize(a: Vec3) -> Vec3
+@instruction(spirv: "OpExtInst FaceForward", metal: "faceforward({0}, {1}, {2})")
+gpu fn of_face_forward(a: Vec3, b: Vec3, c: Vec3) -> Vec3
+@instruction(spirv: "OpExtInst Reflect", metal: "reflect({0}, {1})")
+gpu fn of_reflect(a: Vec3, b: Vec3) -> Vec3
+@instruction(spirv: "OpExtInst Refract", metal: "refract({0}, {1}, {2})")
+gpu fn of_refract(a: Vec3, b: Vec3, c: f32) -> Vec3
+@instruction(spirv: "OpExtInst SSign", metal: "(({0} > 0) - ({0} < 0))")
+gpu fn of_ssign(a: i32) -> i32
+@instruction(spirv: "OpExtInst FindILsb", metal: "({0} == 0 ? -1 : int(ctz({0})))")
+gpu fn of_find_ilsb(a: i32) -> i32
+@instruction(spirv: "OpExtInst FindSMsb", metal: "(31 - int(clz({0} < 0 ? ~{0} : {0})))")
+gpu fn of_find_smsb(a: i32) -> i32
+@instruction(spirv: "OpExtInst FindUMsb", metal: "(31 - int(clz({0})))")
+gpu fn of_find_umsb(a: u32) -> i32
+@instruction(spirv: "OpExtInst PackSnorm4x8", metal: "pack_float_to_snorm4x8({0})")
+gpu fn of_pack_snorm4x8(a: Vec4) -> u32
+@instruction(spirv: "OpExtInst PackUnorm4x8", metal: "pack_float_to_unorm4x8({0})")
+gpu fn of_pack_unorm4x8(a: Vec4) -> u32
+@instruction(spirv: "OpExtInst PackSnorm2x16", metal: "pack_float_to_snorm2x16({0})")
+gpu fn of_pack_snorm2x16(a: Vec2) -> u32
+@instruction(spirv: "OpExtInst PackUnorm2x16", metal: "pack_float_to_unorm2x16({0})")
+gpu fn of_pack_unorm2x16(a: Vec2) -> u32
+@instruction(spirv: "OpExtInst PackHalf2x16", metal: "as_type<uint>(half2({0}))")
+gpu fn of_pack_half2x16(a: Vec2) -> u32
+@instruction(spirv: "OpExtInst UnpackSnorm2x16", metal: "unpack_snorm2x16_to_float({0})")
+gpu fn of_unpack_snorm2x16(a: u32) -> Vec2
+@instruction(spirv: "OpExtInst UnpackUnorm2x16", metal: "unpack_unorm2x16_to_float({0})")
+gpu fn of_unpack_unorm2x16(a: u32) -> Vec2
+@instruction(spirv: "OpExtInst UnpackHalf2x16", metal: "float2(as_type<half2>({0}))")
+gpu fn of_unpack_half2x16(a: u32) -> Vec2
+@instruction(spirv: "OpExtInst UnpackSnorm4x8", metal: "unpack_snorm4x8_to_float({0})")
+gpu fn of_unpack_snorm4x8(a: u32) -> Vec4
+@instruction(spirv: "OpExtInst UnpackUnorm4x8", metal: "unpack_unorm4x8_to_float({0})")
+gpu fn of_unpack_unorm4x8(a: u32) -> Vec4
+@instruction(spirv: "OpVectorExtractDynamic", metal: "{0}[{1}]")
+gpu fn of_vector_extract_dynamic(a: Vec3, b: u32) -> f32
+@instruction(spirv: "OpQuantizeToF16", metal: "float(half({0}))")
+gpu fn of_quantize_to_f16(a: f32) -> f32
+@instruction(spirv: "OpFMod", metal: "({0} - {1} * floor({0} / {1}))")
+gpu fn of_fmod(a: f32, b: f32) -> f32
+@instruction(spirv: "OpFRem", metal: "fmod({0}, {1})")
+gpu fn of_frem(a: f32, b: f32) -> f32
+@instruction(spirv: "OpDot", metal: "dot({0}, {1})")
+gpu fn of_dot(a: Vec3, b: Vec3) -> f32
+@instruction(spirv: "OpCopyObject", metal: "{0}")
+gpu fn of_copy_object(a: f32) -> f32
+@instruction(
+    spirv: "OpVectorInsertDynamic",
+    metal: "[](float3 v, float x, uint at) { v[at] = x; return v; }({0}, {1}, {2})",
+)
+gpu fn of_vector_insert_dynamic(a: Vec3, b: f32, c: u32) -> Vec3
+@instruction(spirv: "OpVectorShuffle {0} {1} #2 #3 #0", metal: "float3({0}.z, {1}.x, {0}.x)")
+gpu fn of_vector_shuffle(a: Vec3, b: Vec3) -> Vec3
+@instruction(spirv: "OpCompositeInsert {0} {1} #2", metal: "float3({1}.xy, {0})")
+gpu fn of_composite_insert(a: f32, b: Vec3) -> Vec3
+@instruction(spirv: "OpVectorTimesScalar", metal: "({0} * {1})")
+gpu fn of_vector_times_scalar(a: Vec3, b: f32) -> Vec3
+@instruction(spirv: "OpFOrdLessThan", metal: "({0} < {1})")
+gpu fn of_ford_less_than(a: Vec3, b: Vec3) -> Are
+@instruction(spirv: "OpFUnordLessThan", metal: "!({0} >= {1})")
+gpu fn of_funord_less_than(a: Vec3, b: Vec3) -> Are
+@instruction(spirv: "OpFUnordGreaterThan", metal: "!({0} <= {1})")
+gpu fn of_funord_greater_than(a: Vec3, b: Vec3) -> Are
+@instruction(spirv: "OpFUnordLessThanEqual", metal: "!({0} > {1})")
+gpu fn of_funord_less_than_equal(a: Vec3, b: Vec3) -> Are
+@instruction(spirv: "OpFUnordGreaterThanEqual", metal: "!({0} < {1})")
+gpu fn of_funord_greater_than_equal(a: Vec3, b: Vec3) -> Are
+@instruction(spirv: "OpFUnordEqual", metal: "({0} == {1} || isunordered({0}, {1}))")
+gpu fn of_funord_equal(a: Vec3, b: Vec3) -> Are
+@instruction(spirv: "OpFOrdNotEqual", metal: "({0} != {1} && !isunordered({0}, {1}))")
+gpu fn of_ford_not_equal(a: Vec3, b: Vec3) -> Are
+@instruction(spirv: "OpAny", metal: "any({0})")
+gpu fn of_any(a: Are) -> bool
+@instruction(spirv: "OpAll", metal: "all({0})")
+gpu fn of_all(a: Are) -> bool
+@instruction(spirv: "OpIsNan", metal: "isnan({0})")
+gpu fn of_is_nan(a: f32) -> bool
+@instruction(spirv: "OpIsInf", metal: "isinf({0})")
+gpu fn of_is_inf(a: f32) -> bool
+@instruction(spirv: "OpSMod", metal: "((({0} % {1}) + {1}) % {1})")
+gpu fn of_smod(a: i32, b: i32) -> i32
+@instruction(spirv: "OpBitFieldSExtract", metal: "extract_bits({0}, {1}, {2})")
+gpu fn of_bit_field_sextract(a: i32, b: u32, c: u32) -> i32
+@instruction(spirv: "OpSDot", metal: "({0}.x * {1}.x + {0}.y * {1}.y + {0}.z * {1}.z)")
+gpu fn of_sdot(a: Vec3<i32>, b: Vec3<i32>) -> i32
+@instruction(
+    spirv: "OpSUDot",
+    metal: "({0}.x * int({1}.x) + {0}.y * int({1}.y) + {0}.z * int({1}.z))",
+)
+gpu fn of_sudot(a: Vec3<i32>, b: Vec3<u32>) -> i32
+@instruction(
+    spirv: "OpSDotAccSat",
+    metal: "addsat({2}, ({0}.x * {1}.x + {0}.y * {1}.y + {0}.z * {1}.z))",
+)
+gpu fn of_sdot_acc_sat(a: Vec3<i32>, b: Vec3<i32>, c: i32) -> i32
+@instruction(
+    spirv: "OpSUDotAccSat",
+    metal: "addsat({2}, ({0}.x * int3({1}).x + {0}.y * int3({1}).y + {0}.z * int3({1}).z))",
+)
+gpu fn of_sudot_acc_sat(a: Vec3<i32>, b: Vec3<u32>, c: i32) -> i32
+@instruction(spirv: "OpBitFieldInsert", metal: "insert_bits({0}, {1}, {2}, {3})")
+gpu fn of_bit_field_insert(a: u32, b: u32, c: u32, d: u32) -> u32
+@instruction(spirv: "OpBitFieldUExtract", metal: "extract_bits({0}, {1}, {2})")
+gpu fn of_bit_field_uextract(a: u32, b: u32, c: u32) -> u32
+@instruction(spirv: "OpBitReverse", metal: "reverse_bits({0})")
+gpu fn of_bit_reverse(a: u32) -> u32
+@instruction(
+    spirv: "OpUDot {0} {1} #0",
+    metal:
+        "[](uint4 a, uint4 b) { a *= b; return a.x + a.y + a.z + a.w; }(uint4(as_type<uchar4>({0})), uint4(as_type<uchar4>({1})))",
+)
+gpu fn of_udot(a: u32, b: u32) -> u32
+@instruction(
+    spirv: "OpUDotAccSat {0} {1} {2} #0",
+    metal:
+        "addsat({2}, [](uint4 a, uint4 b) { a *= b; return a.x + a.y + a.z + a.w; }(uint4(as_type<uchar4>({0})), uint4(as_type<uchar4>({1}))))",
+)
+gpu fn of_udot_acc_sat(a: u32, b: u32, c: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformBroadcast 3 {0} 2", metal: "simd_broadcast({0}, 2)")
+gpu fn of_all_broadcast(a: u32) -> u32
+@instruction(
+    spirv: "OpGroupNonUniformBallotBitCount 3 #0 {0}",
+    metal: "(popcount({0}.x) + popcount({0}.y))",
+)
+gpu fn of_all_ballot_bit_count(a: Vec4<u32>) -> u32
+@instruction(spirv: "OpGroupNonUniformBallotFindLSB 3 {0}", metal: "ctz({0}.x)")
+gpu fn of_all_ballot_find_lsb(a: Vec4<u32>) -> u32
+@instruction(spirv: "OpGroupNonUniformBallotFindMSB 3 {0}", metal: "(31 - clz({0}.x))")
+gpu fn of_all_ballot_find_msb(a: Vec4<u32>) -> u32
+@instruction(spirv: "OpGroupNonUniformShuffleXor 3 {0} 1", metal: "simd_shuffle({0}, {1} ^ 1)")
+gpu fn of_all_shuffle_xor(a: u32, b: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformShuffleUp 3 {0} 1", metal: "simd_shuffle_up({0}, 1)")
+gpu fn of_all_shuffle_up(a: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformShuffleDown 3 {0} 1", metal: "simd_shuffle_down({0}, 1)")
+gpu fn of_all_shuffle_down(a: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformIMul 3 #0 {0}", metal: "simd_product({0})")
+gpu fn of_all_imul(a: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformBitwiseAnd 3 #0 {0}", metal: "simd_and({0})")
+gpu fn of_all_bitwise_and(a: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformBitwiseOr 3 #0 {0}", metal: "simd_or({0})")
+gpu fn of_all_bitwise_or(a: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformBitwiseXor 3 #0 {0}", metal: "simd_xor({0})")
+gpu fn of_all_bitwise_xor(a: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformQuadBroadcast 3 {0} 3", metal: "quad_broadcast({0}, 3)")
+gpu fn of_all_quad_broadcast(a: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformQuadSwap 3 {0} 0", metal: "quad_shuffle_xor({0}, 1)")
+gpu fn of_all_quad_swap(a: u32) -> u32
+@instruction(spirv: "OpGroupNonUniformFMul 3 #0 {0}", metal: "simd_product({0})")
+gpu fn of_all_fmul(a: f32) -> f32
+@instruction(
+    spirv: "OpGroupNonUniformAllEqual 3 {0}",
+    metal: "simd_all({0} == simd_broadcast_first({0}))",
+)
+gpu fn of_all_all_equal(a: u32) -> bool
+@instruction(
+    spirv: "OpGroupNonUniformInverseBallot 3 {0}",
+    metal: "((({0}[{1} / 32] >> ({1} % 32)) & 1) != 0)",
+)
+gpu fn of_all_inverse_ballot(a: Vec4<u32>, b: u32) -> bool
+@instruction(
+    spirv: "OpGroupNonUniformBallotBitExtract 3 {0} {1}",
+    metal: "((({0}[{1} / 32] >> ({1} % 32)) & 1) != 0)",
+)
+gpu fn of_all_ballot_bit_extract(a: Vec4<u32>, b: u32) -> bool
+@instruction(spirv: "OpGroupNonUniformLogicalAnd 3 #0 {0}", metal: "simd_all({0})")
+gpu fn of_all_logical_and(a: bool) -> bool
+@instruction(spirv: "OpGroupNonUniformLogicalOr 3 #0 {0}", metal: "simd_any({0})")
+gpu fn of_all_logical_or(a: bool) -> bool
+@instruction(
+    spirv: "OpGroupNonUniformLogicalXor 3 #0 {0}",
+    metal: "((simd_sum(uint({0})) & 1) != 0)",
+)
+gpu fn of_all_logical_xor(a: bool) -> bool
+@instruction(
+    spirv: "OpGroupNonUniformBallot 3 {0}",
+    metal: "uint4(as_type<uint2>(ulong(simd_vote::vote_t(simd_ballot({0})))), 0, 0)",
+)
+gpu fn of_all_ballot(a: bool) -> Vec4<u32>
+@uniform(flow: quad)
+@instruction(spirv: "OpDPdx", metal: "dfdx({0})")
+gpu fn of_dpdx(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(spirv: "OpDPdy", metal: "dfdy({0})")
+gpu fn of_dpdy(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(spirv: "OpFwidth", metal: "fwidth({0})")
+gpu fn of_fwidth(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(spirv: "OpDPdxFine", metal: "dfdx({0})")
+gpu fn of_dpdx_fine(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(spirv: "OpDPdyFine", metal: "dfdy({0})")
+gpu fn of_dpdy_fine(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(spirv: "OpFwidthFine", metal: "fwidth({0})")
+gpu fn of_fwidth_fine(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(spirv: "OpDPdxCoarse", metal: "dfdx({0})")
+gpu fn of_dpdx_coarse(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(spirv: "OpDPdyCoarse", metal: "dfdy({0})")
+gpu fn of_dpdy_coarse(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(spirv: "OpFwidthCoarse", metal: "fwidth({0})")
+gpu fn of_fwidth_coarse(a: f32) -> f32
+@uniform(flow: quad)
+@instruction(
+    spirv: "OpImageSampleProjImplicitLod {2d:0:1} {2}",
+    metal: "{0}.sample({1}, {2}.xy / {2}.z)",
+)
+gpu fn of_image_sample_proj_implicit_lod(a: Flat, b: Reader, c: Vec3) -> Vec4
+@instruction(
+    spirv: "OpImageSampleProjExplicitLod {2d:0:1} {2} #2 {3}",
+    metal: "{0}.sample({1}, {2}.xy / {2}.z, level({3}))",
+)
+gpu fn of_image_sample_proj_explicit_lod(a: Flat, b: Reader, c: Vec3, d: f32) -> Vec4
+@instruction(
+    spirv: "OpImageGather {2d:0:1} {2} 2",
+    metal: "{0}.gather({1}, {2}, int2(0), component::z)",
+)
+gpu fn of_image_gather(a: Flat, b: Reader, c: Vec2) -> Vec4
+@instruction(
+    spirv: "OpImageDrefGather {depth2d:0:1} {2} {3}",
+    metal: "{0}.gather_compare({1}, {2}, {3})",
+)
+gpu fn of_image_dref_gather(a: Depths, b: Reader, c: Vec2, d: f32) -> Vec4
+@uniform(flow: quad)
+@instruction(
+    spirv: "OpImageSampleProjDrefImplicitLod {depth2d:0:1} {2} {3}",
+    metal: "{0}.sample_compare({1}, {2}.xy / {2}.z, {3})",
+)
+gpu fn of_image_sample_proj_dref_implicit_lod(a: Depths, b: Reader, c: Vec3, d: f32) -> f32
+@instruction(
+    spirv: "OpImageSampleProjDrefExplicitLod {depth2d:0:1} {2} {3} #2 {4}",
+    metal: "{0}.sample_compare({1}, {2}.xy / {2}.z, {3}, level({4}))",
+)
+gpu fn of_image_sample_proj_dref_explicit_lod(a: Depths, b: Reader, c: Vec3, d: f32, e: f32) -> f32
+@uniform(flow: quad)
+@instruction(
+    spirv: "OpImageQueryLod {2d:0:1} {2}",
+    metal: "float2({0}.calculate_clamped_lod({1}, {2}), {0}.calculate_unclamped_lod({1}, {2}))",
+)
+gpu fn of_image_query_lod(a: Flat, b: Reader, c: Vec2) -> Vec2
+@instruction(spirv: "OpImageQueryLevels {2d:0}", metal: "{0}.get_num_mip_levels()")
+gpu fn of_image_query_levels(a: Flat) -> u32
+
+@Compute(group: [1, 1, 1])
+gpu fn functions(root: Root) {
+    let x = root.f[100]
+    let v = root.v[100]
+    let i = root.i[100]
+    let u = root.u[100]
+    let four = root.four[100]
+    let two = Vec2(x:, y: x)
+    root.f[0] = of_round_even(x)
+    root.f[1] = of_trunc(x)
+    root.f[2] = of_floor(x)
+    root.f[3] = of_ceil(x)
+    root.f[4] = of_radians(x)
+    root.f[5] = of_degrees(x)
+    root.f[6] = of_step(x, x)
+    root.f[7] = of_fma(x, x, x)
+    root.f[8] = of_ldexp(x, i)
+    root.f[9] = of_nmin(x, x)
+    root.f[10] = of_nmax(x, x)
+    root.f[11] = of_nclamp(x, x, x)
+    root.f[12] = of_fsign(x)
+    root.f[13] = of_length(v)
+    root.f[14] = of_distance(v, v)
+    root.v[0] = of_cross(v, v)
+    root.v[1] = of_normalize(v)
+    root.v[2] = of_face_forward(v, v, v)
+    root.v[3] = of_reflect(v, v)
+    root.v[4] = of_refract(v, v, x)
+    root.i[0] = of_ssign(i)
+    root.i[1] = of_find_ilsb(i)
+    root.i[2] = of_find_smsb(i)
+    root.i[3] = of_find_umsb(u)
+    root.u[0] = of_pack_snorm4x8(four)
+    root.u[1] = of_pack_unorm4x8(four)
+    root.u[2] = of_pack_snorm2x16(two)
+    root.u[3] = of_pack_unorm2x16(two)
+    root.u[4] = of_pack_half2x16(two)
+    root.f[20] = of_unpack_snorm2x16(u).y
+    root.f[21] = of_unpack_unorm2x16(u).y
+    root.f[22] = of_unpack_half2x16(u).y
+    root.four[3] = of_unpack_snorm4x8(u)
+    root.four[4] = of_unpack_unorm4x8(u)
+}
+@Compute(group: [1, 1, 1])
+gpu fn instructions(root: Root) {
+    let x = root.f[100]
+    let v = root.v[100]
+    let i = root.i[100]
+    let u = root.u[100]
+    let whole = Vec3(x: i, y: 1, z: -2)
+    let counts = Vec3(x: u, y: 1, z: 2)
+    root.f[0] = of_vector_extract_dynamic(v, u)
+    root.f[1] = of_quantize_to_f16(x)
+    root.f[2] = of_fmod(x, x)
+    root.f[3] = of_frem(x, x)
+    root.f[4] = of_dot(v, v)
+    root.f[5] = of_copy_object(x)
+    root.v[0] = of_vector_insert_dynamic(v, x, u)
+    root.v[1] = of_vector_shuffle(v, v)
+    root.v[2] = of_composite_insert(x, v)
+    root.v[3] = of_vector_times_scalar(v, x)
+    let are = of_ford_less_than(v, v)
+    root.u[9] = if of_any(are) { 1 } else { 0 }
+    root.u[10] = if of_all(are) { 1 } else { 0 }
+    root.u[11] = if of_funord_less_than(v, v).y { 1 } else { 0 }
+    root.u[12] = if of_funord_greater_than(v, v).y { 1 } else { 0 }
+    root.u[13] = if of_funord_less_than_equal(v, v).y { 1 } else { 0 }
+    root.u[14] = if of_funord_greater_than_equal(v, v).y { 1 } else { 0 }
+    root.u[15] = if of_funord_equal(v, v).y { 1 } else { 0 }
+    root.u[16] = if of_ford_not_equal(v, v).y { 1 } else { 0 }
+    root.u[20] = if of_is_nan(x) { 1 } else { 0 }
+    root.u[21] = if of_is_inf(x) { 1 } else { 0 }
+    root.i[0] = of_smod(i, i)
+    root.i[1] = of_bit_field_sextract(i, u, u)
+    root.i[2] = of_sdot(whole, whole)
+    root.i[3] = of_sudot(whole, counts)
+    root.i[4] = of_sdot_acc_sat(whole, whole, i)
+    root.i[5] = of_sudot_acc_sat(whole, counts, i)
+    root.u[0] = of_bit_field_insert(u, u, u, u)
+    root.u[1] = of_bit_field_uextract(u, u, u)
+    root.u[2] = of_bit_reverse(u)
+    root.u[3] = of_udot(u, u)
+    root.u[4] = of_udot_acc_sat(u, u, u)
+}
+// Each one of floats is done as it is written.
+@precise
+gpu fn as_written(x: f32, v: Vec3) -> f32 {
+    let are = of_funord_less_than(v, of_vector_times_scalar(v, x))
+    if are.x { of_dot(v, v) + of_fmod(x, 3.0) } else { of_fma(x, x, x) }
+}
+@Compute(group: [1, 1, 1])
+gpu fn exact(root: Root) {
+    root.f[0] = as_written(root.f[1], root.v[0])
+}
+@Compute(group: [64, 1, 1])
+gpu fn ask(root: Root, threads: Subgroup) {
+    let x = root.f[100]
+    let is_so = threads.nth > 3
+    let votes = of_all_ballot(is_so)
+    root.fours[0] = votes
+    root.u[0] = of_all_broadcast(threads.nth)
+    root.u[1] = of_all_ballot_bit_count(votes)
+    root.u[2] = of_all_ballot_find_lsb(votes)
+    root.u[3] = of_all_ballot_find_msb(votes)
+    root.u[4] = of_all_shuffle_xor(threads.nth, threads.nth)
+    root.u[5] = of_all_shuffle_up(threads.nth)
+    root.u[6] = of_all_shuffle_down(threads.nth)
+    root.u[7] = of_all_imul(threads.nth)
+    root.u[8] = of_all_bitwise_and(threads.nth)
+    root.u[9] = of_all_bitwise_or(threads.nth)
+    root.u[10] = of_all_bitwise_xor(threads.nth)
+    root.u[11] = of_all_quad_broadcast(threads.nth)
+    root.u[12] = of_all_quad_swap(threads.nth)
+    root.f[0] = of_all_fmul(x)
+    root.u[20] = if of_all_all_equal(threads.nth) { 1 } else { 0 }
+    root.u[21] = if of_all_inverse_ballot(votes, threads.nth) { 1 } else { 0 }
+    root.u[22] = if of_all_ballot_bit_extract(votes, threads.nth) { 1 } else { 0 }
+    root.u[23] = if of_all_logical_and(is_so) { 1 } else { 0 }
+    root.u[24] = if of_all_logical_or(is_so) { 1 } else { 0 }
+    root.u[25] = if of_all_logical_xor(is_so) { 1 } else { 0 }
+}
+@derive(Copy)
+struct Given { at: Vec3 }
+@VertexStage
+gpu fn corner(root: Root, vertex: Vertex) -> Corner<Given> {
+    Corner(place: root.four[vertex.index], given: Given(at: root.v[vertex.index]))
+}
+@FragmentStage
+gpu fn pixel(root: Root, given: Given) -> Vec4 {
+    let v = given.at
+    let two = Vec2(x: v.x, y: v.y)
+    let x = v.z
+    mut sum = of_dpdx(x)
+    sum += of_dpdy(x)
+    sum += of_fwidth(x)
+    sum += of_dpdx_fine(x)
+    sum += of_dpdy_fine(x)
+    sum += of_fwidth_fine(x)
+    sum += of_dpdx_coarse(x)
+    sum += of_dpdy_coarse(x)
+    sum += of_fwidth_coarse(x)
+    sum += of_image_sample_proj_implicit_lod(root.texture, root.reader, v).y
+    sum += of_image_sample_proj_explicit_lod(root.texture, root.reader, v, x).y
+    sum += of_image_gather(root.texture, root.reader, two).y
+    sum += of_image_dref_gather(root.depths, root.reader, two, x).y
+    sum += of_image_sample_proj_dref_implicit_lod(root.depths, root.reader, v, x)
+    sum += of_image_sample_proj_dref_explicit_lod(root.depths, root.reader, v, x, x)
+    sum += of_image_query_lod(root.texture, root.reader, two).y
+    sum += f32.from(of_image_query_levels(root.texture))
+    Vec4(x: sum, y: sum, z: sum, w: sum)
+}
+fn main() { }

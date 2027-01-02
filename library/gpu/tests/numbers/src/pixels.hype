@@ -16,8 +16,8 @@ use gpu.table.TEXTURES_MAX
 use gpu.texture.{Shape, Texture, TextureOptions, levels_of}
 use linear.vec3.Vec3
 use looks.{
-    LevelRoot, LoadRoot, Look, LookRoot, PaintRoot, cover, load_all, look_at_depths, look_at_layers,
-    look_at_sides, look_flat, look_within, paint_places, show,
+    LevelRoot, LoadRoot, Look, LookRoot, PaintRoot, cover, gather_flat, load_all, look_at_depths,
+    look_at_layers, look_at_sides, look_flat, look_within, paint_places, show, show_slopes,
 }
 use platform.surface.Pixels
 use std.out.Out
@@ -143,6 +143,18 @@ fn reads_flat{Gpu}(
             [1.0, 0.0, 0.0, 1.0],
         ],
     )?
+    // Blue, white, green and red: from the lower left one on, against the clock.
+    let gather = ComputePipeline.new(bench.device, gather_flat)?
+    let seen: Buffer<Array<f32, 4>> = bench.buffer(4, .Gpu)?
+    bench.run(|commands| {
+        let root = LookRoot(looks: commands.give(&[at(linear, 0.5, 0.5)]), seen: seen.address())
+        commands.dispatch(&gather, &root, [1, 1, 1])
+    })?
+    same(
+        "four pixels at once",
+        &bench.values(&seen, 4, [0.0, 0.0, 0.0, 0.0])?,
+        &[[0.0, 1.0, 0.0, 1.0], [0.0, 1.0, 1.0, 0.0], [1.0, 1.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]],
+    )
 }
 
 /// Of one pixel, of which there are as many as `shape` says.
@@ -516,4 +528,23 @@ fn finds_levels{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         let got = bench.pixels(&canvas, &Region(), 4, 0_u32)?
         same("the level that fits", &got, &[*want, *want, *want, *want])
     }
+    let sloping = DrawPipeline.new(
+        bench.device,
+        DrawPipelineOptions(
+            label: "slopes",
+            geometry: .Vertices(shader: cover, topology: .Triangles),
+            fragment: show_slopes,
+            colors: &colors,
+        ),
+    )?
+    bench.run(|commands| {
+        let target = ColorTarget(picture: canvas.picture(0, 0), load: .Clear([0.0, 0.0, 0.0, 1.0]))
+        commands.draw_pass(&Targets(colors: &[target]), |pass| {
+            let root = LevelRoot(texture: texture.as_2d(), reader:, has_slopes: 0)
+            pass.draw(&sloping, &root, Draw(vertices: 3))
+        })
+    })?
+    // 0.2, 0.4 and 0.6 of 255 are 51, 102 and 153.
+    let want = 0xff99_6633_u32
+    same("slopes", &bench.pixels(&canvas, &Region(), 4, 0_u32)?, &[want, want, want, want])
 }

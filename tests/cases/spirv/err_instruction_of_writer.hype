@@ -1,0 +1,32 @@
+//- package.hon
+Package(
+    name: "corpus.err_instruction_of_writer",
+    has_unsafe: true,
+)
+//- src/main.hype
+// An instruction of SPIR-V that says where the code goes is none that a text may name.
+@lang(gpu_index)
+trait GpuIndex {
+    type Pointer
+    gpu fn place(self: Self, index: u32) -> Self.Pointer
+}
+@lang(gpu_address)
+struct Address<T> { number: u64 }
+impl<T> Copy for Address<T> { }
+impl<T> GpuIndex for Address<T> {
+    type Pointer = *mut T
+    @instruction(spirv: "access", metal: "access")
+    gpu fn place(self: Self, index: u32) -> *mut T
+}
+@lang(gpu_compute)
+struct Compute { group: Array<u32, 3> }
+
+@derive(Copy)
+struct Root { to: Address<f32> }
+@instruction(spirv: "OpPhi {0} {0}", metal: "{0}")
+gpu fn cube(x: f32) -> f32
+@Compute(group: [1, 1, 1])
+gpu fn cubes(root: Root) {
+    root.to[0] = cube(root.to[0])
+}
+fn main() { }

@@ -378,7 +378,7 @@ pub fn vector_of(body: &Body, ty: TyId) -> Option<(number: TyId, count: u32)> {
         return None
     }
     let number = field_ty(program, ty, 0)
-    if !(program.types[number] is .Int(_) | .Float(_)) {
+    if !(program.types[number] is .Int(_) | .Float(_) | .Bool) {
         return None
     }
     for field in 0..count {

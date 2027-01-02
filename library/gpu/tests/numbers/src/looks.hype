@@ -3,6 +3,7 @@
 use gpu.compute_shader.Compute
 use gpu.data.{Address, GpuData, GpuValue}
 use gpu.fragment_shader.FragmentStage
+use gpu.gpu_slope.GpuSlope
 use gpu.gpu_texture.{DepthTexture2d, Image2d, Texture2d, Texture2dArray, Texture3d, TextureCube}
 use gpu.gpu_vector.GpuVec3
 use gpu.sampler.SamplerIndex
@@ -74,6 +75,20 @@ gpu fn see<S: Looked>(root: LookRoot<S>, thread: Thread) {
 @Compute(group: [1, 1, 1])
 pub gpu fn look_flat(root: LookRoot<Texture2d>, thread: Thread) {
     see(root, thread)
+}
+
+/// Each channel of the four pixels around one place.
+@Compute(group: [1, 1, 1])
+pub gpu fn gather_flat(root: LookRoot<Texture2d>) {
+    let Look(texture:, reader:, at:, ..) = root.looks[0]
+    let red = texture.gather_x(reader, at.xy())
+    let green = texture.gather_y(reader, at.xy())
+    let blue = texture.gather_z(reader, at.xy())
+    let alpha = texture.gather_w(reader, at.xy())
+    root.seen[0] = [red.x, red.y, red.z, red.w]
+    root.seen[1] = [green.x, green.y, green.z, green.w]
+    root.seen[2] = [blue.x, blue.y, blue.z, blue.w]
+    root.seen[3] = [alpha.x, alpha.y, alpha.z, alpha.w]
 }
 
 @Compute(group: [1, 1, 1])
@@ -187,4 +202,16 @@ pub gpu fn show(root: LevelRoot, given: Place) -> Vec4 {
         return root.texture.sample_slopes(root.reader, given.at, along_x, along_y)
     }
     root.texture.sample(root.reader, given.at)
+}
+
+/// How the place changes from one of 2 by 2 pixels to the next: by a half to the right, and by a half up.
+@FragmentStage
+pub gpu fn show_slopes(root: LevelRoot, given: Place) -> Vec4 {
+    let both = given.at.x - given.at.y * 2.0
+    Vec4(
+        x: given.at.slope_x().x * 0.4,
+        y: given.at.slope_y().y * -0.8,
+        z: both.slope_sum() * 0.4,
+        w: 1.0 + given.at.slope_x().y + given.at.slope_y().x,
+    )
 }

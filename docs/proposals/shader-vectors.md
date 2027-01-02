@@ -1,6 +1,6 @@
-# Vectors and functions that shaders miss
+# Vectors that shaders miss
 
-Every order of a vector's parts as a method, made by a loop that any package may write, a short way to make a vector, and the functions that other languages for shaders have and a `gpu fn` does not.
+Every order of a vector's parts as a method, made by a loop that any package may write, and a short way to make a vector.
 
 ## Why
 
@@ -14,10 +14,7 @@ Counted in 31,000 lines of GLSL, the shaders of [Godot](https://github.com/godot
 | another order or a part twice, `v.zyx` | 133 | none |
 | several parts written, `color.rgb *= x` | about 480, 96% of them `xyz` or `xy` | none |
 
-Two gaps are behind it:
-
-- **A package cannot make functions by a loop**, as it makes the fields of a struct, though "generating methods" is a [goal](../DESIGN.md#goals). Each order would be written by hand, 523 of them, and again for the GPU.
-- **An `@instruction` may name only what a table of `hype` lists.** `DESIGN.md` promises that any package may declare one, and there is no slope, no `gather` and no `Reflect` in the table. So no shader can smooth an edge.
+**A package cannot make functions by a loop**, as it makes the fields of a struct, though "generating methods" is a [goal](../DESIGN.md#goals). Each order would be written by hand, 523 of them, and again for the GPU.
 
 ## What it looks like
 
@@ -28,11 +25,7 @@ color = color.with_xyz(color.xyz() * light)          // color.rgb *= light
 let paint = Vec3.of(0.55, 0.55, 0.55) + out_of * 0.45
 ```
 
-These are there on both sides. In a pixel's shader alone:
-
-```
-let edge = (distance / distance.slope_sum()).clamp(0.0, 1.0)   // one pixel wide
-```
+These are there on both sides.
 
 ## Functions made by a loop
 
@@ -129,29 +122,6 @@ impl<T> Tracked<T> {
 - **`Vec3.of(x, y, z)` stands beside `Vec3(x:, y:, z:)`**, on both sides. The user's choice: it is the most frequent of all, and everybody knows the order.
 - **`filled`, `v + 1.0` and `v - 1.0` are there on both sides**, with `+=` and `-=`. `2.0 * v` stays an error, [as decided](../../library/linear/AGENTS.md): with an `impl` for `f32`, a literal at the left was still taken for a vector.
 
-**The functions**
-
-- **The table of `hype`, which alone writes shaders, has the whole of `GLSL.std.450` and each instruction of SPIR-V that takes values and gives one.** Those that write through a pointer, as `Modf`, stay out.
-- **`gather` is four functions**, as Vulkan wants the part [as a constant](https://github.com/KhronosGroup/SPIRV-Tools/blob/main/source/val/validate_image.cpp), which a parameter is not. `wait` and `wait_for_memory` are two for the same reason.
-- **Nothing asks for a NaN**, as a `gpu fn` [promises nothing of one](../DESIGN.md#functions-for-the-gpu).
-
-## Functions
-
-In `hype.gpu`, each a `gpu fn`:
-
-| | Of | |
-|---|---|---|
-| `slope_x()`, `slope_y()`, `slope_sum()` | `f32` and its vectors, a trait `GpuSlope` | how far it changes to the next pixel, `@uniform(flow: quad)` as `sample` |
-| `sign()` | `GpuSigned`, `GpuFloatVector` | |
-| `step(edge)` | `GpuFloat`, `GpuFloatVector` | 0 below `edge`, else 1 |
-| `reflected(normal)`, `refracted(normal, ratio)` | `GpuFloatVector` | |
-| `all_lt(b)`, `all_le(b)`, `any_lt(b)`, `any_le(b)` | `GpuVector` | each part against its own |
-| `gather_x(sampler, at)` to `gather_w` | `Texture2d<f32>` | that part of the four pixels around `at` |
-| `f32_bits(x)`, `f32_of(bits)` | module `packing` | as in `core` |
-| `pack_unorm4x8(v)`, `pack_snorm4x8(v)`, `pack_half2x16(v)`, and `unpack_…(bits)` | module `packing` | |
-
-Those of `packing` are functions of a module, as each goes between two types and a trait would have one impl.
-
 ## Measured
 
 By the functions written out in a library, 481 for each side, and an empty program that uses it:
@@ -165,10 +135,13 @@ By the functions written out in a library, 481 for each side, and an empty progr
 
 ## Plan
 
-1. **The table of instructions**, and the functions above. A case in `tests/cases/spirv` for each, and its value in `library/gpu/tests/numbers`.
-2. **`${ }` in the name of a field, and after a dot**, beside the old forms, in both compilers, the formatter, the grammar of the editors and the language server. Cases: a prefix, two pieces, a piece that does not touch, a made field lent, set and moved, a private one, a variant's, and one in a `gpu fn`.
-3. **The old forms go.** A script rewrites `f.name:` in 138 lines and `.field<…>()` in 189 places, and those of `DESIGN.md`. The first is then an error that shows the new form, and the second the error of any method that is not there.
-4. **Loops in an `impl` and a `trait`**, with the step that makes the names, and a loop in a body through a named type. Cases: a loop in a loop, an enum's variants, a generic type, an `impl` that names its type by a binding, a trait for both kinds of function, a struct of another package, a program built twice, and each error above. The time of a check is measured with 481 functions made and written out, and the loop is no slower.
-5. **The vectors on both sides.** The `xy`, `xyz` written by hand go, and the examples use what is new.
+1. **`${ }` in the name of a field, and after a dot**, beside the old forms, in both compilers, the formatter, the grammar of the editors and the language server. Cases: a prefix, two pieces, a piece that does not touch, a made field lent, set and moved, a private one, a variant's, and one in a `gpu fn`.
+2. **The old forms go.** A script rewrites `f.name:` in 138 lines and `.field<…>()` in 189 places, and those of `DESIGN.md`. The first is then an error that shows the new form, and the second the error of any method that is not there.
+3. **Loops in an `impl` and a `trait`**, with the step that makes the names, and a loop in a body through a named type. Cases: a loop in a loop, an enum's variants, a generic type, an `impl` that names its type by a binding, a trait for both kinds of function, a struct of another package, a program built twice, and each error above. The time of a check is measured with 481 functions made and written out, and the loop is no slower.
+4. **The vectors on both sides.** The `xy`, `xyz` written by hand go, and the examples use what is new.
 
-The rules of 2 to 4 go into `DESIGN.md` as they land, and those of the vectors into the `AGENTS.md` of both libraries.
+The rules of 1 to 3 go into `DESIGN.md` as they land, and those of the vectors into the `AGENTS.md` of both libraries.
+
+## Changed
+
+- **The functions** are there but for what gives two values, as `IAddCarry`, or a matrix, and for `ImageRead`, as the images that a shader writes to are another type in Metal. `packing` names `core.float` for what it has the names of, and the slopes are in a module of their own, `gpu_slope`.

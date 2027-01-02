@@ -93,6 +93,7 @@ impl Features {
                 synchronization2: 1,
                 dynamicRendering: 1,
                 maintenance4: 1,
+                shaderIntegerDotProduct: 1,
             ),
             of_1_4: VkPhysicalDeviceVulkan14Features(maintenance5: 1, shaderFloatControls2: 1),
             of_presenting: VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR(

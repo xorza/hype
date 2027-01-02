@@ -1,0 +1,42 @@
+//! How far what a pixel computes is from what the one beside it does.
+
+use linear.vec2.Vec2
+use linear.vec3.Vec3
+use linear.vec4.Vec4
+
+/// The slopes of what the shader of a pixel has, which four pixels find together. So all four come to the call, as to one of
+/// [`Texture2d.sample`](gpu_texture.Texture2d.sample).
+@sealed
+export trait GpuSlope: Copy {
+    /// How far it changes to the next pixel on the right.
+    gpu fn slope_x(self: Self) -> Self {
+        along_x(self)
+    }
+
+    /// How far it changes to the next pixel below.
+    gpu fn slope_y(self: Self) -> Self {
+        along_y(self)
+    }
+
+    /// The two without their signs, added: how much of it one pixel covers, about.
+    gpu fn slope_sum(self: Self) -> Self {
+        along_both(self)
+    }
+}
+
+impl GpuSlope for f32 { }
+impl GpuSlope for Vec2<f32> { }
+impl GpuSlope for Vec3<f32> { }
+impl GpuSlope for Vec4<f32> { }
+
+@uniform(flow: quad)
+@instruction(spirv: "OpDPdx {0}", metal: "dfdx({0})")
+gpu fn along_x<T>(of: T) -> T
+
+@uniform(flow: quad)
+@instruction(spirv: "OpDPdy {0}", metal: "dfdy({0})")
+gpu fn along_y<T>(of: T) -> T
+
+@uniform(flow: quad)
+@instruction(spirv: "OpFwidth {0}", metal: "fwidth({0})")
+gpu fn along_both<T>(of: T) -> T

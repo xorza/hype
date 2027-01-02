@@ -31,11 +31,18 @@ impl<T: Part> GpuNumber for T {
 export trait GpuSigned: Part {
     /// It without its sign. The least of its integers has none such, and stays.
     gpu fn abs(self: Self) -> Self
+
+    /// -1 below zero, 0 at it and 1 above.
+    gpu fn sign(self: Self) -> Self
 }
 
 impl<T: Part + Neg<Output = T>> GpuSigned for T {
     @instruction(spirv: "OpExtInst ?Abs", metal: "abs({0})")
     gpu fn abs(self: Self) -> Self
+
+    // Metal's `sign` takes floats alone.
+    @instruction(spirv: "OpExtInst ?Sign", metal: "({0} > 0) - ({0} < 0)")
+    gpu fn sign(self: Self) -> Self
 }
 
 /// The functions of a float, each [as exact as the GPU has it](https://docs.vulkan.org/spec/latest/appendices/spirvenv.html),
@@ -85,6 +92,9 @@ export trait GpuFloat: Float {
 
     /// What is on the way to `to`: about `self` at 0 and `to` at 1.
     gpu fn lerp(self: Self, to: Self, by: Self) -> Self
+
+    /// 0 below `edge`, and 1 from it on.
+    gpu fn step(self: Self, edge: Self) -> Self
 
     /// 0 up to `from`, 1 from `to` on, and between them a curve that is level at both.
     gpu fn smoothstep(self: Self, from: Self, to: Self) -> Self
@@ -138,6 +148,9 @@ impl<T: Float> GpuFloat for T {
 
     @instruction(spirv: "OpExtInst FMix", metal: "mix({0}, {1}, {2})")
     gpu fn lerp(self: Self, to: Self, by: Self) -> Self
+
+    @instruction(spirv: "OpExtInst Step {1} {0}", metal: "step({1}, {0})")
+    gpu fn step(self: Self, edge: Self) -> Self
 
     @instruction(spirv: "OpExtInst SmoothStep {1} {2} {0}", metal: "smoothstep({1}, {2}, {0})")
     gpu fn smoothstep(self: Self, from: Self, to: Self) -> Self

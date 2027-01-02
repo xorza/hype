@@ -99,6 +99,35 @@ impl Texture2d<f32> {
         along_x: Vec2,
         along_y: Vec2,
     ) -> Vec4
+
+    /// The first part of each of the four pixels around `at`, that a linear sampler takes the mean of: the lower left one, the lower
+    /// right one, the upper right one and the upper left one.
+    @instruction(
+        spirv: "OpImageGather {2d:0:1} {2} 0",
+        metal: "{0}.gather({1}, {2}, int2(0), component::x)",
+    )
+    export gpu fn gather_x(self: Self, sampler: SamplerIndex, at: Vec2) -> Vec4
+
+    /// As [`gather_x`](Texture2d.gather_x), of the second part.
+    @instruction(
+        spirv: "OpImageGather {2d:0:1} {2} 1",
+        metal: "{0}.gather({1}, {2}, int2(0), component::y)",
+    )
+    export gpu fn gather_y(self: Self, sampler: SamplerIndex, at: Vec2) -> Vec4
+
+    /// As [`gather_x`](Texture2d.gather_x), of the third part.
+    @instruction(
+        spirv: "OpImageGather {2d:0:1} {2} 2",
+        metal: "{0}.gather({1}, {2}, int2(0), component::z)",
+    )
+    export gpu fn gather_z(self: Self, sampler: SamplerIndex, at: Vec2) -> Vec4
+
+    /// As [`gather_x`](Texture2d.gather_x), of the fourth part.
+    @instruction(
+        spirv: "OpImageGather {2d:0:1} {2} 3",
+        metal: "{0}.gather({1}, {2}, int2(0), component::w)",
+    )
+    export gpu fn gather_w(self: Self, sampler: SamplerIndex, at: Vec2) -> Vec4
 }
 
 impl<T: Texel> Texture2dArray<T> {

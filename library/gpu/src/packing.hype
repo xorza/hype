@@ -1,0 +1,36 @@
+//! Numbers kept in the bits of a `u32`.
+
+use linear.vec2.Vec2
+use linear.vec4.Vec4
+
+/// The bits of `x`, as [`core.float.f32_bits`] gives them on the processor.
+@instruction(spirv: "OpBitcast {0}", metal: "as_type<uint>({0})")
+export gpu fn f32_bits(x: f32) -> u32
+
+/// The float whose bits are `bits`.
+@instruction(spirv: "OpBitcast {0}", metal: "as_type<float>({0})")
+export gpu fn f32_of(bits: u32) -> f32
+
+/// Each part, from 0 to 1, in 8 bits, `x` in the lowest. What is outside is the nearer end.
+@instruction(spirv: "OpExtInst PackUnorm4x8", metal: "pack_float_to_unorm4x8({0})")
+export gpu fn pack_unorm4x8(v: Vec4) -> u32
+
+/// Each part, from -1 to 1, in 8 bits, `x` in the lowest. What is outside is the nearer end.
+@instruction(spirv: "OpExtInst PackSnorm4x8", metal: "pack_float_to_snorm4x8({0})")
+export gpu fn pack_snorm4x8(v: Vec4) -> u32
+
+/// Each part as an `f16`, `x` in the lower half. A GPU needs no `f16` of its own for it.
+@instruction(spirv: "OpExtInst PackHalf2x16", metal: "as_type<uint>(half2({0}))")
+export gpu fn pack_half2x16(v: Vec2) -> u32
+
+/// What [`pack_unorm4x8`] packed, to the nearest of 256 steps.
+@instruction(spirv: "OpExtInst UnpackUnorm4x8", metal: "unpack_unorm4x8_to_float({0})")
+export gpu fn unpack_unorm4x8(bits: u32) -> Vec4
+
+/// What [`pack_snorm4x8`] packed, to the nearest of 255 steps.
+@instruction(spirv: "OpExtInst UnpackSnorm4x8", metal: "unpack_snorm4x8_to_float({0})")
+export gpu fn unpack_snorm4x8(bits: u32) -> Vec4
+
+/// What [`pack_half2x16`] packed.
+@instruction(spirv: "OpExtInst UnpackHalf2x16", metal: "float2(as_type<half2>({0}))")
+export gpu fn unpack_half2x16(bits: u32) -> Vec2

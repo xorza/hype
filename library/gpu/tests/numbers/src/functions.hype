@@ -11,6 +11,7 @@ use gpu.gpu_error.GpuError
 use gpu.gpu_matrix.{GpuMat3, GpuMat4}
 use gpu.gpu_number.{GpuFloat, GpuNumber, GpuSigned}
 use gpu.gpu_vector.{GpuFloatVector, GpuVec2, GpuVec3, GpuVec4, GpuVector}
+use gpu.packing
 use linear.mat3.Mat3
 use linear.mat4.Mat4
 use linear.vec2.Vec2
@@ -56,6 +57,17 @@ gpu fn of_floats(root: FunctionRoot) {
     put(root, &mut at, one.min(-2.0))
     put(root, &mut at, one.max(-2.0))
     put(root, &mut at, (one * 7.0).clamp(2.0, 3.0))
+    put(root, &mut at, (one * -4.5).sign())
+    put(root, &mut at, (one - 1.0).sign())
+    put(root, &mut at, (one * 4.5).sign())
+    put(root, &mut at, (one * 1.5).step(2.0))
+    put(root, &mut at, (one * 2.0).step(2.0))
+}
+
+/// A bit for each answer: below in all, in all or the same, in some, and in some or the same.
+gpu fn bits(a: Vec3<i32>, b: Vec3<i32>) -> i32 {
+    let all = (if a.all_lt(b) { 1_i32 } else { 0 }) + if a.all_le(b) { 2 } else { 0 }
+    all + (if a.any_lt(b) { 4 } else { 0 }) + if a.any_le(b) { 8 } else { 0 }
 }
 
 @Compute(group: [1, 1, 1])
@@ -77,6 +89,35 @@ gpu fn of_integers(root: FunctionRoot) {
     let least = Vec2(x: three, y: 9).min(Vec2(x: 4, y: 5))
     let most = Vec2(x: three, y: 9).max(Vec2(x: 4, y: 5))
     root.to[9] = least.x + least.y * 10 + most.x * 100 + most.y * 1000
+    root.to[10] = (-three).sign()
+    root.to[11] = (three - 3).sign()
+    root.to[12] = three.sign()
+    root.to[13] = bits(parts, Vec3(x: 4, y: -4, z: 7))
+    root.to[14] = bits(parts, Vec3(x: 4, y: -5, z: 7))
+    root.to[15] = bits(parts, Vec3(x: 3, y: -6, z: 5))
+    root.to[16] = bits(parts, Vec3(x: 2, y: -6, z: 5))
+    root.to[17] = bits(parts, Vec3(x: 2, y: -6, z: 7))
+}
+
+@Compute(group: [1, 1, 1])
+gpu fn of_packing(root: FunctionRoot) {
+    let one = root.one
+    root.to[0] = i32.wrapping_from(packing.f32_bits(one * -2.5))
+    root.to[1] = i32.wrapping_from(packing.pack_unorm4x8(Vec4(x: one, y: 0.0, z: 0.2, w: 7.0)))
+    root.to[2] = i32.wrapping_from(packing.pack_snorm4x8(Vec4(x: one, y: 0.0, z: -1.0, w: -7.0)))
+    root.to[3] = i32.wrapping_from(packing.pack_half2x16(Vec2(x: one, y: -2.0)))
+    mut at = 4_u32
+    let bits = u32.from(root.three)
+    put(root, &mut at, packing.f32_of(bits + 0x40490fd8))
+    let Vec4(x:, y:, z:, w:, ..) = packing.unpack_unorm4x8(bits + 0x3300fefc)
+    put_sum(root, &mut at, Vec3(x:, y: y * 255.0, z:))
+    put(root, &mut at, w)
+    let Vec4(x:, y:, z:, w:, ..) = packing.unpack_snorm4x8(bits + 0x8081007c)
+    put_sum(root, &mut at, Vec3(x:, y:, z:))
+    put(root, &mut at, w)
+    let Vec2(x:, y:, ..) = packing.unpack_half2x16(bits + 0xc0003bfd)
+    put(root, &mut at, x)
+    put(root, &mut at, y)
 }
 
 @Compute(group: [1, 1, 1])
@@ -104,6 +145,14 @@ gpu fn of_vectors(root: FunctionRoot) {
     put(root, &mut at, f32.from(x * 10 + y))
     let four = Vec4<u32>.from_each(v.with_w(1.0))
     put(root, &mut at, f32.from(four.dot(Vec4(x: 1, y: 10, z: 100, w: 1000))))
+    put_sum(root, &mut at, w.sign())
+    put_sum(root, &mut at, w.step(Vec3(x: -1.25, y: 3.0, z: -1.0)))
+    // Down and to the right, onto a floor.
+    let down = Vec3(x: one * 0.6, y: -0.8, z: 0.0)
+    put_sum(root, &mut at, down.reflected(Vec3.Y))
+    put_sum(root, &mut at, down.refracted(Vec3.Y, 1.0))
+    put_sum(root, &mut at, down.refracted(Vec3.Y, 0.5))
+    put_sum(root, &mut at, down.refracted(Vec3.Y, 2.0))
 }
 
 @precise
@@ -187,6 +236,7 @@ pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     floats(bench)?
     integers(bench)?
     vectors(bench)?
+    packed(bench)?
     matrices(bench)?
     precise(bench)?
     settings(bench)?
@@ -217,6 +267,8 @@ fn floats{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         785, 2356, 2718, 8000, 2303, 3000, 32000, 250,
         // -1.25 + 2, -3, 1 + 4 × 0.25, and 0.25² × (3 - 2 × 0.25) = 0.15625.
         750, -3000, 2000, 156, 4500, -2000, 1000, 3000,
+        // The signs of -4.5, 0 and 4.5, and 1.5 and 2 from 2 on.
+        -1000, 0, 1000, 0, 1000,
     ]
     same("functions of floats", &given(bench, of_floats, want.len())?, &want)
 }
@@ -226,6 +278,10 @@ fn integers{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         -4_i32, 3, -5, 3, 4, -3, 7,
         // 3 - 50 + 600, 3 - 40 + 400, and 3, 5, 4 and 9 by their places.
         553, 363, 9453,
+        // The signs of -3, 0 and 3.
+        -1, 0, 1,
+        // (3, -5, 6) below all, below or the same, the same once and else above, above all, and below one.
+        15, 14, 8, 0, 12,
     ]
     same("functions of integers", &given(bench, of_integers, want.len())?, &want)
 }
@@ -242,8 +298,33 @@ fn vectors{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         51000, 532_000, 632_000,
         // (-5, 11, -2), 8 and 2, and 2 + 30 + 600 + 1000.
         -95000, 82000, 1_632_000,
+        // (-1, 1, -1) and (1, 0, 1).
+        -91000, 101_000,
+        // (0.6, 0.8, 0), straight on, (0.3, -√(1 - 0.25 × 0.36), 0) = (0.3, -0.953939, 0), and none, as 4 × 0.36 is above 1.
+        8600, -7400, -9239, 0,
     ]
     same("functions of vectors", &given(bench, of_vectors, want.len())?, &want)
+}
+
+fn packed{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let want = [
+        // -2.5 is -1.25 × 2¹. 1, 0, 0.2 × 255 = 51 and 1 again, from the lowest byte up.
+        i32.wrapping_from(0xc0200000_u32),
+        i32.wrapping_from(0xff3300ff_u32),
+        // 127, 0, -127 and -127. 1 and -2 as halves.
+        i32.wrapping_from(0x8181007f_u32),
+        i32.wrapping_from(0xc0003c00_u32),
+        // π, 1 + 10 × 254 + 0, and 51 / 255.
+        3142,
+        2_541_000,
+        200,
+        // 1 + 0 - 100, and -128 is -1 too. 1 and -2.
+        -99000,
+        -1000,
+        1000,
+        -2000,
+    ]
+    same("packed numbers", &given(bench, of_packing, want.len())?, &want)
 }
 
 fn matrices{Gpu}(bench: &Bench) -> Result<(), GpuError> {

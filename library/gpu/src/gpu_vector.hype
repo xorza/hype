@@ -29,6 +29,42 @@ export trait GpuVector: Copy {
     gpu fn clamp(self: Self, low: Self.Number, high: Self.Number) -> Self {
         Self(comptime for f in Self.fields { f.name: self.field<f.name>().clamp(low, high) })
     }
+
+    /// Whether each part is below that of `b`.
+    gpu fn all_lt(self: Self, b: Self) -> bool {
+        mut is_so = true
+        comptime for f in Self.fields {
+            is_so = is_so && self.field<f.name>() < b.field<f.name>()
+        }
+        is_so
+    }
+
+    /// Whether each part is that of `b` or below.
+    gpu fn all_le(self: Self, b: Self) -> bool {
+        mut is_so = true
+        comptime for f in Self.fields {
+            is_so = is_so && self.field<f.name>() <= b.field<f.name>()
+        }
+        is_so
+    }
+
+    /// Whether some part is below that of `b`.
+    gpu fn any_lt(self: Self, b: Self) -> bool {
+        mut is_so = false
+        comptime for f in Self.fields {
+            is_so = is_so || self.field<f.name>() < b.field<f.name>()
+        }
+        is_so
+    }
+
+    /// Whether some part is that of `b` or below.
+    gpu fn any_le(self: Self, b: Self) -> bool {
+        mut is_so = false
+        comptime for f in Self.fields {
+            is_so = is_so || self.field<f.name>() <= b.field<f.name>()
+        }
+        is_so
+    }
 }
 
 impl<T: Part> GpuVector for Vec2<T> {
@@ -91,6 +127,29 @@ export trait GpuFloatVector: Copy {
         Self(comptime for f in Self.fields { f.name: self.field<f.name>().abs() })
     }
 
+    /// Of each part -1 below zero, 0 at it and 1 above.
+    gpu fn sign(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.field<f.name>().sign() })
+    }
+
+    /// Of each part 0 below that of `edge`, and 1 from it on.
+    gpu fn step(self: Self, edge: Self) -> Self {
+        Self(comptime for f in Self.fields {
+            f.name: self.field<f.name>().step(edge.field<f.name>()),
+        })
+    }
+
+    /// Where it goes on to once it hits what `normal`, of length 1, stands on.
+    gpu fn reflected(self: Self, normal: Self) -> Self {
+        reflect(self, normal)
+    }
+
+    /// Where it, of length 1, goes on to within what `normal` stands on, which it comes at from the side that `normal` points to.
+    /// `ratio` is the index of refraction that it leaves, over the one that it enters. Zero where it only reflects.
+    gpu fn refracted(self: Self, normal: Self, ratio: Self.Number) -> Self {
+        refract(self, normal, ratio)
+    }
+
     gpu fn floor(self: Self) -> Self {
         Self(comptime for f in Self.fields { f.name: self.field<f.name>().floor() })
     }
@@ -105,6 +164,12 @@ export trait GpuFloatVector: Copy {
         Self(comptime for f in Self.fields { f.name: self.field<f.name>().fract() })
     }
 }
+
+@instruction(spirv: "OpExtInst Reflect", metal: "reflect({0}, {1})")
+gpu fn reflect<V>(of: V, normal: V) -> V
+
+@instruction(spirv: "OpExtInst Refract", metal: "refract({0}, {1}, {2})")
+gpu fn refract<V, T>(of: V, normal: V, ratio: T) -> V
 
 impl<T: Float> GpuFloatVector for Vec2<T> {
     type Number = T
