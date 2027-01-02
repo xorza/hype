@@ -3,7 +3,7 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::sync::LazyLock;
 
 /// What a manifest of a case has for the repository's root.
-const ROOT_MARK: &str = "{repo}";
+pub(crate) const ROOT_MARK: &str = "{repo}";
 
 /// With `/` in it also on Windows, as a `\` in a string of Hype starts an escape.
 static ROOT: LazyLock<String> = LazyLock::new(|| {

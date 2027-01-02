@@ -64,6 +64,10 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **`HYPE_COMPILERS` names a folder of compilers that are already built, `<target>/hype`, and the tests run the one for this machine**, by which none waits for a build. CI builds the four in one job, `compiler`, and each machine holds them to what its own bootstrap leads to and to what it builds for every target, debug files too.
 - **The changed copies that are checked are given by `--stdin`**, so none is written to the disk but one that the compilers differ on, whose path is told.
 - **The changed copies of the cases are checked 64 as one workspace, and the programs made at random built eight as one**, as reading the library is most of what one alone costs ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace the compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more than its name and `unsafe`, or that has several packages, stays alone, and so does a copy whose last line has no end, as no other file can follow it in one text.
+- **A machine does not ask a compiler in C again what an earlier run asked it and found right**, by [`settled.rs`](src/settled.rs). They change far less often than `hype`, and were a quarter of the processor time of the gate. `hype` is asked each time, and CI asks all.
+  - What is kept is a hash of all that the answer hangs on: the compiler, the program and what is held against it, and of a suite the harness too. Never an answer, and never what was wrong.
+  - Only a program whose files are all known is asked so, not a folder of the repository, nor what is about time, memory or the system.
+  - Cost: where a compiler in C does otherwise from run to run, CI alone tells it.
 - **A case past a limit of a whole program has no changed copies.** Each compiler takes seconds to reach one, and 13 copies of one case were most of the time of all.
   - Cost: a change to such a case is judged by none.
 - **Both compilers check the workspace. Only `hype` runs its package tests.**

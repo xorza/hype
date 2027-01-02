@@ -7,6 +7,8 @@ use std::iter;
 use std::path::{Path, PathBuf};
 
 use crate::mismatch::{Mismatch, MismatchKind};
+use crate::repository::ROOT_MARK;
+use crate::settled::{Question, Settled, SettledCases};
 use crate::side_by_side::side_by_side;
 
 /// A folder of cases: every file with the case extension, and beside each a file for each thing
@@ -79,8 +81,13 @@ impl Mode {
 impl Corpus {
     /// Runs every case and panics with the list of every mismatch, or writes them: what a test calls, with
     /// [`Mode::from_env`]. `run_case` takes a case's file name and its text.
-    pub fn check(&self, mode: Mode, run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync) {
-        let mismatches = self.mismatches(run_case);
+    pub fn check(
+        &self,
+        mode: Mode,
+        settled: SettledCases<'_>,
+        run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
+    ) {
+        let mismatches = self.mismatches(settled, run_case);
         if mode == Mode::Compare {
             assert!(
                 mismatches.is_empty(),
@@ -120,17 +127,26 @@ impl Corpus {
     }
 
     /// Runs every case and returns the mismatches in the order of the file names, the stale expectations last. It writes
-    /// nothing. A corpus with no case is a wrong path, and panics, as does a file that cannot be read.
+    /// nothing. A corpus with no case is a wrong path, and panics, as does a file that cannot be read. A case that is `settled`
+    /// is not run, and one that is right is settled from here on.
     pub fn mismatches(
         &self,
+        settled: SettledCases<'_>,
         run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
     ) -> Vec<Mismatch> {
+        let SettledCases { settled, asked } = settled;
         let cases = self.cases();
+        let all = self.files(|_| true);
         let given = side_by_side(&cases, |_, case| {
             let name = case.file_name().unwrap().to_str().unwrap();
-            let outcomes = run_case(name, &read(case));
+            let text = read(case);
+            let question = self.question(&asked, case, &text, &all);
+            if question.is_some_and(|question| settled.has(&question)) {
+                return None;
+            }
+            let outcomes = run_case(name, &text);
             assert!(!outcomes.is_empty(), "{name}: gives nothing");
-            (self.expected_of(name), outcomes)
+            Some((self.expected_of(name), outcomes, question))
         });
         let extensions = iter::once(self.expected)
             .chain(self.expected_of_errors)
@@ -139,7 +155,15 @@ impl Corpus {
         let mut stale = self.files(|extension| extensions.contains(&extension));
 
         let mut mismatches = Vec::new();
-        for (case, (expected, outcomes)) in cases.iter().zip(given) {
+        for (case, given) in cases.iter().zip(given) {
+            let Some((expected, outcomes, question)) = given else {
+                // What lies beside it is what it gives.
+                for extension in &extensions {
+                    stale.remove(&case.with_extension(extension));
+                }
+                continue;
+            };
+            let count_before = mismatches.len();
             if let Some(wrong) = expected.wrong_among(&outcomes) {
                 // What lies beside it is no news.
                 for extension in &extensions {
@@ -171,12 +195,44 @@ impl Corpus {
                 };
                 mismatches.push(Mismatch { path, kind });
             }
+            let lies_beside = |extension: &&str| stale.contains(&case.with_extension(extension));
+            if let Some(question) = question
+                && mismatches.len() == count_before
+                && !extensions.iter().any(lies_beside)
+            {
+                settled.add(&question);
+            }
         }
         mismatches.extend(stale.into_iter().map(|path| Mismatch {
             path,
             kind: MismatchKind::Stale,
         }));
         mismatches
+    }
+
+    /// What a case is asked where `asked` is of each: its text and every file of its name, which are among `all`. `None` of one
+    /// that reads files of the repository besides.
+    fn question(
+        &self,
+        asked: &Question,
+        case: &Path,
+        text: &str,
+        all: &BTreeSet<PathBuf>,
+    ) -> Option<Question> {
+        if text.contains(ROOT_MARK) {
+            return None;
+        }
+        let beside = all
+            .iter()
+            .filter(|path| path.file_stem() == case.file_stem());
+        let beside = beside.map(|path| (path.file_name().unwrap(), fs::read(path).unwrap()));
+        let beside: Vec<_> = beside.collect();
+        let folder = self.folder.file_name().unwrap();
+        let mut parts = vec![&asked[..], folder.as_encoded_bytes()];
+        for (name, bytes) in &beside {
+            parts.extend([name.as_encoded_bytes(), bytes]);
+        }
+        Some(Settled::question(&parts))
     }
 
     /// What the case of the file name `name` gives.

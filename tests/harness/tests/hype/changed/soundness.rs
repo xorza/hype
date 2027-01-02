@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::time::Duration;
 
-use harness::{Fixture, Mutator, Suite, is_hon_path, side_by_side};
+use harness::{Fixture, Mutator, Question, Suite, is_hon_path, side_by_side};
 
 use crate::asked::{Compiler, NOWHERE};
 use crate::changed::{at_least, is_past_shared_limit, is_tested};
@@ -13,6 +13,7 @@ use crate::compared::{Batch, Given};
 use crate::host::HOST;
 use crate::program::Program;
 use crate::run::End;
+use crate::settled::{SETTLED, asked_of_peer};
 use crate::texts::{Text, facts};
 
 /// What `interpret` ends with where a program does what has no meaning.
@@ -29,6 +30,18 @@ struct Changed<'t> {
     /// The module, by its place among the files of the case, and what is in it.
     file: usize,
     text: String,
+    question: Question,
+}
+
+impl Changed<'_> {
+    fn given(&self) -> String {
+        given(self.case, self.file, &self.text)
+    }
+}
+
+/// The files of `case` with `text` for the one at `file`.
+fn given(case: &Fixture<'_>, file: usize, text: &str) -> String {
+    Program::given("", &case.with_text(file, text))
 }
 
 /// Whether the case has a program that answers for nothing itself, and reaches the system by what it prints alone: no word
@@ -118,7 +131,7 @@ fn changed_at_random(name: &str, text: &str, count: usize) -> Vec<String> {
     changed.collect()
 }
 
-/// Changed copies of each of `cases` that parse, `count` of each module at random.
+/// Changed copies of each of `cases`, `count` of each module at random.
 fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
     let mut changed = Vec::new();
     for case in cases {
@@ -133,25 +146,32 @@ fn changed<'t>(cases: &'t [Fixture<'t>], count: usize) -> Vec<Changed<'t>> {
                 let name = format!("{}_{nth}", case.case());
                 nth += 1;
                 if is_tested(&name) {
+                    let question = asked_of_peer("soundness", &given(case, file, &text));
                     changed.push(Changed {
                         case,
                         name,
                         file,
                         text,
+                        question,
                     });
                 }
             }
         }
     }
+    changed
+}
+
+/// Those that parse.
+fn parsed<'c, 't>(changed: &'c [Changed<'t>]) -> Vec<&'c Changed<'t>> {
     let texts: Vec<Text<'_>> = changed.iter().map(|it| Text::module(&it.text)).collect();
     let mut facts = facts(Compiler::Peer, &texts).into_iter();
-    changed.retain(|_| facts.next().unwrap().parses);
-    changed
+    let with = changed.iter().filter(|_| facts.next().unwrap().parses);
+    with.collect()
 }
 
 /// Those that nothing is told against by a check of many as one workspace, as the interpreter reads the library anew for each,
 /// and with them each that no workspace can have.
-fn accepted<'c, 't>(changed: &'c [Changed<'t>]) -> Vec<&'c Changed<'t>> {
+fn accepted<'c, 't>(changed: &[&'c Changed<'t>]) -> Vec<&'c Changed<'t>> {
     let members = changed.iter().enumerate().map(|(nth, it)| {
         let case = it.case.with_text(it.file, &it.text);
         Given::member(&it.name, nth, &case)
@@ -163,12 +183,14 @@ fn accepted<'c, 't>(changed: &'c [Changed<'t>]) -> Vec<&'c Changed<'t>> {
     let accepted: HashSet<&str> = accepted.iter().flatten().map(|it| &*it.name).collect();
     let with = changed.iter().zip(&members);
     let with = with.filter(|(it, member)| member.is_none() || accepted.contains(&*it.name));
-    with.map(|(it, _)| it).collect()
+    with.map(|(it, _)| *it).collect()
 }
 
 #[test]
 #[ignore = "`cargo gate-changed` runs it"]
 fn no_accepted_program_does_what_is_undefined() {
+    let mut asked = Vec::new();
+    let mut settled_count = 0;
     let mut checked_count = 0;
     let mut run_count = 0;
     let mut ended_count = 0;
@@ -187,12 +209,16 @@ fn no_accepted_program_does_what_is_undefined() {
             .iter()
             .map(|(name, text)| Fixture::parse(name, text));
         let cases: Vec<Fixture<'_>> = cases.filter(is_safe_to_run).collect();
-        let changed = changed(&cases, count);
-        checked_count += changed.len();
-        let accepted = accepted(&changed);
+        let mut changed = changed(&cases, count);
+        let all_count = changed.len();
+        changed.retain(|it| !SETTLED.has(&it.question));
+        settled_count += all_count - changed.len();
+        asked.extend(changed.iter().map(|it| it.question));
+        let parsed = parsed(&changed);
+        checked_count += parsed.len();
+        let accepted = accepted(&parsed);
         let runs = side_by_side(&accepted, |_, it| {
-            let case = it.case.with_text(it.file, &it.text);
-            Compiler::Peer.interpret_given(*HOST, &Program::given("", &case), LIMIT)
+            Compiler::Peer.interpret_given(*HOST, &it.given(), LIMIT)
         });
         run_count += runs.len();
         for (it, run) in accepted.iter().zip(runs) {
@@ -201,7 +227,7 @@ fn no_accepted_program_does_what_is_undefined() {
             if matches!(run.end, End::Status(UNDEFINED_STATUS) | End::Signal) {
                 let given = Given {
                     name: it.name.clone(),
-                    text: Program::given("", &it.case.with_text(it.file, &it.text)),
+                    text: it.given(),
                 };
                 let place = given.place();
                 writeln!(wrong, "{}: {}\n{}", place.display(), run.end, run.stderr).unwrap();
@@ -209,13 +235,18 @@ fn no_accepted_program_does_what_is_undefined() {
         }
     }
     println!(
-        "{checked_count} programs were checked, {run_count} run, and {ended_count} ran to an end"
+        "{settled_count} programs are settled, {checked_count} were checked, {run_count} run, and {ended_count} ran to an end"
     );
-    assert!(checked_count > at_least(1000), "{checked_count}");
-    assert!(ended_count > at_least(50), "{ended_count}");
+    if settled_count == 0 {
+        assert!(checked_count > at_least(1000), "{checked_count}");
+        assert!(ended_count > at_least(50), "{ended_count}");
+    }
     assert!(
         wrong.is_empty(),
         "accepted, and does what is undefined:\n{wrong}"
     );
+    for question in &asked {
+        SETTLED.add(question);
+    }
     assert!(fs::read_dir(&*NOWHERE).unwrap().next().is_none());
 }

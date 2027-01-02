@@ -54,7 +54,6 @@ The drive reads 0.11 GB in a gate and writes 0.92. The 5.9 GB that programs read
 
 ## The plan
 
-1. **`Settled`**, and its three users. Tests: each part of a hash, changed alone, is asked again; what was wrong is not kept; a file that is cut short.
-2. **The size of an asset before its bytes**, in both compilers, with the case that there is.
+1. **The size of an asset before its bytes**, in both compilers, with the case that there is.
 
 After each the gate is timed twice, and it stays only where that shows it. The rules go to the `AGENTS.md` of the harness, the driver and `syntax`, and this file is deleted with the last.

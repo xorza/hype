@@ -56,7 +56,7 @@ pub(crate) fn spawn(command: &mut Command) -> io::Result<Running> {
 }
 
 /// What one run of a program gave. Paths in `stderr` are written with `/` on every system.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Run {
     pub(crate) end: End,
     pub(crate) stdout: String,

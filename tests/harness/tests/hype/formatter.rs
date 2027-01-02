@@ -12,6 +12,7 @@ use crate::compared::first_difference;
 use crate::compiler::{COMPILER, hype, scratch_left_in};
 use crate::lsp::{Server, asked, changed, edited, opened_as, told};
 use crate::run::{End, Run, fed, gave, printed};
+use crate::settled::all_cases;
 use crate::texts::{Facts, Text, deepest, facts};
 use harness::{
     Fixture, Mode, Outcome, Suite, hype_files, is_hon_path, repository, side_by_side, tell,
@@ -125,7 +126,7 @@ fn fmt() {
         sources.extend(sources_of("case", &fs::read_to_string(path).unwrap()));
     }
     let formatted = formatted(sources);
-    corpus.check(Mode::from_env(), |case, text| {
+    corpus.check(Mode::from_env(), all_cases(), |case, text| {
         let text = Fixture::parse(case, text).rewritten(|path, text| {
             let source = Source {
                 is_hon: is_hon_path(path),

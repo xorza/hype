@@ -41,6 +41,7 @@ mod run;
 mod run_and_test;
 mod running;
 mod secrets;
+mod settled;
 mod slots;
 mod suites;
 mod texts;

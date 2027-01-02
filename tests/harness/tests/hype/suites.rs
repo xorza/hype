@@ -23,6 +23,7 @@ use crate::host::{HOST, TARGETS, debug_file, executable, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{End, Run, WELL, ended, fed, gave, printed, transcript, without_library_lines};
+use crate::settled::{all_cases, cases_of};
 use crate::texts::{Text, facts, trees};
 
 of_both! {
@@ -114,7 +115,7 @@ fn a_syntax_error_is_in_a_case_that_is_named_so() {
 fn syntax(asked: Compiler) {
     for suite in [Suite::Syntax, Suite::Hon] {
         let corpus = suite.corpus();
-        corpus.check(mode(asked), |case, text| {
+        corpus.check(mode(asked), cases_of(asked), |case, text| {
             let tree = if asked == Compiler::InHype {
                 let run = asked.run(&corpus.folder, &["syntax", case]);
                 assert_eq!((run.end, &*run.stderr), (End::Status(0), ""), "{case}");
@@ -137,7 +138,7 @@ fn check(asked: Compiler) {
         let group = asked.place(&format!("{}_{form}", suite.name()));
         let corpus = suite.corpus();
         hold_to_syntax(&corpus);
-        corpus.check(mode(asked), |case, text| {
+        corpus.check(mode(asked), cases_of(asked), |case, text| {
             let program = Program::of_case(&group, case, text);
             let run = program.checked(asked, form);
             // An expectation leaves out where in the library something is.
@@ -173,11 +174,12 @@ fn checked_outcomes(run: Run, form: &'static str) -> Vec<Outcome> {
     outcomes
 }
 
+#[track_caller]
 fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
     let folder = asked.place(suite.name());
     let corpus = suite.corpus();
     hold_to_syntax(&corpus);
-    corpus.check(mode(asked), |case, text| {
+    corpus.check(mode(asked), cases_of(asked), |case, text| {
         let program = Program::of_case(&folder, case, text);
         vec![Outcome {
             extension: "out",
@@ -191,7 +193,7 @@ fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run +
 fn run(asked: Compiler) {
     let corpus = Suite::Run.corpus();
     let cases = corpus.cases();
-    corpus.check(mode(asked), |case, text| {
+    corpus.check(mode(asked), cases_of(asked), |case, text| {
         let program = Program::of_case(&asked.place("run"), case, text);
         let path = corpus.folder.join(case);
         let other = if asked == Compiler::InHype {
@@ -473,7 +475,7 @@ fn what_is_no_case_is_refused(asked: Compiler) {
 /// where that refuses to: it alone knows the types of the functions it answers. `hype` has none, so for it the parts are what the case says.
 fn target(asked: Compiler) {
     let corpus = Suite::Target.corpus();
-    corpus.check(mode(asked), |case, text| {
+    corpus.check(mode(asked), cases_of(asked), |case, text| {
         let program = Program::of_case(&asked.place("target"), case, text);
         let Program { above, name } = &program;
         let said = corpus.folder.join(case).with_extension("out");
@@ -606,25 +608,27 @@ const ANOTHER_FORM: [(&str, &str, &str); 3] = [
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn ir() {
-    Suite::Ir.corpus().check(Mode::from_env(), |case, text| {
-        let Program { above, name } = Program::of_case("ir", case, text);
-        let forms = ANOTHER_FORM.iter().filter(|(of, ..)| *of == case);
-        let forms = forms.map(|&(_, target, extension)| (target, extension));
-        iter::once((TARGETS[0].0, "ir"))
-            .chain(forms)
-            .map(|(target, extension)| {
-                let run = hype(
-                    &above,
-                    &["check", "--dump", "ir", "--target", target, &name],
-                );
-                assert_eq!(run.end, End::Status(0), "{}", run.stderr);
-                Outcome {
-                    extension,
-                    text: run.stdout,
-                }
-            })
-            .collect()
-    });
+    Suite::Ir
+        .corpus()
+        .check(Mode::from_env(), all_cases(), |case, text| {
+            let Program { above, name } = Program::of_case("ir", case, text);
+            let forms = ANOTHER_FORM.iter().filter(|(of, ..)| *of == case);
+            let forms = forms.map(|&(_, target, extension)| (target, extension));
+            iter::once((TARGETS[0].0, "ir"))
+                .chain(forms)
+                .map(|(target, extension)| {
+                    let run = hype(
+                        &above,
+                        &["check", "--dump", "ir", "--target", target, &name],
+                    );
+                    assert_eq!(run.end, End::Status(0), "{}", run.stderr);
+                    Outcome {
+                        extension,
+                        text: run.stdout,
+                    }
+                })
+                .collect()
+        });
 }
 
 /// Each shader, which the compiler in Hype alone writes, or why it is not written: as a program has it, and as the tests have it where
@@ -632,36 +636,38 @@ fn ir() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn spirv() {
-    Suite::Spirv.corpus().check(Mode::from_env(), |case, text| {
-        let Program { above, name } = Program::of_case("spirv", case, text);
-        let [spirv, metal] = if case.starts_with("checked") {
-            ["spirv-test", "metal-test"]
-        } else {
-            ["spirv", "metal"]
-        };
-        let run = hype(&above, &["check", "--dump", spirv, &name]);
-        match run.end {
-            End::Status(0) => {
-                let metal = hype(&above, &["check", "--dump", metal, &name]);
-                assert_eq!(metal.end, End::Status(0), "{case}: {}", metal.stderr);
-                vec![
-                    Outcome {
-                        extension: "spirv",
-                        text: run.stdout,
-                    },
-                    Outcome {
-                        extension: "metal",
-                        text: metal.stdout,
-                    },
-                ]
+    Suite::Spirv
+        .corpus()
+        .check(Mode::from_env(), all_cases(), |case, text| {
+            let Program { above, name } = Program::of_case("spirv", case, text);
+            let [spirv, metal] = if case.starts_with("checked") {
+                ["spirv-test", "metal-test"]
+            } else {
+                ["spirv", "metal"]
+            };
+            let run = hype(&above, &["check", "--dump", spirv, &name]);
+            match run.end {
+                End::Status(0) => {
+                    let metal = hype(&above, &["check", "--dump", metal, &name]);
+                    assert_eq!(metal.end, End::Status(0), "{case}: {}", metal.stderr);
+                    vec![
+                        Outcome {
+                            extension: "spirv",
+                            text: run.stdout,
+                        },
+                        Outcome {
+                            extension: "metal",
+                            text: metal.stdout,
+                        },
+                    ]
+                }
+                End::Status(1) => vec![Outcome {
+                    extension: "err",
+                    text: run.stderr,
+                }],
+                end => panic!("{case}: {end}\n{}", run.stderr),
             }
-            End::Status(1) => vec![Outcome {
-                extension: "err",
-                text: run.stderr,
-            }],
-            end => panic!("{case}: {end}\n{}", run.stderr),
-        }
-    });
+        });
 }
 
 /// No workspace has them, as `library/tls/tests/inside.py` puts each together. Their tests need what the gate does not

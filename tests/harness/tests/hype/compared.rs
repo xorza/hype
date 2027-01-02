@@ -5,13 +5,14 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
-use harness::{Corpus, Fixture, side_by_side};
+use harness::{Corpus, Fixture, Question, Settled, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE};
 use crate::host::TARGETS;
 use crate::program::Program;
-use crate::run::{End, Run, fed, whole_transcript};
+use crate::run::{End, Run, fed, gave, whole_transcript};
+use crate::settled::{OF_PEER, SETTLED};
 use crate::slots;
 
 /// Where a check has the files that it is run on.
@@ -31,6 +32,13 @@ pub(crate) struct Given {
 }
 
 impl Files {
+    fn as_given(&self) -> Option<&str> {
+        match self {
+            Self::On(_) => None,
+            Self::Given(given) => Some(&given.text),
+        }
+    }
+
     /// Where one who looks at a difference finds them.
     fn place(&self, package: &str) -> PathBuf {
         match self {
@@ -159,6 +167,18 @@ struct Runs {
     expected: Run,
 }
 
+/// Whether the bootstrap gives for `args` and the packages of `text` what `hype` `gave`. `None` where these name a file of the
+/// repository, as it may be another by now.
+fn question(args: &[&str], text: &str, gave: &Run) -> Option<Question> {
+    if text.contains(repository().to_str().unwrap()) {
+        return None;
+    }
+    let args = args.join("\n");
+    let end = format!("{:?}", gave.end);
+    let parts = [&*args, text, &end, &gave.stdout, &gave.stderr].map(str::as_bytes);
+    Some(Settled::question(&[&[&OF_PEER[..]], &parts[..]].concat()))
+}
+
 impl Check {
     /// The first difference from the bootstrap, or nothing.
     pub(crate) fn difference(&self) -> String {
@@ -195,10 +215,23 @@ impl Check {
         let is_large = matches!(files, Files::On(_)) && package == ".";
         let _large = is_large.then(slots::take_large);
         let run = |asked: Compiler| fed(asked.command().args(&args), folder, input);
-        Runs {
-            given: run(Compiler::InHype),
-            expected: run(Compiler::Peer),
+        let given = run(Compiler::InHype);
+        let question = files
+            .as_given()
+            .and_then(|text| question(&args, text, &given));
+        if question.is_some_and(|question| SETTLED.has(&question)) {
+            return Runs {
+                expected: given.clone(),
+                given,
+            };
         }
+        let expected = run(Compiler::Peer);
+        if let Some(question) = question
+            && given == expected
+        {
+            SETTLED.add(&question);
+        }
+        Runs { given, expected }
     }
 
     fn difference_of(&self, runs: Runs) -> String {
@@ -410,4 +443,26 @@ fn a_case_of_one_package_alone_is_a_member() {
     ] {
         assert!(member(&none).is_none(), "{none}");
     }
+}
+
+#[test]
+fn all_of_a_check_is_part_of_what_is_asked() {
+    let text = "//- src/main.hype\nfn main() { }\n";
+    let questions = [
+        question(&["check"], text, &gave(0, "a", "")),
+        question(&["check", "-v"], text, &gave(0, "a", "")),
+        question(&["check"], "//- src/main.hype\n", &gave(0, "a", "")),
+        question(&["check"], text, &gave(1, "a", "")),
+        question(&["check"], text, &gave(0, "b", "")),
+        question(&["check"], text, &gave(0, "", "a")),
+    ];
+    for (nth, question) in questions.iter().enumerate() {
+        assert!(question.is_some());
+        assert_eq!(questions.iter().position(|it| it == question), Some(nth));
+    }
+    let of_repository = format!("{text}// {}\n", repository().display());
+    assert_eq!(
+        question(&["check"], &of_repository, &gave(0, "a", "")),
+        None
+    );
 }

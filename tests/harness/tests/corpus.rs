@@ -7,13 +7,23 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 
 use harness::{
-    Corpus, ENDED_BY_A_SIGNAL, Expected, Fixture, Mismatch, Mode, NOT_ENDED, Outcome, Scratch,
-    Suite, cases_folder,
+    Corpus, ENDED_BY_A_SIGNAL, Expected, Fixture, Mismatch, Mode, NOT_ENDED, Outcome, Question,
+    Scratch, Settled, SettledCases, Suite, cases_folder,
 };
 
 /// A test function is handed nothing, so what they share is a static.
 static SCRATCH: LazyLock<Scratch> =
     LazyLock::new(|| Scratch::lock(Path::new(env!("CARGO_TARGET_TMPDIR"))));
+
+static NOTHING: LazyLock<Settled> = LazyLock::new(Settled::nothing);
+
+/// No case is settled.
+fn nothing() -> SettledCases<'static> {
+    SettledCases {
+        settled: &NOTHING,
+        asked: Question::default(),
+    }
+}
 
 /// A fresh folder with the files given, each a text.
 fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
@@ -83,7 +93,7 @@ fn a_corpus_that_matches_has_no_mismatch() {
         ],
     );
     let seen = Mutex::new(Vec::new());
-    let mismatches = corpus(&folder).mismatches(|name, text| {
+    let mismatches = corpus(&folder).mismatches(nothing(), |name, text| {
         seen.lock().unwrap().push(name.to_owned());
         shout(name, text)
     });
@@ -139,7 +149,7 @@ fn every_mismatch_is_listed() {
     ];
     let expected = expected.map(|(at, told)| format!("{}: {told}", folder.join(at).display()));
     let before = files(&folder);
-    let mismatches = corpus(&folder).mismatches(shout);
+    let mismatches = corpus(&folder).mismatches(nothing(), shout);
     let told: Vec<String> = mismatches.iter().map(Mismatch::to_string).collect();
     assert_eq!(told, expected);
     assert_eq!(files(&folder), before);
@@ -160,7 +170,7 @@ fn bless_writes_what_the_cases_give() {
             ("notes.txt", "kept"),
         ],
     );
-    let told = corpus(&folder).bless(&corpus(&folder).mismatches(shout));
+    let told = corpus(&folder).bless(&corpus(&folder).mismatches(nothing(), shout));
     let expected = [
         "a.out: lines 2 -> 1",
         "c.out: new, lines 1",
@@ -194,7 +204,7 @@ fn bless_writes_what_the_cases_give() {
             text("notes.txt", "kept"),
         ]
     );
-    let mismatches = corpus(&folder).mismatches(shout);
+    let mismatches = corpus(&folder).mismatches(nothing(), shout);
     assert_eq!(corpus(&folder).bless(&mismatches), None);
 }
 
@@ -205,7 +215,9 @@ fn refused(
     run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
 ) -> String {
     let before = files(folder);
-    let refused = panic::catch_unwind(AssertUnwindSafe(|| corpus(folder).check(mode, run_case)));
+    let refused = panic::catch_unwind(AssertUnwindSafe(|| {
+        corpus(folder).check(mode, nothing(), run_case);
+    }));
     assert_eq!(files(folder), before);
     *refused.unwrap_err().downcast::<String>().unwrap()
 }
@@ -286,14 +298,14 @@ fn a_run_that_did_not_end_by_itself_is_no_expectation() {
 #[should_panic(expected = "no .hype case")]
 fn a_corpus_with_no_case_is_a_wrong_path() {
     let folder = folder("empty", &[("a.out", "x")]);
-    let _ = corpus(&folder).mismatches(shout);
+    let _ = corpus(&folder).mismatches(nothing(), shout);
 }
 
 #[test]
 #[should_panic(expected = "1 of the corpus differ")]
 fn check_panics_with_the_list() {
     let folder = folder("check", &[("a.hype", "x")]);
-    corpus(&folder).check(Mode::Compare, shout);
+    corpus(&folder).check(Mode::Compare, nothing(), shout);
 }
 
 #[test]
@@ -473,4 +485,126 @@ fn the_harness_has_no_dependency() {
         .filter(|line| line.starts_with("name ="))
         .collect();
     assert_eq!(packages, ["name = \"harness\""]);
+}
+
+#[test]
+fn what_is_settled_is_known_to_the_next_run() {
+    let path = folder("settled", &[]).join("kept/settled");
+    let [a, b] = [&b"a"[..], b"b"].map(|part| Settled::question(&[part]));
+    let first = Settled::open(&path);
+    assert!(!first.has(&a));
+    first.add(&a);
+    drop(first);
+    let second = Settled::open(&path);
+    assert_eq!([&a, &b].map(|it| second.has(it)), [true, false]);
+    second.add(&b);
+    drop(second);
+    assert_eq!(fs::read(&path).unwrap(), [a, b].concat());
+    let third = Settled::open(&path);
+    assert_eq!([&a, &b].map(|it| third.has(it)), [true, true]);
+    drop(third);
+
+    // A run was ended as it wrote.
+    fs::write(&path, &[a, b].concat()[..63]).unwrap();
+    let cut = Settled::open(&path);
+    assert!(!cut.has(&a));
+    cut.add(&b);
+    drop(cut);
+    assert_eq!(fs::read(&path).unwrap(), b);
+
+    // One short of too many, and as many.
+    let mut many = vec![0; 32 * ((1 << 17) - 2)];
+    many.extend(a);
+    fs::write(&path, &many).unwrap();
+    let last = Settled::open(&path);
+    assert!(last.has(&a));
+    last.add(&b);
+    drop(last);
+    assert!(!Settled::open(&path).has(&a));
+    assert_eq!(fs::read(&path).unwrap(), b"");
+
+    let nothing = Settled::nothing();
+    nothing.add(&a);
+    assert!(!nothing.has(&a));
+}
+
+#[test]
+fn a_question_is_all_of_its_parts_in_their_order() {
+    let questions: [&[&[u8]]; 6] = [
+        &[],
+        &[b""],
+        &[b"ab", b"c"],
+        &[b"a", b"bc"],
+        &[b"abc"],
+        &[b"c", b"ab"],
+    ];
+    let questions = questions.map(Settled::question);
+    for (nth, question) in questions.iter().enumerate() {
+        assert_eq!(questions.iter().position(|it| it == question), Some(nth));
+    }
+}
+
+#[test]
+fn a_case_that_is_settled_is_not_run_until_something_of_it_changes() {
+    let folder = folder(
+        "settled_cases",
+        &[
+            ("a.hype", "one"),
+            ("a.out", "ONE"),
+            ("b.hype", "two"),
+            ("b.out", "TWO"),
+            ("err_c.hype", "!three"),
+            ("err_c.err", "!THREE"),
+            ("repo.hype", "{repo}"),
+            ("repo.out", "{REPO}"),
+        ],
+    );
+    let path = SCRATCH.folder("settled_by_cases", &[]).join("settled");
+    // The cases that are run, and what is wrong.
+    let run = |asked: u8| {
+        let ran = Mutex::new(Vec::new());
+        let settled = Settled::open(&path);
+        let cases = SettledCases {
+            settled: &settled,
+            asked: [asked; 32],
+        };
+        let mismatches = corpus(&folder).mismatches(cases, |name, text| {
+            ran.lock().unwrap().push(String::from(name));
+            shout(name, text)
+        });
+        let mut ran = ran.into_inner().unwrap();
+        ran.sort();
+        (ran.join(" "), mismatches.len())
+    };
+    let ran = |names: &str, wrong: usize| (String::from(names), wrong);
+    let write = |name: &str, text: &str| fs::write(folder.join(name), text).unwrap();
+
+    assert_eq!(run(0), ran("a.hype b.hype err_c.hype repo.hype", 0));
+    assert_eq!(
+        run(0),
+        ran("repo.hype", 0),
+        "it may read any file of the repository"
+    );
+    assert_eq!(
+        run(1),
+        ran("a.hype b.hype err_c.hype repo.hype", 0),
+        "another compiler"
+    );
+    write("a.hype", "ONE");
+    assert_eq!(run(0), ran("a.hype repo.hype", 0));
+    assert_eq!(run(0), ran("repo.hype", 0));
+    // What is wrong is asked each time.
+    write("b.out", "TO");
+    assert_eq!(run(0), ran("b.hype repo.hype", 1));
+    assert_eq!(run(0), ran("b.hype repo.hype", 1));
+    write("b.out", "TWO");
+    assert_eq!(run(0), ran("repo.hype", 0));
+    // One that no case gives, and one that a test alone reads.
+    write("err_c.out", "");
+    assert_eq!(run(0), ran("err_c.hype repo.hype", 1));
+    assert_eq!(run(0), ran("err_c.hype repo.hype", 1));
+    fs::remove_file(folder.join("err_c.out")).unwrap();
+    write("err_c.more", "");
+    assert_eq!(run(0), ran("err_c.hype repo.hype", 0));
+    assert_eq!(run(0), ran("repo.hype", 0));
 }
