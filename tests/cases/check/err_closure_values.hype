@@ -161,6 +161,35 @@ fn of_field(button: &Button, held: fn() -> i32) -> i32 {
     button.on_click(1) + (button.on_click)(2) + held()
 }
 
+struct Calls { direct: fn(i32) -> i32, twice: &&fn(i32) -> i32, boxed: Box<fn(i32) -> i32>, count: i32 }
+struct Made<T> { comptime for f in T.fields { ${f.name}: f.type } }
+
+// It is told wherever the field stands and whatever leads to the function, and nothing else of that call.
+fn of_fields(calls: &Calls, pair: &(a: fn(i32) -> i32, b: i32), made: &Made<Calls>) {
+    calls.direct(1)
+    calls.twice(1)
+    calls.boxed(unknown)
+    calls.count(1)
+    calls.direct<u8>(1)
+    pair.a(1)
+    pair.b(1)
+    pair.b<u8>(1)
+    made.direct(1)
+    made.count(1)
+    made.count<u8>(1)
+}
+fn of_any<T>(made: &Made<T>) {
+    made.direct(1)
+}
+
+// As the fields are read, and before anything else has read them.
+struct Early { cells: Array<u8, CELLS>, f: fn(i32) -> usize }
+comptime CELLS = early().f(1)
+fn early() -> &Early { loop { } }
+struct Later { f: fn(i32) -> usize }
+comptime OF_MADE = made_later().f(1)
+fn made_later() -> &Made<Later> { loop { } }
+
 fn compared() {
     if compared < 1 { }
 }

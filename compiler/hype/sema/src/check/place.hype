@@ -246,48 +246,44 @@ fn value_of_box(checker: &mut Checker, expr: ExprId) -> Result<Option<ExprId>, O
     return box_get(checker, expr)?
 }
 
-/// Whether `ty`, a struct or a tuple, has a field `name`.
-local fn has_field(checker: &mut Checker, ty: TyId, name: Symbol) -> Result<bool, OutOfMemory> {
-    let program = &*checker.names.program
-    return match checker.kind(ty) {
-        .Adt(def:, ..) => program.adts.field_indices.contains(&MemberKey(def:, name:)),
-        .Tuple(fields) => program.types.tuples[fields].iter().any(|field| field.name == name),
-        _ => false,
+/// The type of the field `name` of `ty`, a struct or a tuple that is asked for it at `node`. `None` where it
+/// has none, or has its fields by a loop over a type that is not known.
+local fn type_of_field(
+    checker: &mut Checker,
+    ty: TyId,
+    name: Symbol,
+    node: NodeId,
+) -> Result<Option<TyId>, OutOfMemory> {
+    let (def:, args:) = match checker.kind(ty) {
+        .Tuple(fields) => return checker.names.program.types.tuples[fields]
+            .iter()
+            .find(|field| field.name == name)
+            .map(|field| field.ty),
+        .Adt(def:, args:) if checker.names.program.defs[def].kind == .Struct => (def:, args:),
+        _ => return None,
     }
+    if is_derived(checker.names.program, def) && !is_concrete(checker.names.program, ty) {
+        return None
+    }
+    let of = or_reported(struct_fields(checker, def, args, node))? catch _ { return None }
+    let .Struct(def:, args:) = of else { panic("a struct's fields are a struct's") }
+    let fields = adt_fields(checker.names.program, def) else { return None }
+    let nth = *(checker.names.program.adts.field_indices.get(&MemberKey(def:, name:)) else {
+        return None
+    })
+    let declared = adt.fields(checker.names.program, fields)[nth].ty
+    return Some(generic_args.declared(checker, declared, args)?)
 }
 
-/// The field `name` of `base`, where it is a struct with one that holds a `fn`, or refers
-/// to one.
-local fn fn_field(
-    checker: &mut Checker,
-    base: ExprId,
-    name: MemberName,
-) -> Result<Option<ExprId>, OutOfMemory> {
-    let ty = checker.ty(base)?
-    let ty = behind_references(checker, ty)
-    let .Adt(def:, args:) = checker.kind(ty) else { return None }
-    let is_struct = checker.names.program.defs[def].kind == .Struct
-    if !is_struct ||
-            is_derived(checker.names.program, def) && !is_concrete(checker.names.program, ty) {
-        return None
-    }
-    let of = or_reported(struct_fields(checker, def, args, checker.node(base)))? catch _ {
-        return None
-    }
-    let .Struct(def:, args:) = of else { panic("a struct's fields are a struct's") }
-    let field = *(checker.names.program.adts.field_indices.get(
-        &MemberKey(def:, name: name.symbol),
-    ) else { return None })
-    let fields = adt_fields(checker.names.program, def) else { return None }
-    let declared = adt.fields(checker.names.program, fields)[field].ty
-    mut ty = generic_args.declared(checker, declared, args)?
-    ty = resolved(checker, ty)?
+/// Whether `ty` is that of a function or a closure, or leads to one.
+local fn leads_to_fn(checker: &mut Checker, mut ty: TyId) -> Result<bool, OutOfMemory> {
+    // Each on the way is of a value whose type is the smaller, so this ends.
     loop {
+        ty = resolved(checker, ty)?
         ty = match checker.kind(ty) {
-            .Fn(..) | .ExternFn(..) | .Closure(..) =>
-                return Some(field_of(checker, base, name, checker.node(base))?),
+            .Fn(..) | .ExternFn(..) | .Closure(..) => return true,
             .Ref(pointee:, ..) => pointee,
-            _ => (boxed(checker, ty) else { return None }).value,
+            _ => (boxed(checker, ty) else { return false }).value,
         }
     }
 }

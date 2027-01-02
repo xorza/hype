@@ -119,14 +119,20 @@ static void has_no_method(Checker *c, const char *owner, const Token *at, const 
     const char *text = COMBINE(c->arena, owner, " has no method `", token_text(c->syntax, at), "`");
     diagnose_brought(c->syntax, at->span, text, found);
 }
+// Whether `type` is that of a function or a closure, or leads to one.
+static bool leads_to_fn(Type type) {
+    while (reference(type) || is_lang(type, LI_BOX)) {
+        type = reference(type) ? *element_of(type) : boxed_type(type);
+    }
+    return type.kind == FUNCTION_TYPE || is_closure(type);
+}
 static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
     const Member *field = member_of(type, token_text(c->syntax, at));
     if (field && required(n, R_CALLEE)->kind == N_GENERIC) {
         check_error(c, required(n, R_CALLEE), TYPES_OF_VALUE);
         return failed_call(c, n);
     }
-    if (field && (field->type.kind == FUNCTION_TYPE ||
-                  (reference(field->type) && element_of(field->type)->kind == FUNCTION_TYPE))) {
+    if (field && leads_to_fn(field->type)) {
         diagnose(c->syntax, (Problem){.span = at->span,
                                       .text = COMBINE(c->arena, "`", field->name,
                                                       "` is a field, which is called as `(value.",

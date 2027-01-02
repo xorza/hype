@@ -147,7 +147,3 @@ The rules of 1 and 2 go into `DESIGN.md` as they land, and those of the vectors 
 ## Changed
 
 - **The functions** are there but for what gives two values, as `IAddCarry`, or a matrix, and for `ImageRead`, as the images that a shader writes to are another type in Metal. `packing` names `core.float` for what it has the names of, and the slopes are in a module of their own, `gpu_slope`.
-
-## Found
-
-- **One call of a field that holds a closure is three errors in `bootstrap-c`** where `hype` has one: `t.x(1)` of a `t: &Mixed` with `x: fn(i32) -> i32` is "`x` is a field, which is called as `(value.x)()`", and then also "this is behind a reference" and "this value is not used".
