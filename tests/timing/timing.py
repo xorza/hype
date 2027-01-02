@@ -127,6 +127,10 @@ class Build:
         if with_driver:
             driver = self.executable(DRIVER)
             subprocess.run([compiler, "build", DRIVER, "--placement", str(order), "--output", driver], cwd=ROOT, check=True)
+            # Its debug file is several times as large, and there are as many as orders.
+            for beside in folder.iterdir():
+                if beside.name.startswith(DRIVER.replace("/", ".")) and beside != driver:
+                    shutil.rmtree(beside) if beside.is_dir() else beside.unlink()
 
     def executable(self, package):
         return self.folder / (package.replace("/", ".") + SUFFIX)

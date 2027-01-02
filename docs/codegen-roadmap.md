@@ -44,10 +44,10 @@ A roadmap in `codegen/` is deleted with its last item, as a proposal is. The ord
 
 | | Item | Who gains | What speaks for it | Size |
 |---|---|---|---|---|
-| 1 | [Loops on one line of code](#1-loops-on-one-line-of-code) | small loops, on AMD | the same loop takes up to twice as long in one place of four | small |
-| 2 | [Fewer moves](#2-fewer-moves) | all programs | 10 to 20% of instructions, 4.9% in clang's code | small |
-| 3 | [Instructions each processor has](#3-instructions-each-processor-has) | all programs | 4% of AArch64's instructions by pairs alone | small, in parts |
-| 4 | [Blocks in the order they run](#4-blocks-in-the-order-they-run) | large programs, loops a little | 2.4% of the time of clang's code | medium |
+| 1 | [Fewer moves](#1-fewer-moves) | all programs | 10 to 20% of instructions, 4.9% in clang's code | small |
+| 2 | [Instructions each processor has](#2-instructions-each-processor-has) | all programs | 4% of AArch64's instructions by pairs alone | small, in parts |
+| 3 | [Blocks in the order they run](#3-blocks-in-the-order-they-run) | large programs, loops a little | 2.4% of the time of clang's code | medium |
+| 4 | [Loops on one line of code](#4-loops-on-one-line-of-code) | small loops, on AMD | the same loop takes up to twice as long in one place of four | small |
 | 5 | [Registers saved only where needed](#5-registers-saved-only-where-needed) | programs of many small calls | 1.8% of the compiler's instructions | medium |
 | 6 | [Locals that leave memory](#6-locals-that-leave-memory) | loops over a `Vec` | two of ten kernels load it in each turn | large |
 | 7 | [Spills outside loops](#7-spills-outside-loops) | large loops | 15 to 18% of instructions reach the frame as a PNG is read or a log packed | large |
@@ -55,31 +55,32 @@ A roadmap in `codegen/` is deleted with its last item, as a proposal is. The ord
 | 9 | [Cold code apart](#9-cold-code-apart) | large programs | what the compiler runs fills 42 pages and lies on 394 | medium |
 | 10 | [Loops](#10-loops) | numeric programs | 2.4 times clang's time for matrices, without vectors | medium |
 
-Small items come first. 4 comes before 5, 8 and 9, which read what it finds, and 7 before 10.
+Small items that help every program come first. 3 comes before 4, 5, 8 and 9, which build on it, and 7 before 10.
 
-### 1. Loops on one line of code
-
-A small loop begins where a processor reads all of it at once. Today it begins at a multiple of 16 bytes, and [where among 64](research/2027-01-02-placement.md#what-the-place-alone-changes) is chance.
-
-- **First, as it also makes every later measurement on AMD surer.** The ten kernels together move by 2.7% there with 12 orders, and by 0.2% on Intel.
-- **It costs bytes**, and functions have to begin at such a place too for a loop in them to know where it is. So it is asked which loops are worth it, and how large they may be.
-
-### 2. Fewer moves
+### 1. Fewer moves
 
 A value is given in the register where it is wanted next: a call's argument, a block's parameter, the operand that x86-64 writes over. Today that is a hint for some of them, and it is lost where the register is taken.
 
-### 3. Instructions each processor has
+### 2. Instructions each processor has
 
 - **AArch64**: `ldp` and `stp` for neighbors, the largest part by far. Then `madd`, a shift inside a sum, and an index inside a load.
 - **x86-64**: one address for a read and the write after it, a place of the frame with an index, float constants read from memory, and shorter encodings, as 29% of the compiler's micro-operations come from the slow decoder.
 
-### 4. Blocks in the order they run
+### 3. Blocks in the order they run
 
 Each block is rare or not, and blocks are chained so that the likely way falls through, a loop's test at its end included. [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/MachineBlockPlacement.cpp), [.NET](https://github.com/dotnet/runtime/blob/main/src/coreclr/jit/fgopt.cpp) and [Go](https://github.com/golang/go/blob/master/src/cmd/compile/internal/ssacompile/layout.go) all do this.
 
 - **What is rare comes from the language.** A failed `?`, a lack of memory and a `@cold` call are rare by what they mean, where a C compiler has to guess. Blocks that end in a panic are last already. A profile would know more, and is [postponed](roadmap.md#postponed).
 - **Loops alone save 15% of the jumps taken.** Knowing each way that never runs would save 34%, which is the limit for what the language tells.
 - **It reopens two refusals** of the [backend](../compiler/hype/codegen/AGENTS.md), a loop's test after its body and the form's own order. The first was refused for 0.5%, by itself and before panics were moved.
+
+### 4. Loops on one line of code
+
+A small loop begins where a processor reads all of it at once. Today it begins at a multiple of 16 bytes on x86-64, and [where among 64](research/2027-01-02-placement.md#what-the-place-alone-changes) is chance.
+
+- **It was tried first and [waits for item 3](research/2027-01-02-loop-places.md#what-follows).** Loops take two jumps a turn until then, and where such a loop is best is no rule for one with a single jump.
+- **It costs bytes, and time where a loop has few turns.** Functions that hold such a loop have to begin at a line too.
+- **It makes every later measurement on AMD surer.** The ten kernels together move by 2.7% there with 12 orders, and by 0.2% on Intel.
 
 ### 5. Registers saved only where needed
 
@@ -98,15 +99,15 @@ A local lives in memory for a whole function if any call takes its address. A `V
 
 ### 7. Spills outside loops
 
-A value without a register is written where it is given, also in a loop. Choosing what to spill first, and where, then assigning registers, is the known answer on [SSA](https://i44vm2.informatik.kit.edu/uploads/publikationen/braun09cc.pdf). It rewrites the allocator, so it comes after 2, 5 and 6, which change what is left to gain.
+A value without a register is written where it is given, also in a loop. Choosing what to spill first, and where, then assigning registers, is the known answer on [SSA](https://i44vm2.informatik.kit.edu/uploads/publikationen/braun09cc.pdf). It rewrites the allocator, so it comes after 1, 5 and 6, which change what is left to gain.
 
 ### 8. Inlining by how often a call runs
 
-A call on a rare way stays a call, and one in a loop may be larger than 30 instructions. The limits of today were found when all calls counted alike, and are measured again after items 2 to 5, as those make a call cheaper.
+A call on a rare way stays a call, and one in a loop may be larger than 30 instructions. The limits of today were found when all calls counted alike, and are measured again after items 1 to 5, as those make a call cheaper.
 
 ### 9. Cold code apart
 
-What item 4 knows to be rare goes behind all functions, and functions that call each other lie together.
+What item 3 knows to be rare goes behind all functions, and functions that call each other lie together.
 
 - **AArch64**: a conditional branch reaches 1 MiB, so cold code of a large program needs a stop on the way.
 - **Windows**: each part of a function needs its own unwind record.
@@ -133,5 +134,5 @@ A check may move only where the panic stays the same, so most of them need two v
 ## Decisions
 
 - **Fewer instructions come before a better order of code.** They help every program measured, and order helps those too large for the instruction cache. Front-end waits alone would put order first, but they were seen in one program.
-- **Whether a block is rare is one fact, kept with the block in `ir`.** Items 4, 5, 8 and 9 read it, so none of them finds it again by its own rule.
+- **Whether a block is rare is one fact, kept with the block in `ir`.** Items 3, 5, 8 and 9 read it, so none of them finds it again by its own rule.
 - **What clang gains is a guide and no proof.** Its code is another program's, so it can lower an item and does not strike one off.
