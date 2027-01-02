@@ -8,6 +8,7 @@
 #include "syntax/number_text.h"
 #include "syntax/parser.h"
 #include "syntax/token.h"
+#include "target/platform.h"
 #include <string.h>
 
 // Those of a package alone, those that a workspace has too, and that of a workspace alone.
@@ -18,6 +19,7 @@ typedef enum {
     PART_UNSAFE,
     PART_WINDOWED,
     PART_MACOS,
+    PART_FILES,
     PART_OPTIONS,
     PART_DEPENDENCIES,
     PART_SET_OPTIONS,
@@ -33,6 +35,7 @@ static const char *const parts[] = {[PART_NAME] = "name",
                                     [PART_UNSAFE] = "has_unsafe",
                                     [PART_WINDOWED] = "windowed",
                                     [PART_MACOS] = "macos",
+                                    [PART_FILES] = "files",
                                     [PART_OPTIONS] = "options",
                                     [PART_DEPENDENCIES] = "dependencies",
                                     [PART_SET_OPTIONS] = "set_options",
@@ -56,6 +59,12 @@ static const char need_deps[] =
 static const char need_effects[] =
     "expected effects by their names, each with the packages that may use it, as "
     "`(Fs: [\"mona.toml\"])`";
+static const char need_files[] =
+    "expected an array of files, as `[File(target: \"x86_64-linux\", name: \"libsqlite3.so\", "
+    "url: \"https://example.org/libsqlite3.so\", hash: \"sha256:…\")]`";
+static const char need_file[] =
+    "a file is written as `File(target: \"x86_64-linux\", name: \"libsqlite3.so\", "
+    "url: \"https://example.org/libsqlite3.so\", hash: \"sha256:…\")`";
 static const char need_members[] =
     "expected folders by their names, as `(game: \"game\", std: \"library/std\")`";
 static const char wrong_name[] =
@@ -79,10 +88,11 @@ static const char *string_value(Syntax *s, const Node *value) {
         if (piece->kind == N_STR_TEXT && !piece->next) {
             Buffer read = {.arena = s->arena};
             decode_piece(s, piece->first, &read);
-            // No name and no path has a zero, which would end the text here.
+            // Nothing that is read has a zero, which would end the text here, or what stands for
+            // it.
             for (size_t i = 0; i < read.length; i++) {
                 if (!read.data[i]) {
-                    read.data[i] = '?';
+                    read.data[i] = 1;
                 }
             }
             return copy_text(s->arena, (Text){.data = read.data, .length = read.length});
@@ -154,6 +164,26 @@ static uint16_t macos_version(const Syntax *s, const Node *value) {
         !number.suffix.length && whole_number(number, UINT16_MAX, &whole) && whole > MACOS_MIN;
     return is_one ? (uint16_t)whole : 0;
 }
+// Whether every system takes a file or a folder of this name.
+static bool portable(const char *name, size_t len) {
+    if (!len || name[len - 1] == '.' || name[len - 1] == ' ') {
+        return false;
+    }
+    size_t stem = len;
+    for (size_t i = 0; i < len; i++) {
+        const char c = name[i];
+        if (c < ' ' || (unsigned char)c >= 127 || strchr("\\:*?\"<>|", c)) {
+            return false;
+        }
+        if (c == '.' && stem == len) {
+            stem = i;
+        }
+    }
+    while (stem && name[stem - 1] == ' ') {
+        --stem;
+    }
+    return !device(name, stem);
+}
 // Whether `path` is names with a `/` between them, so that it stays in the folder it is read from,
 // and every system takes it.
 static bool inward(const char *path) {
@@ -162,23 +192,7 @@ static bool inward(const char *path) {
     }
     for (const char *start = path;;) {
         const size_t len = strcspn(start, "/");
-        if (!len || start[len - 1] == '.' || start[len - 1] == ' ') {
-            return false;
-        }
-        size_t stem = len;
-        for (size_t i = 0; i < len; i++) {
-            const char c = start[i];
-            if (c < ' ' || (unsigned char)c >= 127 || strchr("\\:*?\"<>|", c)) {
-                return false;
-            }
-            if (c == '.' && stem == len) {
-                stem = i;
-            }
-        }
-        while (stem && start[stem - 1] == ' ') {
-            --stem;
-        }
-        if (device(start, stem)) {
+        if (!portable(start, len)) {
             return false;
         }
         if (!start[len]) {
@@ -381,6 +395,158 @@ static void effect_lists(Manifest *m, const Node *value) {
         *tail = NEW(s->arena, EffectList, 1);
         **tail = (EffectList){.name = name, .at = span_of(of), .packages = packages(s, of)};
         tail = &(*tail)->next;
+    }
+}
+typedef enum { FILE_TARGET, FILE_NAME, FILE_URL, FILE_HASH, FILE_PART_COUNT } FilePart;
+static const char *const file_parts[] = {
+    [FILE_TARGET] = "target", [FILE_NAME] = "name", [FILE_URL] = "url", [FILE_HASH] = "hash"};
+static const char *const need_file_parts[] = {
+    [FILE_TARGET] = "expected a target: `aarch64` or `x86_64`, and `linux`, `linux-musl`, `macos` "
+                    "or `windows`, as `\"x86_64-linux\"`",
+    [FILE_NAME] = "expected one name of a file, which every system takes, as `\"libsqlite3.so\"`",
+    [FILE_URL] = "expected the address of a file, by `https`, as "
+                 "`\"https://example.org/libsqlite3.so\"`",
+    [FILE_HASH] = "expected the hash of a file, `sha256:` and 64 digits of base 16 in lower case"};
+typedef struct FileEntry FileEntry;
+struct FileEntry {
+    Target target;
+    const char *name;
+    Span at;
+    FileEntry *next;
+};
+// Whether it leads to a host by `https` and hides nothing, as no text that names one has a `%`.
+static bool https_address(const char *text) {
+    static const char scheme[] = "https://";
+    if (strncmp(text, scheme, sizeof scheme - 1) != 0) {
+        return false;
+    }
+    const char *start = text + sizeof scheme - 1;
+    for (const char *c = start; *c; c++) {
+        if (*c <= ' ' || (unsigned char)*c >= 127 || strchr("\"\\<>^`{|}", *c)) {
+            return false;
+        }
+    }
+    const size_t len = strcspn(start, "/");
+    if (*start == '-' || memchr(start, '%', len)) {
+        return false;
+    }
+    const char *host = start;
+    for (const char *c = start; c < start + len; c++) {
+        if (*c == '@') {
+            host = c + 1;
+        }
+    }
+    return host < start + len && *host != '-' && *host != ':' &&
+           !(host[0] == '[' && host[1] == '-');
+}
+static bool file_hash(const char *text) {
+    static const char form[] = "sha256:";
+    const char *digits = text + sizeof form - 1;
+    return !strncmp(text, form, sizeof form - 1) && strlen(digits) == 64 &&
+           strspn(digits, "0123456789abcdef") == 64;
+}
+// Reads the value of a field of a file, and gives whether it is right.
+static bool file_part(Syntax *s, FilePart part, const Node *value, FileEntry *into) {
+    enum { NAME_LEN_MAX = 255 };
+    const char *text = string_value(s, value);
+    if (!text) {
+        return false;
+    }
+    bool is_right = false;
+    switch (part) {
+    case FILE_TARGET:
+        is_right = target_parse(text, &into->target);
+        break;
+    case FILE_NAME:
+        is_right =
+            strlen(text) <= NAME_LEN_MAX && !strchr(text, '/') && portable(text, strlen(text));
+        into->name = text;
+        into->at = span_of(value);
+        break;
+    case FILE_URL:
+        is_right = https_address(text);
+        break;
+    case FILE_HASH:
+        is_right = file_hash(text);
+        break;
+    case FILE_PART_COUNT:
+        break;
+    }
+    if (!is_right) {
+        wrong(s, value, need_file_parts[part]);
+    }
+    return is_right;
+}
+static bool read_file_entry(Syntax *s, const Node *value, FileEntry *into) {
+    const Node *args = NULL;
+    if (!called(s, value, "File", &args)) {
+        wrong(s, value, need_file);
+        return false;
+    }
+    bool is_right = true;
+    bool has[FILE_PART_COUNT] = {0};
+    for (const Node *it = args; it; it = it->next) {
+        if (!field_name(s, it, need_field)) {
+            continue;
+        }
+        const Token *name = token_of(it, R_NAME);
+        FilePart part = FILE_TARGET;
+        while (part < FILE_PART_COUNT && !equals(spelling(s, name), file_parts[part])) {
+            ++part;
+        }
+        if (part == FILE_PART_COUNT) {
+            issue(s, name->span, "there is no field of this name");
+        } else if (has[part]) {
+            issue(s, name->span, "this field is set twice");
+        } else {
+            has[part] = true;
+            is_right = file_part(s, part, required(it, R_VALUE), into) && is_right;
+        }
+    }
+    if (!has[FILE_TARGET] || !has[FILE_NAME] || !has[FILE_URL] || !has[FILE_HASH]) {
+        wrong(s, required(value, R_CALLEE), need_file);
+        return false;
+    }
+    return is_right;
+}
+static bool same_name(const char *a, const char *b) {
+    while (*a && lower(*a) == lower(*b)) {
+        ++a;
+        ++b;
+    }
+    return !*a && !*b;
+}
+// Only what is said of them is looked at here: `hype` fetches them.
+static void files(Manifest *m, const Node *value) {
+    Syntax *s = &m->syntax;
+    if (value->kind != N_ARRAY) {
+        wrong(s, value, need_files);
+        return;
+    }
+    FileEntry *entries = NULL;
+    for (const Node *it = child(value, R_ITEMS); it; it = it->next) {
+        FileEntry read = {.next = entries};
+        if (!read_file_entry(s, it, &read)) {
+            continue;
+        }
+        const FileEntry *other = entries;
+        while (other &&
+               !(other->target.arch == read.target.arch && other->target.os == read.target.os &&
+                 other->target.libc == read.target.libc && same_name(other->name, read.name))) {
+            other = other->next;
+        }
+        if (other) {
+            issue(s, read.at,
+                  "this target has a file of this name already, or of one that differs by its "
+                  "capitals alone");
+            continue;
+        }
+        if (!m->has_files) {
+            m->has_files = true;
+            m->file_span = read.at;
+        }
+        entries = NEW(s->arena, FileEntry, 1);
+        *entries = read;
     }
 }
 static bool option_value(const Node *value) {
@@ -665,6 +831,9 @@ static void read_part(Manifest *m, Part part, const Node *v, Standing standing) 
             wrong(s, v, "expected a version of macOS from 13 on, as `26`: each program needs 12");
         }
         break;
+    case PART_FILES:
+        files(m, v);
+        break;
     case PART_OPTIONS:
         m->options = options(s, v);
         break;
@@ -722,6 +891,11 @@ static void read_parts(Manifest *m, const Node *value, Standing standing,
     // What hangs on several fields is looked at where each is right.
     if (s->problems.error_count) {
         return;
+    }
+    if (m->has_files && !m->unsafe_code) {
+        issue(s, m->file_span,
+              "nothing checks what a file does in a program, so a package with one says "
+              "`has_unsafe: true`");
     }
     if (m->name && library_named(m->name) != LIBRARY_NONE && (m->uses_std || m->dependencies)) {
         issue(s, m->uses_std ? m->std_span : m->dependencies->at,

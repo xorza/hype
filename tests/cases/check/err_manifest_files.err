@@ -1,0 +1,99 @@
+package.hon:5:9: error: a file is written as `File(target: "x86_64-linux", name: "libsqlite3.so", url: "https://example.org/libsqlite3.so", hash: "sha256:…")`
+        "libsqlite3.so",
+        ^^^^^^^^^^^^^^^
+package.hon:6:9: error: a file is written as `File(target: "x86_64-linux", name: "libsqlite3.so", url: "https://example.org/libsqlite3.so", hash: "sha256:…")`
+        File,
+        ^^^^
+package.hon:7:9: error: a file is written as `File(target: "x86_64-linux", name: "libsqlite3.so", url: "https://example.org/libsqlite3.so", hash: "sha256:…")`
+        Files(target: "x86_64-linux"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:8:9: error: a file is written as `File(target: "x86_64-linux", name: "libsqlite3.so", url: "https://example.org/libsqlite3.so", hash: "sha256:…")`
+        File(),
+        ^^^^
+package.hon:9:9: error: a file is written as `File(target: "x86_64-linux", name: "libsqlite3.so", url: "https://example.org/libsqlite3.so", hash: "sha256:…")`
+        File(target: "x86_64-linux", name: "no.so", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        ^^^^
+package.hon:10:22: error: expected a target: `aarch64` or `x86_64`, and `linux`, `linux-musl`, `macos` or `windows`, as `"x86_64-linux"`
+        File(target: "linux", name: "src/a.so", url: "http://example.org/a", hash: "h2:0123456789abcdef0123456789abcdef0123456789abcde...
+                     ^^^^^^^
+package.hon:10:37: error: expected one name of a file, which every system takes, as `"libsqlite3.so"`
+        File(target: "linux", name: "src/a.so", url: "http://example.org/a", hash: "h2:0123456789abcdef0123456789abcdef0123456789abcde...
+                                    ^^^^^^^^^^
+package.hon:10:54: error: expected the address of a file, by `https`, as `"https://example.org/libsqlite3.so"`
+        File(target: "linux", name: "src/a.so", url: "http://example.org/a", hash: "h2:0123456789abcdef0123456789abcdef0123456789abcde...
+                                                     ^^^^^^^^^^^^^^^^^^^^^^
+package.hon:10:84: error: expected the hash of a file, `sha256:` and 64 digits of base 16 in lower case
+... "linux", name: "src/a.so", url: "http://example.org/a", hash: "h2:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:11:22: error: expected a target: `aarch64` or `x86_64`, and `linux`, `linux-musl`, `macos` or `windows`, as `"x86_64-linux"`
+        File(target: "x86_64-Linux", name: "", url: "https://", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef01234567...
+                     ^^^^^^^^^^^^^^
+package.hon:11:44: error: expected one name of a file, which every system takes, as `"libsqlite3.so"`
+        File(target: "x86_64-Linux", name: "", url: "https://", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef01234567...
+                                           ^^
+package.hon:11:53: error: expected the address of a file, by `https`, as `"https://example.org/libsqlite3.so"`
+        File(target: "x86_64-Linux", name: "", url: "https://", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef01234567...
+                                                    ^^^^^^^^^^
+package.hon:11:71: error: expected the hash of a file, `sha256:` and 64 digits of base 16 in lower case
+...le(target: "x86_64-Linux", name: "", url: "https://", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde"),
+                                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:12:22: error: expected a target: `aarch64` or `x86_64`, and `linux`, `linux-musl`, `macos` or `windows`, as `"x86_64-linux"`
+        File(target: "riscv64-linux", name: "aux.dll", url: "https://-example.org/a", hash: "sha256:0123456789ABCDEF0123456789ABCDEF01...
+                     ^^^^^^^^^^^^^^^
+package.hon:12:45: error: expected one name of a file, which every system takes, as `"libsqlite3.so"`
+        File(target: "riscv64-linux", name: "aux.dll", url: "https://-example.org/a", hash: "sha256:0123456789ABCDEF0123456789ABCDEF01...
+                                            ^^^^^^^^^
+package.hon:12:61: error: expected the address of a file, by `https`, as `"https://example.org/libsqlite3.so"`
+...   File(target: "riscv64-linux", name: "aux.dll", url: "https://-example.org/a", hash: "sha256:0123456789ABCDEF0123456789ABCDEF0123456...
+                                                          ^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:12:93: error: expected the hash of a file, `sha256:` and 64 digits of base 16 in lower case
+...ux", name: "aux.dll", url: "https://-example.org/a", hash: "sha256:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"),
+                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:13:22: error: expected a string on one line, with no substitution
+        File(target: 1, name: a, url: ["https://example.org/a"], hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456...
+                     ^
+package.hon:13:31: error: expected a string on one line, with no substitution
+        File(target: 1, name: a, url: ["https://example.org/a"], hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456...
+                              ^
+package.hon:13:39: error: expected a string on one line, with no substitution
+        File(target: 1, name: a, url: ["https://example.org/a"], hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456...
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:13:72: error: expected the hash of a file, `sha256:` and 64 digits of base 16 in lower case
+...target: 1, name: a, url: ["https://example.org/a"], hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"),
+                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:14:44: error: expected one name of a file, which every system takes, as `"libsqlite3.so"`
+        File(target: "x86_64-linux", name: "a.so.", url: "https://example.org/a b", hash: "sha256:0123456789abcdef0123456789abcdef0123...
+                                           ^^^^^^^
+package.hon:14:58: error: expected the address of a file, by `https`, as `"https://example.org/libsqlite3.so"`
+...     File(target: "x86_64-linux", name: "a.so.", url: "https://example.org/a b", hash: "sha256:0123456789abcdef0123456789abcdef0123456...
+                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:15:44: error: expected one name of a file, which every system takes, as `"libsqlite3.so"`
+        File(target: "x86_64-linux", name: "a:b", url: "https://exa%6dple.org/a", hash: "sha256:0123456789abcdef0123456789abcdef012345...
+                                           ^^^^^
+package.hon:15:56: error: expected the address of a file, by `https`, as `"https://example.org/libsqlite3.so"`
+...       File(target: "x86_64-linux", name: "a:b", url: "https://exa%6dple.org/a", hash: "sha256:0123456789abcdef0123456789abcdef0123456...
+                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:16:44: error: expected one name of a file, which every system takes, as `"libsqlite3.so"`
+        File(target: "x86_64-linux", name: "a\0b", url: "https://example.org/\0", hash: "sha256:0123456789abcdef0123456789abcdef012345...
+                                           ^^^^^^
+package.hon:16:57: error: expected the address of a file, by `https`, as `"https://example.org/libsqlite3.so"`
+...       File(target: "x86_64-linux", name: "a\0b", url: "https://example.org/\0", hash: "sha256:0123456789abcdef0123456789abcdef0123456...
+                                                          ^^^^^^^^^^^^^^^^^^^^^^^^
+package.hon:17:44: error: expected one name of a file, which every system takes, as `"libsqlite3.so"`
+        File(target: "x86_64-linux", name: "é.so", url: "https://mona@/a", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abc...
+                                           ^^^^^^
+package.hon:17:57: error: expected the address of a file, by `https`, as `"https://example.org/libsqlite3.so"`
+        File(target: "x86_64-linux", name: "é.so", url: "https://mona@/a", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abc...
+                                                        ^^^^^^^^^^^^^^^^^
+package.hon:19:44: error: this target has a file of this name already, or of one that differs by its capitals alone
+        File(target: "x86_64-linux", name: "Two.SO", url: "https://example.org/b", hash: "sha256:0123456789abcdef0123456789abcdef01234...
+                                           ^^^^^^^^
+package.hon:23:14: error: expected a field with its name before it, as `version: "1.4.0"`
+        File("x86_64-linux", target: "x86_64-linux", size: 1, target: "", name: "b.so", url: "https://example.org/a", hash: "sha256:01...
+             ^^^^^^^^^^^^^^
+package.hon:23:54: error: there is no field of this name
+        File("x86_64-linux", target: "x86_64-linux", size: 1, target: "", name: "b.so", url: "https://example.org/a", hash: "sha256:01...
+                                                     ^^^^
+package.hon:23:63: error: this field is set twice
+        File("x86_64-linux", target: "x86_64-linux", size: 1, target: "", name: "b.so", url: "https://example.org/a", hash: "sha256:01...
+                                                              ^^^^^^

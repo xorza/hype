@@ -39,6 +39,10 @@ export enum ManifestError {
     OfWorkspace(at: Span),
     /// A package listed a second time. `at` is the second.
     DuplicatePackage(at: Span),
+    /// A file by a name that the same target has one of. `at` is the second's name.
+    DuplicateFile(at: Span),
+    /// A file of a package that does not say `has_unsafe: true`. `at` is its name.
+    FileOfSafe(at: Span),
 }
 
 /// The form of a value.
@@ -91,6 +95,18 @@ export enum Form {
     Commit,
     /// A `ContentHash`.
     Hash,
+    /// An array of files.
+    Files,
+    /// A file for one target.
+    File,
+    /// What an executable runs on, `x86_64-linux`.
+    Target,
+    /// The name of a file.
+    FileName,
+    /// The address of a file.
+    FileUrl,
+    /// A `FileHash`.
+    FileHash,
 }
 
 impl ManifestError {
@@ -134,6 +150,16 @@ impl ManifestError {
                 at:,
             ),
             .DuplicatePackage(at) => (message: "this package is listed twice", at:),
+            .DuplicateFile(at) => (
+                message:
+                    "this target has a file of this name already, or of one that differs by its capitals alone",
+                at:,
+            ),
+            .FileOfSafe(at) => (
+                message:
+                    "nothing checks what a file does in a program, so a package with one says `has_unsafe: true`",
+                at:,
+            ),
         }
         return Diagnostic(
             severity: .Error,
@@ -182,6 +208,18 @@ impl Form {
             .Commit => "expected a commit by its whole name, 40 digits of base 16 in lower case",
             .Hash =>
                 "expected the hash of a repository's content, `h2:` and 64 digits of base 16 in lower case",
+            .Files =>
+                "expected an array of files, as `[File(target: \"x86_64-linux\", name: \"libsqlite3.so\", url: \"https://example.org/libsqlite3.so\", hash: \"sha256:…\")]`",
+            .File =>
+                "a file is written as `File(target: \"x86_64-linux\", name: \"libsqlite3.so\", url: \"https://example.org/libsqlite3.so\", hash: \"sha256:…\")`",
+            .Target =>
+                "expected a target: `aarch64` or `x86_64`, and `linux`, `linux-musl`, `macos` or `windows`, as `\"x86_64-linux\"`",
+            .FileName =>
+                "expected one name of a file, which every system takes, as `\"libsqlite3.so\"`",
+            .FileUrl =>
+                "expected the address of a file, by `https`, as `\"https://example.org/libsqlite3.so\"`",
+            .FileHash =>
+                "expected the hash of a file, `sha256:` and 64 digits of base 16 in lower case",
         }
     }
 }

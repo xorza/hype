@@ -2,11 +2,12 @@
 Package(
     name: "corpus.err_unsafe_of_nothing",
     has_unsafe: true,
-    allow_unsafe: ["corpus.empty", "corpus.elsewhere", "corpus.states"],
+    allow_unsafe: ["corpus.empty", "corpus.elsewhere", "corpus.states", "corpus.brings"],
     dependencies: (
         empty: Path("empty"),
         elsewhere: Path("elsewhere"),
         states: Path("states"),
+        brings: Path("brings"),
     ),
 )
 //- src/main.hype
@@ -30,3 +31,18 @@ Package(name: "corpus.states", has_unsafe: true)
 //- states/src/lib.hype
 // Nothing has to run: what is declared `unsafe` is enough.
 export unsafe trait Whole { }
+//- brings/package.hon
+Package(
+    name: "corpus.brings",
+    has_unsafe: true,
+    // What a library of C does is as `unsafe`, whatever it is built for.
+    files: [
+        File(
+            target: "aarch64-windows",
+            name: "a.dll",
+            url: "https://example.org/a.dll",
+            hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        ),
+    ],
+)
+//- brings/src/lib.hype

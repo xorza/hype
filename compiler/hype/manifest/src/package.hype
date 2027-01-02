@@ -4,6 +4,7 @@
 use collections.interner.StrInterner
 use dependency.Dependency
 use error.ManifestError
+use file.{File, FileList}
 use files.Package
 use library.Library
 use offered.{Cursor, Offers}
@@ -36,6 +37,7 @@ export struct Manifest {
     unsafe_code: UnsafeCode,
     is_windowed: bool,
     macos: Option<FirstMacos>,
+    files: Vec<File>,
     /// `None` for a member, whose workspace states them.
     rules: Option<RootRules>,
     /// Where the name of `std: Compiler` is written.
@@ -132,6 +134,7 @@ impl Manifest {
             has_unsafe: unsafe_code,
             windowed: is_windowed,
             macos:,
+            files:,
             options:,
             dependencies: asked,
             set_options:,
@@ -139,6 +142,10 @@ impl Manifest {
             allow_unsafe:,
             allow_effects:,
         ) = written.move()
+        let FileList(files:) = files.move()
+        if unsafe_code == .Refused && files.as_slice().first() is Some(file) {
+            reader.error(.FileOfSafe(file.name.at))?
+        }
         mut dependencies = Vec<Dependency>.new(heap)
         mut std_at: Option<Span> = None
         for one in asked.move() {
@@ -175,6 +182,7 @@ impl Manifest {
                 unsafe_code:,
                 is_windowed:,
                 macos:,
+                files: files.move(),
                 rules: if standing is .Alone { Some(rules.move()) } else { None },
                 std_at:,
                 dependencies: dependencies.move(),
@@ -221,6 +229,11 @@ impl Manifest {
     /// The first macOS that a program with this package in it runs on, where the package says one.
     export fn macos(self: &Self) -> Option<u16> {
         return self.macos.map(|first| first.number)
+    }
+
+    /// What a build puts beside the executable, each for one target.
+    export fn files(self: &Self) -> &[File] {
+        &self.files
     }
 
     /// What it states for its own build: `None` for a member, whose workspace does.

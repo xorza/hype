@@ -4,6 +4,7 @@
 use dependency.{Asked, Dependency}
 use effect_lists.EffectLists
 use error.Form
+use file.FileList
 use offered.About
 use package.{ExecutableName, FirstMacos, UnsafeCode}
 use package_list.PackageList
@@ -34,6 +35,10 @@ pub struct Package {
     @About(
         text: "The first macOS that it runs on, as `26`. Without it, that is 12.",
     ) pub macos: Option<FirstMacos>,
+    @About(
+        text:
+            "What a build puts beside the executable for a target, as a library of C. A package that has some has `unsafe` code.",
+    ) pub files: FileList,
     @About(
         text:
             "What a program sets of it, each with its default, as `(audio: false, tracks_max: 8_usize)`.",

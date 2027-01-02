@@ -149,7 +149,7 @@ fn around(
     let before = before else { return Some(Around(steps: steps.move(), fields: fields.move())) }
     mut field: Option<&Str> = None
     match tokens.kind_at(before) {
-        .LParen | .Comma => { },
+        .LParen | .LBracket | .Comma => { },
         .Colon => field = Some((label(tokens, text, before) else { return None })),
         _ => return None,
     }

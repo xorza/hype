@@ -1,0 +1,141 @@
+//! The files that a package names by address and hash, which a build puts beside its executable.
+
+use address.is_address
+use content_hash.read_digits
+use error.Form
+use offered.{About, Cursor, Offers}
+use portable_name.is_portable
+use reader.Reader
+use std.hex
+use syntax.node.NodeId
+use target.platform.Target
+use written.{Fields, Stated, Written}
+
+/// What a build for one target puts beside the executable:
+/// `File(target: "x86_64-linux", name: "libsqlite3.so", url: "https://example.org/libsqlite3.so", hash: "sha256:…")`.
+@derive(Eq)
+@About(text: "A file that a build for one target fetches, and puts beside the executable.")
+export struct File {
+    @About(text: "The target whose builds take it, as `\"x86_64-linux\"`.") export target: Target,
+    @About(text: "Its name beside the executable, as `\"libsqlite3.so\"`.") export name: Stated<
+        FileName,
+    >,
+    @About(text: "Where it is fetched from, by `https`.") export url: FileUrl,
+    @About(text: "That of its bytes, `sha256:` and 64 digits.") export hash: FileHash,
+}
+
+/// The name of one file, which every system takes.
+@derive(Eq)
+export struct FileName { export text: String }
+
+/// The address of one file, by `https`.
+@derive(Eq)
+export struct FileUrl { export text: String }
+
+/// The SHA-256 of a file's bytes, `sha256:` and 64 digits. The `h2:` of a package is that of a list of files.
+@derive(Copy, Eq, Hash)
+export struct FileHash { digest: Array<u8, 32> }
+
+/// An array of files, a name once for each target.
+@derive(Eq)
+pub struct FileList { pub files: Vec<File> }
+
+comptime FORM: &Str = "sha256:"
+
+impl FileHash {
+    export fn new(text: &Str) -> Option<Self> {
+        mut hash = FileHash(digest: Array.filled(0))
+        read_digits(text.strip_prefix(FORM)?, &mut hash.digest)?
+        return Some(hash)
+    }
+}
+
+impl Show for FileHash {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${FORM}${hex.of(&self.digest)}")
+    }
+}
+
+impl Fields for File {
+    fn form() -> Form {
+        Form.File
+    }
+}
+
+impl Written for FileList {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        let .ArrayLiteral(items) = reader.ast.node(value) else {
+            reader.expected(.Files, value)?
+            return None
+        }
+        mut list = FileList(files: Vec.new(reader.heap))
+        for item in reader.ast.list(items) {
+            let file = File.read_fields(reader, *item)? else { continue }
+            if list.has_one_named_as(&file) {
+                reader.error(.DuplicateFile(file.name.at))?
+            } else {
+                list.files.push(file.move())?
+            }
+        }
+        return Some(list.move())
+    }
+
+    fn where_missing(heap: Heap) -> Option<Self> {
+        return Some(FileList(files: Vec.new(heap)))
+    }
+
+    fn offer(cursor: Cursor, offers: &mut Offers) -> Result<(), OutOfMemory> {
+        if cursor.within("[") is Some((rest:, ..)) {
+            File.offer_fields(rest, offers)?
+        }
+    }
+}
+
+impl FileList {
+    /// Whether one build would put both at one place, on some system.
+    fn has_one_named_as(self: &Self, file: &File) -> bool {
+        self.files
+            .iter()
+            .any(|other| other.target == file.target && other.name.of.is_same_place(&file.name.of))
+    }
+}
+
+impl FileName {
+    /// Whether both are one file on a system that takes capitals for small letters.
+    export fn is_same_place(self: &Self, other: &FileName) -> bool {
+        self.text.as_str().eq_ignoring_ascii_case(&other.text)
+    }
+}
+
+impl Written for FileName {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        let heap = reader.heap
+        return reader.read_text(value, .FileName, |text| {
+            return if is_portable(text) && !text.contains('/') {
+                Some(FileName(text: String.from(heap, text)?))
+            } else {
+                None
+            }
+        })?
+    }
+}
+
+impl Written for FileUrl {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        let heap = reader.heap
+        return reader.read_text(value, .FileUrl, |text| {
+            let rest = text.strip_prefix("https://") else { return None }
+            return if is_address(rest) {
+                Some(FileUrl(text: String.from(heap, text)?))
+            } else {
+                None
+            }
+        })?
+    }
+}
+
+impl Written for FileHash {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        return reader.read_text(value, .FileHash, |text| Ok(FileHash.new(text)))?
+    }
+}

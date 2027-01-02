@@ -9,6 +9,7 @@ use reader.{Named, NamedField, Reader}
 use repository.Repository
 use source.span.Span
 use syntax.node.{NodeId, NodeList}
+use target.platform.Target
 
 /// A field of what is built, which a package that a workspace lists leaves to that.
 pub struct OfRoot { }
@@ -50,7 +51,7 @@ pub trait Entry {
 
 /// A value, and where it is written.
 @derive(Eq)
-pub struct Stated<T> { pub of: T, pub at: Span }
+export struct Stated<T> { export of: T, export at: Span }
 
 /// A field of a struct as a file is read.
 enum Slot<T> {
@@ -260,6 +261,12 @@ impl Written for Repository {
 impl Written for ContentHash {
     fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
         return reader.read_text(value, .Hash, |text| Ok(ContentHash.new(text)))?
+    }
+}
+
+impl Written for Target {
+    fn read(reader: &mut Reader, value: NodeId) -> Result<Option<Self>, OutOfMemory> {
+        return reader.read_text(value, .Target, |text| Ok(Target.from_name(text)))?
     }
 }
 

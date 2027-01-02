@@ -45,7 +45,9 @@ typedef struct {
     Span name_span, executable_span, unsafe_span, allow_span, effects_span;
     // Where the name of `std: Compiler` is, of one that `uses_std`.
     Span std_span;
-    bool unsafe_code, windowed, uses_std;
+    // The name of the first of its `files`, of one that `has_files`.
+    Span file_span;
+    bool unsafe_code, windowed, uses_std, has_files;
     uint16_t macos;
     Dependency *dependencies;
     EffectList *effects;

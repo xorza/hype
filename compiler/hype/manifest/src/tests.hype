@@ -16,6 +16,7 @@ use source.source_file.FileId
 use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
+use target.platform.Target
 use version.Version
 use workspace.Workspace
 
@@ -388,6 +389,37 @@ test "a package says the first macOS it runs on, or none" fn(heap: Heap) {
         let (manifest:, errors:) = read(heap, *lines)?
         assert(errors.is_empty())
         assert(manifest.as_ref() is Some(manifest) && manifest.macos() == *macos)
+    }
+}
+
+test "a package names what a build for each target has beside it" fn(heap: Heap) {
+    let text = String.from(
+        heap,
+        "has_unsafe: true, files: [File(target: \"x86_64-linux\", name: \"liba.so\", url: \"https://x.org/a\", hash: \"sha256:${&HASH[3..]}\"), File(target: \"x86_64-linux-musl\", name: \"liba.so\", url: \"https://x.org/b?c\", hash: \"sha256:0${&HASH[4..]}\")]",
+    )?
+    let (manifest:, errors:) = read(heap, &text)?
+    assert(errors.is_empty())
+    let manifest = manifest.as_ref() else { panic("it is a manifest") }
+    assert(manifest.files().len() == 2)
+    let wanted = [
+        (target: "x86_64-linux", url: "https://x.org/a", first: "e"),
+        (target: "x86_64-linux-musl", url: "https://x.org/b?c", first: "0"),
+    ]
+    for nth in 0..2_usize {
+        let file = &manifest.files()[nth]
+        assert(Target.from_name(wanted[nth].target) == Some(file.target))
+        assert(file.name.of.text.as_str() == "liba.so")
+        assert(file.url.text.as_str() == wanted[nth].url)
+        let hash = String.from(heap, file.hash)?
+        assert(
+            hash.as_str() ==
+                String.from(heap, "sha256:${wanted[nth].first}${&HASH[4..]}")?.as_str(),
+        )
+    }
+    for none in &["files: []", "version: \"1.0.0\""] {
+        let (manifest:, errors:) = read(heap, *none)?
+        assert(errors.is_empty())
+        assert(manifest.as_ref() is Some(manifest) && manifest.files().is_empty())
     }
 }
 

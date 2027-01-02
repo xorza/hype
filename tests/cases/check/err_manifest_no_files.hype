@@ -1,0 +1,4 @@
+//- package.hon
+Package(name: "corpus.files", files: (sqlite: "libsqlite3.so"))
+//- src/main.hype
+fn main() { }

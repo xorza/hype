@@ -1,0 +1,28 @@
+//- package.hon
+Package(
+    name: "corpus.files",
+    has_unsafe: true,
+    files: [
+        "libsqlite3.so",
+        File,
+        Files(target: "x86_64-linux"),
+        File(),
+        File(target: "x86_64-linux", name: "no.so", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File(target: "linux", name: "src/a.so", url: "http://example.org/a", hash: "h2:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File(target: "x86_64-Linux", name: "", url: "https://", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde"),
+        File(target: "riscv64-linux", name: "aux.dll", url: "https://-example.org/a", hash: "sha256:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"),
+        File(target: 1, name: a, url: ["https://example.org/a"], hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0"),
+        File(target: "x86_64-linux", name: "a.so.", url: "https://example.org/a b", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File(target: "x86_64-linux", name: "a:b", url: "https://exa%6dple.org/a", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File(target: "x86_64-linux", name: "a\0b", url: "https://example.org/\0", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File(target: "x86_64-linux", name: "é.so", url: "https://mona@/a", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File(target: "x86_64-linux", name: "two.so", url: "https://example.org/a", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File(target: "x86_64-linux", name: "Two.SO", url: "https://example.org/b", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        // Another target, and another name.
+        File(target: "x86_64-linux-musl", name: "two.so", url: "https://example.org/a", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File(target: "x86_64-linux", name: "two", url: "https://mona@example.org:8443/a?b=[1]&c=%20#d", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+        File("x86_64-linux", target: "x86_64-linux", size: 1, target: "", name: "b.so", url: "https://example.org/a", hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
+    ],
+)
+//- src/main.hype
+fn main() { }

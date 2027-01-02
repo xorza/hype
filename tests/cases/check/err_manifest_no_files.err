@@ -1,0 +1,3 @@
+package.hon:1:38: error: expected an array of files, as `[File(target: "x86_64-linux", name: "libsqlite3.so", url: "https://example.org/libsqlite3.so", hash: "sha256:…")]`
+Package(name: "corpus.files", files: (sqlite: "libsqlite3.so"))
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^

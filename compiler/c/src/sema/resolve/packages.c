@@ -132,8 +132,12 @@ static void find_taken(Program *program) {
     }
 }
 // Whether the package has `unsafe` code. The word starts such code and stands nowhere else, and a
-// `gpu fn` is some, so this holds for every target. What cannot be read of a file may be some.
+// `gpu fn` is some, and so is a file for any target, so this holds for every one. What cannot be
+// read of a file may be some.
 static bool may_have_unsafe(const Package *p) {
+    if (p->manifest.has_files) {
+        return true;
+    }
     for (const Module *m = p->modules; m; m = m->next) {
         if (m->syntax->problems.error_count) {
             return true;

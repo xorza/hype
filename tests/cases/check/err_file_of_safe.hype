@@ -1,0 +1,20 @@
+//- package.hon
+Package(
+    name: "corpus.safe",
+    files: [
+        File(
+            target: "x86_64-linux",
+            name: "liba.so",
+            url: "https://example.org/liba.so",
+            hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        ),
+        File(
+            target: "x86_64-windows",
+            name: "a.dll",
+            url: "https://example.org/a.dll",
+            hash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        ),
+    ],
+)
+//- src/main.hype
+fn main() { }

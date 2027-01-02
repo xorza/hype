@@ -38,13 +38,13 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
             text:
                 "Package(\n    name: \"a.b\", macos: 26, |\n    dependencies: (version: 1), options: (), pins: (), executable: \"b\", set_options: (),\n)",
             names:
-                "version:Field has_unsafe:Field windowed:Field allow_unsafe:Field allow_effects:Field",
+                "version:Field has_unsafe:Field windowed:Field files:Field allow_unsafe:Field allow_effects:Field",
         ),
         // The one that the cursor is in is no other.
         (
             text:
                 "Package(name|: \"a.b\", version: \"1.0.0\", executable: \"b\", macos: 26, options: (), dependencies: (), set_options: (), pins: (), allow_unsafe: [], allow_effects: ())",
-            names: "name:Field has_unsafe:Field windowed:Field",
+            names: "name:Field has_unsafe:Field windowed:Field files:Field",
         ),
         (text: "Package(has_unsafe: |", names: "true:Word false:Word"),
         (text: "Package(has_unsafe: t|, name: \"a.b\")", names: "true:Word false:Word"),
@@ -64,6 +64,12 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
             names: "url:Field at:Field folder:Field hash:Field",
         ),
         (text: "Package(pins: (json: Git(at: |)))", names: "Tag:Fields Commit:Fields"),
+        (text: "Package(files: [|])", names: "File:Fields"),
+        (text: "Package(files: [File(), F|])", names: "File:Fields"),
+        (
+            text: "Package(files: [File(name: \"a\", |)])",
+            names: "target:Field url:Field hash:Field",
+        ),
         // Texts, numbers, comments, and names that the file gives itself.
         (text: "Package(name: |)", names: ""),
         (text: "Package(name: \"a|\")", names: ""),
@@ -74,6 +80,8 @@ test "what may be written in a manifest is offered" fn(heap: Heap) {
         (text: "Package(dependencies: (lib: Path(|)))", names: ""),
         (text: "Package(pins: (json: Git(at: Tag(|))))", names: ""),
         (text: "Package(allow_unsafe: [|])", names: ""),
+        (text: "Package(files: [File(target: |)])", names: ""),
+        (text: "Package(files: |)", names: ""),
         // No field, no value and no type of these names.
         (text: "Package(naem: |)", names: ""),
         (text: "Package(dependencies: (a: Other(|)))", names: ""),
