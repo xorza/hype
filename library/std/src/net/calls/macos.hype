@@ -3,6 +3,7 @@
 @when(target.os == .Macos) module
 
 use core.target
+use fs.FileHandle
 use net.address.Address
 use net.calls.{Kind, Message, libsystem}
 use net.failure.Failure
@@ -184,7 +185,7 @@ pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Resul
 }
 
 pub unsafe fn close_socket(socket: usize) {
-    unsafe { files.close(i32.from(socket)) }
+    unsafe { files.close(FileHandle(number: i32.from(socket))) }
 }
 
 unsafe fn done(given: i32) -> Result<(), Failure> {

@@ -9,7 +9,7 @@ Package(
 use core.io_error.IoError
 use core.sync.Atomic
 use std.clock.Instant
-use std.fs.{Entry, EntryKind, File, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, EntryKind, File, FileHandle, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 use std.threads.Threads
@@ -25,40 +25,41 @@ impl Disk {
 }
 
 impl Fs for Disk {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
         if path.is_empty() {
             fail IoError.NotFound
         }
-        return self.number
+        return FileHandle(number: self.number)
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
-        assert(file == self.number)
+    fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError> {
+        assert(file.number == self.number)
         if self.read.add(1) > 0 {
             return 0
         }
-        into[0] = if file == 7 { 0x37 } else { 0x35 }
+        into[0] = if file.number == 7 { 0x37 } else { 0x35 }
         return 1
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
-        assert(file == self.number)
+    fn write(self: &Self, file: &FileHandle, bytes: &[u8]) -> Result<(), IoError> {
+        assert(file.number == self.number)
         self.written.add(1).drop()
     }
 
-    fn close(self: &Self, file: i32) {
-        self.closed.add(file).drop()
+    fn close(self: &Self, file: FileHandle) {
+        let FileHandle(number:, ..) = file
+        self.closed.add(number).drop()
     }
 
-    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
+    fn flush(self: &Self, file: &FileHandle, until: Flushed) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn size_of(self: &Self, file: i32) -> u64 {
+    fn size_of(self: &Self, file: &FileHandle) -> u64 {
         0
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
+    fn set_modified(self: &Self, file: &FileHandle, time: Time) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
@@ -66,7 +67,7 @@ impl Fs for Disk {
         fail IoError.NoPermission
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<FileHandle, IoError> {
         fail IoError.NoPermission
     }
 
@@ -198,6 +199,10 @@ impl Processes for Scripted {
     }
 
     fn wait(self: &Self, child: ChildFiles) -> Result<Ended, IoError> {
+        let process = child.move().into_process(|file| {
+            let FileHandle(..) = file
+        })
+        assert(process == i64.from(self.status))
         self.waited.add(self.status).drop()
         return Ended.Exited(self.status)
     }

@@ -5,7 +5,7 @@ use core.io_error.IoError
 use core.path.{is_inside, join, name, parent}
 use core.sync.Mutex
 use folder.folded
-use std.fs.{Entry, EntryKind, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, EntryKind, FileHandle, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.time.Time
 
 /// Files that are only read, by their paths, which are all there is. It keeps the path of each that was opened.
@@ -83,7 +83,7 @@ fn whole(heap: Heap, folder: &Str, path: &Str) -> Result<String, OutOfMemory> {
 }
 
 impl Fs for &ListedFs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
         if !(mode is .Read) {
             fail .NoPermission
         }
@@ -92,13 +92,13 @@ impl Fs for &ListedFs {
         }
         return self.opened.lock(|opened| {
             opened.push(Opened(file:, read_size: 0))?
-            return i32.wrapping_from(opened.len() - 1)
+            return FileHandle(number: i32.wrapping_from(opened.len() - 1))
         })?
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
+    fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError> {
         return self.opened.lock(|opened| {
-            let one = &mut opened[usize.wrapping_from(file)]
+            let one = &mut opened[usize.wrapping_from(file.number)]
             let rest = &self.files[one.file].text.as_str().as_bytes()[one.read_size..]
             let size = if rest.len() < into.len() { rest.len() } else { into.len() }
             for nth in 0..size {
@@ -109,21 +109,21 @@ impl Fs for &ListedFs {
         })?
     }
 
-    fn close(self: &Self, file: i32) {
-        file.drop()
+    fn close(self: &Self, file: FileHandle) {
+        let FileHandle(..) = file
     }
 
-    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
+    fn flush(self: &Self, file: &FileHandle, until: Flushed) -> Result<(), IoError> {
         fail .NoPermission
     }
 
-    fn size_of(self: &Self, file: i32) -> u64 {
+    fn size_of(self: &Self, file: &FileHandle) -> u64 {
         self.opened.lock(|opened| {
-            u64.from(self.files[opened[usize.wrapping_from(file)].file].text.len())
+            u64.from(self.files[opened[usize.wrapping_from(file.number)].file].text.len())
         })
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
+    fn set_modified(self: &Self, file: &FileHandle, time: Time) -> Result<(), IoError> {
         fail .NoPermission
     }
 
@@ -131,7 +131,7 @@ impl Fs for &ListedFs {
         fail .NoPermission
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<FileHandle, IoError> {
         fail .NoPermission
     }
 
@@ -212,7 +212,7 @@ impl Fs for &ListedFs {
         return listed.move()
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
+    fn write(self: &Self, file: &FileHandle, bytes: &[u8]) -> Result<(), IoError> {
         fail .NoPermission
     }
 

@@ -6,7 +6,7 @@ use core.path.{join, parent}
 use core.sync.Mutex
 use listed_fs.ListedFs
 use load_error.{LoadError, of_path}
-use std.fs.{Entry, File, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, File, FileHandle, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.input.In
 use std.time.Time
 use streams.INPUT
@@ -92,7 +92,7 @@ impl GivenFs {
 }
 
 impl{Fs} Fs for GivenFs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
         if !(mode is .Read) {
             fail .NoPermission
         }
@@ -103,13 +103,13 @@ impl{Fs} Fs for GivenFs {
         }
         return self.opened.lock(move |opened| {
             opened.push(Opened(bytes: bytes.move(), read_size: 0))?
-            return i32.wrapping_from(opened.len() - 1)
+            return FileHandle(number: i32.wrapping_from(opened.len() - 1))
         })?
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
+    fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError> {
         return self.opened.lock(|opened| {
-            let one = &mut opened[usize.wrapping_from(file)]
+            let one = &mut opened[usize.wrapping_from(file.number)]
             let rest = &one.bytes.as_slice()[one.read_size..]
             let size = min(rest.len(), into.len())
             for nth in 0..size {
@@ -120,9 +120,10 @@ impl{Fs} Fs for GivenFs {
         })?
     }
 
-    fn close(self: &Self, file: i32) {
+    fn close(self: &Self, file: FileHandle) {
+        let FileHandle(number:, ..) = file
         self.opened.lock(|opened| {
-            opened[usize.wrapping_from(file)].bytes = Vec.new(self.given.heap)
+            opened[usize.wrapping_from(number)].bytes = Vec.new(self.given.heap)
         })
     }
 
@@ -176,23 +177,23 @@ impl{Fs} Fs for GivenFs {
         fail .NotFound
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
+    fn write(self: &Self, file: &FileHandle, bytes: &[u8]) -> Result<(), IoError> {
         fail .NoPermission
     }
 
-    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
+    fn flush(self: &Self, file: &FileHandle, until: Flushed) -> Result<(), IoError> {
         fail .NoPermission
     }
 
-    fn size_of(self: &Self, file: i32) -> u64 {
-        self.opened.lock(|opened| u64.from(opened[usize.wrapping_from(file)].bytes.len()))
+    fn size_of(self: &Self, file: &FileHandle) -> u64 {
+        self.opened.lock(|opened| u64.from(opened[usize.wrapping_from(file.number)].bytes.len()))
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
+    fn set_modified(self: &Self, file: &FileHandle, time: Time) -> Result<(), IoError> {
         fail .NoPermission
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<FileHandle, IoError> {
         fail .NoPermission
     }
 

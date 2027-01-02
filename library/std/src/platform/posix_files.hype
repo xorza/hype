@@ -6,7 +6,7 @@ use core.build.test
 use core.io_error.IoError
 use core.path.name
 use core.target
-use fs.{FileInfo, Fs, OpenMode, Seen}
+use fs.{FileHandle, FileInfo, Fs, OpenMode, Seen}
 use fs.tests.make_empty
 use platform.{c, linux, macos, posix}
 use platform.contract.{Links, Tried, Wanted}
@@ -37,7 +37,7 @@ comptime IS_A_LINK = of(40, 62)
 comptime NO_SUCH_MOVE = of(22, 45)
 comptime PUT_IN_NO_PLACE = u32.from(of(1, 4))
 
-unsafe fn open_at(folder: i32, path: &[u8], flags: i32, mode: u16) -> Result<i32, IoError> {
+unsafe fn open_at(folder: i32, path: &[u8], flags: i32, mode: u16) -> Result<FileHandle, IoError> {
     return unsafe {
         comptime if target.os == .Linux {
             linux.open_at(folder, path, flags, mode)?
@@ -76,7 +76,7 @@ unsafe fn may(path: &Str, how: i32) -> Result<bool, IoError> {
     }
 }
 
-local unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+local unsafe fn open(path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
     let (flags:, mode:) = match mode {
         .Read => return unsafe { open_to_read(path)? },
         .Write => (flags: O_TRUNC, mode: MODE),
@@ -89,21 +89,21 @@ local unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
 }
 
 /// Opens a file, and no folder, which the system opens too.
-unsafe fn open_to_read(path: &Str) -> Result<i32, IoError> {
+unsafe fn open_to_read(path: &Str) -> Result<FileHandle, IoError> {
     unsafe {
         let file = open_at(CURRENT, path.as_bytes(), 0, 0)?
-        let why = match stat_of(file) {
-            Ok(stat) if stat.info.kind != .Folder => return file,
+        let why = match stat_of(file.number) {
+            Ok(stat) if stat.info.kind != .Folder => return file.move(),
             Ok(_) => IoError.IsAFolder,
             Err(why) => why,
         }
-        close(file)
+        close(file.move())
         fail why
     }
 }
 
 /// Makes a file and opens it to write, as the one at `like`: of its owner and group, who may read, write and run it as they may that.
-local unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
+local unsafe fn open_like(path: &Str, like: &Str) -> Result<FileHandle, IoError> {
     unsafe {
         if !may(like, W_OK)? {
             fail .NoPermission
@@ -112,16 +112,16 @@ local unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
     }
 }
 
-unsafe fn make_as(path: &Str, old: &Stat) -> Result<i32, IoError> {
+unsafe fn make_as(path: &Str, old: &Stat) -> Result<FileHandle, IoError> {
     unsafe {
         // Nobody else opens it before it is as the old one.
         let file = open_at(CURRENT, path.as_bytes(), O_WRONLY | O_CREAT | O_EXCL, MODE_OWN)?
-        if give_rights(file, old) is Err(why) {
-            close(file)
+        if give_rights(file.number, old) is Err(why) {
+            close(file.move())
             remove_at(CURRENT, path.as_bytes(), .File).drop()
             fail why
         }
-        return file
+        return file.move()
     }
 }
 
@@ -196,12 +196,13 @@ local unsafe fn open_folder(folder: i32, path: &[u8], links: Links) -> Result<us
     }
     let file = match unsafe { open_at(folder, path, flags, 0) } {
         Err(.Other(code)) if code == IS_A_LINK && links == .Itself => fail .NotAFolder,
-        opened => opened?,
+        opened => opened.move()?,
     }
     comptime if target.os == .Linux {
-        return usize.from(file)
+        let FileHandle(number:) = file
+        return usize.from(number)
     } else {
-        return unsafe { macos.names_of(file)? }
+        return unsafe { macos.names_of(file.move())? }
     }
 }
 
@@ -305,8 +306,14 @@ unsafe fn wait_for(file: i32, event: u64) -> Result<(), IoError> {
     }
 }
 
-local unsafe fn close(file: i32) {
-    unsafe { comptime if target.os == .Linux { linux.close(file) } else { macos.close(file) } }
+local unsafe fn close(file: FileHandle) {
+    unsafe {
+        comptime if target.os == .Linux {
+            linux.close(file.move())
+        } else {
+            macos.close(file.move())
+        }
+    }
 }
 
 /// A group that the program is in and `group` is not.
@@ -334,15 +341,15 @@ fn{Fs}(heap: Heap) {
     let (old:, new:) = (old: "build/fs-owned/old", new: "build/fs-owned/new")
     unsafe {
         let file = open(old, .WriteNew)?
-        defer close(file)
-        mut was = stat_of(file)?
+        defer close(file.move())
+        mut was = stat_of(file.number)?
         // Whoever runs this may be in one group alone.
         if other_group(was.group) is Some(group) {
-            set_owner(file, was.owner, group)?
-            set_rights(file, 0o640)?
+            set_owner(file.number, was.owner, group)?
+            set_rights(file.number, 0o640)?
             let made = open_like(new, old)?
-            defer close(made)
-            let stat = stat_of(made)?
+            defer close(made.move())
+            let stat = stat_of(made.number)?
             assert(stat.owner == was.owner)
             assert(stat.group == group)
             assert(stat.mode & 0o777 == 0o640)
@@ -351,7 +358,13 @@ fn{Fs}(heap: Heap) {
         // The system's own account may give a file to anybody.
         if was.owner != 0 {
             was.group = 0x7fff_fff0
-            assert(make_as(new, &was) == Err(.NoPermission))
+            match make_as(new, &was) {
+                Ok(file) => {
+                    close(file.move())
+                    panic("it was given to another group")
+                },
+                Err(why) => assert(why == .NoPermission),
+            }
             assert(Fs.info(new) == Err(.NotFound))
         }
     }

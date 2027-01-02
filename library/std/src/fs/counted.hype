@@ -2,7 +2,7 @@
 
 use core.io_error.IoError
 use core.sync.Atomic
-use fs.{Entry, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
+use fs.{Entry, FileHandle, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use fs.tests.{make_empty, names_in}
 use random.Random
 use time.Time
@@ -64,40 +64,40 @@ fn count_one(count: &Atomic<u64>) {
 }
 
 impl{Fs} Fs for CountedFs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
         count_one(&self.opened)
         return self.fs.open(path, mode)?
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
+    fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError> {
         let len = self.fs.read(file, into)?
         self.read_bytes.add(u64.from(len)).drop()
         return len
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
+    fn write(self: &Self, file: &FileHandle, bytes: &[u8]) -> Result<(), IoError> {
         self.written_bytes.add(u64.from(bytes.len())).drop()
         self.fs.write(file, bytes)?
     }
 
-    fn close(self: &Self, file: i32) {
-        self.fs.close(file)
+    fn close(self: &Self, file: FileHandle) {
+        self.fs.close(file.move())
     }
 
-    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
+    fn flush(self: &Self, file: &FileHandle, until: Flushed) -> Result<(), IoError> {
         count_one(&self.flushed)
         self.fs.flush(file, until)?
     }
 
-    fn size_of(self: &Self, file: i32) -> u64 {
+    fn size_of(self: &Self, file: &FileHandle) -> u64 {
         self.fs.size_of(file)
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
+    fn set_modified(self: &Self, file: &FileHandle, time: Time) -> Result<(), IoError> {
         self.fs.set_modified(file, time)?
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<FileHandle, IoError> {
         count_one(&self.opened)
         return self.fs.open_for(path, old)?
     }

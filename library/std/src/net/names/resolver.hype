@@ -63,8 +63,8 @@ unsafe fn read_file<A: Alloc>(alloc: A, path: &Str) -> Result<Vec<u8, A>, NetErr
     unsafe {
         let read = match files.open(path, .Read) {
             Ok(file) => {
-                defer files.close(file)
-                all_bytes(alloc, 0, |into| unsafe { files.read(file, into) })
+                defer files.close(file.move())
+                all_bytes(alloc, 0, |into| unsafe { files.read(file.number, into) })
             },
             Err(why) => Err(why),
         }

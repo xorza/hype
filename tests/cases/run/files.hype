@@ -9,7 +9,7 @@ Package(
 // written is read, what is not there is an error, and an implementation in memory stands in.
 use core.io_error.IoError
 use core.marker.Sync
-use std.fs.{Entry, File, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, File, FileHandle, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.out.Out
 use std.time.Time
 
@@ -51,15 +51,15 @@ struct Memory { text: &Str, at: *mut usize, closed: *mut i64 }
 unsafe impl Sync for Memory { }
 
 impl Fs for Memory {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
         if path.len() != 1 {
             fail IoError.NotFound
         }
         unsafe { *self.at = 0 }
-        return 7
+        return FileHandle(number: 7)
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
+    fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError> {
         let bytes = self.text.as_bytes()
         mut count = 0_usize
         while count < 3 && unsafe { *self.at } < bytes.len() {
@@ -70,23 +70,24 @@ impl Fs for Memory {
         return count
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
+    fn write(self: &Self, file: &FileHandle, bytes: &[u8]) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn close(self: &Self, file: i32) {
-        unsafe { *self.closed += i64.from(file) }
+    fn close(self: &Self, file: FileHandle) {
+        let FileHandle(number:, ..) = file
+        unsafe { *self.closed += i64.from(number) }
     }
 
-    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
+    fn flush(self: &Self, file: &FileHandle, until: Flushed) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
-    fn size_of(self: &Self, file: i32) -> u64 {
+    fn size_of(self: &Self, file: &FileHandle) -> u64 {
         u64.from(self.text.len())
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
+    fn set_modified(self: &Self, file: &FileHandle, time: Time) -> Result<(), IoError> {
         fail IoError.NoPermission
     }
 
@@ -94,7 +95,7 @@ impl Fs for Memory {
         fail IoError.NoPermission
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<FileHandle, IoError> {
         fail IoError.NoPermission
     }
 

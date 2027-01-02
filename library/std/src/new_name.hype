@@ -15,7 +15,7 @@ comptime DIGIT_COUNT = 16_usize
 
 /// Has `make` make something in `folder` at a path that nothing is at, for which it gives `AlreadyExists` otherwise. The name is `start` and
 /// 80 bits that nobody can guess.
-pub fn make_anew<T>{Random}(
+pub fn make_anew<@must_close T>{Random}(
     heap: Heap,
     folder: &Str,
     start: &Str,

@@ -643,6 +643,7 @@ test "a tree whose names find no memory is no longer held open" fn{Fs, Usage}(he
 @when(target.os != .Windows)
 fn next_file{Fs}() -> Result<i32, IoError> {
     let file = Fs.open("/dev/null", .Read)?
-    Fs.close(file)
-    return file
+    let number = file.number
+    Fs.close(file.move())
+    return number
 }

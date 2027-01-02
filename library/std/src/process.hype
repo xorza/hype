@@ -5,7 +5,7 @@ use core.alloc.Alloc
 use core.io_error.IoError
 use core.path
 use env.Env
-use fs.Fs
+use fs.{FileHandle, Fs}
 use log.logged.Logged
 use platform.buffer.new_buffer
 use platform.child.{FOLDERS_PART, PROGRAM_END}
@@ -194,16 +194,34 @@ export effect Processes {
     fn kill(self: &Self, child: &ChildFiles) -> Result<(), IoError>
 }
 
-/// The numbers of a child.
+/// A child of the `Processes` that started it, whose `wait` alone ends it: its number, and its files.
+@must_close
 export struct ChildFiles {
     export process: i64,
     /// The file that says that it ended, where the system has one.
-    export end: Option<i32> = None,
+    export end: Option<FileHandle> = None,
     /// The files its outputs are read from, each until it is at its end.
-    export output: Option<i32> = None,
-    export error: Option<i32> = None,
+    export output: Option<FileHandle> = None,
+    export error: Option<FileHandle> = None,
     /// What is left of the outputs once the child has ended.
     export rest: Option<Rest> = None,
+}
+
+impl ChildFiles {
+    /// Takes it apart: gives its number, and has `close` close each file that it has left.
+    export fn into_process(self: Self, close: &mut fn(FileHandle)) -> i64 {
+        let ChildFiles(process:, end:, output:, error:, ..) = self
+        if end is Some(file) {
+            close(file.move())
+        }
+        if output is Some(file) {
+            close(file.move())
+        }
+        if error is Some(file) {
+            close(file.move())
+        }
+        process
+    }
 }
 
 /// How many bytes are left of each output of a child.
@@ -287,4 +305,27 @@ export fn find_program<A: Alloc>{Env, Fs}(
         }
     }
     return None
+}
+
+test "a child that is taken apart has each file closed that it has left" fn() {
+    for (files:, closed:) in &[
+        (files: [None, None, None], closed: [0_i32, 0, 0]),
+        (files: [Some(4_i32), None, Some(6)], closed: [4, 6, 0]),
+        (files: [Some(4), Some(5), Some(6)], closed: [4, 5, 6]),
+        (files: [None, Some(5), None], closed: [5, 0, 0]),
+    ] {
+        let file = |nth: usize| -> Option<FileHandle> {
+            return files[nth].map(|number| FileHandle(number:))
+        }
+        let child = ChildFiles(process: 7, end: file(0), output: file(1), error: file(2))
+        mut told = [0_i32, 0, 0]
+        mut count = 0_usize
+        let process = child.move().into_process(|file| {
+            let FileHandle(number:) = file
+            told[count] = number
+            count += 1
+        })
+        assert(process == 7)
+        assert(told == *closed)
+    }
 }

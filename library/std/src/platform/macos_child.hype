@@ -5,13 +5,14 @@
 use core.cmp.max
 use core.io_error.IoError
 use core.target
+use fs.FileHandle
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{c, macos, posix}
-use platform.child.{Pipe, Ready, Started, whole_ms}
+use platform.child.{Awaited, Pipe, Ready, Started, whole_ms}
 use platform.kqueue.{EVFILT_PROC, EVFILT_USER, EV_ADD, NOTE_EXIT, NOTE_TRIGGER, kevent}
 use platform.macos.F_GETFD
 use platform.posix.Prepared
-use process.{ChildFiles, Command, Ended}
+use process.{Command, Ended}
 
 /// The child has the files the actions name and no other.
 comptime POSIX_SPAWN_CLOEXEC_DEFAULT = 0x4000_i16
@@ -69,7 +70,7 @@ local unsafe fn start(
         )?
     }
     return match end_of(process) {
-        Ok(end) => Started(process: i64.from(process), end: Some(end)),
+        Ok(end) => Started(process: i64.from(process), end: Some(end.move())),
         Err(why) => {
             unsafe { kill(i64.from(process)) }.drop()
             unsafe { wait(i64.from(process)) }.drop()
@@ -86,27 +87,28 @@ fn done(code: i32) -> Result<(), IoError> {
 }
 
 /// A queue that is readable once a child has ended.
-fn end_of(process: i32) -> Result<i32, IoError> {
+fn end_of(process: i32) -> Result<FileHandle, IoError> {
     let queue = unsafe { c.kqueue() }
     if queue < 0 {
         fail unsafe { macos.error() }
     }
-    if add(queue, kevent(u64.from(process), EVFILT_PROC, EV_ADD, NOTE_EXIT, 0)) is Ok(_) {
-        return queue
+    let queue = FileHandle(number: queue)
+    if add(&queue, kevent(u64.from(process), EVFILT_PROC, EV_ADD, NOTE_EXIT, 0)) is Ok(_) {
+        return queue.move()
     }
     // One that has ended is not found any more, so the queue is made readable by hand.
     let is_ended = unsafe { macos.error() } == .Other(ESRCH)
-    let added = add(queue, kevent(0, EVFILT_USER, EV_ADD, NOTE_TRIGGER, 0))
+    let added = add(&queue, kevent(0, EVFILT_USER, EV_ADD, NOTE_TRIGGER, 0))
     if is_ended && added is Ok(_) {
-        return queue
+        return queue.move()
     }
     let why = unsafe { macos.error() }
-    unsafe { macos.close(queue) }
+    unsafe { macos.close(queue.move()) }
     fail why
 }
 
-fn add(queue: i32, event: Array<u64, 4>) -> Result<(), IoError> {
-    unsafe { macos.done(c.kevent(queue, Some(event.as_slice().as_ptr()), 1, 0, 0, 0))? }
+fn add(queue: &FileHandle, event: Array<u64, 4>) -> Result<(), IoError> {
+    unsafe { macos.done(c.kevent(queue.number, Some(event.as_slice().as_ptr()), 1, 0, 0, 0))? }
 }
 
 /// The path of this program's folder, with a zero after it.
@@ -119,15 +121,15 @@ fn current_folder() -> Result<Buffer, IoError> {
 }
 
 /// A pipe that holds `bytes`, which has room for as many as there may be.
-local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
+local unsafe fn input_of(bytes: &[u8]) -> Result<FileHandle, IoError> {
     unsafe {
-        let pipe = new_pipe()?
-        defer macos.close(pipe.to)
-        if fill(pipe.to, bytes) is Err(why) {
-            macos.close(pipe.from)
+        let Pipe(from:, to:) = new_pipe()?
+        defer macos.close(to.move())
+        if fill(to.number, bytes) is Err(why) {
+            macos.close(from.move())
             fail why
         }
-        return pipe.from
+        return from.move()
     }
 }
 
@@ -144,11 +146,11 @@ unsafe fn fill(pipe: i32, bytes: &[u8]) -> Result<(), IoError> {
 local unsafe fn new_pipe() -> Result<Pipe, IoError> {
     mut ends = [0_i32, 0]
     unsafe { macos.done(c.pipe(ends.as_mut_slice().as_mut_ptr())) }?
-    return Pipe(from: ends[0], to: ends[1])
+    return Pipe(from: FileHandle(number: ends[0]), to: FileHandle(number: ends[1]))
 }
 
-local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
-    mut asked = posix.asked(child)
+local unsafe fn wait_ready(awaited: &Awaited, ns: Option<i64>) -> Result<Ready, IoError> {
+    mut asked = posix.asked(awaited)
     let start = unsafe { macos.now_ns() }
     loop {
         let ms = match ns {

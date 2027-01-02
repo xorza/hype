@@ -4,7 +4,7 @@
 
 ## Opening
 
-- **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations that take the number are private, so `File` alone calls them.
+- **`Fs` gives a `FileHandle`, a number that has to be closed, and `File` is a struct over it and the `Fs` that gave it.** The operations that take it are private, so `File` alone calls them.
   - Refused: an effect that gives a `File`, which only the library could implement, or whose exported field lets any code end a file unclosed.
 - **`Fs.read_all`, `Fs.read_text` and `Fs.write_all` take a path**, as in [Go](https://pkg.go.dev/os#ReadFile), Rust and Python. `write_all` writes where the file lies, as each of those, and `Fs.replace` is for one that is to be whole at every moment.
 - **`File.close` gives no error**, so `defer f.close()` stands alone, as Rust's `File` ignores it too.

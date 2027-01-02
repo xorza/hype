@@ -9,7 +9,7 @@ use core.io_error.IoError
 use core.iter.DoubleEndedIterator
 use core.ptr.from_address
 use core.target
-use fs.{Entry, FileInfo, Fs, NotUtf8Name}
+use fs.{Entry, FileHandle, FileInfo, Fs, NotUtf8Name}
 use fs.tests.make_empty
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
@@ -176,9 +176,15 @@ local unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe { syscall(MUNMAP, pointer.address(), size, 0, 0, 0, 0) }.drop()
 }
 
-local unsafe fn open_at(folder: i32, path: &[u8], flags: i32, mode: u16) -> Result<i32, IoError> {
+local unsafe fn open_at(
+    folder: i32,
+    path: &[u8],
+    flags: i32,
+    mode: u16,
+) -> Result<FileHandle, IoError> {
     let flags = usize.from(flags) | O_CLOEXEC
-    return i32.from(unsafe { below(folder, OPENAT, path, flags, usize.from(mode), 0) }?)
+    let number = unsafe { below(folder, OPENAT, path, flags, usize.from(mode), 0) }?
+    return FileHandle(number: i32.from(number))
 }
 
 local unsafe fn stat_at(folder: i32, path: &[u8], links: Links) -> Result<Stat, IoError> {
@@ -366,16 +372,16 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
     for _ in 0..REAL_PATH_TRIES_MAX {
         unsafe {
             let file = open_at(CURRENT, path.as_bytes(), O_PATH, 0)?
-            defer close(file)
+            defer close(file.move())
             // The digits of its number, from the last.
             mut link = posix.zero_ended("/proc/self/fd/0000000000".as_bytes())
-            mut left = file
+            mut left = file.number
             mut digits = 1_usize
             while left >= 10 {
                 left /= 10
                 digits += 1
             }
-            left = file
+            left = file.number
             for nth in (0..digits).rev() {
                 link.as_mut_slice()[14 + nth] = u8.from(0x30 + left % 10)
                 left /= 10
@@ -393,7 +399,7 @@ local unsafe fn real_path(path: &Str, into: &mut Vec<u8>) -> Result<(), IoError>
                 fail .InvalidPath
             }
             let real = &buffer.as_slice()[..len]
-            let opened = stat_of(file)?.seen()
+            let opened = stat_of(file.number)?.seen()
             if stat_at(CURRENT, real, .Itself) is Ok(there) && there.seen().is_same(&opened) {
                 into.push_all(real)?
                 return
@@ -578,8 +584,9 @@ pub unsafe fn end_by(signal: i32) {
     }
 }
 
-local unsafe fn close(file: i32) {
-    unsafe { syscall(CLOSE, usize.wrapping_from(file), 0, 0, 0, 0, 0) }.drop()
+local unsafe fn close(file: FileHandle) {
+    let FileHandle(number:) = file
+    unsafe { syscall(CLOSE, usize.wrapping_from(number), 0, 0, 0, 0, 0) }.drop()
 }
 
 local unsafe fn now_ns() -> i64 {
@@ -596,8 +603,8 @@ local unsafe fn processor_ns() -> i64 {
 local unsafe fn memory_max() -> Option<u64> {
     let path = "/proc/self/status".as_bytes()
     let file = unsafe { open_at(CURRENT, path, 0, 0) } catch _ { return None }
-    let kib = unsafe { most_kib(|into| read(file, into)) }
-    unsafe { close(file) }
+    let kib = unsafe { most_kib(|into| read(file.number, into)) }
+    unsafe { close(file.move()) }
     return Some(kib? * 1024)
 }
 
@@ -812,19 +819,20 @@ test "a file that is to go to another disk is told so and stays" fn{Fs}(heap: He
 test "a file whose name is no text is listed beside the others and taken away with its folder"
 fn{Fs}(heap: Heap) {
     make_empty(heap, "build/fs-bytes")?
-    let folder = unsafe { open_at(CURRENT, "build/fs-bytes".as_bytes(), 0, 0) }?
     let written: Array<&[u8], 4> = [
         &[0x7a, 0xff],
         &[0x61, 0xe2, 0x82, 0x62],
         "é".as_bytes(),
         "b".as_bytes(),
     ]
-    for name in &written {
-        // `O_CREAT` and `O_WRONLY`.
-        let file = unsafe { open_at(folder, *name, 0x41, 0o600) }?
-        unsafe { close(file) }
+    unsafe {
+        let folder = open_at(CURRENT, "build/fs-bytes".as_bytes(), 0, 0)?
+        defer close(folder.move())
+        for name in &written {
+            // `O_CREAT` and `O_WRONLY`.
+            close(open_at(folder.number, *name, 0x41, 0o600)?)
+        }
     }
-    unsafe { close(folder) }
     let names = [
         Ok(Entry(name: String.from(heap, "b")?, kind: .File)),
         Ok(Entry(name: String.from(heap, "é")?, kind: .File)),

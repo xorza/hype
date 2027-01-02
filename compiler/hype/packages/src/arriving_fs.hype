@@ -7,7 +7,7 @@ use core.cmp.min
 use core.io_error.IoError
 use core.path.{name, parent}
 use core.sync.Atomic
-use std.fs.{Entry, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
+use std.fs.{Entry, FileHandle, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use std.time.Time
 
 /// It holds nothing until it was asked `asked_before` times what is at a path, and from then on the folder `folder` with one file, as
@@ -44,16 +44,16 @@ impl ArrivingFs {
 }
 
 impl Fs for ArrivingFs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
         let is_it = parent(path) == Some(self.folder) && name(path) == Some(self.file)
         if !self.has_come() || !is_it {
             fail .NotFound
         }
         self.read_size.store(0)
-        return 0
+        return FileHandle(number: 0)
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
+    fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError> {
         let rest = &self.text.as_bytes()[self.read_size.load()..]
         let size = min(rest.len(), into.len())
         for nth in 0..size {
@@ -63,7 +63,9 @@ impl Fs for ArrivingFs {
         return size
     }
 
-    fn close(self: &Self, file: i32) { }
+    fn close(self: &Self, file: FileHandle) {
+        let FileHandle(..) = file
+    }
 
     fn info(self: &Self, path: &Str) -> Result<FileInfo, IoError> {
         if !self.has_come() || path != self.folder {
@@ -100,23 +102,23 @@ impl Fs for ArrivingFs {
         fail .NotFound
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
+    fn write(self: &Self, file: &FileHandle, bytes: &[u8]) -> Result<(), IoError> {
         fail .NoPermission
     }
 
-    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
+    fn flush(self: &Self, file: &FileHandle, until: Flushed) -> Result<(), IoError> {
         fail .NoPermission
     }
 
-    fn size_of(self: &Self, file: i32) -> u64 {
+    fn size_of(self: &Self, file: &FileHandle) -> u64 {
         u64.from(self.text.len())
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
+    fn set_modified(self: &Self, file: &FileHandle, time: Time) -> Result<(), IoError> {
         fail .NoPermission
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<FileHandle, IoError> {
         fail .NoPermission
     }
 

@@ -6,7 +6,7 @@ use core.build.test
 use core.io_error.IoError
 use core.ptr.from_address
 use core.target
-use fs.{FileInfo, Flushed}
+use fs.{FileHandle, FileInfo, Flushed}
 use intrinsics.thread_entry
 use platform.buffer.{SIZE, new_buffer}
 use platform.{c, posix}
@@ -81,14 +81,19 @@ local unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe { c.munmap(pointer.address(), size) }.drop()
 }
 
-local unsafe fn open_at(folder: i32, path: &[u8], flags: i32, mode: u16) -> Result<i32, IoError> {
+local unsafe fn open_at(
+    folder: i32,
+    path: &[u8],
+    flags: i32,
+    mode: u16,
+) -> Result<FileHandle, IoError> {
     let path = posix.zero_ended(path)
     let path = path.as_slice().as_ptr()
     let (flags:, mode:) = (flags: flags | O_CLOEXEC, mode: i32.from(mode))
     let opened = posix.whole(|| {
         return result(unsafe { isize.from(c.openat(folder, path, flags, mode)) })?
     })
-    return i32.from(opened?)
+    return FileHandle(number: i32.from(opened?))
 }
 
 local unsafe fn stat_at(folder: i32, path: &[u8], links: Links) -> Result<Stat, IoError> {
@@ -215,13 +220,14 @@ unsafe fn time_of(at: *mut i64) -> Time {
 }
 
 /// A `DIR` of an open folder, which has the file from there on.
-local unsafe fn names_of(file: i32) -> Result<usize, IoError> {
-    let folder = unsafe { c.fdopendir(file) }
+local unsafe fn names_of(file: FileHandle) -> Result<usize, IoError> {
+    let folder = unsafe { c.fdopendir(file.number) }
     if folder == 0 {
         let why = unsafe { error() }
-        unsafe { close(file) }
+        unsafe { close(file.move()) }
         fail why
     }
+    let FileHandle(number: _) = file
     return folder
 }
 
@@ -489,8 +495,9 @@ pub unsafe fn end_by(signal: i32) {
     }
 }
 
-local unsafe fn close(file: i32) {
-    unsafe { c.close(file) }.drop()
+local unsafe fn close(file: FileHandle) {
+    let FileHandle(number:) = file
+    unsafe { c.close(number) }.drop()
 }
 
 /// The time the machine was awake.

@@ -9,15 +9,16 @@ use core.build.test
 use core.io_error.IoError
 use core.mem.size_of
 use core.target
+use fs.FileHandle
 use platform.buffer.new_buffer
-use platform.child.{Pipe, Ready, Started, whole_ms}
+use platform.child.{Awaited, Pipe, Ready, Started, whole_ms}
 use platform.{kernel32, windows}
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, FILE_TYPE_PIPE, GENERIC_WRITE, INFINITE, OPEN_EXISTING,
-    SHARE_ALL, WidePath, error, handle, last_error, variable_order,
+    OwnedHandle, SHARE_ALL, WidePath, error, handle, last_error, variable_order,
 }
 use platform.windows_command.WideText
-use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX}
+use process.{Command, Ended, INPUT_BYTES_MAX}
 use threads.Threads
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
@@ -56,35 +57,17 @@ local unsafe fn start(
     if line.len > LINE_MAX {
         fail .Other(ERROR_FILENAME_EXCED_RANGE)
     }
-    // Which it may have made some of where it fails.
-    mut inherited = [0_isize, 0, 0]
-    let started = start_with(command, &mut line, streams, &mut inherited)
-    for one in &inherited {
-        if *one != 0 {
-            unsafe { kernel32.CloseHandle(*one) }.drop()
-        }
-    }
-    return started?
-}
-
-/// Starts it, with the handles it inherits left in `inherited`, one of its own for each stream.
-fn start_with(
-    command: &Command,
-    line: &mut WideText,
-    streams: Option<Array<i32, 3>>,
-    inherited: &mut Array<isize, 3>,
-) -> Result<Started, IoError> {
     mut program = WidePath.of_program(command.program)?
     mut folder = WidePath.of_child_folder(command.folder else "")?
     let vars = WideText.vars(command, variable_order)?
     let folder: *u16 = folder.start()
     let folder = if command.folder is Some(_) { Some(folder) } else { None }
-    for stream in 0..3_usize {
-        inherited[stream] = match &streams {
-            Some(streams) => inheritable(handle(streams[stream]))?,
-            None => inheritable(handle(i32.from(stream)))?,
-        }
-    }
+    // One of the child's own for each stream.
+    let streams = streams else [0, 1, 2]
+    let input = inheritable(handle(streams[0]))?
+    let output = inheritable(handle(streams[1]))?
+    let error_output = inheritable(handle(streams[2]))?
+    let inherited = [input.handle, output.handle, error_output.handle]
     unsafe {
         // A `PROC_THREAD_ATTRIBUTE_LIST`, which is less than 100 bytes for one.
         mut room = new_buffer()
@@ -139,7 +122,7 @@ fn start_with(
 }
 
 /// A second handle of what `from` is of, which a child may inherit.
-fn inheritable(from: isize) -> Result<isize, IoError> {
+fn inheritable(from: isize) -> Result<OwnedHandle, IoError> {
     mut to = 0_isize
     unsafe {
         let this = kernel32.GetCurrentProcess()
@@ -148,35 +131,38 @@ fn inheritable(from: isize) -> Result<isize, IoError> {
             fail error(last_error())
         }
     }
-    return to
+    return OwnedHandle(handle: to)
 }
 
 /// A pipe that holds `bytes`, with room for as many as there may be. One with no name, as a child reads its input by calls
 /// that wait.
-local unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
+local unsafe fn input_of(bytes: &[u8]) -> Result<FileHandle, IoError> {
     mut from = 0_isize
     mut to = 0_isize
     unsafe {
         if kernel32.CreatePipe(&mut from, &mut to, 0, INPUT_SIZE) == 0 {
             fail error(last_error())
         }
-        let from = i32.wrapping_from(from)
-        let to = i32.wrapping_from(to)
-        defer windows.close(to)
-        let why = match windows.write(to, bytes) {
-            Ok(count) if count == bytes.len() => return from,
+        let from = FileHandle(number: i32.wrapping_from(from))
+        let to = FileHandle(number: i32.wrapping_from(to))
+        defer windows.close(to.move())
+        let why = match windows.write(to.number, bytes) {
+            Ok(count) if count == bytes.len() => return from.move(),
             Ok(_) => IoError.NoSpace,
             Err(why) => why,
         }
-        windows.close(from)
+        windows.close(from.move())
         fail why
     }
 }
 
 /// `path` ends in a zero.
-unsafe fn open(path: *u16, access: u32) -> Result<i32, IoError> {
+unsafe fn open(path: *u16, access: u32) -> Result<FileHandle, IoError> {
     let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
-    return if file == -1 { fail error(unsafe { last_error() }) } else { i32.wrapping_from(file) }
+    if file == -1 {
+        fail error(unsafe { last_error() })
+    }
+    return FileHandle(number: i32.wrapping_from(file))
 }
 
 local unsafe fn new_pipe() -> Result<Pipe, IoError> {
@@ -210,11 +196,11 @@ local unsafe fn new_pipe() -> Result<Pipe, IoError> {
             }
             fail error(code)
         }
-        let from = i32.wrapping_from(from)
+        let from = FileHandle(number: i32.wrapping_from(from))
         return match unsafe { open(name.start(), GENERIC_WRITE) } {
-            Ok(to) => Pipe(from:, to:),
+            Ok(to) => Pipe(from: from.move(), to: to.move()),
             Err(why) => {
-                unsafe { windows.close(from) }
+                unsafe { windows.close(from.move()) }
                 fail why
             },
         }
@@ -230,9 +216,9 @@ fn push_number(name: &mut WidePath, number: u64) {
     name.push(0x2e)
 }
 
-local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
-    let process = isize.from(child.process)
-    let ready = ready_now(child)?
+local unsafe fn wait_ready(awaited: &Awaited, ns: Option<i64>) -> Result<Ready, IoError> {
+    let process = isize.from(awaited.process)
+    let ready = ready_now(awaited)?
     if ready.is_ended || ready.is_output || ready.is_error {
         return ready
     }
@@ -245,7 +231,7 @@ local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready,
     mut handles = [process, 0, 0]
     mut count = 1_usize
     mut failed: Option<IoError> = None
-    for file in &[child.output, child.error] {
+    for file in &[awaited.output, awaited.error] {
         if *file is Some(file) && failed is None {
             let wait = &mut waits[count - 1]
             wait.file = handle(file)
@@ -271,7 +257,7 @@ local unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready,
     }
     return match failed {
         Some(why) => fail why,
-        None => ready_now(child)?,
+        None => ready_now(awaited)?,
     }
 }
 
@@ -316,17 +302,17 @@ impl EmptyRead {
     }
 }
 
-/// What a child's files have to say without a wait.
-fn ready_now(child: &ChildFiles) -> Result<Ready, IoError> {
-    let process = isize.from(child.process)
+/// What the files of `awaited` have to say without a wait.
+fn ready_now(awaited: &Awaited) -> Result<Ready, IoError> {
+    let process = isize.from(awaited.process)
     let ended = unsafe { kernel32.WaitForSingleObject(process, 0) }
     if ended == WAIT_FAILED {
         fail error(unsafe { last_error() })
     }
     return Ready(
         is_ended: ended == WAIT_OBJECT_0,
-        is_output: has_piece(child.output)?,
-        is_error: has_piece(child.error)?,
+        is_output: has_piece(awaited.output)?,
+        is_error: has_piece(awaited.error)?,
     )
 }
 
@@ -428,18 +414,18 @@ fn write_with_gaps(to: i32) -> Result<(), IoError> {
 }
 
 test "a write of nothing is not the end of what a child writes" fn{Threads}() {
-    let pipe = unsafe { new_pipe() }?
-    mut into = Array<u8, 4>.filled(0)
-    let (left:, right:) = Threads.join(
-        || unsafe { read_pipe(pipe.from, &mut into) },
-        || write_with_gaps(pipe.to),
-    )
-    right?
-    assert(left? == 1)
-    assert(into[0] == 0x61)
     unsafe {
-        windows.close(pipe.to)
-        assert(read_pipe(pipe.from, &mut into)? == 0)
-        windows.close(pipe.from)
+        let Pipe(from:, to:) = new_pipe()?
+        defer windows.close(from.move())
+        mut into = Array<u8, 4>.filled(0)
+        let (left:, right:) = Threads.join(
+            || unsafe { read_pipe(from.number, &mut into) },
+            || write_with_gaps(to.number),
+        )
+        windows.close(to.move())
+        right?
+        assert(left? == 1)
+        assert(into[0] == 0x61)
+        assert(read_pipe(from.number, &mut into)? == 0)
     }
 }

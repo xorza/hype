@@ -7,8 +7,8 @@ use core.build.test
 use core.io_error.IoError
 use core.target
 use intrinsics.start_thread
+use platform.child.{Awaited, Pipe}
 use platform.{children, files, linux, macos, threads}
-use process.ChildFiles
 use thread_start.{ThreadStart, ThreadWork}
 
 extern fn nothing(_signal: i32) { }
@@ -32,41 +32,40 @@ impl ThreadWork for Writer {
 }
 
 unsafe fn pass_20_ms() {
-    let none = ChildFiles(process: 0)
-    unsafe { children.wait_ready(&none, Some(20_000_000)) }.drop()
+    unsafe { children.wait_ready(&Awaited(), Some(20_000_000)) }.drop()
 }
 
 /// Reads what a `Writer` writes, more than a pipe holds.
 unsafe fn read_all(heap: Heap, waits: bool) -> Result<(), IoError> {
     let bytes = Vec.filled(heap, 200_000, 7_u8)?
     unsafe {
-        let pipe = children.new_pipe()?
-        defer files.close(pipe.from)
-        defer files.close(pipe.to)
+        let Pipe(from:, to:) = children.new_pipe()?
+        defer files.close(from.move())
+        defer files.close(to.move())
         let reader = comptime if target.os == .Linux {
             if !waits {
-                linux.never_wait(pipe.from)
-                linux.never_wait(pipe.to)
+                linux.never_wait(from.number)
+                linux.never_wait(to.number)
             }
             linux.this_thread()
         } else {
             if !waits {
-                macos.never_wait(pipe.from)
-                macos.never_wait(pipe.to)
+                macos.never_wait(from.number)
+                macos.never_wait(to.number)
             }
             macos.this_thread()
         }
-        let writer = Writer(to: pipe.to, reader:, bytes: &bytes)
+        let writer = Writer(to: to.number, reader:, bytes: &bytes)
         let start = ThreadStart.new(&writer)
         let argument: *ThreadStart = &start
         mut thread = [0_u64, 0, 0]
         assert(start_thread(&mut thread[0], argument.cast_mut().cast()))
         mut room = Array<u8, 5000>.filled(0)
-        mut len = files.read(pipe.from, &mut room)?
+        mut len = files.read(from.number, &mut room)?
         // The pipe is full by then.
         pass_20_ms()
         while len < bytes.len() {
-            let count = files.read(pipe.from, &mut room)?
+            let count = files.read(from.number, &mut room)?
             assert(count > 0)
             assert(room[count - 1] == 7)
             len += count

@@ -2,7 +2,7 @@
 
 use core.io_error.IoError
 use core.path
-use fs.{Entry, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
+use fs.{Entry, FileHandle, FileInfo, Flushed, Fs, NotUtf8Name, OpenMode}
 use lossy.shown
 use platform.{contract, files, folders}
 use platform.folders.{Names, OpenFolder}
@@ -13,35 +13,35 @@ struct SystemFs { }
 
 @default
 impl Fs for SystemFs {
-    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
         return unsafe { files.open(path, mode)? }
     }
 
-    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError> {
-        return unsafe { files.read(file, into)? }
+    fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError> {
+        return unsafe { files.read(file.number, into)? }
     }
 
-    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError> {
-        unsafe { files.write(file, bytes)? }
+    fn write(self: &Self, file: &FileHandle, bytes: &[u8]) -> Result<(), IoError> {
+        unsafe { files.write(file.number, bytes)? }
     }
 
-    fn close(self: &Self, file: i32) {
-        unsafe { files.close(file) }
+    fn close(self: &Self, file: FileHandle) {
+        unsafe { files.close(file.move()) }
     }
 
-    fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError> {
-        unsafe { files.flush(file, until)? }
+    fn flush(self: &Self, file: &FileHandle, until: Flushed) -> Result<(), IoError> {
+        unsafe { files.flush(file.number, until)? }
     }
 
-    fn size_of(self: &Self, file: i32) -> u64 {
-        unsafe { files.size_of(file) }
+    fn size_of(self: &Self, file: &FileHandle) -> u64 {
+        unsafe { files.size_of(file.number) }
     }
 
-    fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError> {
-        unsafe { files.set_modified(file, time)? }
+    fn set_modified(self: &Self, file: &FileHandle, time: Time) -> Result<(), IoError> {
+        unsafe { files.set_modified(file.number, time)? }
     }
 
-    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError> {
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result<FileHandle, IoError> {
         return unsafe { files.open_for(path, old)? }
     }
 

@@ -99,30 +99,34 @@ impl Seen {
     }
 }
 
+/// An open file, by a number of the `Fs` that opened it, whose `close` alone ends it.
+@must_close
+export struct FileHandle { export number: i32 }
+
 /// The files of the system. An implementation names an open file by a number of its own, which `File`,
 /// or an implementation around it, alone passes to it. Its operations are `&Self`, so threads share it.
 export effect Fs {
-    pub fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<i32, IoError>
+    pub fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError>
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
-    pub fn read(self: &Self, file: i32, into: &mut [u8]) -> Result<usize, IoError>
+    pub fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError>
 
     /// How many bytes an open file has, as far as that is known before they are read: 0 of a pipe.
-    pub fn size_of(self: &Self, file: i32) -> u64
+    pub fn size_of(self: &Self, file: &FileHandle) -> u64
 
     /// Writes every byte.
-    pub fn write(self: &Self, file: i32, bytes: &[u8]) -> Result<(), IoError>
+    pub fn write(self: &Self, file: &FileHandle, bytes: &[u8]) -> Result<(), IoError>
 
-    pub fn close(self: &Self, file: i32)
+    pub fn close(self: &Self, file: FileHandle)
 
-    pub fn flush(self: &Self, file: i32, until: Flushed) -> Result<(), IoError>
+    pub fn flush(self: &Self, file: &FileHandle, until: Flushed) -> Result<(), IoError>
 
-    pub fn set_modified(self: &Self, file: i32, time: Time) -> Result<(), IoError>
+    pub fn set_modified(self: &Self, file: &FileHandle, time: Time) -> Result<(), IoError>
 
     /// As `open` by `WriteNew`, for a file that is to take the place of what is at `old`: with the rights of the file that is
     /// there. It is `AlreadyExists` where that is no file, `NoPermission` where the program may not write it, and `NotFound` where it
     /// is a link to nothing.
-    pub fn open_for(self: &Self, path: &Str, old: &Str) -> Result<i32, IoError>
+    pub fn open_for(self: &Self, path: &Str, old: &Str) -> Result<FileHandle, IoError>
 
     /// Makes a folder that no other user may look into, in one that is there.
     pub fn make_own_folder(self: &Self, path: &Str) -> Result<(), IoError>
@@ -242,13 +246,13 @@ impl Fs {
         }
         let real = real.as_str()
         // Beside it, as a file is moved at once on one disk alone.
-        let (path: new, made: number) = make_anew(
+        let (path: new, made: handle) = make_anew(
             heap,
             parent(real) else "",
             ".new-",
             |new| Fs.open_for(new, real),
         )?
-        let done = write_and_move(File(number:, fs: Fs), &new, real, write)
+        let done = write_and_move(File(handle: handle.move(), fs: Fs), &new, real, write)
         if done is Err(_) {
             Fs.remove(&new).drop()
         }
@@ -276,54 +280,54 @@ fn write_to_disk<E: From<IoError>>{Fs}(
 ) -> Result<(), E> {
     write{Fs}(file)?
     // Else the disk may have the new name before what the file holds, and an empty file after a power cut.
-    file.fs.flush(file.number, .Ordered)?
+    file.fs.flush(&file.handle, .Ordered)?
 }
 
 /// An open file, which is closed by `close` alone. It asks the `Fs` that opened it, whichever is in
 /// force.
 @must_close
-export struct File { number: i32, pub fs: &dyn Fs }
+export struct File { handle: FileHandle, pub fs: &dyn Fs }
 
 impl File {
     export fn open{Fs}(path: &Str, mode: OpenMode) -> Result<File, IoError> from Fs {
-        return File(number: Fs.open(path, mode)?, fs: Fs)
+        return File(handle: Fs.open(path, mode)?, fs: Fs)
     }
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
     export fn read{Fs}(self: &Self, into: &mut [u8]) -> Result<usize, IoError> {
-        return self.fs.read(self.number, into)?
+        return self.fs.read(&self.handle, into)?
     }
 
     /// The bytes from where the file was read to, to its end.
     export fn read_all<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<Vec<u8, A>, IoError> {
-        return all_bytes(alloc, self.fs.size_of(self.number), |into| self.read(into))?
+        return all_bytes(alloc, self.fs.size_of(&self.handle), |into| self.read(into))?
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     export fn read_text<A: Alloc>{Fs}(self: &Self, alloc: A) -> Result<String<A>, IoError> {
-        return all_text(alloc, self.fs.size_of(self.number), |into| self.read(into))?
+        return all_text(alloc, self.fs.size_of(&self.handle), |into| self.read(into))?
     }
 
     /// Writes every byte.
     export fn write{Fs}(self: &Self, bytes: &[u8]) -> Result<(), IoError> {
-        self.fs.write(self.number, bytes)?
+        self.fs.write(&self.handle, bytes)?
     }
 
     /// Returns once the disk keeps what the file was given, also after a power cut, which takes some milliseconds. That the name
     /// of a new file is kept too is certain on Windows alone.
     export fn flush{Fs}(self: &Self) -> Result<(), IoError> {
-        self.fs.flush(self.number, .Kept)?
+        self.fs.flush(&self.handle, .Kept)?
     }
 
     /// Has it say that it was last changed at `time`, as nearly as the disk keeps it, until it is written again. It is to be open for
     /// writing.
     export fn set_modified{Fs}(self: &Self, time: Time) -> Result<(), IoError> {
-        self.fs.set_modified(self.number, time)?
+        self.fs.set_modified(&self.handle, time)?
     }
 
     /// Ends it. What a system says of a write only as the file closes is not told.
     export fn close{Fs}(self: Self) {
-        let File(number:, fs:) = self
-        fs.close(number)
+        let File(handle:, fs:) = self
+        fs.close(handle.move())
     }
 }

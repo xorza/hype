@@ -5,7 +5,7 @@ use core.build.test
 use core.cmp.min
 use core.io_error.IoError
 use core.{slice, target}
-use fs.{FileInfo, Flushed, OpenMode, Seen}
+use fs.{FileHandle, FileInfo, Flushed, OpenMode, Seen}
 use platform.clock.time
 use platform.contract.{PIECE_MAX, check_path}
 use platform.{linux, macos, posix_files, windows, windows_folder}
@@ -13,7 +13,7 @@ use platform.memory.{map, unmap}
 use platform.posix.CURRENT
 use time.Time
 
-pub unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
+pub unsafe fn open(path: &Str, mode: OpenMode) -> Result<FileHandle, IoError> {
     check_path(path)?
     return unsafe {
         comptime match target.os {
@@ -25,7 +25,7 @@ pub unsafe fn open(path: &Str, mode: OpenMode) -> Result<i32, IoError> {
 
 /// Makes a file and opens it to write, with whom the file at `like` may be read, written and run by. Where this program may not write
 /// that one, it is `NoPermission`.
-pub unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
+pub unsafe fn open_like(path: &Str, like: &Str) -> Result<FileHandle, IoError> {
     check_path(path)?
     check_path(like)?
     return unsafe {
@@ -37,7 +37,7 @@ pub unsafe fn open_like(path: &Str, like: &Str) -> Result<i32, IoError> {
 }
 
 /// Makes a file and opens it to write, for it to take the place of `old`: as `open_like` where there is one, else as a new one.
-pub unsafe fn open_for(path: &Str, old: &Str) -> Result<i32, IoError> {
+pub unsafe fn open_for(path: &Str, old: &Str) -> Result<FileHandle, IoError> {
     let there = match unsafe { itself(old) } {
         Err(.NotFound) => return unsafe { open(path, .WriteNew)? },
         there => there?,
@@ -328,7 +328,7 @@ pub unsafe fn size_of(file: i32) -> u64 {
     let info = unsafe {
         comptime match target.os {
             .Linux | .Macos => posix_files.info_of(file),
-            .Windows => windows.info_of(file),
+            .Windows => windows.info_of(windows.handle(file)),
         }
     }
     match info {
@@ -355,11 +355,11 @@ pub unsafe fn write(file: i32, bytes: &[u8]) -> Result<(), IoError> {
     }
 }
 
-pub unsafe fn close(file: i32) {
+pub unsafe fn close(file: FileHandle) {
     unsafe {
         comptime match target.os {
-            .Linux | .Macos => posix_files.close(file),
-            .Windows => windows.close(file),
+            .Linux | .Macos => posix_files.close(file.move()),
+            .Windows => windows.close(file.move()),
         }
     }
 }
@@ -370,13 +370,10 @@ test "a file takes 3 GiB in one write" fn() {
     let size = 3 << 30_usize
     unsafe {
         let pages = map(size, 4096) else { panic("no room for 3 GiB") }
-        let file = open("/dev/null", .Write)
-        assert(file is Ok(_))
-        if file is Ok(file) {
-            assert(write(file, slice.from_parts(pages, size)) == Ok(()))
-            assert(read(file, slice.from_parts_mut(pages, size)) is Err(_))
-            close(file)
-        }
+        let file = open("/dev/null", .Write) catch _ { panic("each system has it") }
+        assert(write(file.number, slice.from_parts(pages, size)) == Ok(()))
+        assert(read(file.number, slice.from_parts_mut(pages, size)) is Err(_))
+        close(file.move())
         unmap(pages, size)
     }
 }

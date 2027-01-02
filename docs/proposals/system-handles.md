@@ -27,38 +27,38 @@ tree.ask("", .AllBelow)?.drop()             // error: `open` is must-close, and 
 ```
 /// An open file, by a number of the `Fs` that opened it.
 @must_close
-export struct OpenFile { export number: i32 }
+export struct FileHandle { export number: i32 }
 
 @must_close
-export struct OpenSocket { export number: usize }       // of a `Net`
+export struct SocketHandle { export number: usize }       // of a `Net`
 @must_close
-export struct OpenWatch { export number: usize }        // of a `Watches`
+export struct WatchHandle { export number: usize }        // of a `Watches`
 @must_close
-export struct OpenSignals { export number: usize }      // of a `Signals`
+export struct SignalsHandle { export number: usize }      // of a `Signals`
 @must_close
-export struct OpenScreen { export number: usize }       // of a `Screens`
+export struct ScreenHandle { export number: usize }       // of a `Screens`
 
 /// A child, which `wait` ends. It is must-close with all its files closed too.
 @must_close
 export struct ChildFiles {
     export process: i64,
-    export end: Option<OpenFile> = None,
-    export output: Option<OpenFile> = None,
-    export error: Option<OpenFile> = None,
+    export end: Option<FileHandle> = None,
+    export output: Option<FileHandle> = None,
+    export error: Option<FileHandle> = None,
     export rest: Option<Rest> = None,
 }
 
-export struct Bound { export socket: OpenSocket, export address: Address }      // no `Copy` any more
-export struct Accepted { export socket: OpenSocket, export peer: Peer }         // nor this
+export struct Bound { export socket: SocketHandle, export address: Address }      // no `Copy` any more
+export struct Accepted { export socket: SocketHandle, export peer: Peer }         // nor this
 ```
 
 An operation that opens gives the type, one that uses it borrows it, and one that ends it takes it:
 
 ```
 export effect Fs {
-    pub fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<OpenFile, IoError>
-    pub fn read(self: &Self, file: &OpenFile, into: &mut [u8]) -> Result<usize, IoError>
-    pub fn close(self: &Self, file: OpenFile)
+    pub fn open(self: &Self, path: &Str, mode: OpenMode) -> Result<FileHandle, IoError>
+    pub fn read(self: &Self, file: &FileHandle, into: &mut [u8]) -> Result<usize, IoError>
+    pub fn close(self: &Self, file: FileHandle)
     …
 }
 ```
@@ -69,11 +69,11 @@ export effect Fs {
 
 ```
 // platform/child.hype: neither is `Copy` any more
-pub struct Pipe { export from: OpenFile, export to: OpenFile }
+pub struct Pipe { export from: FileHandle, export to: FileHandle }
 
 /// A program that runs: a number that has to be waited for, or on Windows a handle that has to be closed.
 @must_close
-pub struct Started { export process: i64, export end: Option<OpenFile> }
+pub struct Started { export process: i64, export end: Option<FileHandle> }
 
 // net/calls.hype
 /// A socket that the scheduler does not know yet.
@@ -82,19 +82,19 @@ local struct RawSocket { number: usize }
 
 // platform/windows.hype
 /// A handle that `CloseHandle` ends, as of a file that is opened to be asked or removed.
-pub struct OpenHandle { pub handle: isize }
-impl Destroy for OpenHandle { … }
+pub struct OwnedHandle { pub handle: isize }
+impl Destroy for OwnedHandle { … }
 ```
 
 ## Who owns what
 
 ```
-File ── OpenFile ──────────── the system's file
-Stream ── OpenSocket ── Source, of the scheduler ── the system's socket
+File ── FileHandle ──────────── the system's file
+Stream ── SocketHandle ── Source, of the scheduler ── the system's socket
 Child ── ChildFiles ─┬─ process
-                     └─ OpenFile, three at most
+                     └─ FileHandle, three at most
 Removal, of `remove_all` ── Level, in a `Vec` ── OpenFolder ── the system's folder
-Watch ── OpenWatch ── Watched, in the heap ─┬─ Source ── the file of inotify
+Watch ── WatchHandle ── Watched, in the heap ─┬─ Source ── the file of inotify
                                             └─ or the handle of a folder, or a stream of events
 ```
 
@@ -102,11 +102,11 @@ A socket changes its type once, where the scheduler takes it:
 
 ```
 calls.accept_from(…) -> Result<RawSocket, Failure>
-socket.open(RawSocket, family) -> Result<OpenSocket, Failure>       // closes it where it fails
+socket.open(RawSocket, family) -> Result<SocketHandle, Failure>       // closes it where it fails
 SystemNet.accept(…) -> Result<Accepted, NetError>
 Listener.accept(…) -> Result<Stream, NetError>
 …
-Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
+Stream.close(self) -> Net.close(SocketHandle) -> socket.close(SocketHandle)
 ```
 
 ## Decisions
@@ -119,6 +119,7 @@ Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
 - **What ends where it was opened has a destructor**: a folder that is listed or emptied, and a handle of Windows that is opened to ask one thing. Neither reaches an effect, so every `?` may leave, and no line closes it. `hype.tls` and `hype.window` have such types already.
   - `OpenFolder` is one, so `remove_tree` keeps its levels in a `Vec`, which ends them on every way out.
   - Refused: `@must_close` here too. No list holds such a value, so the levels would be numbers, and each call on a folder would make one of its number and take it apart again.
+- **The type is named for what it holds, a handle**, `FileHandle` in a `File`. Refused: `OpenFile`, as a `File` is an open file too, and an `OpenFolder` is the folder and ends by itself.
 - **Each effect has a type of its own.** So a socket is not closed as a watch. Refused: one `Open<E>` for all, which says no more and reads worse.
 - **Whoever can name the type can also take it apart and lose the number.** An implementation has to, and nobody else gets one, as the operations that open are not exported. Refused: [`@sealed`](../DESIGN.md#modules), by which no program could write an implementation of its own.
 
@@ -150,8 +151,7 @@ Stream.close(self) -> Net.close(OpenSocket) -> socket.close(OpenSocket)
 
 Each batch stands alone and passes the gate.
 
-1. **`Fs` and `Processes`**, which share their files: `OpenFile`, `OpenHandle`, `ChildFiles`, `Pipe` and `Started`, with the implementations in `std`, in the compiler and in the cases. `make_anew`, which makes a file or a folder, takes a must-close type.
-2. **`Net`**: `OpenSocket`, `RawSocket`, `Bound` and `Accepted`, in the system's and in the `World`'s.
-3. **`Watches`, `Signals` and `Screens`**, and `File` in `window`.
+1. **`Net`**: `SocketHandle`, `RawSocket`, `Bound` and `Accepted`, in the system's and in the `World`'s.
+2. **`Watches`, `Signals` and `Screens`**, and `File` in `window`.
 
-With the last one, [the rule of the library](../../library/AGENTS.md) that an implementation's number keeps a reference to it no longer says that a file's number is a number to the compiler, and gains what is decided here of the two kinds of type, of lists and of numbers. The `File` that [the design](../DESIGN.md#destructors) shows holds an `OpenFile` too. What is decided of the GPU goes to [its notes](../../library/gpu/AGENTS.md).
+With the last one, [the rule of the library](../../library/AGENTS.md) that an implementation's number keeps a reference to it no longer says that a file's number is a number to the compiler, and gains what is decided here of the two kinds of type, of lists and of numbers. The `File` that [the design](../DESIGN.md#destructors) shows holds a `FileHandle` too. What is decided of the GPU goes to [its notes](../../library/gpu/AGENTS.md).

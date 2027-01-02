@@ -4,7 +4,7 @@ use core.build.test
 use core.io_error.IoError
 use core.ops.Destroy
 use core.target
-use fs.{EntryKind, Seen}
+use fs.{EntryKind, FileHandle, Seen}
 use platform.buffer.{Buffer, new_buffer}
 use platform.contract.{Links, RawEntry, TEXT_MAX, Told, Wanted, check_path, is_separator}
 use platform.files.make_link
@@ -104,7 +104,7 @@ impl Destroy for OpenFolder {
     fn destroy(self: &mut Self) {
         unsafe {
             comptime match target.os {
-                .Linux => linux.close(i32.from(self.place)),
+                .Linux => linux.close(FileHandle(number: i32.from(self.place))),
                 .Macos => macos.close_folder(self.place),
                 .Windows => windows_folder.close_folder(self.place),
             }

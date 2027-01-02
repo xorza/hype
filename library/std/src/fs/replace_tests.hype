@@ -205,7 +205,7 @@ test "what takes the place of a file that comes and goes is made" fn{Fs, Threads
             for _ in 0..2_000_u32 {
                 match unsafe { files.open_for(new, at) } {
                     Ok(file) => {
-                        unsafe { files.close(file) }
+                        unsafe { files.close(file.move()) }
                         Fs.remove(new) catch why { wrong.add(why) }
                     },
                     Err(why) => wrong.add(why),

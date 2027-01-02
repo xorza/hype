@@ -6,10 +6,10 @@ use core.io_error.IoError
 use core.target
 use fs.{EntryKind, FileInfo, Seen}
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use platform.child.Ready
+use platform.child.{Awaited, Ready}
 use platform.contract.RawEntry
 use platform.text_list.TextList
-use process.{ChildFiles, Command, Ended}
+use process.{Command, Ended}
 use terminal.Size
 
 /// A number that the two have different ones of.
@@ -147,12 +147,12 @@ local comptime POLLOUT = 4_u64
 /// What a `poll` is asked nothing of.
 comptime NO_FILE = -1_i32
 
-/// What a `poll` is asked of a child's end and its two outputs.
-local fn asked(child: &ChildFiles) -> Array<u64, 3> {
+/// What a `poll` is asked of an end and two outputs.
+local fn asked(awaited: &Awaited) -> Array<u64, 3> {
     [
-        pollfd(child.end else NO_FILE, POLLIN),
-        pollfd(child.output else NO_FILE, POLLIN),
-        pollfd(child.error else NO_FILE, POLLIN),
+        pollfd(awaited.end else NO_FILE, POLLIN),
+        pollfd(awaited.output else NO_FILE, POLLIN),
+        pollfd(awaited.error else NO_FILE, POLLIN),
     ]
 }
 

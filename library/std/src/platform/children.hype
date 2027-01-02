@@ -4,12 +4,13 @@ use core.build.test
 use core.cmp.min
 use core.io_error.IoError
 use core.target
-use platform.child.{Pipe, Ready, Started}
+use fs.FileHandle
+use platform.child.{Awaited, Pipe, Ready, Started}
 use platform.contract.{PIECE_MAX, check_path}
 use platform.files.{close, open, read, write}
 use platform.{linux_child, macos_child, windows_child}
 use platform.program.{arg, is_same_variable}
-use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX}
+use process.{Command, Ended, INPUT_BYTES_MAX}
 
 /// Starts a program with three files as its streams, or with this program's, and with no other file.
 pub unsafe fn start_child(
@@ -47,7 +48,7 @@ pub unsafe fn start_child(
 }
 
 /// A file a child is given as an input that has `bytes`, `INPUT_BYTES_MAX` at most, and then its end.
-pub unsafe fn input_of(bytes: &[u8]) -> Result<i32, IoError> {
+pub unsafe fn input_of(bytes: &[u8]) -> Result<FileHandle, IoError> {
     unsafe {
         if bytes.is_empty() {
             return comptime if target.os == .Windows {
@@ -88,14 +89,14 @@ pub unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result<usize, IoError> {
     }
 }
 
-/// Waits until one of a child's files has something to say, or `ns` have passed. None has where it
+/// Waits until one of the files of `awaited` has something to say, or `ns` have passed. None has where it
 /// ends sooner.
-pub unsafe fn wait_ready(child: &ChildFiles, ns: Option<i64>) -> Result<Ready, IoError> {
+pub unsafe fn wait_ready(awaited: &Awaited, ns: Option<i64>) -> Result<Ready, IoError> {
     return unsafe {
         comptime match target.os {
-            .Linux => linux_child.wait_ready(child, ns)?,
-            .Macos => macos_child.wait_ready(child, ns)?,
-            .Windows => windows_child.wait_ready(child, ns)?,
+            .Linux => linux_child.wait_ready(awaited, ns)?,
+            .Macos => macos_child.wait_ready(awaited, ns)?,
+            .Windows => windows_child.wait_ready(awaited, ns)?,
         }
     }
 }
@@ -157,37 +158,39 @@ unsafe fn ready(file: i32) -> bool {
 
 test "a file is ready where it holds something or is at its end" fn() {
     unsafe {
-        let pipe = new_pipe() catch _ { panic("a pipe") }
-        assert(!ready(pipe.from))
-        write(pipe.to, "ab".as_bytes()) catch _ { panic("it is read") }
-        assert(ready(pipe.from))
+        let Pipe(from:, to:) = new_pipe() catch _ { panic("a pipe") }
+        assert(!ready(from.number))
+        write(to.number, "ab".as_bytes()) catch _ { panic("it is read") }
+        assert(ready(from.number))
         mut room = [0_u8, 0]
-        assert(read_pipe(pipe.from, &mut room) == Ok(2))
-        assert(!ready(pipe.from))
-        close(pipe.to)
-        assert(ready(pipe.from))
-        close(pipe.from)
+        assert(read_pipe(from.number, &mut room) == Ok(2))
+        assert(!ready(from.number))
+        close(to.move())
+        assert(ready(from.number))
+        close(from.move())
         let empty = input_of(&[]) catch _ { panic("the system has one") }
-        assert(ready(empty))
-        close(empty)
+        assert(ready(empty.number))
+        close(empty.move())
     }
 }
 
 test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
     for len in &[1_usize, 8, INPUT_BYTES_MAX - 1, INPUT_BYTES_MAX] {
         let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)?
-        // It waits for nobody to read it.
-        let input = unsafe { input_of(&bytes) } catch why { panic("${why}") }
-        mut given = Vec<u8>.new(heap)
-        mut room = Array<u8, 5000>.filled(0)
-        loop {
-            match unsafe { read(input, &mut room) } {
-                Ok(0) => break,
-                Ok(count) => given.push_all(&room[..count])?,
-                Err(why) => panic("${why}"),
+        unsafe {
+            // It waits for nobody to read it.
+            let input = input_of(&bytes) catch why { panic("${why}") }
+            defer close(input.move())
+            mut given = Vec<u8>.new(heap)
+            mut room = Array<u8, 5000>.filled(0)
+            loop {
+                match read(input.number, &mut room) {
+                    Ok(0) => break,
+                    Ok(count) => given.push_all(&room[..count])?,
+                    Err(why) => panic("${why}"),
+                }
             }
+            assert(given == bytes)
         }
-        unsafe { close(input) }
-        assert(given == bytes)
     }
 }

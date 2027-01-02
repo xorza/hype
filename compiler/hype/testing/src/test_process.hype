@@ -8,6 +8,7 @@ use core.sync.Mutex
 use outcome.{Outcome, Tail}
 use packages.child.end
 use std.clock.{Clock, Instant}
+use std.fs.FileHandle
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes}
 
 /// Where the tests of a package run.
@@ -210,8 +211,11 @@ impl<S: Script> Processes for &ScriptedChildren<S> {
     }
 
     fn wait(self: &Self, files: ChildFiles) -> Result<Ended, IoError> {
+        let process = files.move().into_process(|file| {
+            let FileHandle(..) = file
+        })
         return self.children.lock(|children| {
-            let child = &mut children[usize.from(files.process)]
+            let child = &mut children[usize.from(process)]
             assert(!child.is_waited)
             child.is_waited = true
             assert(child.is_killed || child.ended is Some(_))

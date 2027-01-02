@@ -31,7 +31,7 @@
   - Refused: quoting that is right most of the time.
 - The standard input is an effect of its own, `In`: `read`, `is_ready`, which says whether a read would wait for who writes it, and `read_text(heap)` over the first, which reads to the end. A program that has work to do while nobody asks it anything, as a server of an editor, asks the second between two pieces of it.
 - A `read` of the input is given room for 4 bytes or more, and less is a panic on each system: a Windows console gives characters, and what did not fit would have to be kept with no owner.
-- **`Processes` names a child by plain numbers, and `Child` is a struct over them**, as `File` is over `Fs`. An implementation outside the library makes those numbers, so a wrong one is an error and nothing `unsafe`.
+- **`Processes` names a child by numbers that have to be given back to it, `ChildFiles`, and `Child` is a struct over them**, as `File` is over `Fs`. An implementation outside the library makes those numbers, so a wrong one is an error and nothing `unsafe`.
 - **Linux lends the child its memory until its program starts**, on a stack of its own, as musl does: 0.3 ms whatever the parent holds, where a copy takes 4.6 ms at 400 MB ([measured](../../../../docs/research/2026-12-22-child-processes.md)). It takes an intrinsic, `clone_child`, beside `clone`.
   - Cost: the thread that starts a child stops until its program has begun.
 - **Linux 5.9 is the oldest a child is started on**, which has [`close_range`](https://man7.org/linux/man-pages/man2/close_range.2.html): it closes the files this program was itself started with.
