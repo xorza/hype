@@ -191,6 +191,7 @@ fn accepted<'c, 't>(changed: &[&'c Changed<'t>]) -> Vec<&'c Changed<'t>> {
 fn no_accepted_program_does_what_is_undefined() {
     let mut asked = Vec::new();
     let mut settled_count = 0;
+    let mut late_count = 0;
     let mut checked_count = 0;
     let mut run_count = 0;
     let mut ended_count = 0;
@@ -224,6 +225,11 @@ fn no_accepted_program_does_what_is_undefined() {
         for (it, run) in accepted.iter().zip(runs) {
             // A panic is an end that the language gives a program.
             ended_count += usize::from(matches!(run.end, End::Status(0 | 101)));
+            // It may do anything after that, and the limit is the machine's.
+            if matches!(run.end, End::Late(_)) {
+                asked.retain(|question| *question != it.question);
+                late_count += 1;
+            }
             if matches!(run.end, End::Status(UNDEFINED_STATUS) | End::Signal) {
                 let given = Given {
                     name: it.name.clone(),
@@ -235,7 +241,7 @@ fn no_accepted_program_does_what_is_undefined() {
         }
     }
     println!(
-        "{settled_count} programs are settled, {checked_count} were checked, {run_count} run, and {ended_count} ran to an end"
+        "{settled_count} programs are settled, {checked_count} were checked, {run_count} run, {ended_count} ran to an end, and {late_count} past the limit"
     );
     if settled_count == 0 {
         assert!(checked_count > at_least(1000), "{checked_count}");

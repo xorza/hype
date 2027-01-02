@@ -773,7 +773,7 @@ fn an_asset_that_is_no_text_is_told(asked: Compiler) {
 /// Nor is the folder of them one. A file that is too large is told of too, whether anything embeds it or not.
 #[cfg(unix)]
 fn a_link_is_no_asset(asked: Compiler) {
-    use std::os::unix::fs::symlink;
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
     let folder = SCRATCH.folder(
         &asked.place("asset_links"),
         &[
@@ -807,6 +807,10 @@ fn a_link_is_no_asset(asked: Compiler) {
     let files = metrics.iter().find(|told| told.of == "files").unwrap();
     let read_bytes = files.number("read_bytes").unwrap();
     assert!(read_bytes < 256 << 20, "{read_bytes}");
+    // Of one that can't be read at all that is what is told.
+    fs::set_permissions(&linked, fs::Permissions::from_mode(0o000)).unwrap();
+    let denied = gave(1, "", "assets/b.txt: error: permission denied\n");
+    assert_eq!(asked.run(&folder, &["check"]), denied);
     fs::remove_file(&linked).unwrap();
 
     remove_folder(&folder.join("assets"));

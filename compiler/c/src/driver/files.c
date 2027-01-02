@@ -194,12 +194,20 @@ SourceRead source_read(const Files *files, const char *path, Syntax *syntax, Buf
     return SOURCE_READ;
 }
 
+static bool is_longer(const Files *files, const char *path, long size) {
+    if (inside(files, path)) {
+        return false;
+    }
+    ++files->counts->opened;
+    return input_is_longer(files->arena, path, size);
+}
+
 bool source_bytes(const Files *files, const char *path, Text *bytes, Buffer *told) {
     enum { SIZE_LIMIT = 256U << 20U };
     Buffer input = {.arena = files->arena};
     InputError error = INPUT_SIZE;
     // Before it is read, as there may be no memory for it.
-    if (inside(files, path) || !input_is_longer(files->arena, path, SIZE_LIMIT)) {
+    if (!is_longer(files, path, SIZE_LIMIT)) {
         error = read_source(files, path, &input);
     }
     if (error == INPUT_SIZE || (error == INPUT_OK && input.length > SIZE_LIMIT)) {

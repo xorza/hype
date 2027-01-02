@@ -9,7 +9,7 @@ use reader.Reader
 use source.hidden_char.BYTE_ORDER_MARK
 use source.page.Page
 use source.source_file.SourceFile
-use std.fs.{Entry, Fs}
+use std.fs.{Entry, File, Fs}
 use std.random.Random
 use whole_file
 
@@ -239,9 +239,15 @@ export fn files{Fs}(
 
 /// Reads the file at `path` of `assets`, whatever it is made of.
 pub fn asset_bytes{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, LoadError> {
+    // Opened first, as of one that can't be read that is what is wrong.
+    let file = match File.open{Fs}(path, .Read) {
+        Ok(file) => file.move(),
+        Err(cause) => fail LoadError.of_io(String.from(heap, path)?, cause),
+    }
+    defer file.move().close{Fs}()
     // Before it is read, as there may be no memory for it.
     not_too_large(heap, path, of_path(heap, path, Fs.info(path))?.size)?
-    let bytes = of_path(heap, path, Fs.read_all(heap, path))?
+    let bytes = of_path(heap, path, file.read_all{Fs}(heap))?
     // It may have grown.
     not_too_large(heap, path, u64.from(bytes.len()))?
     return bytes.move()
