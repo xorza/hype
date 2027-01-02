@@ -20,7 +20,7 @@ fn pair(t: (a: i32)) -> &i32 {
     &t.a
 }
 struct Vec2 { x: f32, y: f32 }
-struct Lent<T> { comptime for f in T.fields { f.name: &f.type } }
+struct Lent<T> { comptime for f in T.fields { ${f.name}: &f.type } }
 struct Two { x: &f32, y: &f32 }
 fn escape(v: Vec2) -> Lent<Vec2> {
     let t = Vec2(x: 1.0, y: 2.0)

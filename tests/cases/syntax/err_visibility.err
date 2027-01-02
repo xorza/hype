@@ -22,7 +22,7 @@ pub(parent.parent) enum D { X }
 err_visibility.hype:5:15: error: `pub` takes nothing: `local` is seen in the module above and all under it, `pub` in its package, and `export` in every one
 struct E { pub(package) a: i32, export pub b: i32 }
               ^
-err_visibility.hype:5:40: error: expected an expression, found `pub`
+err_visibility.hype:5:40: error: expected a name, found `pub`
 struct E { pub(package) a: i32, export pub b: i32 }
                                        ^^^
 err_visibility.hype:6:8: error: expected an item, found `pub`
@@ -88,9 +88,9 @@ err_visibility.hype:22:11: error: expected an item, found a name
 err_visibility.hype:24:1: error: expected an item, found a name
 local
 ^^^^^
-err_visibility.hype:26:35: error: expected the end of the line, found `:`
+err_visibility.hype:26:18: error: expected a name, found `comptime`
 struct G { local comptime if a { b: i32 } }
-                                  ^
+                 ^^^^^^^^
 err_visibility.hype:26:43: error: expected `:`, found `}`
 struct G { local comptime if a { b: i32 } }
                                           ^
@@ -113,8 +113,8 @@ File
           name: Name a
           ty: Name i32
         FieldDecl visibility=Exported
-          name: Error pub
-          ty: Error pub
+          name: Error
+          ty: Name i32
     Error
     Fn visibility=Package stage=Any asyncness=Plain safety=Unsafe linkage=Own name=g
       body: Block
@@ -157,12 +157,7 @@ File
     Struct visibility=Private name=G
       members:
         FieldDecl visibility=Parent
-          name: Comptime
-            inner: If
-              condition: Name a
-              then: Block
-                statements:
-                  Name b
+          name: Error
           ty: Error }
     Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=last
       body: Block

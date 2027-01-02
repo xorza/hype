@@ -22,7 +22,7 @@ fn made<T>(x: T) {
             v(a) => {
                 let b = a
                 let c = a.x
-                let d = a.field<"none">()
+                let d = a.${v.name}
             },
         }
     }
@@ -48,7 +48,7 @@ fn none<T>(x: &T) -> i32 { match x { comptime for v in T.variants { v(_) => 1 } 
 // The fields of `Shut` are its module's, whose name and count are read all the same.
 fn private<T>(x: &T) {
     match x { comptime for v in T.variants { v(_) => { } } }
-    match x { comptime for v in T.variants { v(a) => comptime for f in v.fields { let b = a.field<f.name>() } } }
+    match x { comptime for v in T.variants { v(a) => comptime for f in v.fields { let b = a.${f.name} } } }
 }
 fn build<T>() -> T {
     comptime for v in T.variants { return v(open: 1, own: 2) }

@@ -1,6 +1,6 @@
 src/main.hype:15:14: error: expected a name
-struct Odd { Held.value: i32 }
-             ^^^^^^^^^^
+struct Odd { ${Held.value}: i32 }
+             ^^^^^^^^^^^^^
 src/main.hype:21:37: error: an associated type is named after a type parameter, or after `Self` in a trait or an impl of one: the type that this stands for is written itself
 impl Held { fn item(self: &Self) -> Self.Item { 1 } }
                                     ^^^^^^^^^

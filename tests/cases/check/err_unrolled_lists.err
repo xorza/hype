@@ -16,9 +16,9 @@ src/main.hype:46:52: error: `missing` is not declared
 src/main.hype:47:9: error: `break` is outside a loop
         break
         ^^^^^
-src/main.hype:52:61: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
-            Sides(comptime for f in Self.fields { f.name: { break } }).drop()
-                                                            ^^^^^
+src/main.hype:52:64: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
+            Sides(comptime for f in Self.fields { ${f.name}: { break } }).drop()
+                                                               ^^^^^
 src/main.hype:58:27: error: `break` cannot leave a deferred call
             defer close({ break })
                           ^^^^^

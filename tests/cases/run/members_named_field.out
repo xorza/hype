@@ -1,6 +1,6 @@
 Held(field: 1, other: 2) true false
-Asked(a: 3, b: 4) false 200 4
-Open(a: 5) 5
+Asked(a: 3, b: 4) false 200
+Open(a: 5) 7
 2
-8 100 1 6
+100 1 6
 --- status 0

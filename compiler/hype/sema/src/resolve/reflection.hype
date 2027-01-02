@@ -4,7 +4,6 @@
 use check.comptime_value.comptime_of
 use program.Program
 use program.adt.{field_count, field_ty_in, is_enum, variant_field_ty_in, variant_fields}
-use program.builtin.Builtin
 use program.def.DefId
 use program.error.comptime_error.Reflecting
 use program.impl_block.OwnerRef
@@ -134,7 +133,7 @@ pub fn made_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stoppe
         }
     }
     let symbol = resolver.program.symbols.intern(&name)?
-    if TokenKind.of_word(&name) != .Ident || Builtin.from_name(&name) is Some(_) {
+    if TokenKind.of_word(&name) != .Ident {
         let at = resolver.at(node)
         fail .Reported(resolver.error(.Comptime(.MadeNameReserved(name: symbol, at:)))?)
     }

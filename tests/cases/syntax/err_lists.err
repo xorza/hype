@@ -79,7 +79,7 @@ fn none<>() { f<>(xs[], []) }
 err_lists.hype:40:11: error: a variant with no fields is written with no `()`
 enum G { A(), B(,), C }
           ^
-err_lists.hype:40:17: error: expected an expression, found `,`
+err_lists.hype:40:17: error: expected a name, found `,`
 enum G { A(), B(,), C }
                 ^
 err_lists.hype:44:18: error: one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`

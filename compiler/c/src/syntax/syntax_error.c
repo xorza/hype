@@ -98,6 +98,8 @@ const char *syntax_error(const Syntax *s, SyntaxError error, size_t at) {
              "written in parentheses, `f((comptime match x { … }))`"),
         [ERR_COMPTIME_IN_PICKED_ARMS] =
             "the arms of a `comptime match` are written out, with no `comptime` among them",
+        [ERR_BARE_NAME_IN_LOOP] =
+            "a name that is put together stands in `${ }`, as `${f.name}: f.type`",
         [ERR_FROM_IN_PARENS] =
             "one name after `from` stands alone, and several in parentheses, as `from (a, b)`",
         [ERR_GENERIC_EFFECT] = ("an effect takes no generic parameters, as its name alone stands "

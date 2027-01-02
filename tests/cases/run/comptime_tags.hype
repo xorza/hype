@@ -224,7 +224,7 @@ fn told<E>(of: &E) -> u64 {
             v(held) => {
                 mut hash = gathered(hash, u64.from(v.index))
                 comptime for f in v.fields {
-                    hash = gathered(hash, held.field<f.name>().bits())
+                    hash = gathered(hash, held.${f.name}.bits())
                 }
                 hash
             },

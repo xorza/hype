@@ -3,8 +3,6 @@
 #include "branches.h"
 #include "checker.h"
 #include "reflection.h"
-#include "refusals.h"
-#include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
 #include "source/diagnostic.h"
@@ -23,20 +21,7 @@ void rest_outside_pattern(Checker *c, const Node *n) {
 const char *field_name(Checker *c, const Node *n) {
     if (n->kind == N_FIELD_VALUE) {
         const Node *id = required(n, R_NAME);
-        if (id->kind == N_NAME) {
-            return token_text(c->syntax, id->first);
-        }
-        if (id->kind == N_MADE_NAME) {
-            return made_name(c, id);
-        }
-        const Reflected info = read_reflected(c, id);
-        if (info.kind == REFLECT_TEXT) {
-            return info.part.text;
-        }
-        if (info.kind != INVALID_REFLECTION) {
-            no_field_name(c, id);
-        }
-        return NULL;
+        return id->kind == N_MADE_NAME ? made_name(c, id) : token_text(c->syntax, id->first);
     }
     if (n->kind == N_REST) {
         rest_outside_pattern(c, n);

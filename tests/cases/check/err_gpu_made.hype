@@ -56,7 +56,7 @@ gpu fn within() {
 trait Again {
     gpu fn again(self: &Self) {
         comptime for v in Self.variants {
-            let a = v(comptime for f in v.fields { f.name: () })
+            let a = v(comptime for f in v.fields { ${f.name}: () })
         }
     }
 }

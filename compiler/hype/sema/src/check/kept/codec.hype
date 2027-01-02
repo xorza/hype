@@ -47,14 +47,14 @@ local trait Kept {
                     v(a) => {
                         to.number(v.index)?
                         comptime for f in v.fields {
-                            a.field<f.name>().write(to)?
+                            a.${f.name}.write(to)?
                         }
                     },
                 }
             }
         } else {
             comptime for f in Self.fields {
-                self.field<f.name>().write(to)?
+                self.${f.name}.write(to)?
             }
         }
     }
@@ -64,12 +64,12 @@ local trait Kept {
             let place = from.number()
             comptime for v in Self.variants {
                 if place == v.index {
-                    return v(comptime for f in v.fields { f.name: read_one<f.type>(from)? })
+                    return v(comptime for f in v.fields { ${f.name}: read_one<f.type>(from)? })
                 }
             }
             panic("it is one of the variants")
         } else {
-            return Self(comptime for f in Self.fields { f.name: read_one<f.type>(from)? })
+            return Self(comptime for f in Self.fields { ${f.name}: read_one<f.type>(from)? })
         }
     }
 }

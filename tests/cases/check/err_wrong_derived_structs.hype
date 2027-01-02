@@ -5,12 +5,12 @@ struct V { x: i32 }
 struct Wrong { x: Missing }
 
 // A loop over nothing leaves the fields unknown, and a wrong condition or type does not.
-struct Loop<T> { dirty: bool, comptime for f in Missing.fields { f.name: f.type } }
+struct Loop<T> { dirty: bool, comptime for f in Missing.fields { ${f.name}: f.type } }
 struct Condition<T> { dirty: bool, comptime if Missing { a: i32 } }
-struct Typed<T> { dirty: Missing, comptime for f in T.fields { f.name: f.type } }
-struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+struct Typed<T> { dirty: Missing, comptime for f in T.fields { ${f.name}: f.type } }
+struct Net<T> { dirty: bool, comptime for f in T.fields { ${f.name}: f.type } }
 struct Slot<T> { value: T }
-struct Slots<T> { comptime for f in T.fields { f.name: Slot<f.type> } }
+struct Slots<T> { comptime for f in T.fields { ${f.name}: Slot<f.type> } }
 
 fn left_open() {
     let a = Loop(dirty: true)
@@ -28,16 +28,16 @@ fn taken(a: Loop<V>, b: Condition<V>, c: Typed<V>, d: Net<Wrong>, e: Net<(dirty:
 fn alone<T>(t: &T) {
     let a = Net(dirty: missing, x: 1.0)
     let b = Net(dirty:, x: absent, 3)
-    let c = Net<T>(dirty: missing, comptime for f in T.fields { f.name: absent })
+    let c = Net<T>(dirty: missing, comptime for f in T.fields { ${f.name}: absent })
 }
 
 // A field of a type with no size is one all the same.
 fn unsized(x: Slots<(a: Str)>) -> &Str { x.a.value }
 
 // Which fields a struct has is not known where one of them has no name, nor which variants an enum has.
-struct Unnamed { a.b: i32, c: u8 }
+struct Unnamed { ${a.b}: i32, c: u8 }
 enum Twice { A, B, B }
-struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
+struct Refs<T> { comptime for f in T.fields { ${f.name}: &f.type } }
 fn of_unnamed(refs: Refs<Unnamed>, c: &u8) {
     let a = refs.a
     let b = Refs<Unnamed>(c:, d: 1)

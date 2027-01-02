@@ -8,7 +8,7 @@ pub fn print_layout<T>{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let start: *T = room.as_slice().as_ptr().cast()
     Out.print("${T.name} ${size_of<T>()}")
     comptime for f in T.fields {
-        let field = unsafe { &(*start).field<f.name>() }
+        let field = unsafe { &(*start).${f.name} }
         let at: *f.type = field
         Out.print("${T.name}.${f.name} ${at.address() - start.address()}")
     }

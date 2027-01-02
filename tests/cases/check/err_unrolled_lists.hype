@@ -52,7 +52,7 @@ impl Sides {
 
     fn fields() {
         loop {
-            Sides(comptime for f in Self.fields { f.name: { break } }).drop()
+            Sides(comptime for f in Self.fields { ${f.name}: { break } }).drop()
         }
     }
 

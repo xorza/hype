@@ -151,7 +151,7 @@ err_items.hype:73:14: error: expected a name, found `fn`
 err_items.hype:75:4: error: expected a name, found `drop`
 fn drop() { }
    ^^^^
-err_items.hype:76:12: error: expected an expression, found `drop`
+err_items.hype:76:12: error: expected a name, found `drop`
 struct H { drop: i32 }
            ^^^^
 err_items.hype:77:6: error: expected a name, found `move`
@@ -355,7 +355,7 @@ File
       members:
         FieldDecl visibility=Private
           name: Error drop
-          ty: Error drop
+          ty: Name i32
     Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=e
       params:
         Error move

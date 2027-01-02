@@ -384,7 +384,7 @@ module.exports = grammar({
       seq(
         optional($._above),
         visibility(),
-        field("name", choice($._postfix, $.made_name)),
+        field("name", choice($.name, $.made_name)),
         ":",
         field("ty", $._type),
         optional(seq("=", field("default", $._expression))),
@@ -749,7 +749,7 @@ module.exports = grammar({
       prec(1, braceList("fields", $.field_value, alias($._field_comptime, $.comptime))),
 
     field_value: ($) =>
-      seq(field("name", choice($._postfix, $.made_name)), ":", optional(field("value", $._expression))),
+      seq(field("name", choice($.name, $.made_name)), ":", optional(field("value", $._expression))),
 
     _field_comptime: ($) =>
       prec(

@@ -41,7 +41,7 @@ fn is_b<T: &Str>() -> bool {
 
 fn fields<T>{Out}(x: &T) {
     comptime for f in T.fields {
-        Out.print("${said<f.name>()} of ${said<T.name>()}: ${x.field<f.name>()}")
+        Out.print("${said<f.name>()} of ${said<T.name>()}: ${x.${f.name}}")
     }
 }
 

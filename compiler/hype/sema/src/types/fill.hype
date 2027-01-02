@@ -219,7 +219,7 @@ test "a type has its fields and how it lies once a body holds it" fn(heap: Heap)
         struct Half { bytes: Array<u8, 4_611_686_018_427_387_904> }
         struct Wrong { of: Missing }
         struct Whole { a: Half, b: Half }
-        struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+        struct Net<T> { dirty: bool, comptime for f in T.fields { \${f.name}: f.type } }
         struct Two { x: u32, y: u8 }
 
         fn held(a: Pair<u32>, b: (x: u8, y: u32), c: Maybe<Pair<u8>>, d: Of<u8>, e: ()) { }

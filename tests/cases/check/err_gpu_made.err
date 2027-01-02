@@ -59,8 +59,8 @@ src/main.hype:35:14: error: a `Group` in a `gpu fn` is a name for memory that th
     let b = [Group<u32, 4>()]
              ^^^^^^^^^^^^^^^
 src/main.hype:41:21: error: a `Group` in a `gpu fn` is a name for memory that the threads of a group share: the GPU gives it to what is started, and no value that a program makes is one
-            let a = v(comptime for f in v.fields { f.name: () })
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            let a = v(comptime for f in v.fields { ${f.name}: () })
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:45:6: note: found in the instance `Again.again<Group<u32, 4>>`
 impl Again for Group<u32, 4> { }
      ^^^^^

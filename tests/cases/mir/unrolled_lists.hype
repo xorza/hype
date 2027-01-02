@@ -17,9 +17,9 @@ trait Made {
     fn made(seed: Option<u8>) -> Self {
         Self(comptime for f in Self.fields {
             comptime if f.attr<Mark>() is Some(_) {
-                f.name: 3,
+                ${f.name}: 3,
             } else {
-                f.name: match seed {
+                ${f.name}: match seed {
                     Some(value) => value,
                     None => comptime if f.default is Some(own) { own } else { 7 },
                 },

@@ -2206,7 +2206,7 @@
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_postfix"
+                "name": "name"
               },
               {
                 "type": "SYMBOL",
@@ -6198,7 +6198,7 @@
             "members": [
               {
                 "type": "SYMBOL",
-                "name": "_postfix"
+                "name": "name"
               },
               {
                 "type": "SYMBOL",

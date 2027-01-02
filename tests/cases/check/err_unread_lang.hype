@@ -4,7 +4,7 @@ Package(name: "hype.core")
 use build.test
 
 @lang(option)
-enum Option<T> { Some(value.move(): T), None }
+enum Option<T> { Some(${value.move()}: T), None }
 
 @lang(index)
 trait Index<Idx> {

@@ -4,7 +4,7 @@ Package(
     dependencies: (std: Compiler),
 )
 //- src/main.hype
-// `x.field<name>()` is the language's, whatever the type has of the name, so a derive holds for each type.
+// `field` is a name like any other, of a function and of a field, also where a derive goes through them.
 use std.out.Out
 @derive(Eq, Hash, Show)
 struct Held { field: i32, other: u8 }
@@ -34,7 +34,7 @@ impl Fielded for Held {
 fn first<T: Fielded>(it: &T) -> i32 {
     comptime for f in T.fields {
         comptime if f.name == "field" {
-            return it.field<f.name>()
+            return it.${f.name}
         }
     }
     it.field(1)
@@ -43,10 +43,10 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
     let held = Held(field: 1, other: 2)
     Out.print("${held} ${held == Held(field: 1, other: 2)} ${held == Held(field: 2, other: 2)}")
     let asked = Asked(a: 3, b: 4)
-    Out.print("${asked} ${asked == Asked(a: 3, b: 5)} ${asked.field(2)} ${asked.field<"b">()}")
-    Out.print("${Open(a: 5)} ${Open(a: 5).field<"a">()}")
+    Out.print("${asked} ${asked == Asked(a: 3, b: 5)} ${asked.field(2)}")
+    Out.print("${Open(a: 5)} ${Open(a: 5).field<u8>()}")
     let called = Called(field: |x| x + 1)
     Out.print((called.field)(1))
     let boxed = Box.new(heap, Asked(a: 8, b: 9))?
-    Out.print("${boxed.field<"a">()} ${boxed.field(1)} ${first(&held)} ${held.field(5)}")
+    Out.print("${boxed.field(1)} ${first(&held)} ${held.field(5)}")
 }

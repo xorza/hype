@@ -74,7 +74,7 @@ export trait GpuData {
                 *gap = 0
             }
             at = start + field.size
-            self.field<f.name>().write(&mut to[start..at])
+            self.${f.name}.write(&mut to[start..at])
         }
         for gap in &mut to[at..] {
             *gap = 0
@@ -87,7 +87,7 @@ export trait GpuData {
             let field = layout_of<f.type>()
             let start = next_multiple(at, field.align)
             at = start + field.size
-            self.field<f.name>().read(&from[start..at])
+            self.${f.name}.read(&from[start..at])
         }
     }
 }

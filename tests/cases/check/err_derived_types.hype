@@ -8,19 +8,19 @@ struct Named { a: &Str, n: i32 }
 struct Two<A, B> { a: A, b: B }
 struct Slot<T> { value: T }
 
-struct Soa<T> { comptime for f in T.fields { f.name: Slot<f.type> } }
-struct Lent<T> { comptime for f in T.fields { f.name: &f.type } }
-struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+struct Soa<T> { comptime for f in T.fields { ${f.name}: Slot<f.type> } }
+struct Lent<T> { comptime for f in T.fields { ${f.name}: &f.type } }
+struct Net<T> { dirty: bool, comptime for f in T.fields { ${f.name}: f.type } }
 
 @must_close
 struct Open { fd: i32 }
 
 struct NoParam { comptime if true { a: i32 } }
-struct NoParamToo { a: f32, comptime for f in Vec2.fields { f.name: f.type } comptime if true { b: i32 } }
-struct Names<T> { comptime for f in T.fields { 3: i32, f.type: i32, f.what: i32, Some: i32 } }
+struct NoParamToo { a: f32, comptime for f in Vec2.fields { ${f.name}: f.type } comptime if true { b: i32 } }
+struct Names<T> { comptime for f in T.fields { ${f}: i32, ${f.type}: i32, ${f.what}: i32, Some: i32 } }
 struct Loop<T> { comptime for f in x { a: i32 } comptime for f in T { } }
 struct Bad<T> { comptime if T.is_number { a: Missing } else { b: i32 } }
-struct Holds<T> { comptime for f in T.fields { f.name: Holds<T> } }
+struct Holds<T> { comptime for f in T.fields { ${f.name}: Holds<T> } }
 struct Player { n: Net<Player> }
 struct Fail<T> { comptime if T.fields { a: i32 } comptime if 1_i32 { b: i32 } else if missing { c: i32 } }
 struct Hang<T> { comptime if hangs<T>() { a: i32 } }
@@ -82,14 +82,14 @@ impl Copy for Net<Vec2> { }
 impl<T> Copy for Lent<T> { }
 
 // The fields of a value, unrolled.
-fn missing<T>(x: &T) -> Net<T> { Net<T>(comptime for f in T.fields { f.name: x.field<f.name>() }) }
-fn twice<T>(x: &T) -> Net<T> { Net<T>(dirty: true, x: 1.0, comptime for f in T.fields { f.name: x.field<f.name>() }) }
+fn missing<T>(x: &T) -> Net<T> { Net<T>(comptime for f in T.fields { ${f.name}: x.${f.name} }) }
+fn twice<T>(x: &T) -> Net<T> { Net<T>(dirty: true, x: 1.0, comptime for f in T.fields { ${f.name}: x.${f.name} }) }
 fn some<T>(x: &T) -> Net<T> {
-    Net<T>(dirty: true, comptime for f in T.fields { comptime if f.type.is_number { f.name: x.field<f.name>() } })
+    Net<T>(dirty: true, comptime for f in T.fields { comptime if f.type.is_number { ${f.name}: x.${f.name} } })
 }
-fn unnamed<T>(x: &T) -> Net<T> { Net<T>(dirty: true, comptime for f in T.fields { f.type: x.field<f.name>() }) }
-fn leaves<T>(x: &T) { loop { let a = Net<T>(dirty: true, comptime for f in T.fields { f.name: break }) } }
-fn passes<T>(x: &T) -> i32 { one(comptime for f in T.fields { f.name: 1 }) }
+fn unnamed<T>(x: &T) -> Net<T> { Net<T>(dirty: true, comptime for f in T.fields { ${f.type}: x.${f.name} }) }
+fn leaves<T>(x: &T) { loop { let a = Net<T>(dirty: true, comptime for f in T.fields { ${f.name}: break }) } }
+fn passes<T>(x: &T) -> i32 { one(comptime for f in T.fields { ${f.name}: 1 }) }
 fn one(x: i32) -> i32 { x }
 fn users(v: Vec2) {
     let a = missing(&v)
@@ -102,7 +102,7 @@ fn users(v: Vec2) {
 fn blocks(v: Vec2) {
     let a = Vec2(comptime if true { x: 1.0, z: 2.0 } else { y: 3.0 })
     let b = Vec2(comptime if 1 { x: 1.0 })
-    let c = Vec2(comptime for f in v { f.name: 1.0 })
+    let c = Vec2(comptime for f in v { ${f.name}: 1.0 })
     let d = Slotted.C(comptime if false { a: 1 } else { a: 1, a: 2 })
     let e = (a: 1_i32, comptime for f in Vec2.fields { 1_i32 })
     let f = nothing(comptime if true { a: 1 })
@@ -123,8 +123,8 @@ struct ByVariant<T> { comptime for v in T.variants { a: v.name, comptime for f i
 fn main() { }
 
 // What is asked of the parameter where the struct is declared: a name that no type has, and a value.
-struct OfNoMember<T> { comptime for f in T.f { f.name: &f.type } }
+struct OfNoMember<T> { comptime for f in T.f { ${f.name}: &f.type } }
 
-struct OfName<T> { comptime for f in T.name { f.name: &f.type } }
+struct OfName<T> { comptime for f in T.name { ${f.name}: &f.type } }
 
-struct OfAnswer<T> { comptime for f in T.is_number { f.name: &f.type } }
+struct OfAnswer<T> { comptime for f in T.is_number { ${f.name}: &f.type } }

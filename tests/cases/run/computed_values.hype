@@ -70,7 +70,7 @@ fn fields<T>(value: &T) -> u16 {
     mut sum = 0_u16
     comptime for f in T.fields {
         comptime if f.type.name == "u16" {
-            sum += value.field<f.name>()
+            sum += value.${f.name}
         }
     }
     sum
@@ -83,7 +83,7 @@ fn total<E>(value: &E) -> u16 {
     match value {
         comptime for v in E.variants {
             v(data) => comptime for f in v.fields {
-                sum += data.field<f.name>()
+                sum += data.${f.name}
             },
         }
     }
@@ -92,7 +92,7 @@ fn total<E>(value: &E) -> u16 {
 
 struct Values<T> {
     id: u8,
-    comptime for f in T.fields { comptime if f.type.is_number { f.name: f.type } }
+    comptime for f in T.fields { comptime if f.type.is_number { ${f.name}: f.type } }
 }
 
 struct Sized<T> { comptime if T.is_number { number: T } else { other: T } }

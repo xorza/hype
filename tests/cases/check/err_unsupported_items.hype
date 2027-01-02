@@ -15,7 +15,7 @@ impl Has for Held {
     fn get(self: &Self) -> i32 { 1 }
 }
 
-struct Odd { Held.value: i32 }
+struct Odd { ${Held.value}: i32 }
 
 fn of_types(ty: Type) { }
 

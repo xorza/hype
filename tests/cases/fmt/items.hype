@@ -83,11 +83,11 @@ struct Long2 { first_field_of_it: i32, second_field_of_it: i32, third_field_of_i
 struct Defaults { a:i32=1,pub b : &Str  ="x" , c: Option< i32 >= // why
 None }
 struct LongDefaults { a_field_with_a_long_name: Map<AKeyWithALongName, AValueWithALongName> = a_function_with_a_long_name(1), list: &[&Str] = &["the first of the texts", "the second of the texts", "the third of the texts", "the last"] }
-struct Columns<T> { comptime for f in T.fields { f.name: Vec<f.type>, } }
+struct Columns<T> { comptime for f in T.fields { ${f.name}: Vec<f.type>, } }
 struct Numbers<T> {
     first: u8,
     comptime for f in T.fields {
-        comptime if f.type.is_number { f.name: f.type } else if f.name == "name" { f.name: bool } else { comptime for g in f.type.fields { g.name: &f.type } }
+        comptime if f.type.is_number { ${f.name}: f.type } else if f.name == "name" { ${f.name}: bool } else { comptime for g in f.type.fields { ${g.name}: &f.type } }
     },
     last: u8
 }

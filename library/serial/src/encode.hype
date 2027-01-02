@@ -33,13 +33,13 @@ export trait Encode {
                     }
                     comptime for f in v.fields {
                         comptime if f.attr<JsonOmit>() is Some(_) {
-                            if !is_omitted<f.type, S>(&a.field<f.name>()) {
-                                to.field(&names.field<f.name>())
-                                a.field<f.name>().encode(to)
+                            if !is_omitted<f.type, S>(&a.${f.name}) {
+                                to.field(&names.${f.name})
+                                a.${f.name}.encode(to)
                             }
                         } else {
-                            to.field(&names.field<f.name>())
-                            a.field<f.name>().encode(to)
+                            to.field(&names.${f.name})
+                            a.${f.name}.encode(to)
                         }
                     }
                     comptime if Self.is_enum {
@@ -70,7 +70,7 @@ fn variant_head<T, N: usize>() -> VariantHead {
     comptime for v in T.variants {
         comptime if v.index == N {
             return VariantHead(
-                name: VARIANTS.field<v.name>(),
+                name: VARIANTS.${v.name},
                 index: N,
                 count: v.fields.len(),
                 tag: tag_of<T>(),

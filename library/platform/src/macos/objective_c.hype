@@ -33,7 +33,7 @@ impl<F: Copy> Copy for Method<F> { }
 /// A struct of methods, the field of each named as the method with a `_` for each `:`, as `setObject_atIndex_`.
 export trait MethodTable {
     fn load() -> Self {
-        Self(comptime for f in Self.fields { f.name: method(f.name) })
+        Self(comptime for f in Self.fields { ${f.name}: method(f.name) })
     }
 }
 

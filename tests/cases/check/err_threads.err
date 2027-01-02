@@ -11,8 +11,8 @@ src/main.hype:11:33: note: required by this bound
 fn send<@must_close @unsized T: Send>() { }
                                 ^^^^
 src/main.hype:34:47: note: held by this field
-struct Bare<T> { comptime for f in T.fields { f.name: f.type } }
-                                              ^^^^^^
+struct Bare<T> { comptime for f in T.fields { ${f.name}: f.type } }
+                                              ^^^^^^^^^
 src/main.hype:76:5: error: `*u8` does not implement `Send`
     send<*u8>()
     ^^^^^^^^^^^

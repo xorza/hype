@@ -11,7 +11,6 @@
 #include "named_values.h"
 #include "on_demand.h"
 #include "reflection.h"
-#include "refusals.h"
 #include "scope.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
@@ -93,15 +92,12 @@ static bool declared_field(Checker *c, DerivedFields *fields, const Node *of, co
         return false;
     }
     const Node *id = required(d, R_NAME);
+    assert(id->kind == N_NAME || id->kind == N_MADE_NAME);
     const Node *pieces = id->kind == N_MADE_NAME ? child(id, R_PIECES) : NULL;
     for (const Node *piece = pieces; piece; piece = piece->next) {
         if (piece->kind != N_NAME_TEXT && !piece_name(c, piece)) {
             return false;
         }
-    }
-    if (id->kind != N_NAME && id->kind != N_FIELD && id->kind != N_MADE_NAME) {
-        no_field_name(c, id);
-        return false;
     }
     const char *name = token_text(c->syntax, id->first);
     if (id->kind == N_NAME && !check_name(c->syntax, id->first, name)) {
@@ -169,21 +165,12 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
     }
     const Node *id = required(d, R_NAME);
     const Token *token = id->first;
-    const size_t before = c->syntax->problems.error_count;
-    const char *name = NULL;
-    if (id->kind == N_NAME) {
-        name = token_text(c->syntax, token);
-    } else if (id->kind != N_MADE_NAME) {
-        name = reflected_name(c, id);
-    } else if (record->derived) {
-        name = made_name(c, id);
+    if (id->kind == N_MADE_NAME && !record->derived) {
+        check_error(c, id, "expected a name");
+        return false;
     }
+    const char *name = id->kind == N_MADE_NAME ? made_name(c, id) : token_text(c->syntax, token);
     if (!name) {
-        if (before == c->syntax->problems.error_count && record->derived) {
-            no_field_name(c, id);
-        } else if (before == c->syntax->problems.error_count) {
-            check_error(c, id, "expected a name");
-        }
         return false;
     }
     if (id->kind == N_NAME && !check_name(c->syntax, token, name)) {

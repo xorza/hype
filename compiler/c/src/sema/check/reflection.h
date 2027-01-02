@@ -14,5 +14,4 @@ Expr *reflected_value(Checker *c, const Node *n);
 // the place of the pieces, or `n` itself where that has none. NULL where the name is wrong, which
 // is told.
 const Node *with_made_name(Checker *c, const Node *n);
-Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value);
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee);

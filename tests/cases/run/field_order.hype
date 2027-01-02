@@ -48,7 +48,7 @@ fn size_of_held<T>(value: &T) -> usize {
 
 fn reflected<T>{Out}(value: &T) {
     comptime for f in T.fields {
-        Out.print("${f.name} ${value.field<f.name>()}")
+        Out.print("${f.name} ${value.${f.name}}")
     }
 }
 

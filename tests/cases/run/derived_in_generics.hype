@@ -17,7 +17,7 @@ impl Destroy for Counted {
     }
 }
 struct Keeps { a: Counted, b: Counted }
-struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+struct Net<T> { dirty: bool, comptime for f in T.fields { ${f.name}: f.type } }
 struct Two<T> { a: Net<T>, b: i32 }
 
 fn gives<T>(x: Net<T>) -> Net<T> {

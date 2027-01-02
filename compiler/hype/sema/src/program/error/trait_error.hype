@@ -148,9 +148,6 @@ pub enum TraitError {
     /// A struct with a `comptime if` or a `comptime for`, `at`, among its members, and no
     /// generic parameter for one to ask of.
     DerivedOfNothing(at: Location),
-    /// A field, named at `at`, by something else than a name or the `name` of a field or a
-    /// variant.
-    DerivedName(at: Location),
     /// A field of the name another has, `first`, where a member gives it the name.
     DerivedTwice(name: Symbol, at: Location, first: Location),
     /// A function of an impl of a trait written `fn` where the trait's is an `unsafe fn`, or
@@ -676,13 +673,6 @@ impl TraitError {
                 message: String.from(
                     program.heap,
                     "`comptime` in a struct's body asks something of its generic parameters, and this one has none",
-                )?,
-                location: at,
-            ),
-            .DerivedName(at) => (
-                message: String.from(
-                    program.heap,
-                    "a field is named by a name, or by the `name` of a type's field or variant",
                 )?,
                 location: at,
             ),

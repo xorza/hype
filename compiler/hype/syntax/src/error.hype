@@ -123,6 +123,8 @@ export enum SyntaxErrorKind {
     ComptimeMatchInList,
     /// `comptime` among the arms of a `comptime match`.
     ComptimeInPickedArms,
+    /// `f.name: f.type`, where the name of a field stands.
+    BareNameInLoop,
     /// Less than two names in parentheses after `from`.
     FromInParens,
     /// `impl` before an effect of a list.
@@ -287,6 +289,8 @@ impl Show for Message {
                 "a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`",
             .ComptimeInPickedArms =>
                 "the arms of a `comptime match` are written out, with no `comptime` among them",
+            .BareNameInLoop =>
+                "a name that is put together stands in `\${ }`, as `\${f.name}: f.type`",
             .FromInParens =>
                 "one name after `from` stands alone, and several in parentheses, as `from (a, b)`",
             .GenericEffect =>

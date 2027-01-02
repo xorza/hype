@@ -19,7 +19,7 @@ fn names(x: i32) {
 
 struct Held<@exact T> { put: Missing<T> }
 struct Held2<@exact T> { put: i32 }
-struct Held3<@exact T> { id.move(): i32 }
+struct Held3<@exact T> { ${id.move()}: i32 }
 
 struct View { text: &Missing }
 impl View {

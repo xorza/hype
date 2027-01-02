@@ -28,7 +28,7 @@ export trait Show {
                             comptime if !Self.is_enum || v.fields.len() != 1 {
                                 out.write("${f.name}: ")
                             }
-                            out.show(&a.field<f.name>())
+                            out.show(&a.${f.name})
                         }
                         out.put(")")
                     }

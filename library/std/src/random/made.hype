@@ -34,7 +34,7 @@ export trait Made {
         }
         comptime for v in Self.variants {
             if index == v.index {
-                return v(comptime for f in v.fields { f.name: made<f.type>(heap)? })
+                return v(comptime for f in v.fields { ${f.name}: made<f.type>(heap)? })
             }
         }
         panic("a variant has an index below their count")

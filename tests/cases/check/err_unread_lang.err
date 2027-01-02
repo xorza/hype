@@ -1,6 +1,6 @@
 src/main.hype:4:23: error: expected a name
-enum Option<T> { Some(value.move(): T), None }
-                      ^^^^^^^^^^^^
+enum Option<T> { Some(${value.move()}: T), None }
+                      ^^^^^^^^^^^^^^^
 src/main.hype:9:20: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
     fn index(self: &Cell, index: Idx) -> &Self.Output
                    ^^^^^

@@ -5,11 +5,11 @@ use check.Checker
 use check.captures.capture
 use check.comptime_value.named_constant
 use check.construct.{field_position, fields_read}
-use check.expect.{MemberName, MethodName, WrittenArgs}
+use check.expect.{MemberName, WrittenArgs}
 use check.fallible.option_value
 use check.literal.{constant, usize_constant}
 use check.name.module_before_dot
-use check.place.{field_of, member}
+use check.place.member
 use hir.{BindingId, ExprId}
 use program.adt.field
 use program.error.comptime_error.Reflecting
@@ -243,25 +243,6 @@ fn payload_part(
     }
 }
 
-/// `a.field<name>()`, `method` its `field`, where `a` stands for all that a variant holds.
-local fn payload_field(
-    checker: &mut Checker,
-    base: NodeId,
-    method: MethodName,
-    args: NodeList,
-    node: NodeId,
-) -> Result<Option<ExprId>, OutOfMemory> {
-    let asked = Asked.of(&checker.names, method.written, args) else { return None }
-    let (fields: of, first:) = (payload(checker, base)? else { return None })
-    if or_reported(asked.stands_right(checker, method.name.symbol, node))? is Err(_) {
-        return Some(checker.error_expr(node)?)
-    }
-    return Some(match or_reported(known_field_name(checker, asked.of))? {
-        Ok(name) => payload_named(checker, of, first, name, node)?,
-        Err(_) => checker.error_expr(node)?,
-    })
-}
-
 /// The field `name` of the variant `of`, whose fields the bindings from `first` on hold.
 fn payload_named(
     checker: &mut Checker,
@@ -322,39 +303,4 @@ local fn seeing_module(
         Some((ty:, module:)) if is_of(ty) => module,
         _ => checker.names.scope.module,
     }
-}
-
-/// `base.field<of>()`, where `asked` has the `of`: the field of the name that `of` is, which is known as
-/// the program is compiled.
-local fn field_by_name(
-    checker: &mut Checker,
-    base: ExprId,
-    name: Symbol,
-    asked: Asked,
-    node: NodeId,
-) -> Result<ExprId, OutOfMemory> {
-    if or_reported(asked.stands_right(checker, name, node))? is Err(_) {
-        return checker.error_expr(node)?
-    }
-    return match or_reported(known_field_name(checker, asked.of))? {
-        Ok(name) => field_of(checker, base, name, node)?,
-        Err(_) => checker.error_expr(node)?,
-    }
-}
-
-/// The name of a field that the value written at `name` is, as the program is compiled.
-fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<MemberName, Stopped> {
-    let value = checker.expr(name, .Ty(checker.text_ref))?
-    if checker.body.hir.tys[value] == checker.error {
-        fail .Reported(checker.names.assert_reported())
-    }
-    let at = checker.names.at(name)
-    match checker.body.hir.exprs[value] {
-        .Literal(value) => match checker.names.program.types.values[value] {
-            .Text(symbol) => return MemberName(symbol:, at:, is_written: false),
-            _ => { },
-        },
-        _ => { },
-    }
-    fail .Reported(checker.names.error(.Comptime(.FieldNameUnknown(at)))?)
 }

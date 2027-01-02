@@ -5,11 +5,11 @@ src/main.hype:15:16: note: the first is here
 struct Twice { a: i32, a: i32 }
                ^
 src/main.hype:22:18: error: expected a name
-struct Invalid { x.move(): i32, u8: Absent }
-                 ^^^^^^^^
-src/main.hype:22:33: error: `u8` is the language's name, and a program cannot declare it
-struct Invalid { x.move(): i32, u8: Absent }
-                                ^^
+struct Invalid { ${x.move()}: i32, u8: Absent }
+                 ^^^^^^^^^^^
+src/main.hype:22:36: error: `u8` is the language's name, and a program cannot declare it
+struct Invalid { ${x.move()}: i32, u8: Absent }
+                                   ^^
 src/main.hype:31:16: error: `A` is already declared
 enum Same { A, A }
                ^

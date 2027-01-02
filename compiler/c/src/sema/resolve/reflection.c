@@ -325,11 +325,6 @@ Turns turns(Checker *c, const Node *loop) {
     return (Turns){.first = first, .count = count, .is_known = true};
 }
 
-const char *reflected_name(Checker *c, const Node *n) {
-    const Reflected value = read_reflected(c, n);
-    return value.kind == REFLECT_TEXT ? value.part.text : NULL;
-}
-
 const char *piece_name(Checker *c, const Node *n) {
     if (asks(c, n, "name")) {
         const Reflected of = read_reflected(c, required(n, R_BASE));
@@ -337,7 +332,7 @@ const char *piece_name(Checker *c, const Node *n) {
             return NULL;
         }
         if (of.kind == REFLECT_FIELD || of.kind == REFLECT_VARIANT) {
-            return reflected_name(c, n);
+            return read_reflected(c, n).part.text;
         }
     }
     check_error(c, n,
@@ -358,7 +353,7 @@ const char *made_name(Checker *c, const Node *n) {
     }
     const Text whole = {.data = name.data, .length = name.length};
     const char *text = copy_text(c->arena, whole);
-    if (keyword(whole) != T_IDENT || reserved_name(text)) {
+    if (keyword(whole) != T_IDENT) {
         check_error(c, n,
                     COMBINE(c->arena, "the name put together here is `", text,
                             "`, which is the language's, and no field or function has it"));

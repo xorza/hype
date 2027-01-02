@@ -32,8 +32,8 @@ src/main.hype:18:14: error: the parameter is exact with no `@exact`: a field has
 struct Held2<@exact T> { put: i32 }
              ^^^^^^
 src/main.hype:19:26: error: expected a name
-struct Held3<@exact T> { id.move(): i32 }
-                         ^^^^^^^^^
+struct Held3<@exact T> { ${id.move()}: i32 }
+                         ^^^^^^^^^^^^
 src/main.hype:21:22: error: `Missing` is not declared
 struct View { text: &Missing }
                      ^^^^^^^

@@ -319,7 +319,7 @@ fn named_value(
     return None
 }
 
-/// `f.name: value`, or a `comptime` block of more of them.
+/// `${f.name}: value`, or a `comptime` block of more of them.
 local fn field_value(f: &mut Formatter, field: NodeId) -> Result<Option<Mark>, OutOfMemory> {
     return match f.node(field) {
         .FieldValue(name:, value: given) => {

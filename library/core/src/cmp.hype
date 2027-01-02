@@ -15,7 +15,7 @@ export trait Eq {
                 v(a) => match other {
                     v(b) => {
                         comptime for f in v.fields {
-                            if a.field<f.name>() != b.field<f.name>() {
+                            if a.${f.name} != b.${f.name} {
                                 return false
                             }
                         }
@@ -106,7 +106,7 @@ export trait Ord: Eq {
                 v(a) => match other {
                     v(b) => {
                         comptime for f in v.fields {
-                            let order = Ord.cmp(&a.field<f.name>(), &b.field<f.name>())
+                            let order = Ord.cmp(&a.${f.name}, &b.${f.name})
                             if order != .Equal {
                                 return order
                             }

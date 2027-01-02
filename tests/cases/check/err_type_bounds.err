@@ -142,9 +142,9 @@ src/main.hype:153:43: error: the result refers to `second`, which ends with the 
 src/main.hype:155:1: note: it ends here
 }
 ^
-src/main.hype:164:17: error: `i32` does not implement `Iterator`
-        f.name: Peek<f.type>,
-                ^^^^^^^^^^^^
+src/main.hype:164:20: error: `i32` does not implement `Iterator`
+        ${f.name}: Peek<f.type>,
+                   ^^^^^^^^^^^^
 src/main.hype:4:16: note: required by this bound
 struct Peek<I: Iterator> { iter: I, held: Option<I.Item> }
                ^^^^^^^^

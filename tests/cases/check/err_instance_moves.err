@@ -14,8 +14,8 @@ src/main.hype:22:5: note: found in the instance `twice<String<Heap>>`
     twice(String.new(heap))
     ^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:17:34: error: `Loud` has a destructor, which runs on the whole value, so no part of it is moved out
-    comptime for f in T.fields { x.field<f.name>().move().drop() }
-                                 ^^^^^^^^^^^^^^^^^
+    comptime for f in T.fields { x.${f.name}.move().drop() }
+                                 ^^^^^^^^^^^
 src/main.hype:23:5: note: found in the instance `apart<Loud>`
     apart(Loud(text: String.new(heap)))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -2,20 +2,20 @@ src/main.hype:2:19: error: `Missing` is not declared
 struct Wrong { x: Missing }
                   ^^^^^^^
 src/main.hype:5:49: error: a `comptime for` goes through the `fields` or the `variants` of a type
-struct Loop<T> { dirty: bool, comptime for f in Missing.fields { f.name: f.type } }
+struct Loop<T> { dirty: bool, comptime for f in Missing.fields { ${f.name}: f.type } }
                                                 ^^^^^^^^^^^^^^
 src/main.hype:6:48: error: `Missing` is not declared
 struct Condition<T> { dirty: bool, comptime if Missing { a: i32 } }
                                                ^^^^^^^
 note: found in the instance `Condition<V>`
 src/main.hype:7:26: error: `Missing` is not declared
-struct Typed<T> { dirty: Missing, comptime for f in T.fields { f.name: f.type } }
+struct Typed<T> { dirty: Missing, comptime for f in T.fields { ${f.name}: f.type } }
                          ^^^^^^^
 src/main.hype:8:59: error: the field `dirty` is declared twice
-struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
-                                                          ^^^^^^
+struct Net<T> { dirty: bool, comptime for f in T.fields { ${f.name}: f.type } }
+                                                          ^^^^^^^^^
 src/main.hype:8:17: note: the first is here
-struct Net<T> { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+struct Net<T> { dirty: bool, comptime for f in T.fields { ${f.name}: f.type } }
                 ^^^^^
 note: found in the instance `Net<(dirty: bool)>`
 src/main.hype:14:13: error: which fields `Condition<_>` has is known once each of its arguments is
@@ -55,14 +55,14 @@ src/main.hype:50:5: note: found in the instance `alone<V>`
     alone(&V(x: 1))
     ^^^^^^^^^^^^^^^
 src/main.hype:28:27: error: `missing` is not declared
-    let c = Net<T>(dirty: missing, comptime for f in T.fields { f.name: absent })
+    let c = Net<T>(dirty: missing, comptime for f in T.fields { ${f.name}: absent })
                           ^^^^^^^
 src/main.hype:50:5: note: found in the instance `alone<V>`
     alone(&V(x: 1))
     ^^^^^^^^^^^^^^^
-src/main.hype:28:73: error: `absent` is not declared
-    let c = Net<T>(dirty: missing, comptime for f in T.fields { f.name: absent })
-                                                                        ^^^^^^
+src/main.hype:28:76: error: `absent` is not declared
+    let c = Net<T>(dirty: missing, comptime for f in T.fields { ${f.name}: absent })
+                                                                           ^^^^^^
 src/main.hype:50:5: note: found in the instance `alone<V>`
     alone(&V(x: 1))
     ^^^^^^^^^^^^^^^
@@ -70,8 +70,8 @@ src/main.hype:32:25: error: `Str` has no size of its own, so it is held behind a
 fn unsized(x: Slots<(a: Str)>) -> &Str { x.a.value }
                         ^^^
 src/main.hype:35:18: error: expected a name
-struct Unnamed { a.b: i32, c: u8 }
-                 ^^^
+struct Unnamed { ${a.b}: i32, c: u8 }
+                 ^^^^^^
 src/main.hype:36:20: error: `B` is already declared
 enum Twice { A, B, B }
                    ^

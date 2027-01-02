@@ -98,9 +98,8 @@ impl<T> Tracked<T> {
   - `f.name` alone stays the text, and what takes a value keeps its `< >`: `f.attr<Range>()`.
 - **No type gets its name so.** What a `use` names has to be there before a loop runs. A type is built by a generic struct and named by a [binding](../DESIGN.md#names-for-types), as today: `comptime TrackedPlayer = Tracked<Player>`.
   - Refused: `comptime Point = struct { … }`, as Zig has it, a second way to declare a struct.
-
-- **A loop's word is what an editor finds of a made name**, and no field that it reaches: one place in the text names several.
-- **A name that comes out as a word of the language is an error**, as such a field could not be read by its plain name.
+- **An editor finds a made field where its name is put together, and renames none**, as the name follows from what the pieces name. In the braces it finds and offers nothing, as for every loop over `T.fields`, whose body is checked in its instances alone.
+- **A name that comes out as a keyword is an error**, as such a field could not be read by its plain name. `Ok` and `Some` are names after a dot, and a table of the variants of a `Result` has them.
 
 **The loop**
 
@@ -138,11 +137,10 @@ By the functions written out in a library, 481 for each side, and an empty progr
 
 ## Plan
 
-1. **The old forms go.** A script rewrites `f.name:` in 138 lines and `.field<…>()` in 189 places, and those of `DESIGN.md`. The first is then an error that shows the new form, and the second the error of any method that is not there.
-2. **Loops in an `impl` and a `trait`**, with the step that makes the names, and a loop in a body through a named type. Cases: a loop in a loop, an enum's variants, a generic type, an `impl` that names its type by a binding, a trait for both kinds of function, a struct of another package, a program built twice, and each error above. The time of a check is measured with 481 functions made and written out, and the loop is no slower.
-3. **The vectors on both sides.** The `xy`, `xyz` written by hand go, and the examples use what is new.
+1. **Loops in an `impl` and a `trait`**, with the step that makes the names, and a loop in a body through a named type. Cases: a loop in a loop, an enum's variants, a generic type, an `impl` that names its type by a binding, a trait for both kinds of function, a struct of another package, a program built twice, and each error above. The time of a check is measured with 481 functions made and written out, and the loop is no slower.
+2. **The vectors on both sides.** The `xy`, `xyz` written by hand go, and the examples use what is new.
 
-The rules of 1 and 2 go into `DESIGN.md` as they land, and those of the vectors into the `AGENTS.md` of both libraries.
+The rules of 1 go into `DESIGN.md` as it lands, and those of the vectors into the `AGENTS.md` of both libraries.
 
 ## Changed
 

@@ -3,19 +3,19 @@ Package(name: "corpus.err_field_markers")
 //- src/turns.hype
 // The markers of the fields that a `comptime for` writes are read where what it goes through is.
 struct E<x> { comptime for f in T.fields { @missing
-        f.name: i32 } }
+        ${f.name}: i32 } }
 struct F<T> { comptime for f in T.fields { @missing
-        f.name: i32 } }
+        ${f.name}: i32 } }
 struct G<T> { comptime for f in T.a { @missing
-        f.name: i32 } }
+        ${f.name}: i32 } }
 struct H<T> { comptime for f in nope { @missing
-        f.name: i32 } }
+        ${f.name}: i32 } }
 struct I<T> { @missing
   f: Nope }
 struct J<T> { comptime if nope { @missing
         f: i32 } }
 struct K<T> { comptime for f in T.fields { @missing
-        3: i32 } }
+        ${f}: i32 } }
 //- src/main.hype
 // A field with a computed name is deprecated by the name it gets.
 struct A { @missing a: i32, comptime if true { @missing
@@ -27,13 +27,13 @@ struct B<T> { @missing a: i32,
   c: i32, 
  @deprecated("no") d: i32 } }
 struct C<T> { comptime for f in T.fields { comptime if f.what { @missing
-  f.name: i32 } } }
+  ${f.name}: i32 } } }
 struct D<T> { comptime for f in T.fields { comptime if nope { @missing
-  f.name: i32 } } }
+  ${f.name}: i32 } } }
 @missing struct E<T> { comptime for f in T.fields { @missing
-  f.name: i32 } }
+  ${f.name}: i32 } }
 struct G<T> { comptime for f in T.fields { @deprecated("no")
-  f.name: i32 } }
+  ${f.name}: i32 } }
 struct K<T> { @deprecated("no")
  c: i32,
  comptime if T.is_copy {

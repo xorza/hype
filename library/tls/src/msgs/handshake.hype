@@ -51,7 +51,7 @@ pub trait ExtensionStruct {
         mut r = Vec<ExtensionType>.new(alloc)
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
-                if Self.type_of(f.name) is Some(typ) && self.field<f.name>() is Some(_) {
+                if Self.type_of(f.name) is Some(typ) && self.${f.name} is Some(_) {
                     r.push(typ)?
                 }
             }
@@ -64,7 +64,7 @@ pub trait ExtensionStruct {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) is Some(typ) &&
-                        self.field<f.name>() is Some(_) &&
+                        self.${f.name} is Some(_) &&
                         !allowed.contains(&typ) {
                     return false
                 }
@@ -78,7 +78,7 @@ pub trait ExtensionStruct {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) is Some(typ) &&
-                        self.field<f.name>() is Some(_) &&
+                        self.${f.name} is Some(_) &&
                         exts.contains(&typ) {
                     return true
                 }
@@ -101,7 +101,7 @@ trait ExtensionCodec<A: Alloc>: ExtensionStruct {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) == Some(typ) {
-                    if !(&mut self.field<f.name>()).read_once(&mut ext_body)? {
+                    if !(&mut self.${f.name}).read_once(&mut ext_body)? {
                         fail .DuplicateExtension(typ.number())
                     }
                     ext_body.expect_empty()?
@@ -120,10 +120,10 @@ trait ExtensionCodec<A: Alloc>: ExtensionStruct {
     ) -> Result<(), OutOfMemory> {
         comptime for f in Self.fields {
             comptime if Self.type_of(f.name) is Some(_) {
-                if Self.type_of(f.name) == Some(typ) && self.field<f.name>() is Some(_) {
+                if Self.type_of(f.name) == Some(typ) && self.${f.name} is Some(_) {
                     typ.encode(output)?
                     let body = LengthPrefixedBuffer.new(.U16, output)?
-                    self.field<f.name>().encode_to(body.buf)?
+                    self.${f.name}.encode_to(body.buf)?
                 }
             }
         }
@@ -706,7 +706,7 @@ impl<A: Alloc> ClientExtensions<A> {
         comptime for f in Self.fields {
             comptime if ClientExtensions<A>.type_of(f.name) is Some(_) {
                 if Self.type_of(f.name) is Some(typ) &&
-                        self.field<f.name>() is Some(_) &&
+                        self.${f.name} is Some(_) &&
                         typ != .PreSharedKey {
                     let seed = (u32.from(self.order_seed) << 16) | u32.from(typ.number())
                     order[count] = (key: low_quality_integer_hash(seed), ext: typ)

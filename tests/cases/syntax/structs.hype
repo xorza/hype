@@ -17,7 +17,7 @@ struct Tower {
 
 struct Networked<T> {
     net_id: u32,
-    comptime for f in T.fields { f.name: f.type, }
+    comptime for f in T.fields { ${f.name}: f.type, }
     comptime if T.is_copy {
         dirty: bool,
     } else {
@@ -27,12 +27,12 @@ struct Networked<T> {
 
 // The fields of a value, more of its list: no comma after a block of them.
 fn values() {
-    Self(comptime for f in T.fields { f.name: Vec.new(heap) })
+    Self(comptime for f in T.fields { ${f.name}: Vec.new(heap) })
     Networked<T>(
         net_id: 1,
-        comptime for f in T.fields { f.name: value.field<f.name>().move(), }
+        comptime for f in T.fields { ${f.name}: value.${f.name}.move(), }
         comptime if T.is_copy { dirty: true } else if T.is_enum { } else {
-            comptime for g in f.type.fields { g.name: 1, count: 2 }
+            comptime for g in f.type.fields { ${g.name}: 1, count: 2 }
         }
         version: 3
     )
@@ -57,7 +57,7 @@ enum Held<T> {
     @Skip Both(
         /// Of a field.
         @Range(min: 0, max: 1) a: i32,
-        comptime for f in T.fields { f.name: f.type }
+        comptime for f in T.fields { ${f.name}: f.type }
         last: u8,
     ),
     None

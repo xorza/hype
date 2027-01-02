@@ -496,7 +496,20 @@ static Node *made_name(Parser *p) {
 }
 
 Node *member_name(Parser *p) {
-    return at_made_name(p) ? made_name(p) : postfix(p);
+    if (at_made_name(p)) {
+        return made_name(p);
+    }
+    const Token *start = p->at;
+    if (peek(p) != T_IDENT) {
+        expected(p, EXPECT_TOKEN, T_IDENT);
+    } else if (nth(p, 1) == T_DOT) {
+        problem(p, start, ERR_BARE_NAME_IN_LOOP);
+    } else {
+        bump(p);
+        return leaf(p, start, N_NAME);
+    }
+    recover(p, SKIP_BRACE, T_COLON);
+    return leaf(p, start, N_ERROR);
 }
 
 Node *postfix(Parser *p) {

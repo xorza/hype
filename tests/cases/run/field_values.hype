@@ -48,7 +48,7 @@ struct Two { left: i32, right: u8 }
 
 // A struct whose members say which fields it has.
 struct Columns<T> {
-    comptime for f in T.fields { f.name: Array<f.type, WIDE> }
+    comptime for f in T.fields { ${f.name}: Array<f.type, WIDE> }
     count: Array<u8, HIGH>,
 }
 

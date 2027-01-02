@@ -79,7 +79,7 @@ fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
 
 // The fields a loop goes over are named by no one.
 fn every<T>(x: &T) {
-    comptime for f in T.fields { let _ = &x.field<f.name>() }
+    comptime for f in T.fields { let _ = &x.${f.name} }
 }
 
 // A name for a deprecated type is told of where it is given, and not where it is used.

@@ -123,16 +123,16 @@ struct LongDefaults {
         "the last",
     ],
 }
-struct Columns<T> { comptime for f in T.fields { f.name: Vec<f.type> } }
+struct Columns<T> { comptime for f in T.fields { ${f.name}: Vec<f.type> } }
 struct Numbers<T> {
     first: u8,
     comptime for f in T.fields {
         comptime if f.type.is_number {
-            f.name: f.type,
+            ${f.name}: f.type,
         } else if f.name == "name" {
-            f.name: bool,
+            ${f.name}: bool,
         } else {
-            comptime for g in f.type.fields { g.name: &f.type }
+            comptime for g in f.type.fields { ${g.name}: &f.type }
         }
     }
     last: u8,

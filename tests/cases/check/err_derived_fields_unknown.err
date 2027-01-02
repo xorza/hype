@@ -1,29 +1,29 @@
 src/main.hype:2:35: error: a type has no `a`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
-struct A<T> { comptime for f in T.a { f.name: f.type } }
+struct A<T> { comptime for f in T.a { ${f.name}: f.type } }
                                   ^
-src/main.hype:3:61: error: a field takes no default in a struct whose fields a `comptime` block writes
-struct B<T> { comptime for f in T.fields { f.name: f.type = 1 } }
-                                                            ^
-src/main.hype:4:44: error: a field is named by a name, or by the `name` of a type's field or variant
-struct C<T> { comptime for f in T.fields { 3: i32 } }
-                                           ^
+src/main.hype:3:64: error: a field takes no default in a struct whose fields a `comptime` block writes
+struct B<T> { comptime for f in T.fields { ${f.name}: f.type = 1 } }
+                                                               ^
+src/main.hype:4:46: error: the `${ }` of a name holds the `name` of a type's field or variant, as `${f.name}`
+struct C<T> { comptime for f in T.fields { ${f}: i32 } }
+                                             ^
 src/main.hype:5:44: error: `Some` is the language's name, and a program cannot declare it
 struct D<T> { comptime for f in T.fields { Some: i32 } }
                                            ^^^^
 src/main.hype:6:44: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
 struct E<T> { comptime for f in T.fields { @missing
                                            ^^^^^^^^
-src/main.hype:8:52: error: `Missing` is not declared
-struct F<T> { comptime for f in T.fields { f.name: Missing } }
-                                                   ^^^^^^^
+src/main.hype:8:55: error: `Missing` is not declared
+struct F<T> { comptime for f in T.fields { ${f.name}: Missing } }
+                                                      ^^^^^^^
+src/main.hype:9:46: error: the `${ }` of a name holds the `name` of a type's field or variant, as `${f.name}`
+struct G<T> { comptime for f in T.fields { ${f.what}: i32 } }
+                                             ^^^^^^
 src/main.hype:12:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
 struct J<T> { comptime for f in x { a: i32 } }
                                 ^
 src/main.hype:18:30: error: which fields `F<T>` has is known once each of its arguments is
 fn f<T>(x: &F<T>) { let a = &x.a }
-                             ^^^
-src/main.hype:19:30: error: which fields `G<T>` has is known once each of its arguments is
-fn g<T>(x: &G<T>) { let a = &x.a }
                              ^^^
 src/main.hype:20:30: error: which fields `H<T>` has is known once each of its arguments is
 fn h<T>(x: &H<T>) { let a = &x.a }

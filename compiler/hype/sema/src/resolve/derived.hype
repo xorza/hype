@@ -57,17 +57,13 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
             let symbol = resolver.node_symbol(name)?
             match resolver.node(name) {
                 .Name => resolver.declarable(resolver.first_token(name))?,
-                .Field(..) => { },
                 .MadeName(pieces) => for nth in 0..pieces.len() {
                     let piece = resolver.nth(pieces, nth)
                     if resolver.node(piece) != .NameText {
                         piece_name(resolver, piece)?.drop()
                     }
                 },
-                _ => {
-                    let at = resolver.at(name)
-                    fail .Reported(resolver.error(.Trait(.DerivedName(at)))?)
-                },
+                _ => fail .Reported(resolver.expected(.Name, name)?),
             }
             let seen = resolver.member_audience(def, visibility)
             let ty = stored_ty(resolver, ty, seen)?
@@ -254,22 +250,12 @@ fn derived_field(
     reading.regions.of_field.push(end)?
 }
 
-/// The name written at `node` in a `comptime` block of fields: a plain one, one that is put together, or
-/// the `name` of what a loop goes through.
+/// The name of a field that stands at `node` in a `comptime` block: a plain one, or one that is put together.
 pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stopped> {
-    if resolver.node(node) == .Name {
-        return resolver.symbol(resolver.first_token(node))?
-    }
-    if resolver.node(node) is .MadeName(_) {
-        return made_name(resolver, node)?
-    }
-    return match reflected(resolver, node)? {
-        Some(Ok(.Text(text))) => text,
-        Some(Err(reported)) => fail .Reported(reported),
-        Some(Ok(_)) | None => {
-            let at = resolver.at(node)
-            fail .Reported(resolver.error(.Trait(.DerivedName(at)))?)
-        },
+    return match resolver.node(node) {
+        .Name => resolver.symbol(resolver.first_token(node))?,
+        .MadeName(_) => made_name(resolver, node)?,
+        _ => fail .Reported(resolver.expected(.Name, node)?),
     }
 }
 

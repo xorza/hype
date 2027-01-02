@@ -338,7 +338,7 @@ static Expr *name_value(Checker *c, const Node *n, Expect expect) {
         check_error(c, n,
                     COMBINE(c->arena, "`", b->name,
                             "` is no value: it stands for all that a variant holds, read by `",
-                            b->name, ".field<name>()`"));
+                            b->name, ".${f.name}`"));
         return wrong_expr(c, n, NULL);
     }
     Expr *e = make_expr(c, n, BINDING, b->type, NULL);

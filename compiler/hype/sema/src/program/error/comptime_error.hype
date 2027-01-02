@@ -35,8 +35,6 @@ pub enum ComptimeError {
     NoReflection(what: Reflecting, at: Location),
     /// A `what`, at `at` where a value stands: a list, a field or a variant.
     NoReflectedValue(what: Reflecting, at: Location),
-    /// `x.field<name>()` with a name known only as the program runs.
-    FieldNameUnknown(at: Location),
     /// What stands in the `${ }` of a name, and is no `name` of a field or a variant.
     NoPieceOfName(at: Location),
     /// A name that is put together, at `at`, and is `name`, a word of the language.
@@ -175,7 +173,7 @@ impl ComptimeError {
             .PayloadAlone(at) => (
                 message: String.from(
                     program.heap,
-                    "`${text_at(program, at)}` is no value: it stands for all that a variant holds, read by `${text_at(program, at)}.field<name>()`",
+                    "`${text_at(program, at)}` is no value: it stands for all that a variant holds, read by `${text_at(program, at)}.\${f.name}`",
                 )?,
                 location: at,
             ),
@@ -202,13 +200,6 @@ impl ComptimeError {
             ),
             .NoReflectedValue(what:, at:) => (
                 message: String.from(program.heap, "${what} is no value: ${what.has()}")?,
-                location: at,
-            ),
-            .FieldNameUnknown(at) => (
-                message: String.from(
-                    program.heap,
-                    "`field` takes a name in `< >` that is known as the program is compiled, as a field's `name`",
-                )?,
                 location: at,
             ),
             .NoPieceOfName(at) => (

@@ -63,7 +63,7 @@ fn by_name(sized: &Sized<Array<u8, WIDE>>) -> u32 {
 struct Point { x: i32, y: i32 }
 
 struct Rows<T, K: Keep> {
-    comptime for f in T.fields { f.name: Option<f.type> }
+    comptime for f in T.fields { ${f.name}: Option<f.type> }
     last: Option<K.Item>,
 }
 
@@ -167,7 +167,7 @@ fn held<I: Iterator>(peek: &Peek<I>) -> &Option<I.Item> {
 struct Of<T> { a: Count, b: T }
 
 // Each field of another struct behind the bounded type.
-struct Peeks<T> { comptime for f in T.fields { f.name: Peek<f.type> } }
+struct Peeks<T> { comptime for f in T.fields { ${f.name}: Peek<f.type> } }
 
 /// What makes a `T`: a function of a block and one of an impl are bounded by it for their `Self`.
 trait Makes<T> {

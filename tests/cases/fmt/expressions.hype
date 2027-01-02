@@ -53,9 +53,9 @@ fn calls() {
     let parser = Parser.new(heap, a_first_argument_of_it, a_second_argument_of_it, a_third_one).file().tree()
     self.program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: a_type_of_it, more: x))
     unsafe { self.start.add(at).read() }.drop()
-    Self(comptime for f in T.fields { f.name: Vec.new(heap) })
-    Self(net_id:, comptime for f in T.fields { f.name: Vec.new(heap) }, dirty: true)
-    Self(comptime for f in T.fields { f.name: a_function_with_a_long_name(heap, value.field<f.name>().move()), })
+    Self(comptime for f in T.fields { ${f.name}: Vec.new(heap) })
+    Self(net_id:, comptime for f in T.fields { ${f.name}: Vec.new(heap) }, dirty: true)
+    Self(comptime for f in T.fields { ${f.name}: a_function_with_a_long_name(heap, value.${f.name}.move()), })
 }
 fn arrays() {
     let a = [1,2,3,]

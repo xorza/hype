@@ -1,6 +1,9 @@
 err_expressions.hype:3:7: error: expected an expression, found `,`
     f(, a)
       ^
+err_expressions.hype:4:23: error: expected a name, found a number
+    f(comptime if a { 1 })
+                      ^
 err_expressions.hype:4:25: error: expected `:`, found `}`
     f(comptime if a { 1 })
                         ^
@@ -50,7 +53,7 @@ File
                   then: Fields
                     fields:
                       FieldValue
-                        name: Int 1
+                        name: Error 1
                         value: Error }
           Call
             callee: Name f

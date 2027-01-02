@@ -17,7 +17,7 @@ impl Sides {
         }
     }
     fn unread(n: i32) -> i32 {
-        Held.One(comptime for f in Missing.fields { f.name: 1 }).drop()
+        Held.One(comptime for f in Missing.fields { ${f.name}: 1 }).drop()
         match n { 1 => { }, 1 => { }, _ => { } }
         match n {
             1 => 1,

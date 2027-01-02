@@ -61,7 +61,7 @@ enum Slot<T> {
     Read(value: T),
 }
 
-struct Slots<T> { comptime for f in T.fields { f.name: Slot<f.type> } }
+struct Slots<T> { comptime for f in T.fields { ${f.name}: Slot<f.type> } }
 
 /// A struct that a file writes as its name and its fields.
 pub trait Fields {
@@ -82,14 +82,14 @@ pub trait Fields {
             reader.expected(Self.form(), value)?
             return None
         })
-        mut slots = Slots<Self>(comptime for f in Self.fields { f.name: .Missing })
+        mut slots = Slots<Self>(comptime for f in Self.fields { ${f.name}: .Missing })
         for arg in ast.list(args) {
             let field = reader.field(*arg, .Field)? else { continue }
             mut is_known = false
             comptime for f in Self.fields {
                 if reader.text_at(field.name_at) == f.name {
                     is_known = true
-                    fill(reader, &field, &mut slots.field<f.name>())?
+                    fill(reader, &field, &mut slots.${f.name})?
                 }
             }
             if !is_known {
@@ -98,13 +98,13 @@ pub trait Fields {
         }
         mut is_whole = true
         comptime for f in Self.fields {
-            if &slots.field<f.name>() is .Missing {
+            if &slots.${f.name} is .Missing {
                 let given = comptime if f.default is Some(_) {
                     f.default
                 } else {
                     where_missing<f.type>(reader.heap)
                 }
-                slots.field<f.name>() = match given.move() {
+                slots.${f.name} = match given.move() {
                     Some(value) => .Read(value.move()),
                     None => {
                         is_whole = false
@@ -118,7 +118,7 @@ pub trait Fields {
         }
         return Some(
             Self(comptime for f in Self.fields {
-                f.name: match slots.field<f.name>().move() {
+                ${f.name}: match slots.${f.name}.move() {
                     .Read(value) => value.move(),
                     _ => return None,
                 },

@@ -14,7 +14,7 @@ trait Clone {
     fn clone(self: &Self) -> Result<Self, OutOfMemory> {
         return match self {
             comptime for v in Self.variants {
-                v(a) => v(comptime for f in v.fields { f.name: a.field<f.name>().clone()? }),
+                v(a) => v(comptime for f in v.fields { ${f.name}: a.${f.name}.clone()? }),
             }
         }
     }
@@ -47,7 +47,7 @@ trait Same {
                 v(a) => match other {
                     v(b) => {
                         comptime for f in v.fields {
-                            if a.field<f.name>() != b.field<f.name>() {
+                            if a.${f.name} != b.${f.name} {
                                 return false
                             }
                         }
@@ -85,7 +85,7 @@ fn bump<T>(x: &mut T) {
                 v(_) => print_nothing(),
             } else if v.name != "Label" {
                 v(a) => comptime for f in v.fields {
-                    a.field<f.name>() += 1.0
+                    a.${f.name} += 1.0
                 },
             }
         }
@@ -109,8 +109,8 @@ fn sum<T>(x: T, y: i32) -> i32 {
             v(mut a) => {
                 mut sum = 0_i32
                 comptime for f in v.fields {
-                    a.field<f.name>() += y
-                    sum += a.field<f.name>().move()
+                    a.${f.name} += y
+                    sum += a.${f.name}.move()
                 }
                 sum
             },
@@ -120,7 +120,7 @@ fn sum<T>(x: T, y: i32) -> i32 {
 
 // All that the variants of an enum hold, in one struct.
 struct Held<T> { comptime for v in T.variants {
-    comptime for f in v.fields { f.name: Option<f.type> }
+    comptime for f in v.fields { ${f.name}: Option<f.type> }
     comptime if !T.is_enum { none: i32 }
 } }
 enum Lent { A(text: &Str), B(n: i32) }
@@ -165,7 +165,7 @@ struct Pair<T> { @Range(max: 9) left: T, right: T }
 struct Marked { @Hidden n: i32 = 5 }
 /// What `T` holds, each a list of them.
 struct Lists<T> { comptime for v in T.variants {
-    comptime for f in v.fields { f.name: Array<f.type, 2> }
+    comptime for f in v.fields { ${f.name}: Array<f.type, 2> }
 } }
 
 /// Each variant by its name, its place and its fields, and how many there are.
@@ -183,7 +183,7 @@ fn describe<T>{Out}() {
 fn doubled<T>(x: T) -> T {
     match x {
         comptime for v in T.variants {
-            v(a) => v(comptime for f in v.fields { f.name: a.field<f.name>() + a.field<f.name>() }),
+            v(a) => v(comptime for f in v.fields { ${f.name}: a.${f.name} + a.${f.name} }),
         }
     }
 }
@@ -194,7 +194,7 @@ fn first<T, U>(x: T, otherwise: U) -> U {
         let v(a) = x.move()
         comptime for f in v.fields {
             comptime if f.type.id == U.id {
-                return a.field<f.name>().move()
+                return a.${f.name}.move()
             }
         }
     }

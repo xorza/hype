@@ -22,10 +22,7 @@ use check.place.{
     box_get, boxed, changeable, leads_to_fn, place, reach, taken_in_guard, through_references,
     type_of_field,
 }
-use check.reflection.{
-    Asked, field_by_name, holds_items, is_reflected, made_name, payload_field, reflected_len,
-    variant_of_name,
-}
+use check.reflection.{holds_items, is_reflected, made_name, reflected_len, variant_of_name}
 use check.resolved.{behind_references, resolved}
 use check.started.{StageMark, stage_mark}
 use check.test_assert.{Before, only_in_tests}
@@ -394,7 +391,7 @@ local fn arguments_alone(checker: &mut Checker, args: NodeList) -> Result<(), Ou
             .Labeled(value:, ..) => value,
             // Its fields may be right, were what takes them known.
             .Comptime(inner) if holds_items(checker, inner) => continue,
-            // So may a word of a loop, as `f` of `value.field<f.name>()`.
+            // So may a word of a loop, as `f` of `value.${f.name}`.
             .Name if is_reflected(checker, checker.names.nth(args, nth))? => continue,
             _ => checker.names.nth(args, nth),
         }
@@ -491,17 +488,7 @@ fn method_call(
 ) -> Result<ExprId, OutOfMemory> {
     let MethodName(name:, written:) = method
     let MemberName(symbol:, at:, ..) = name
-    let is_field_query = &checker.names.program.symbols[symbol] == "field"
-    if is_field_query && payload_field(checker, base, method, args, node)? is Some(read) {
-        return read
-    }
     mut receiver = place(checker, base, .Anything)?
-    // Before what the type has of the name: a function that reflects is written for types that it does not know.
-    if written is Some(_) &&
-            is_field_query &&
-            Asked.of(&checker.names, written, args) is Some(asked) {
-        return field_by_name(checker, receiver, symbol, asked, node)?
-    }
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
     mut found: Option<(def: DefId, args: ArgsId)> = None
     loop {
@@ -532,9 +519,6 @@ fn method_call(
                 checker.names.error(.Check(.FieldCalled(name: symbol, at:)))?.drop()
                 break
             }
-        }
-        if is_field_query && Asked.of(&checker.names, written, args) is Some(asked) {
-            return field_by_name(checker, receiver, symbol, asked, node)?
         }
         if assoc.has_unread_bound(&mut checker.names, ty)? {
             break

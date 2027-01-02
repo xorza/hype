@@ -9,7 +9,6 @@ void not_a_value(Checker *c, const Node *n);
 void not_a_function(Checker *c, const Node *n);
 void takes_no_arguments(Checker *c, const Node *n);
 void no_comptime_value(Checker *c, const Node *n, const char *name);
-void no_field_name(Checker *c, const Node *n);
 void field_missing(Checker *c, const Node *n, const char *name);
 void type_named_in_body(Checker *c, Span at);
 void unsafe_impl_of_safe(Checker *c, const Node *n);

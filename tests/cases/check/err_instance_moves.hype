@@ -17,7 +17,7 @@ fn twice<T>(x: T) {
     }
 }
 fn apart<T>(x: T) {
-    comptime for f in T.fields { x.field<f.name>().move().drop() }
+    comptime for f in T.fields { x.${f.name}.move().drop() }
 }
 
 fn main(heap: Heap) {

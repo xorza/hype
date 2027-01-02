@@ -57,9 +57,9 @@ export trait Args {
             mut parts = Parts(shape:, line:, level:, at: 0)
             return Self(comptime for f in Self.fields {
                 comptime if f.attr<Sub>() is Some(_) {
-                    f.name: args_of<f.type>(heap, shape, line, level)?,
+                    ${f.name}: args_of<f.type>(heap, shape, line, level)?,
                 } else {
-                    f.name: match field_of<f.type>(heap, &mut parts)? {
+                    ${f.name}: match field_of<f.type>(heap, &mut parts)? {
                         Some(value) => value.move(),
                         None => comptime if f.default is Some(default) {
                             default
@@ -127,7 +127,7 @@ fn of_variants<T>(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Resul
     comptime for v in T.variants {
         if v.index == chosen {
             return v(comptime for f in v.fields {
-                f.name: args_of<f.type>(heap, below, line, level + 1)?,
+                ${f.name}: args_of<f.type>(heap, below, line, level + 1)?,
             })
         }
     }

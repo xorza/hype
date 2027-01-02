@@ -21,7 +21,7 @@ export trait GpuFixed: Copy {
         mut words: Array<u32, FIXED_MAX> = Array.filled(0)
         mut at = 0_usize
         comptime for f in Self.fields {
-            words[at] = self.field<f.name>().word()
+            words[at] = self.${f.name}.word()
             at += 1
         }
         words

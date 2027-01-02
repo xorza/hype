@@ -1597,7 +1597,19 @@ impl Parser {
 
     /// The name of a field, where it is declared or given a value.
     fn member_name(self: &mut Self) -> Result<NodeId, OutOfMemory> {
-        return self.made_name()? else expression.postfix(self)?
+        if self.made_name()? is Some(name) {
+            return name
+        }
+        let start = self.pos
+        if !self.at(.Ident) {
+            self.expected(.Token(.Ident))?
+        } else if self.nth(1) == .Dot {
+            self.error(.BareNameInLoop)?
+        } else {
+            return expression.word(self, .Name)?
+        }
+        self.skip_until(|kind| kind is .Colon | .Comma)
+        return self.finish(start, .Error)?
     }
 
     /// The name that is put together here: letters and `${ }` with nothing between them. `None` where a

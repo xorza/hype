@@ -17,24 +17,24 @@ export trait GpuVector: Copy {
 
     /// The lesser of the two at each part.
     gpu fn min(self: Self, b: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().min(b.field<f.name>()) })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.min(b.${f.name}) })
     }
 
     /// The greater of the two at each part.
     gpu fn max(self: Self, b: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().max(b.field<f.name>()) })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.max(b.${f.name}) })
     }
 
     /// Each part, or the nearer end where it is not from `low` to `high`.
     gpu fn clamp(self: Self, low: Self.Number, high: Self.Number) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().clamp(low, high) })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.clamp(low, high) })
     }
 
     /// Whether each part is below that of `b`.
     gpu fn all_lt(self: Self, b: Self) -> bool {
         mut is_so = true
         comptime for f in Self.fields {
-            is_so = is_so && self.field<f.name>() < b.field<f.name>()
+            is_so = is_so && self.${f.name} < b.${f.name}
         }
         is_so
     }
@@ -43,7 +43,7 @@ export trait GpuVector: Copy {
     gpu fn all_le(self: Self, b: Self) -> bool {
         mut is_so = true
         comptime for f in Self.fields {
-            is_so = is_so && self.field<f.name>() <= b.field<f.name>()
+            is_so = is_so && self.${f.name} <= b.${f.name}
         }
         is_so
     }
@@ -52,7 +52,7 @@ export trait GpuVector: Copy {
     gpu fn any_lt(self: Self, b: Self) -> bool {
         mut is_so = false
         comptime for f in Self.fields {
-            is_so = is_so || self.field<f.name>() < b.field<f.name>()
+            is_so = is_so || self.${f.name} < b.${f.name}
         }
         is_so
     }
@@ -61,7 +61,7 @@ export trait GpuVector: Copy {
     gpu fn any_le(self: Self, b: Self) -> bool {
         mut is_so = false
         comptime for f in Self.fields {
-            is_so = is_so || self.field<f.name>() <= b.field<f.name>()
+            is_so = is_so || self.${f.name} <= b.${f.name}
         }
         is_so
     }
@@ -104,39 +104,33 @@ export trait GpuFloatVector: Copy {
     }
 
     gpu fn distance(self: Self, to: Self) -> Self.Number {
-        Self(comptime for f in Self.fields {
-            f.name: to.field<f.name>() - self.field<f.name>(),
-        }).length()
+        Self(comptime for f in Self.fields { ${f.name}: to.${f.name} - self.${f.name} }).length()
     }
 
     /// It with a length of 1, and anything where it is zero.
     gpu fn normalized(self: Self) -> Self {
         let by = self.length_squared().inverse_sqrt()
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>() * by })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name} * by })
     }
 
     /// The place on the way to `to`: about `self` at 0 and `to` at 1.
     gpu fn lerp(self: Self, to: Self, by: Self.Number) -> Self {
-        Self(comptime for f in Self.fields {
-            f.name: self.field<f.name>().lerp(to.field<f.name>(), by),
-        })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.lerp(to.${f.name}, by) })
     }
 
     /// Each part without its sign.
     gpu fn abs(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().abs() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.abs() })
     }
 
     /// Of each part -1 below zero, 0 at it and 1 above.
     gpu fn sign(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().sign() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.sign() })
     }
 
     /// Of each part 0 below that of `edge`, and 1 from it on.
     gpu fn step(self: Self, edge: Self) -> Self {
-        Self(comptime for f in Self.fields {
-            f.name: self.field<f.name>().step(edge.field<f.name>()),
-        })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.step(edge.${f.name}) })
     }
 
     /// Where it goes on to once it hits what `normal`, of length 1, stands on.
@@ -151,17 +145,17 @@ export trait GpuFloatVector: Copy {
     }
 
     gpu fn floor(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().floor() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.floor() })
     }
 
     /// Each part to the nearest whole number, and to either of two as near.
     gpu fn round(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().round() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.round() })
     }
 
     /// How far each part is above the whole number below it.
     gpu fn fract(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().fract() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.fract() })
     }
 }
 

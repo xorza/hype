@@ -241,7 +241,7 @@ fn print_leaked{Out}(heap: Heap) -> Result<(), OutOfMemory> {
 }
 
 // Each value that is kept is asked, and no type that none is of.
-struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
+struct Refs<T> { comptime for f in T.fields { ${f.name}: &f.type } }
 struct Pair { a: i32, b: i32 }
 comptime REFS: Refs<Pair> = {
     let heap = Heap.at_comptime()

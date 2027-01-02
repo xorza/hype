@@ -18,7 +18,7 @@ fn debug<T>{Out}(x: &T) {
     comptime for f in fields {
         comptime member = f
         Out.print(member.name)
-        debug(&x.field<member.name>())
+        debug(&x.${member.name})
     }
 }
 fn show<T>{Out}(x: &T) {
@@ -29,7 +29,7 @@ fn largest<T: Show>(x: &T) -> i64 {
     mut largest = 0_i64
     comptime for f in T.fields {
         comptime if f.type.name == "i64" {
-            let value = x.field<f.name>()
+            let value = x.${f.name}
             if value > largest {
                 largest = value
             }
@@ -48,7 +48,7 @@ fn text<T: Show>{Out}(x: &T) {
 
 fn copy_same<A, B>(to: &mut A, from: &B) {
     comptime for f in B.fields {
-        to.field<f.name>() = from.field<f.name>()
+        to.${f.name} = from.${f.name}
     }
 }
 
@@ -125,7 +125,7 @@ trait Drawn {
     fn drawn(nth: usize) -> Self {
         comptime for v in Self.variants {
             if nth == v.index {
-                return v(comptime for f in v.fields { f.name: drawn_of<f.type>(nth) })
+                return v(comptime for f in v.fields { ${f.name}: drawn_of<f.type>(nth) })
             }
         }
         panic("no such variant")
@@ -164,10 +164,10 @@ fn is_skipped<T>() -> bool {
 struct Skipped { }
 
 // A name that a type gives declares nothing, so `Ok` and `Some` are fields here.
-struct Each<T> { comptime for v in T.variants { v.name: usize } }
+struct Each<T> { comptime for v in T.variants { ${v.name}: usize } }
 
 fn places<T>() -> Each<T> {
-    Each<T>(comptime for v in T.variants { v.name: v.index })
+    Each<T>(comptime for v in T.variants { ${v.name}: v.index })
 }
 
 fn main{Out}() {
@@ -193,8 +193,8 @@ fn main{Out}() {
     variants<Shape>()
     let results = places<Result<u8, i8>>()
     let options = places<Option<u8>>()
-    Out.print("${options.field<"None">()} ${options.field<"Some">()}")
-    Out.print("${results.field<"Ok">()} ${results.field<"Err">()}")
+    Out.print("${options.None} ${options.Some}")
+    Out.print("${results.Ok} ${results.Err}")
     match Result<usize, usize>.drawn(0), Result<usize, usize>.drawn(1) {
         Ok(first), Err(second) => Out.print("${first} ${second}"),
         _, _ => Out.print("another variant"),
@@ -220,11 +220,11 @@ fn shown<T>{Out}(x: &T) {
     comptime for f in T.fields {
         Out.print("${f.name}: ${f.type.name}")
         comptime if f.name == "seen" {
-            Out.print(x.field<f.name>())
+            Out.print(x.${f.name})
         }
     }
 }
-struct Listed<T> { comptime for f in T.fields { f.name: Option<f.type> } }
+struct Listed<T> { comptime for f in T.fields { ${f.name}: Option<f.type> } }
 //- src/kept.hype
 pub struct Kept { pub seen: i32, own: u8 }
 impl Kept {
@@ -238,7 +238,7 @@ use std.out.Out
 trait Same {
     fn same(self: &Self, other: &Self) -> bool {
         comptime for f in Self.fields {
-            if self.field<f.name>() != other.field<f.name>() {
+            if self.${f.name} != other.${f.name} {
                 return false
             }
         }
@@ -297,7 +297,7 @@ fn by_box(b: &Box<Tower>) -> u8 {
 fn level_of<T>(b: &T) -> u8 {
     comptime for f in T.fields {
         comptime if f.name == "level" {
-            return b.field<f.name>()
+            return b.${f.name}
         }
     }
     0

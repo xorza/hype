@@ -10,14 +10,14 @@ use std.out.Out
 struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
 
-struct Columns<T> { comptime for f in T.fields { f.name: Vec<f.type> } }
+struct Columns<T> { comptime for f in T.fields { ${f.name}: Vec<f.type> } }
 
-struct Networked<T> { net_id: u32, dirty: bool, comptime for f in T.fields { f.name: f.type } }
+struct Networked<T> { net_id: u32, dirty: bool, comptime for f in T.fields { ${f.name}: f.type } }
 
 struct Pair<A, B> { second: B, first: A }
 
 struct Flat<T> { comptime for row in T.fields {
-    comptime for f in row.type.fields { f.name: f.type }
+    comptime for f in row.type.fields { ${f.name}: f.type }
 } }
 
 fn first(value: &i32) -> &i32 {
@@ -29,11 +29,11 @@ fn first(value: &i32) -> &i32 {
 struct Numbers<T> {
     comptime for f in T.fields {
         comptime if f.type.is_number {
-            f.name: f.type,
+            ${f.name}: f.type,
         } else if f.name == "name" {
-            f.name: bool,
+            ${f.name}: bool,
         } else {
-            comptime for g in f.type.fields { g.name: &f.type }
+            comptime for g in f.type.fields { ${g.name}: &f.type }
         }
     }
     count: u8,
@@ -41,16 +41,16 @@ struct Numbers<T> {
 
 impl<T> Columns<T> {
     fn new(heap: Heap) -> Self {
-        Self(comptime for f in T.fields { f.name: Vec.new(heap) })
+        Self(comptime for f in T.fields { ${f.name}: Vec.new(heap) })
     }
     fn push(self: &mut Self, value: T) -> Result<(), OutOfMemory> {
         comptime for f in T.fields {
-            self.field<f.name>().push(value.field<f.name>().move())?
+            self.${f.name}.push(value.${f.name}.move())?
         }
     }
     fn len(self: &Self) -> usize {
         comptime for f in Self.fields {
-            return self.field<f.name>().len()
+            return self.${f.name}.len()
         }
         0
     }
@@ -62,11 +62,11 @@ impl<T> Networked<T> {
             net_id:,
             comptime for f in T.fields {
                 comptime if f.type.is_number {
-                    f.name: value.field<f.name>() + 1,
+                    ${f.name}: value.${f.name} + 1,
                 } else if f.name == "name" {
-                    f.name: "none",
+                    ${f.name}: "none",
                 } else {
-                    f.name: value.field<f.name>().move(),
+                    ${f.name}: value.${f.name}.move(),
                 }
             }
             dirty: true,
@@ -79,7 +79,7 @@ enum Shape { Dot, Box(w: f32, h: f32) }
 // `Self` in a default is the type of the impl.
 trait Zero {
     fn zero() -> Self {
-        Self(comptime for f in Self.fields { f.name: 0.0 })
+        Self(comptime for f in Self.fields { ${f.name}: 0.0 })
     }
 }
 impl Zero for Vec2 { }

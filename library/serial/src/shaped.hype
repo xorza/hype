@@ -29,8 +29,8 @@ export trait Shaped {
                 let fields = to.start_fields(v.fields.len())?
                 let at = to.member_at(whole, AT)
                 to.members[at] = Member(
-                    name: VARIANTS.field<v.name>().own,
-                    was: VARIANTS.field<v.name>().was,
+                    name: VARIANTS.${v.name}.own,
+                    was: VARIANTS.${v.name}.was,
                     of: fields,
                 )
                 fields
@@ -41,11 +41,7 @@ export trait Shaped {
             comptime for f in v.fields {
                 let of = shape_of<f.type, A>(to)?
                 let at = to.member_at(fields, nth)
-                to.members[at] = Member(
-                    name: FIELDS.field<f.name>().own,
-                    was: FIELDS.field<f.name>().was,
-                    of:,
-                )
+                to.members[at] = Member(name: FIELDS.${f.name}.own, was: FIELDS.${f.name}.was, of:)
                 nth += 1
             }
         }

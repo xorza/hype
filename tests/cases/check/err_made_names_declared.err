@@ -21,14 +21,6 @@ src/main.hype:18:9: error: the name put together here is `is`, which is the lang
         i${f.name}: bool,
         ^^^^^^^^^^
 note: found in the instance `Keyword<Tiny>`
-src/main.hype:22:51: error: the name put together here is `i8`, which is the language's, and no field or function has it
-struct Number<T> { comptime for v in T.variants { ${v.name}8: bool, So${v.name}: bool } }
-                                                  ^^^^^^^^^^
-note: found in the instance `Number<Few>`
-src/main.hype:22:69: error: the name put together here is `Some`, which is the language's, and no field or function has it
-struct Number<T> { comptime for v in T.variants { ${v.name}8: bool, So${v.name}: bool } }
-                                                                    ^^^^^^^^^^^
-note: found in the instance `Number<Few>`
 src/main.hype:27:9: error: the field `hp` is declared twice
         hp: bool,
         ^^

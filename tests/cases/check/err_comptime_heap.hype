@@ -39,7 +39,7 @@ comptime LISTS: &[Vec<i32>] = {
 }
 
 // Nor where the fields that refer to one are made, whichever is the first.
-struct Refs<T> { comptime for f in T.fields { f.name: &f.type } }
+struct Refs<T> { comptime for f in T.fields { ${f.name}: &f.type } }
 struct First { a: Atomic<i32>, b: i32 }
 struct Last { a: i32, b: Atomic<i32> }
 comptime FIRST: Refs<First> = {

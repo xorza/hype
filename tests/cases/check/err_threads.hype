@@ -37,7 +37,7 @@ enum Shape { Dot, Line(to: Pointed) }
 struct Pair<A, B> { a: A, b: B }
 
 // Its fields are those of its argument, and may be on no other thread where a value of it may.
-struct Bare<T> { comptime for f in T.fields { f.name: f.type } }
+struct Bare<T> { comptime for f in T.fields { ${f.name}: f.type } }
 
 @must_close
 struct File { fd: i32 }

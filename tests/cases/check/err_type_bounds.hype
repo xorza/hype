@@ -164,7 +164,7 @@ struct Bare { x: i32 }
 
 struct Peeks<T> {
     comptime for f in T.fields {
-        f.name: Peek<f.type>,
+        ${f.name}: Peek<f.type>,
     }
 }
 

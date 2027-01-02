@@ -8,75 +8,68 @@ pub trait Parts: Copy {
     type Number: Part
 
     fn filled(part: Self.Number) -> Self {
-        Self(comptime for f in Self.fields { f.name: part })
+        Self(comptime for f in Self.fields { ${f.name}: part })
     }
 
     /// Each as a number of another type, by its `from`.
     fn converted<V>(from: V) -> Self {
-        Self(comptime for f in Self.fields { f.name: number_from(from.field<f.name>()) })
+        Self(comptime for f in Self.fields { ${f.name}: number_from(from.${f.name}) })
     }
 
     fn plus(self: Self, b: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>() + b.field<f.name>() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name} + b.${f.name} })
     }
 
     fn minus(self: Self, b: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>() - b.field<f.name>() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name} - b.${f.name} })
     }
 
     fn times(self: Self, b: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>() * b.field<f.name>() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name} * b.${f.name} })
     }
 
     fn over(self: Self, b: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>() / b.field<f.name>() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name} / b.${f.name} })
     }
 
     fn negated(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: -self.field<f.name>() })
+        Self(comptime for f in Self.fields { ${f.name}: -self.${f.name} })
     }
 
     fn sizes(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().abs() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.abs() })
     }
 
     fn least(self: Self, b: Self) -> Self {
-        Self(comptime for f in Self.fields {
-            f.name: lesser(self.field<f.name>(), b.field<f.name>()),
-        })
+        Self(comptime for f in Self.fields { ${f.name}: lesser(self.${f.name}, b.${f.name}) })
     }
 
     fn most(self: Self, b: Self) -> Self {
-        Self(comptime for f in Self.fields {
-            f.name: greater(self.field<f.name>(), b.field<f.name>()),
-        })
+        Self(comptime for f in Self.fields { ${f.name}: greater(self.${f.name}, b.${f.name}) })
     }
 
     fn sum_of_products(self: Self, b: Self) -> Self.Number {
         mut sum: Self.Number = number(0)
         comptime for f in Self.fields {
-            sum = sum + self.field<f.name>() * b.field<f.name>()
+            sum = sum + self.${f.name} * b.${f.name}
         }
         sum
     }
 
     /// Of floats.
     fn floors(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().floor() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.floor() })
     }
 
     /// Of floats.
     fn rounds(self: Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().round() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.round() })
     }
 
     /// Of floats: `self` where `by` is 0 and `to` where it is 1, both exactly.
     fn between(self: Self, to: Self, by: Self.Number) -> Self {
         Self(comptime for f in Self.fields {
-            f.name: by.mul_add(
-                to.field<f.name>(),
-                (-by).mul_add(self.field<f.name>(), self.field<f.name>()),
-            ),
+            ${f.name}: by.mul_add(to.${f.name}, (-by).mul_add(self.${f.name}, self.${f.name})),
         })
     }
 
@@ -109,7 +102,7 @@ pub trait Parts: Copy {
     fn largest(self: Self) -> Self.Number {
         mut largest: Self.Number = number(0)
         comptime for f in Self.fields {
-            largest = greater(largest, self.field<f.name>().abs())
+            largest = greater(largest, self.${f.name}.abs())
         }
         largest
     }

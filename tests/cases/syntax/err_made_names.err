@@ -16,34 +16,55 @@ err_made_names.hype:7:11: error: expected an expression, found `}`
 err_made_names.hype:8:18: error: expected `}`, found a name
         ${f.name f.name}: bool,
                  ^
-err_made_names.hype:14:18: error: expected the end of the line, found a name
+err_made_names.hype:10:9: error: a name that is put together stands in `${ }`, as `${f.name}: f.type`
+        f.name: bool,
+        ^
+err_made_names.hype:11:13: error: a name that is put together stands in `${ }`, as `${f.name}: f.type`
+        pub f.name.x(1): bool = true,
+            ^
+err_made_names.hype:12:9: error: expected a name, found a number
+        3: bool,
+        ^
+err_made_names.hype:13:9: error: expected a name, found a string
+        "a": bool,
+        ^
+err_made_names.hype:18:18: error: expected the end of the line, found a name
     of.${f.name} _x
                  ^^
-err_made_names.hype:15:13: error: expected the end of the line, found `${` of a name
+err_made_names.hype:19:13: error: expected the end of the line, found `${` of a name
     of.was_ ${f.name}
             ^^
-err_made_names.hype:16:10: error: expected an expression, found `}`
+err_made_names.hype:20:10: error: expected an expression, found `}`
     of.${}
          ^
-err_made_names.hype:17:17: error: expected `}`, found a name
+err_made_names.hype:21:17: error: expected `}`, found a name
     of.${f.name f.name}_x
                 ^
-err_made_names.hype:19:17: error: expected the end of the line, found a string
+err_made_names.hype:23:17: error: expected the end of the line, found a string
     of.${f.name}"a"
                 ^
-err_made_names.hype:20:5: error: expected an expression, found `${` of a name
+err_made_names.hype:24:5: error: expected an expression, found `${` of a name
     ${f.name} = 1
     ^^
-err_made_names.hype:21:9: error: expected an expression, found `${` of a name
+err_made_names.hype:25:9: error: expected an expression, found `${` of a name
     let ${f.name} = 1
         ^^
-err_made_names.hype:22:5: error: expected an expression, found `${` of a name
+err_made_names.hype:26:5: error: expected an expression, found `${` of a name
     ${f.name}()
     ^^
-err_made_names.hype:23:13: error: expected an expression, found `${` of a name
+err_made_names.hype:27:13: error: expected an expression, found `${` of a name
     Tracked(${f.name}: 1)
             ^^
-err_made_names.hype:26:4: error: expected a name, found `${` of a name
+err_made_names.hype:28:42: error: a name that is put together stands in `${ }`, as `${f.name}: f.type`
+    Tracked(comptime for f in T.fields { f.name: 1, f.type: 2, x: 3 })
+                                         ^
+err_made_names.hype:28:53: error: a name that is put together stands in `${ }`, as `${f.name}: f.type`
+    Tracked(comptime for f in T.fields { f.name: 1, f.type: 2, x: 3 })
+                                                    ^
+err_made_names.hype:29:42: error: expected a name, found a number
+    Tracked(comptime for f in T.fields { 3: 1, x: 3 })
+                                         ^
+err_made_names.hype:32:4: error: expected a name, found `${` of a name
 fn ${f.name}() { }
    ^^
 
@@ -92,6 +113,19 @@ File
                       Field name=name
                         base: Name f
                   ty: Name bool
+                FieldDecl visibility=Private
+                  name: Error
+                  ty: Name bool
+                FieldDecl visibility=Package
+                  name: Error
+                  ty: Name bool
+                  default: True true
+                FieldDecl visibility=Private
+                  name: Error 3
+                  ty: Name bool
+                FieldDecl visibility=Private
+                  name: Error
+                  ty: Name bool
     Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=reached
       body: Block
         statements:
@@ -136,6 +170,41 @@ File
             callee: Name Tracked
             args:
               Error ${
+          Call
+            callee: Name Tracked
+            args:
+              Comptime
+                inner: For
+                  pattern: Name f
+                  iterable: Field name=fields
+                    base: Name T
+                  body: Fields
+                    fields:
+                      FieldValue
+                        name: Error
+                        value: Int 1
+                      FieldValue
+                        name: Error
+                        value: Int 2
+                      FieldValue
+                        name: Name x
+                        value: Int 3
+          Call
+            callee: Name Tracked
+            args:
+              Comptime
+                inner: For
+                  pattern: Name f
+                  iterable: Field name=fields
+                    base: Name T
+                  body: Fields
+                    fields:
+                      FieldValue
+                        name: Error 3
+                        value: Int 1
+                      FieldValue
+                        name: Name x
+                        value: Int 3
     Error
     Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=after
       body: Block

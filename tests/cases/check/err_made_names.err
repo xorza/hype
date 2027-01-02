@@ -136,7 +136,7 @@ src/main.hype:48:27: error: `Shape.Circle` has no field `rx`
 src/main.hype:84:5: note: found in the instance `shapes<Shape>`
     shapes(Shape.Circle(1))
     ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:49:17: error: `a` is no value: it stands for all that a variant holds, read by `a.field<name>()`
+src/main.hype:49:17: error: `a` is no value: it stands for all that a variant holds, read by `a.${f.name}`
                 a.${f.name}()
                 ^
 src/main.hype:84:5: note: found in the instance `shapes<Shape>`

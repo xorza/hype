@@ -123,7 +123,7 @@ export trait Hash {
                         into.add(u64.from(v.index))
                     }
                     comptime for f in v.fields {
-                        a.field<f.name>().hash(into)
+                        a.${f.name}.hash(into)
                     }
                 },
             }

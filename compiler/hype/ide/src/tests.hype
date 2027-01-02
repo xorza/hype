@@ -513,7 +513,7 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         }
         fn k(a: &fn(u8) -> u8, b: &fn(u8) -> u8) { }
         fn each<T>(t: &T) { comptime for f in T.fields {
-            let v = t.field<f.name>()
+            let v = t.\${f.name}
             let w = 1_u8
         } }
         fn main() { each(&Pair(a: 1_u8, b: true)) }

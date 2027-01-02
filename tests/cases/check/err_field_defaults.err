@@ -59,9 +59,9 @@ enum Shape { Circle(radius: i32 = 1), Square(side: i32, name: &Str = "square") }
 src/main.hype:29:18: error: a field takes no default in a struct whose fields a `comptime` block writes
     count: i32 = 0,
                  ^
-src/main.hype:30:59: error: a field takes no default in a struct whose fields a `comptime` block writes
-    comptime for f in T.fields { f.name: Option<f.type> = None }
-                                                          ^^^^
+src/main.hype:30:62: error: a field takes no default in a struct whose fields a `comptime` block writes
+    comptime for f in T.fields { ${f.name}: Option<f.type> = None }
+                                                             ^^^^
 src/main.hype:34:16: error: the field `b` is private to its module
     let half = Half(a: 1)
                ^^^^^^^^^^

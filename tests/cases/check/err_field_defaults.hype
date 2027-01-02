@@ -34,7 +34,7 @@ enum Shape { Circle(radius: i32 = 1), Square(side: i32, name: &Str = "square") }
 
 struct Partial<T> {
     count: i32 = 0,
-    comptime for f in T.fields { f.name: Option<f.type> = None }
+    comptime for f in T.fields { ${f.name}: Option<f.type> = None }
 }
 
 fn main() {

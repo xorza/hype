@@ -164,11 +164,10 @@ File
                             lhs: Name a
                             rhs: Name b
                         StrText  
-              rhs: Call
-                callee: Generic
-                  base: Field name=field
-                    base: Name q
-                  args:
+              rhs: MadeField
+                base: Name q
+                name: MadeName
+                  pieces:
                     Field name=name
                       base: Name f
           Let

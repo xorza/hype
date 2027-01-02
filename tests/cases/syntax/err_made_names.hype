@@ -7,6 +7,10 @@ struct Spaced<T> {
         ${}: bool,
         ${f.name f.name}: bool,
         ${f.name} : bool,
+        f.name: bool,
+        pub f.name.x(1): bool = true,
+        3: bool,
+        "a": bool,
     }
 }
 
@@ -21,6 +25,8 @@ fn reached() {
     let ${f.name} = 1
     ${f.name}()
     Tracked(${f.name}: 1)
+    Tracked(comptime for f in T.fields { f.name: 1, f.type: 2, x: 3 })
+    Tracked(comptime for f in T.fields { 3: 1, x: 3 })
 }
 
 fn ${f.name}() { }

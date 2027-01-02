@@ -33,7 +33,7 @@ fn converted(heap: Heap) -> Result<i32, Big> {
 
 /// Its last field has a reference, and a field before it no name.
 @derive(Eq)
-struct Bag { n: i32, a.b: i32, tag: &Str }
+struct Bag { n: i32, ${a.b}: i32, tag: &Str }
 
 fn is_same(a: &Bag, b: &Bag) -> bool { a == b && a.tag == b.tag }
 

@@ -405,8 +405,7 @@ export enum Node {
         generics: NodeList,
         members: NodeList,
     ),
-    /// `pub name: String = "x"`, in a struct or a variant. `name` is a name, one that is put together, or
-    /// another expression.
+    /// `pub name: String = "x"`, in a struct or a variant. `name` is a `Name` or a `MadeName`.
     FieldDecl(
         docs: NodeList,
         attributes: NodeList,
@@ -544,7 +543,7 @@ export enum Node {
     /// The braces of a `comptime if` or `comptime for` in the value of a struct or a variant, and
     /// the fields inside.
     Fields(fields: NodeList),
-    /// `f.name: 0`, a field in such braces. `name` is as a `FieldDecl`'s.
+    /// `hp: 0`, a field in such braces. `name` is as a `FieldDecl`'s.
     FieldValue(name: NodeId, value: NodeId),
     /// The braces of a `comptime if` or `comptime for` among the arms of a `match`, and the arms
     /// inside.
@@ -687,7 +686,7 @@ impl Node {
         match self {
             comptime for v in Self.variants {
                 v(a) => comptime for f in v.fields {
-                    a.field<f.name>().write(words)?
+                    a.${f.name}.write(words)?
                 },
             }
         }
@@ -697,7 +696,7 @@ impl Node {
         mut rest = Words(rest: words, next: 0)
         comptime for v in Self.variants {
             if usize.from(kind) == v.index {
-                let node = v(comptime for f in v.fields { f.name: read_field(&mut rest) })
+                let node = v(comptime for f in v.fields { ${f.name}: read_field(&mut rest) })
                 assert(rest.next == words.len())
                 return node
             }
@@ -714,7 +713,7 @@ impl Node {
             comptime for v in Self.variants {
                 v(a) => comptime for f in v.fields {
                     comptime name = label(f.name)
-                    visit(name, a.field<f.name>().shown())?
+                    visit(name, a.${f.name}.shown())?
                 },
             }
         }
@@ -730,7 +729,7 @@ impl Node {
             comptime for v in Self.variants {
                 v(a) => match other {
                     v(b) => comptime for f in v.fields {
-                        visit(a.field<f.name>().shown(), b.field<f.name>().shown())?
+                        visit(a.${f.name}.shown(), b.${f.name}.shown())?
                     },
                     _ => panic("the nodes are of one kind"),
                 },

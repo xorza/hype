@@ -5,12 +5,12 @@ Package(name: "corpus.err_missing_beside_computed")
 // of none, as beside one that is written, and not where what the block writes is no name.
 struct Vec2 { x: f32, y: f32 }
 struct Net { dirty: bool, it: i32 }
-fn a<T>(x: &T) { let a = Net(comptime for f in T.fields { f.nope: 1 }) }
-fn b<T>(x: &T) { let a = Net(comptime for f in T.fields { g.name: 1 }) }
-fn c<T>(x: &T) { let a = Net(comptime for f in T.fields { f.name: nope }) }
-fn d<T>(x: &T) { let a = Net(comptime for f in T.fields { f.type: 1 }) }
+fn a<T>(x: &T) { let a = Net(comptime for f in T.fields { ${f.nope}: 1 }) }
+fn b<T>(x: &T) { let a = Net(comptime for f in T.fields { ${g.name}: 1 }) }
+fn c<T>(x: &T) { let a = Net(comptime for f in T.fields { ${f.name}: nope }) }
+fn d<T>(x: &T) { let a = Net(comptime for f in T.fields { ${f.type}: 1 }) }
 fn e<T>(x: &T) { let a = Net(comptime for f in T.fields { nope: 1 }) }
-fn f<T>(x: &T) { let a = Net(comptime for f in T.nope { f.name: 1 }) }
+fn f<T>(x: &T) { let a = Net(comptime for f in T.nope { ${f.name}: 1 }) }
 fn main() {
     let v = Vec2(x: 1.0, y: 1.0)
     a(&v)

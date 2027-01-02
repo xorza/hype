@@ -2001,8 +2001,8 @@ struct Matrix<T, R: usize, C: usize> { ... }
 - **A value parameter is of an integer type, or, of a function, a text**, `fn embed_text<PATH: &Str>()`. Two texts are one argument where their bytes are. The type is written by the language's own name.
   - Refused, until something needs it: a program's name for the type, which reads as a bound.
   - Refused, until something needs it: a text as the parameter of a type; a parameter of any type that is compared, as Zig has it.
-- **What is known as the program is compiled stands in `< >`, and what is not in `( )`**, for each function, those of [reflection](#reflection) too: `p.field<"hp">()`, `f.attr<Range>()`. So a call shows which of its arguments are which, and a variable among the first is an error of one rule.
-  - Refused: `p.field("hp")`, where a rule that nothing shows refuses a variable; a parameter in `( )` with a mark, as [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Parameters) has it, a second way beside `< >`, which a call does not show.
+- **What is known as the program is compiled stands in `< >`, and what is not in `( )`**, for each function, those of [reflection](#reflection) too: `embed_text<"help.txt">()`, `f.attr<Range>()`. So a call shows which of its arguments are which, and a variable among the first is an error of one rule.
+  - Refused: `embed_text("help.txt")`, where a rule that nothing shows refuses a variable; a parameter in `( )` with a mark, as [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Parameters) has it, a second way beside `< >`, which a call does not show.
 
 **What runs then**
 
@@ -2160,7 +2160,7 @@ fn debug<T>{Out}(x: &T) {
     Out.print(T.name)
     comptime for f in T.fields {                // a turn for each field, checked with its own type
         Out.print(f.name)
-        debug(&x.field<f.name>())
+        debug(&x.${f.name})
     }
 }
 
@@ -2172,7 +2172,7 @@ trait Clone {
     fn clone(self: &Self) -> Result<Self, OutOfMemory> {
         match self {
             comptime for v in Self.variants {   // an arm for each variant; a struct has one
-                v(a) => return v(comptime for f in v.fields { f.name: a.field<f.name>().clone()? })
+                v(a) => return v(comptime for f in v.fields { ${f.name}: a.${f.name}.clone()? })
             }
         }
     }
@@ -2196,8 +2196,7 @@ trait Clone {
 - **`f.default` is an `Option` of what a struct has where it leaves the field out**, a `comptime` value of the field's type, with the arguments of the struct's put in, and `comptime if f.default is Some(value)` binds it. So what reads arguments or a file fills in what the struct's own value would. It is read of a private field too, as its name is.
 - **`T.id` is a `u64` that two types share only where they are one**, as Rust's [`TypeId`](https://doc.rust-lang.org/std/any/struct.TypeId.html), so a body that goes through a type which holds itself knows where it was. Another build may give another, so none is written to a file.
 - **`comptime F = f.type` names a type**, and a type is written so wherever one is: `let y: F`, `F.default()`.
-- **`x.field<f.name>()` is the field itself, as `x.hp` is**, of a value of any type that has one, and is lent, set or moved as one. It is that whatever the type has of the name `field`, as a function that reflects is written for types it does not know: `x.field(1)` is still the type's own.
-- **A field's description shows what it is and opens nothing**: `T.fields` gives each with its `name` and its `type` in any module, a private one among them, and `x.field<f.name>()` is there the error that `x.hp` is, as a paper for C++26 [parts private metadata from private data](https://isocpp.org/files/papers/P3587R0.html).
+- **A field's description shows what it is and opens nothing**: `T.fields` gives each with its `name` and its `type` in any module, a private one among them, and `x.${f.name}` is there the error that `x.hp` is, as a paper for C++26 [parts private metadata from private data](https://isocpp.org/files/papers/P3587R0.html).
   - Refused: a private field read and no more, by which a loan of what a `Mutex` guards is had with no lock; an error at `T.fields`, by which a library's `Columns<Player>` takes only a type whose fields are all `pub`; private fields left out, which changes an equality without a word.
   - Cost: a generic function shows no private field of another module, whose type implements `Show` itself.
 
@@ -2216,10 +2215,10 @@ fn mark<T>(of: &mut Tracked<T>) {
 }
 ```
 
-- **It has `${ }` in it, and no quotes.** In the braces stands the `name` of a field or a variant and nothing else, around them the letters of a name, and the pieces touch. So every name can be written, and a plain one has one spelling. One that comes out as a word of the language is an error. Rust's unstable [`${concat(…)}`](https://github.com/rust-lang/rust/blob/main/src/doc/unstable-book/src/language-features/macro-metavar-expr-concat.md) is close.
+- **It has `${ }` in it, and no quotes.** In the braces stands the `name` of a field or a variant and nothing else, around them the letters of a name, and the pieces touch. So every name can be written, and a plain one has one spelling. One that comes out as a keyword is an error. Rust's unstable [`${concat(…)}`](https://github.com/rust-lang/rust/blob/main/src/doc/unstable-book/src/language-features/macro-metavar-expr-concat.md) is close.
   - Refused: a text in quotes, which looks as if any text were a name; `(a.name + b.name)`, which needs a sum of texts; backticks, as [Nim's](https://github.com/nim-lang/Nim/blob/devel/doc/manual.md#identifier-construction), which elsewhere allow any name.
   - Cost: a search for a name does not find where it is put together.
-- **It stands where the name of a field is declared or given a value, and after a dot**: `x.${f.name}` is what `x.hp` is, for who may see it, for what it lends and moves, and for a call, `x.${f.name}()` being a method's. As [C++26's](https://isocpp.org/files/papers/P2996R13.html) `x.[:member:]`.
+- **It stands where the name of a field is declared or given a value, and after a dot**: `x.${f.name}` is what `x.hp` is, of a value of any type that has the field, for who may see it, for what it lends and moves, and for a call, `x.${f.name}()` being a method's. As [C++26's](https://isocpp.org/files/papers/P2996R13.html) `x.[:member:]`.
   - After the name of a module it is an error, as what a file takes of another is told before a loop runs.
 - **No type gets its name so**, as what a `use` names has to be there before a loop runs. A type is built by a generic struct and named by a [binding](#names-for-types), `comptime TrackedPlayer = Tracked<Player>`.
 
@@ -2240,8 +2239,8 @@ fn mark<T>(of: &mut Tracked<T>) {
 
 **A loop's variant**
 
-- **`v(a)` as a pattern binds in `a` all the variant holds**, read by `a.field<f.name>()` for each `f` of `v.fields`, and `v(_)` matches the variant whatever it holds. Arms are made for each variant as by Zig's [`inline else`](https://ziglang.org/documentation/0.14.1/#Inline-Switch-Prongs).
-  - It binds as the pattern that names every field does: what is copied, moved or lent by one is by the other. `a` alone is no value, and `a.field<f.name>()` is the field itself, through the reference where the pattern binds one.
+- **`v(a)` as a pattern binds in `a` all the variant holds**, read by `a.${f.name}` for each `f` of `v.fields`, and `v(_)` matches the variant whatever it holds. Arms are made for each variant as by Zig's [`inline else`](https://ziglang.org/documentation/0.14.1/#Inline-Switch-Prongs).
+  - It binds as the pattern that names every field does: what is copied, moved or lent by one is by the other. `a` alone is no value, and `a.${f.name}` is the field itself, through the reference where the pattern binds one.
   - So `v(a)` of a struct is an error where a field is private to another module, and of one with a destructor where it takes the value apart. `v(_)` is `_` there, and takes any.
 - **`v(...)` is a value of the variant**, with every field named, one alone too, and empty parentheses where it has none.
   - Refused: `Eq` and `Show` of an enum written by the compiler, an exception to a derive being an ordinary trait.
@@ -2256,19 +2255,19 @@ fn mark<T>(of: &mut Tracked<T>) {
 ```
 struct Columns<T> {
     comptime for f in T.fields {
-        f.name: Vec<f.type>,     // hp: i32 becomes hp: Vec<i32>
+        ${f.name}: Vec<f.type>,     // hp: i32 becomes hp: Vec<i32>
     }
 }
 
 struct Networked<T> {
     net_id: u32,
     dirty: bool,
-    comptime for f in T.fields { f.name: f.type, }
+    comptime for f in T.fields { ${f.name}: f.type, }
 }
 
 impl<T> Columns<T> {
     fn new(heap: Heap) -> Self {
-        Self(comptime for f in T.fields { f.name: Vec.new(heap) })
+        Self(comptime for f in T.fields { ${f.name}: Vec.new(heap) })
     }
 }
 
@@ -2276,10 +2275,10 @@ mut cols = Columns<Player>.new(heap)
 cols.hp.push(100)?
 ```
 
-- **A type cannot be changed after it is declared, and an attribute never changes one.** A new type is built from an existing one by a generic struct with `comptime for` and `comptime if` in its body, and an enum has none. Inside such a loop the field name is an expression. Methods of the original type do not carry over.
+- **A type cannot be changed after it is declared, and an attribute never changes one.** A new type is built from an existing one by a generic struct with `comptime for` and `comptime if` in its body, and an enum has none. Inside such a loop the name of a field is [put together](#reflection). Methods of the original type do not carry over.
 - **A value is written as the type is, with the loop in its place**, as `new` above is. A `comptime` that starts an argument holds such fields, so a function takes a value picked by one in parentheses of its own: `f((comptime if DEBUG { 1 } else { 2 }))`.
 - **`Self` is one type with its arguments**, in a value as where a type is written: inside `impl<T> Columns<T>`, `Self(...)` is a `Columns<T>` and of no other `T`.
-- **Which fields the type has is known once each of its arguments is**: `Columns<Player>` has them wherever it is written, and a function over `Columns<T>` reaches them by reflection alone, `self.field<f.name>()`. A field is named by a name or by the `name` of a field or a variant, and two of one name are an error.
+- **Which fields the type has is known once each of its arguments is**: `Columns<Player>` has them wherever it is written, and a function over `Columns<T>` reaches them by reflection alone, `self.${f.name}`. Two fields of one name are an error.
 - **The members are checked for each type of the struct**, and an error in one names the type. What a type may hold is told from the declaration: every field of a `Columns<T>` is taken to hold what a `T` holds, whichever `comptime if` picks.
 
 ### Attributes
@@ -2292,7 +2291,7 @@ trait Validate {
     fn valid(self: &Self) -> bool {
         comptime for f in Self.fields {
             comptime if f.attr<Range>() is Some(r) {
-                let v = self.field<f.name>()
+                let v = self.${f.name}
                 if v < r.min || v > r.max { return false }
             }
         }
@@ -2335,7 +2334,7 @@ fn update{Clock, Out}(w: &mut World) {
 trait SameFields {
     fn same(self: &Self, other: &Self) -> bool {
         comptime for f in Self.fields {
-            if self.field<f.name>() != other.field<f.name>() { return false }
+            if self.${f.name} != other.${f.name} { return false }
         }
         true
     }

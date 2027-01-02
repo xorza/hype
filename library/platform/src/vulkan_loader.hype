@@ -71,7 +71,7 @@ export unsafe fn device_commands<T: CommandTable>(
 /// A struct whose fields are functions, each of the type that the function of its name has.
 export trait CommandTable {
     fn load(command: &fn(*u8) -> Option<*u8>) -> Result<Self, LoadError> from static {
-        return Self(comptime for f in Self.fields { f.name: function(f.name, command)? })
+        return Self(comptime for f in Self.fields { ${f.name}: function(f.name, command)? })
     }
 }
 

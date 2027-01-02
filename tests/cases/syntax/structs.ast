@@ -69,8 +69,10 @@ File
             body: Members
               members:
                 FieldDecl visibility=Private
-                  name: Field name=name
-                    base: Name f
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
                   ty: Field name=type
                     base: Name f
         Comptime
@@ -101,8 +103,10 @@ File
                   body: Fields
                     fields:
                       FieldValue
-                        name: Field name=name
-                          base: Name f
+                        name: MadeName
+                          pieces:
+                            Field name=name
+                              base: Name f
                         value: Call
                           callee: Field name=new
                             base: Name Vec
@@ -124,15 +128,16 @@ File
                   body: Fields
                     fields:
                       FieldValue
-                        name: Field name=name
-                          base: Name f
+                        name: MadeName
+                          pieces:
+                            Field name=name
+                              base: Name f
                         value: Call
                           callee: Field name=move
-                            base: Call
-                              callee: Generic
-                                base: Field name=field
-                                  base: Name value
-                                args:
+                            base: MadeField
+                              base: Name value
+                              name: MadeName
+                                pieces:
                                   Field name=name
                                     base: Name f
               Comptime
@@ -159,8 +164,10 @@ File
                             body: Fields
                               fields:
                                 FieldValue
-                                  name: Field name=name
-                                    base: Name g
+                                  name: MadeName
+                                    pieces:
+                                      Field name=name
+                                        base: Name g
                                   value: Int 1
                                 FieldValue
                                   name: Name count
@@ -280,8 +287,10 @@ File
                 body: Members
                   members:
                     FieldDecl visibility=Private
-                      name: Field name=name
-                        base: Name f
+                      name: MadeName
+                        pieces:
+                          Field name=name
+                            base: Name f
                       ty: Field name=type
                         base: Name f
             FieldDecl visibility=Private

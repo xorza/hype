@@ -56,7 +56,7 @@ trait Validate {
     fn valid(self: &Self) -> bool {
         comptime for f in Self.fields {
             comptime if f.attr<Range>() is Some(r) {
-                let v = self.field<f.name>()
+                let v = self.${f.name}
                 if v < r.min || v > r.max {
                     return false
                 }
@@ -71,7 +71,7 @@ trait Validate {
 struct Save { score: i32, tag: Tag, best: Array<Tag, 1> }
 
 struct Slots<T> {
-    comptime for f in T.fields { f.name: Tag }
+    comptime for f in T.fields { ${f.name}: Tag }
     count: i32,
 }
 impl<T> Clone for Slots<T> { }
@@ -101,7 +101,7 @@ struct Player {
 }
 
 struct Kept<T> { comptime for f in T.fields {
-    comptime if f.attr<Skip>() is None { @Label(len: 1, first: 2) f.name: f.type }
+    comptime if f.attr<Skip>() is None { @Label(len: 1, first: 2) ${f.name}: f.type }
 } }
 
 fn fields<T>{Out}() {
@@ -168,7 +168,7 @@ fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
 pub struct Range { pub min: i32, pub max: i32 }
 pub trait Clone {
     fn clone(self: &Self) -> Self {
-        Self(comptime for f in Self.fields { f.name: self.field<f.name>().clone() })
+        Self(comptime for f in Self.fields { ${f.name}: self.${f.name}.clone() })
     }
 }
 impl Clone for i32 {
@@ -185,8 +185,8 @@ pub trait Reset {
     // By `get` and by name.
     fn reset(self: &mut Self) {
         comptime for f in Self.fields {
-            self.field<f.name>().reset()
-            self.field<f.name>().reset()
+            self.${f.name}.reset()
+            self.${f.name}.reset()
         }
     }
 }

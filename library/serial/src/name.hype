@@ -90,11 +90,11 @@ impl Name {
 }
 
 /// The name of each variant of a type.
-pub struct VariantNames<T> { comptime for v in T.variants { pub v.name: Name } }
+pub struct VariantNames<T> { comptime for v in T.variants { pub ${v.name}: Name } }
 
 /// The name of each field of its variant at `N`: a struct is the one at 0.
 pub struct FieldNames<T, N: usize> { comptime for v in T.variants {
-    comptime if v.index == N { comptime for f in v.fields { pub f.name: Name } }
+    comptime if v.index == N { comptime for f in v.fields { pub ${f.name}: Name } }
 } }
 
 impl<T, N: usize> Copy for FieldNames<T, N> { }
@@ -224,7 +224,7 @@ pub fn tag_of<T>() -> &Str {
 pub fn variant_names<T>() -> VariantNames<T> {
     comptime SPELLING: Option<Spelling> = spelling_of<T>()
     let names = VariantNames<T>(comptime for v in T.variants {
-        v.name: {
+        ${v.name}: {
             comptime GIVEN: Given = Given(
                 own: v.name,
                 spelling: SPELLING,
@@ -241,7 +241,7 @@ pub fn variant_names<T>() -> VariantNames<T> {
     comptime COUNT: usize = T.variants.len()
     mut all = AllNames<COUNT>.new()
     comptime for v in T.variants {
-        all = all.move().and(&names.field<v.name>())
+        all = all.move().and(&names.${v.name})
     }
     names
 }
@@ -251,7 +251,7 @@ pub fn field_names<T, N: usize>() -> FieldNames<T, N> {
     let names = FieldNames<T, N>(comptime for v in T.variants {
         comptime if v.index == N {
             comptime for f in v.fields {
-                f.name: {
+                ${f.name}: {
                     comptime GIVEN: Given = Given(
                         own: f.name,
                         spelling: SPELLING,
@@ -277,11 +277,11 @@ pub fn field_names<T, N: usize>() -> FieldNames<T, N> {
             mut all = AllNames<COUNT>.new()
             comptime for f in v.fields {
                 comptime if T.attr<JsonTag>() is Some(tag) {
-                    if names.field<f.name>().is_it(tag.name, .Json) {
+                    if names.${f.name}.is_it(tag.name, .Json) {
                         panic("a field has the name of the tag beside it")
                     }
                 }
-                all = all.move().and(&names.field<f.name>())
+                all = all.move().and(&names.${f.name})
             }
         }
     }

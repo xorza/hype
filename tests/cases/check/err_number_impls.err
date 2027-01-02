@@ -62,20 +62,20 @@ hype.core/src/fmt.hype:LL:COL: note: the trait is declared here
 export trait Show {
              ^^^^
 hype.core/src/fmt.hype:LL:COL: error: `Point` does not implement `Show`
-                            out.show(&a.field<f.name>())
-                                     ^^^^^^^^^^^^^^^^^^
+                            out.show(&a.${f.name})
+                                     ^^^^^^^^^^^^
 src/main.hype:38:9: note: found in the instance `Show.show<Line>`
 @derive(Show, Hash)
         ^^^^
 hype.core/src/hash.hype:LL:COL: error: `Point` has no method `hash`
-                        a.field<f.name>().hash(into)
-                                          ^^^^
+                        a.${f.name}.hash(into)
+                                    ^^^^
 src/main.hype:38:15: note: found in the instance `Hash.hash<Line>`
 @derive(Show, Hash)
               ^^^^
 hype.core/src/hash.hype:LL:COL: error: `f32` has no method `hash`
-                        a.field<f.name>().hash(into)
-                                          ^^^^
+                        a.${f.name}.hash(into)
+                                    ^^^^
 src/main.hype:38:15: note: found in the instance `Hash.hash<Line>`
 @derive(Show, Hash)
               ^^^^

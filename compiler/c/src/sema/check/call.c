@@ -99,7 +99,7 @@ Expr *failed_call(Checker *c, const Node *n) {
     // What it gives away is given all the same, as a closure's capture.
     Expr *parts = NULL, **tail = &parts;
     for (const Node *arg = child_if_any(n, R_ARGS); arg; arg = arg->next) {
-        // A word of a loop, as `f` of `value.field<f.name>()`, may be right, were what takes it
+        // A word of a loop, as `f` of `value.${f.name}`, may be right, were what takes it
         // known.
         if (arg->kind != N_COMPTIME && arg->kind != N_FIELD_VALUE && !turn_named(c, arg)) {
             const Node *value = arg->kind == N_LABELED ? required(arg, R_VALUE) : arg;
@@ -761,15 +761,6 @@ static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect ex
         type_needed(c, type, base);
         return failed_call(c, n);
     }
-    // Before what the type has of the name: a function that reflects is written for types that it
-    // does not know.
-    if (type.kind != UNKNOWN && asks(c, callee, "field") &&
-        required(n, R_CALLEE)->kind == N_GENERIC) {
-        Expr *part = field_by_name(c, n, callee, value);
-        if (part) {
-            return part;
-        }
-    }
     // A type nests `TYPE_DEPTH_MAX` deep at most, so its boxes end.
     for (;;) {
         const size_t before = c->syntax->problems.error_count;
@@ -789,12 +780,6 @@ static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect ex
         }
         value = got;
         type = receiver_type(value->type);
-    }
-    if (type.kind != UNKNOWN && asks(c, callee, "field")) {
-        Expr *part = field_by_name(c, n, callee, value);
-        if (part) {
-            return part;
-        }
     }
     if (possible_method(c, type, at)) {
         type_needed(c, type, base);

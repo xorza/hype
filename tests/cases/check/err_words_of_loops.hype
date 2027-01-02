@@ -8,7 +8,7 @@ fn g2<E>(e: &E) {
     match e { comptime for v in E.variants { v(a) => comptime for w in E.variants { comptime for f in w.fields { let h = a.get<f() } } } }
 }
 fn g3<E>(e: &E) -> E {
-    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get<f() }) } }
+    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { ${f.name}: a.get<f() }) } }
 }
 fn g4<E>(e: &E) {
     match e { comptime for v in E.variants { v(a) => { let h = a.get<v() } } }
@@ -33,13 +33,13 @@ fn binding<T>(x: &T) {
     let f = 1_i32
     comptime for f in T.fields {
         let g = f
-        let h = x.field<f.name>()
+        let h = x.${f.name}
         let k = f + 1
     }
     let z = f
 }
 fn parameter<T>(f: &T) {
-    comptime for f in T.fields { let h = f.field<f.name>() }
+    comptime for f in T.fields { let h = f.${f.name} }
     f.drop()
 }
 fn within<T>(x: &T) {

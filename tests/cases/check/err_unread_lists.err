@@ -2,7 +2,7 @@ src/main.hype:3:27: error: `Missing` is not declared
 struct Sides { a: i32, b: Missing }
                           ^^^^^^^
 src/main.hype:17:36: error: a `comptime for` goes through the `fields` or the `variants` of a type
-        Held.One(comptime for f in Missing.fields { f.name: 1 }).drop()
+        Held.One(comptime for f in Missing.fields { ${f.name}: 1 }).drop()
                                    ^^^^^^^^^^^^^^
 src/main.hype:21:31: error: a `comptime for` goes through the `fields` or the `variants` of a type
             comptime for f in Missing.fields { 2 => 2 }

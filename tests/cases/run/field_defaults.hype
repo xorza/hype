@@ -112,7 +112,9 @@ fn defaults<T>{Out}() {
 }
 
 // In a derived struct, a field for each that has none.
-struct Asked<T> { comptime for f in T.fields { comptime if f.default is None { f.name: f.type } } }
+struct Asked<T> { comptime for f in T.fields {
+    comptime if f.default is None { ${f.name}: f.type }
+} }
 
 fn from_static() -> &[&Str] {
     Options().tags

@@ -21,7 +21,7 @@ export struct WithPrivate { private: () }
 @sealed
 export struct WithOpen { export open: i32 }
 @sealed
-export struct WithLoop<T> { comptime for f in T.fields { f.name: f.type } }
+export struct WithLoop<T> { comptime for f in T.fields { ${f.name}: f.type } }
 @sealed
 pub struct OfPackage { }
 @sealed

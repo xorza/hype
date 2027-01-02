@@ -1,7 +1,6 @@
 #include "reflection.h"
 #include "base/arena.h"
 #include "comptime.h"
-#include "construct.h"
 #include "dispatch.h"
 #include "expect.h"
 #include "expr.h"
@@ -287,25 +286,6 @@ Expr *reflected_value(Checker *c, const Node *n) {
     return wrong_expr(c, n, NULL);
 }
 
-static const char *field_argument(Checker *c, const Node *arg) {
-    const char *name = reflected_name(c, arg);
-    if (name) {
-        return name;
-    }
-    const Type text = reference_to(c->arena, SHARED_REF, primitive("Str"));
-    const Expr *value = check_expr(c, arg, text);
-    if (!same_type(text, value->type)) {
-        return NULL;
-    }
-    if (value->kind != LITERAL) {
-        check_error(c, arg,
-                    "`field` takes a name in `< >` that is known as the program is compiled, as a "
-                    "field's `name`");
-        return NULL;
-    }
-    return copy_text(c->arena, value->value.text);
-}
-
 // The one argument of `n`, a call of a function that the compiler answers, in `< >`, as `X` in
 // `x.attr<X>()`, or in its parentheses, which `known_right` reports.
 static const Node *asked_for(const Node *n) {
@@ -330,34 +310,6 @@ static bool known_right(Checker *c, const Node *n, const Node *callee) {
                         token_text(c->syntax, token_of(callee, R_NAME)), "<",
                         copy_text(c->arena, span_text(c->syntax, span_of(arg))), ">()`"));
     return false;
-}
-
-static Expr *projection(Checker *c, const Node *n, Expr *value, const Member *field, Span at) {
-    if (field->declaration && !check_field_visibility(c, value->type, field, at, IMPLICIT_FIELD)) {
-        return wrong_expr(c, n, NULL);
-    }
-    Expr *e = make_expr(c, n, PROJECT, field->type, value);
-    e->value.member = field;
-    return e;
-}
-
-Expr *field_by_name(Checker *c, const Node *n, const Node *callee, Expr *value) {
-    const Node *arg = asked_for(n);
-    if (!arg) {
-        return NULL;
-    }
-    const char *name = known_right(c, n, callee) ? field_argument(c, arg) : NULL;
-    if (!name) {
-        return wrong_expr(c, n, NULL);
-    }
-    value = owner_of_fields(c, value);
-    const Member *field = member_of(value->type, name);
-    if (!field) {
-        check_error(c, arg,
-                    COMBINE(c->arena, "`", value->type.name, "` has no field `", name, "`"));
-        return wrong_expr(c, n, NULL);
-    }
-    return projection(c, n, value, field, span_of(arg));
 }
 
 static Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg) {
@@ -404,16 +356,5 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     if (!arg) {
         return NULL;
     }
-    if (asks(c, callee, "attr")) {
-        return marker_call(c, n, callee, arg);
-    }
-    if (!asks(c, callee, "field")) {
-        return NULL;
-    }
-    const Expr *payload = payload_named(c, base);
-    if (!payload) {
-        return NULL;
-    }
-    const char *name = known_right(c, n, callee) ? field_argument(c, arg) : NULL;
-    return name ? payload_field(c, n, payload, name, span_of(arg)) : wrong_expr(c, n, NULL);
+    return asks(c, callee, "attr") ? marker_call(c, n, callee, arg) : NULL;
 }
