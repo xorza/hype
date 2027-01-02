@@ -11,6 +11,7 @@ use loading.Loading
 use made.{KnownRoot, Made, RootProof, Roots}
 use metrics.Metrics
 use package_key.PackageKeys
+use packages.output_names.OutputNames
 use packages.package_graph.PackageGraph
 use packages.streams.tell_report
 use sema.program.names.test_name
@@ -280,7 +281,21 @@ impl FoundTests {
     ) -> Result<Option<()>, OutOfMemory> {
         // Every package runs much of `core` and `std`.
         mut forms = Forms.shared(heap)
+        mut names = OutputNames.new(heap)
         for nth in 0..self.packages.len() {
+            if !self.has_some_to_run(nth) {
+                continue
+            }
+            let (graph:, output:) = (
+                graph: &self.graph,
+                output: self.packages[nth].executable.as_str(),
+            )
+            let root = graph.roots[self.of[nth].root]
+            let beside = destination.take_names(heap, &mut names, graph, root, host(), output)
+            let beside = beside.move() catch error {
+                tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
+                return None
+            }
             if !self.needs_executable(nth) {
                 continue
             }
@@ -310,6 +325,7 @@ impl FoundTests {
                 root,
                 tests.entry,
                 output,
+                &beside,
                 .Skip,
                 &mut forms,
                 made,
@@ -321,7 +337,11 @@ impl FoundTests {
 
     /// Whether the `nth` package has something to run, and no executable that does.
     fn needs_executable(self: &Self, nth: usize) -> bool {
-        self.of[nth].built is None && !self.packages[nth].tests.iter().all(|test| test.has_passed)
+        self.of[nth].built is None && self.has_some_to_run(nth)
+    }
+
+    fn has_some_to_run(self: &Self, nth: usize) -> bool {
+        !self.packages[nth].tests.iter().all(|test| test.has_passed)
     }
 
     /// What the older build at `executable` has of the same package's benches.

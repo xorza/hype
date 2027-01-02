@@ -9,10 +9,12 @@ use loading.Loading
 use made.{Bodies, Made, Roots}
 use metrics.Metrics
 use package_key.PackageKeys
+use packages.fetched_file.fetched
 use packages.load_error.LoadError
+use packages.output_names.NamedFile
 use packages.package_graph.PackageGraph
 use packages.package_texts.PackageTexts
-use packages.streams.{page, tell}
+use packages.streams.{page, tell, tell_report}
 use sema.drive
 use sema.drive.frame.lay_out_frames_of
 use sema.drive.read.read_program
@@ -159,24 +161,32 @@ impl ReadPackages {
 }
 
 impl CheckedPackages {
-    /// Compiles the program of the package that is the `nth` asked for, from `entry` on, to an executable at `output`. `None`
-    /// with anything in the way, which is printed.
-    pub fn write_executable{Clock, Fs, Metrics, Out, Terminal, Threads}(
+    /// Compiles the program of the package that is the `nth` asked for, from `entry` on, to an executable at `output`, with the
+    /// files `beside` it. `None` with anything in the way, which is printed.
+    pub fn write_executable{Loading, Metrics, Terminal, Threads}(
         self: &mut Self,
         heap: Heap,
         nth: usize,
         entry: InstanceId,
         output: &Str,
+        beside: &[NamedFile],
         verify: Verify,
         forms: &mut Forms,
         made: &mut Made,
     ) -> Result<Option<BuiltProgram>, OutOfMemory> {
+        let beside = match fetched{Loading}(heap, beside) {
+            Ok(beside) => beside.move(),
+            Err(error) => {
+                tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
+                return None
+            },
+        }
         lay_out_frames_of(&mut self.session.program, self.roots[nth])?
         Metrics.begin(.Shade)
         let made_shaders = make_shaders(&mut self.session.program)
         let program = &self.session.program
         let built = match made_shaders.move() {
-            Ok(_) => executable.write(heap, program, entry, output, verify, forms),
+            Ok(_) => executable.write(heap, program, entry, output, beside.move(), verify, forms),
             Err(error) => Err(error.move()),
         }
         return match built.move() {

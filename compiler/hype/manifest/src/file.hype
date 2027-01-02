@@ -1,6 +1,7 @@
 //! The files that a package names by address and hash, which a build puts beside its executable.
 
 use address.is_address
+use collections.sha256.digest
 use content_hash.read_digits
 use error.Form
 use offered.{About, Cursor, Offers}
@@ -43,6 +44,16 @@ pub struct FileList { pub files: Vec<File> }
 comptime FORM: &Str = "sha256:"
 
 impl FileHash {
+    /// That of a file that holds `bytes`.
+    export fn of(bytes: &[u8]) -> Self {
+        FileHash(digest: digest(bytes))
+    }
+
+    /// Its 64 digits alone.
+    export fn digits(self: &Self, heap: Heap) -> Result<String, OutOfMemory> {
+        return String.from(heap, hex.of(&self.digest))?
+    }
+
     export fn new(text: &Str) -> Option<Self> {
         mut hash = FileHash(digest: Array.filled(0))
         read_digits(text.strip_prefix(FORM)?, &mut hash.digest)?
@@ -97,6 +108,18 @@ impl FileList {
         self.files
             .iter()
             .any(|other| other.target == file.target && other.name.of.is_same_place(&file.name.of))
+    }
+}
+
+impl File {
+    export fn copy(self: &Self, heap: Heap) -> Result<File, OutOfMemory> {
+        let name = FileName(text: String.from(heap, self.name.of.text.as_str())?)
+        return File(
+            target: self.target,
+            name: Stated(of: name.move(), at: self.name.at),
+            url: FileUrl(text: String.from(heap, self.url.text.as_str())?),
+            hash: self.hash,
+        )
     }
 }
 

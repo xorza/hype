@@ -90,6 +90,7 @@ fn built{Loading, Metrics, Threads}(
         &session.program,
         tests.entry,
         &output,
+        Vec.new(heap),
         .Skip,
         &mut forms,
     ) catch error {

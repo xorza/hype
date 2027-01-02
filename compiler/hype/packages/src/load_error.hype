@@ -3,6 +3,7 @@
 use core.build.test
 use core.io_error.IoError
 use edit_error.EditError
+use file_error.FileError
 use manifest.choice.conflict.Conflict
 use manifest.error.ManifestError
 use manifest.release.At
@@ -48,10 +49,20 @@ export enum LoadError {
     WrittenSince(path: String),
     /// A repository, at a commit where one is asked for, which the manifest `by` names.
     Release(by: String, repository: String, at: Option<At>, cause: ReleaseError),
+    /// A file at the address `url`, which the manifest `by` names.
+    File(by: String, url: String, cause: FileError),
+    /// A file in the cache that is not what was fetched.
+    ChangedFile(path: String),
+    /// The file `name` of the manifest `by`, and `other` of `other_by`, which would be one beside an executable.
+    SharedName(by: String, name: String, other_by: String, other: String),
+    /// The file `name` of the manifest `by`, which would be one with an executable or with what a debugger reads.
+    ProgramName(by: String, name: String),
     /// A manifest that is not changed as it was asked.
     Edit(path: String, cause: EditError),
     /// No folder in `PATH` has a `git`.
     NoGit,
+    /// No folder in `PATH` has a `curl`.
+    NoCurl,
     /// Nothing says where the cache lies: `error` in words, as a `FolderError` in here would have each result that may fail refer to
     /// what its function was lent.
     NoCache(error: String),
@@ -186,6 +197,34 @@ impl LoadError {
                 cause.remark(heap, &mut report)?
                 report.move()
             },
+            .File(by:, url:, cause:) => {
+                let message = String.from(heap, "`${Untrusted.of(&url)}` ${cause}")?
+                mut report = Report.of_path(heap, by.move(), message.move())?
+                cause.remark(heap, &mut report)?
+                report.move()
+            },
+            .ChangedFile(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(
+                    heap,
+                    "this is not what was fetched: once it is gone it is fetched again",
+                )?,
+            )?,
+            .SharedName(by:, name:, other_by:, other:) => {
+                let message = String.from(
+                    heap,
+                    "`${Untrusted.of(&name)}` and `${Untrusted.of(&other)}` of `${Untrusted.of(&other_by)}` would be one file beside the executable",
+                )?
+                Report.of_path(heap, by.move(), message.move())?
+            },
+            .ProgramName(by:, name:) => {
+                let message = String.from(
+                    heap,
+                    "an executable, or what a debugger reads of one, has the name of the file `${Untrusted.of(&name)}` beside it",
+                )?
+                Report.of_path(heap, by.move(), message.move())?
+            },
             .Edit(path:, cause:) => {
                 mut report = Report.of_path(heap, path.move(), String.from(heap, "${cause}")?)?
                 cause.remark(heap, &mut report)?
@@ -196,6 +235,13 @@ impl LoadError {
                 String.from(
                     heap,
                     "no `git` in the folders of `PATH`: a package of a repository is fetched by it",
+                )?,
+            )?,
+            .NoCurl => Report.nowhere(
+                heap,
+                String.from(
+                    heap,
+                    "no `curl` in the folders of `PATH`: a file that a package names is fetched by it",
                 )?,
             )?,
             .NoCache(error) => Report.nowhere(
@@ -339,6 +385,20 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
                 error: .NoGit,
                 shown:
                     "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it\n",
+            ),
+            (
+                error: .NoCurl,
+                shown:
+                    "error: no `curl` in the folders of `PATH`: a file that a package names is fetched by it\n",
+            ),
+            (
+                error: .File(by: text("p")?, url: text("u")?, cause: .TooLarge),
+                shown: "p: error: `u` is larger than 256 MiB\n",
+            ),
+            (
+                error: .ChangedFile(text("p")?),
+                shown:
+                    "p: error: this is not what was fetched: once it is gone it is fetched again\n",
             ),
             (
                 error: .NoCache(text("the variable `HOME` holds no path from the root")?),

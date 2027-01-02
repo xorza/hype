@@ -26,6 +26,7 @@ use made.{Bodies, Made, Roots}
 use metrics.{Measured, Metrics}
 use packages.given_fs.{GivenFs, given_files}
 use packages.load_error.LoadError
+use packages.output_names.OutputNames
 use packages.{package_files, programs}
 use packages.package_graph.PackageGraph
 use packages.streams.{page, print_all, tell, tell_report}
@@ -369,10 +370,21 @@ fn build_programs{Loading, Metrics, Terminal, Threads}(
         Ok(programs) => programs.move(),
         Err(error) => return not_read(heap, error.move())?,
     }
+    mut names = OutputNames.new(heap)
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
     for node in &programs {
-        if build_package(heap, &mut graph, *node, target, output, verify, made)? is None {
+        let built = build_package(
+            heap,
+            &mut graph,
+            *node,
+            target,
+            output,
+            &mut names,
+            verify,
+            made,
+        )?
+        if built is None {
             return FAILURE
         }
     }
@@ -380,13 +392,14 @@ fn build_programs{Loading, Metrics, Terminal, Threads}(
 }
 
 /// Compiles the program of a package of `graph` to an executable, written to `output`, or where one goes that is
-/// not told, and gives its path. `None` with anything in the way, which is printed.
+/// not told, and gives its path. Its `names` are those of no other. `None` with anything in the way, which is printed.
 fn build_package{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     graph: &mut PackageGraph,
     node: usize,
     target: Target,
     output: Option<&Str>,
+    names: &mut OutputNames,
     verify: Verify,
     made: &mut Made,
 ) -> Result<Option<String>, OutOfMemory> {
@@ -398,6 +411,14 @@ fn build_package{Loading, Metrics, Terminal, Threads}(
         None => destination.of_program(heap, graph, node, target),
     }
     let packages = ReadPackages.read(heap, &mut alone, target, None, made) catch error {
+        not_read(heap, error.move())?.drop()
+        return None
+    }
+    let beside = match &output {
+        Ok(output) => destination.take_names(heap, names, &alone, alone.roots[0], target, output),
+        Err(_) => Ok(Vec.new(heap)),
+    }
+    let beside = beside.move() catch error {
         not_read(heap, error.move())?.drop()
         return None
     }
@@ -429,9 +450,16 @@ fn build_package{Loading, Metrics, Terminal, Threads}(
         }
         if !is_built && &output is Ok(output) {
             mut forms = Forms.unshared(heap)
-            (packages.write_executable(heap, 0, entry, output, verify, &mut forms, made)? else {
-                return None
-            }).drop()
+            (packages.write_executable(
+                heap,
+                0,
+                entry,
+                output,
+                &beside,
+                verify,
+                &mut forms,
+                made,
+            )? else { return None }).drop()
         }
     }
     return match output.move() {
@@ -460,9 +488,17 @@ fn run{Loading, Metrics, Terminal, Threads}(
         Ok(node) => node,
         Err(error) => return not_read(heap, error.move())?,
     }
-    let output = build_package(heap, &mut graph, node, host(), None, .Skip, made)? else {
-        return FAILURE
-    }
+    mut names = OutputNames.new(heap)
+    let output = build_package(
+        heap,
+        &mut graph,
+        node,
+        host(),
+        None,
+        &mut names,
+        .Skip,
+        made,
+    )? else { return FAILURE }
     return match executable.run(heap, &output, args) {
         Ok(status) => status,
         Err(error) => {

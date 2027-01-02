@@ -1,0 +1,234 @@
+//! The names in the one folder that a command writes its executables to.
+
+use listed_fs.ListedFs
+use load_error.LoadError
+use manifest.file.{File, FileName}
+use manifest.package.MANIFEST_FILE
+use package_graph.PackageGraph
+use source.page.Page
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.Processes
+use target.platform.Target
+
+/// A file that a package names, which is to lie beside an executable.
+export struct NamedFile {
+    pub file: File,
+    /// The path of the package's manifest, for a reader.
+    pub by: String,
+}
+
+/// Which names are taken. Capitals alone make no other name, as some systems have them for the same.
+export struct OutputNames {
+    heap: Heap,
+    /// Those of the executables, and of what a debugger reads.
+    programs: Vec<FileName>,
+    files: Vec<NamedFile>,
+}
+
+impl OutputNames {
+    export fn new(heap: Heap) -> OutputNames {
+        OutputNames(heap:, programs: Vec.new(heap), files: Vec.new(heap))
+    }
+
+    /// Takes the names of a program, its `own` and those of the files for `target` that the package at `root` and all that it
+    /// depends on have, and gives these files, each once.
+    export fn take(
+        self: &mut Self,
+        graph: &PackageGraph,
+        root: usize,
+        target: Target,
+        own: &[&Str],
+    ) -> Result<Vec<NamedFile>, LoadError> {
+        let heap = self.heap
+        for name in own {
+            let name = FileName(text: String.from(heap, *name)?)
+            if self.files.iter().find(|one| one.file.name.of.is_same_place(&name)) is Some(taken) {
+                fail taken.of_program(heap)?
+            }
+            self.programs.push(name.move())?
+        }
+        mut wanted = Vec<NamedFile>.new(heap)
+        for node in &graph.reached_from(root)? {
+            let node = &graph.nodes[*node]
+            let files = node.files() else { continue }
+            for file in files {
+                if file.target != target {
+                    continue
+                }
+                let name = &file.name.of
+                let by = node.folder.file(heap, MANIFEST_FILE)?.shown.move()
+                let named = NamedFile(file: file.copy(heap)?, by: by.move())
+                if self.programs.iter().any(|own| own.is_same_place(name)) {
+                    fail named.of_program(heap)?
+                }
+                let same = self.files.iter().find(|one| one.file.name.of.is_same_place(name))
+                if same is Some(same) {
+                    if same.file.hash != file.hash || same.file.name.of != *name {
+                        fail .SharedName(
+                            by: String.from(heap, named.by.as_str())?,
+                            name: String.from(heap, name.text.as_str())?,
+                            other_by: String.from(heap, same.by.as_str())?,
+                            other: String.from(heap, same.file.name.of.text.as_str())?,
+                        )
+                    }
+                } else {
+                    self.files.push(named.copy(heap)?)?
+                }
+                if !wanted.iter().any(|one| one.file.name.of == *name) {
+                    wanted.push(named.move())?
+                }
+            }
+        }
+        return wanted.move()
+    }
+}
+
+impl NamedFile {
+    fn copy(self: &Self, heap: Heap) -> Result<NamedFile, OutOfMemory> {
+        return NamedFile(file: self.file.copy(heap)?, by: String.from(heap, self.by.as_str())?)
+    }
+
+    /// That it has the name of an executable, or of what a debugger reads.
+    fn of_program(self: &Self, heap: Heap) -> Result<LoadError, OutOfMemory> {
+        return .ProgramName(
+            by: String.from(heap, self.by.as_str())?,
+            name: String.from(heap, self.file.name.of.text.as_str())?,
+        )
+    }
+}
+
+test "a name beside an executable is that of one file" fn{Clock, Env, Out, Processes}(heap: Heap) {
+    let (a:, b:) = (a: "0a", b: "0b")
+    // A manifest of `name` with a file for each of `files`, whose bytes have the hash `hash` 32 times.
+    let manifest = |
+        name: &Str,
+        depends: &Str,
+        files: &[(target: &Str, name: &Str, hash: &Str)],
+    | -> Result<String, OutOfMemory> {
+        mut text = String.from(
+            heap,
+            "Package(name: \"mona.${name}\", has_unsafe: true, dependencies: (${depends}), files: [",
+        )?
+        for file in files {
+            text.append(
+                "File(target: \"${file.target}\", name: \"${file.name}\", url: \"https://x.org/${file.hash}\", hash: \"sha256:",
+            )?
+            for _ in 0..32_u32 {
+                text.append(file.hash)?
+            }
+            text.append("\"),")?
+        }
+        text.append("])\n")?
+        return text.move()
+    }
+    let (linux:, windows:) = (linux: "x86_64-linux", windows: "x86_64-windows")
+    let c = manifest("c", "", &[(target: linux, name: "c.so", hash: a)])?
+    let same = manifest(
+        "same",
+        "c: Path(\"../c\")",
+        &[
+            (target: linux, name: "c.so", hash: a),
+            (target: linux, name: "other.so", hash: b),
+            (target: windows, name: "c.dll", hash: a),
+        ],
+    )?
+    let other = manifest("other", "", &[(target: linux, name: "c.so", hash: b)])?
+    let capital = manifest("capital", "", &[(target: linux, name: "C.so", hash: a)])?
+    let app = manifest("app", "same: Path(\"../same\"), c: Path(\"../c\")", &[])?
+    let clash = manifest("clash", "c: Path(\"../c\"), other: Path(\"../other\")", &[])?
+    let letters = manifest("letters", "c: Path(\"../c\"), capital: Path(\"../capital\")", &[])?
+    let files = ListedFs.new(
+        heap,
+        "/",
+        &[
+            (path: "c/package.hon", text: &c),
+            (path: "same/package.hon", text: &same),
+            (path: "other/package.hon", text: &other),
+            (path: "capital/package.hon", text: &capital),
+            (path: "app/package.hon", text: &app),
+            (path: "clash/package.hon", text: &clash),
+            (path: "letters/package.hon", text: &letters),
+        ],
+    )?
+    // What the programs of `folders` have beside them, one after the other in one folder, or why that cannot be.
+    let taken = |folders: &Str, target: &Str, own: &Str| -> Result<String, OutOfMemory> {
+        let target = Target.from_name(target) else { panic("it is one") }
+        mut names = OutputNames.new(heap)
+        mut shown = String.new(heap)
+        for folder in folders.split(' ') {
+            let found = with Fs = &files {
+                match PackageGraph.asked(heap, folder, .Command) {
+                    Ok(mut graph) => match graph.resolve() {
+                        Ok(_) => names.take(&graph, graph.roots[0], target, &[folder, own]),
+                        Err(error) => Err(error.move()),
+                    },
+                    Err(error) => Err(error.move()),
+                }
+            }
+            match found.move() {
+                Ok(files) => for named in &files {
+                    shown.append("${named.by} ${named.file.name.of.text}\n")?
+                },
+                Err(error) => error.move().report(heap)?.render(Page(), &mut shown)?,
+            }
+        }
+        return shown.move()
+    }
+    let of_app = "same/package.hon c.so\nsame/package.hon other.so\n"
+    for (folders:, target:, own:, shown:) in &[
+        (folders: "app", target: linux, own: "app.debug", shown: of_app),
+        (folders: "app", target: windows, own: "app.pdb", shown: "same/package.hon c.dll\n"),
+        (folders: "app", target: "x86_64-linux-musl", own: "app.debug", shown: ""),
+        // A second program has the same file beside it, and another has another.
+        (
+            folders: "c app",
+            target: linux,
+            own: "x",
+            shown: "c/package.hon c.so\nsame/package.hon c.so\nsame/package.hon other.so\n",
+        ),
+        (
+            folders: "c other",
+            target: linux,
+            own: "x",
+            shown:
+                "c/package.hon c.so\nother/package.hon: error: `c.so` and `c.so` of `c/package.hon` would be one file beside the executable\n",
+        ),
+        (
+            folders: "clash",
+            target: linux,
+            own: "x",
+            shown:
+                "other/package.hon: error: `c.so` and `c.so` of `c/package.hon` would be one file beside the executable\n",
+        ),
+        (
+            folders: "letters",
+            target: linux,
+            own: "x",
+            shown:
+                "capital/package.hon: error: `C.so` and `c.so` of `c/package.hon` would be one file beside the executable\n",
+        ),
+        (
+            folders: "c",
+            target: linux,
+            own: "C.SO",
+            shown:
+                "c/package.hon: error: an executable, or what a debugger reads of one, has the name of the file `c.so` beside it\n",
+        ),
+        (folders: "c", target: windows, own: "c.so", shown: ""),
+    ] {
+        assert(taken(*folders, *target, *own)?.as_str() == *shown)
+    }
+    // The name of a later program.
+    mut names = OutputNames.new(heap)
+    let target = Target.from_name(linux) else { panic("it is one") }
+    with Fs = &files {
+        mut graph = PackageGraph.asked(heap, "c", .Command) catch _ { panic("it is read") }
+        graph.resolve() catch _ { panic("it has no dependencies") }
+        assert(names.take(&graph, graph.roots[0], target, &["c"]) is Ok(files) && files.len() == 1)
+        let later = names.take(&graph, graph.roots[0], target, &["c.so"])
+        assert(&later is Err(.ProgramName(name:, ..)) && name.as_str() == "c.so")
+    }
+}

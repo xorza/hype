@@ -12,6 +12,7 @@ use manifest.choice.{Chooser, Fetched}
 use manifest.content_hash.ContentHash
 use manifest.dependency.Dependency
 use manifest.error.ManifestError
+use manifest.file.File
 use manifest.library.Library
 use manifest.package.{MANIFEST_FILE, Manifest}
 use manifest.package_option.SetOptions
@@ -76,8 +77,8 @@ enum ManifestState {
     Wrong(source: SourceFile, report: Report),
     /// That of a package in a folder.
     Read(source: SourceFile, manifest: Manifest),
-    /// That of a release, whose manifest the choice goes by.
-    Released(source: SourceFile, name: String),
+    /// That of a release, whose manifest the choice goes by: what else is asked of it is its files.
+    Released(source: SourceFile, name: String, files: Vec<File>),
     /// It cannot be read or has errors, which is told.
     Told,
 }
@@ -195,6 +196,21 @@ impl PackageGraph {
                 }
             }
         }
+    }
+
+    /// The package at `root` and all that it depends on, each once, where the graph is resolved.
+    pub fn reached_from(self: &Self, root: usize) -> Result<Vec<usize>, OutOfMemory> {
+        mut reached = Vec.from_slice(self.heap, &[root])?
+        mut next = 0_usize
+        while next < reached.len() {
+            for need in &self.nodes[reached[next]].needs {
+                if !reached.contains(need) {
+                    reached.push(*need)?
+                }
+            }
+            next += 1
+        }
+        return reached.move()
     }
 
     /// The member that is of the library, of a workspace that lists what is asked for.
@@ -597,7 +613,15 @@ impl PackageGraph {
                 let shown = folder.file(heap, MANIFEST_FILE)?.shown.move()
                 let text = String.from(heap, source.text())?
                 source = package_files.source(heap, shown.move(), text.move())?
-                let file = ManifestState.Released(source: source.move(), name: name.move())
+                mut files = Vec<File>.new(heap)
+                for file in manifest.files() {
+                    files.push(file.copy(heap)?)?
+                }
+                let file = ManifestState.Released(
+                    source: source.move(),
+                    name: name.move(),
+                    files: files.move(),
+                )
                 (manifest: Some(manifest.move()), file: file.move())
             },
             Err(report) => {
@@ -714,6 +738,15 @@ impl PackageNode {
         return match &self.file {
             .Read(manifest:, ..) => Some(&manifest.name().text),
             .Released(name:, ..) => Some(name),
+            .Unread(_) | .Wrong(..) | .Told => None,
+        }
+    }
+
+    /// What its manifest has a build put beside an executable: `None` where that has errors or is not read.
+    pub fn files(self: &Self) -> Option<&[File]> {
+        return match &self.file {
+            .Read(manifest:, ..) => Some(manifest.files()),
+            .Released(files:, ..) => Some(files),
             .Unread(_) | .Wrong(..) | .Told => None,
         }
     }

@@ -1,7 +1,9 @@
 //! Where an executable goes when no path is named.
 
-use core.path.join
+use core.path.{join, name}
+use link.executable.debug_path
 use packages.load_error.LoadError
+use packages.output_names.{NamedFile, OutputNames}
 use packages.package_graph.PackageGraph
 use packages.programs.executable_name
 use std.fs.Fs
@@ -35,6 +37,24 @@ pub fn of_tests(
         "${(graph.nodes[node].name() else { return None })}.${kind.word()}",
     )?
     return Some(place(heap, graph.output_folder(node), &name, target)?)
+}
+
+/// Takes the names of an executable at `output`, of what a debugger reads beside it, and of the files of the package at `root` and
+/// of those it depends on, which it gives.
+pub fn take_names(
+    heap: Heap,
+    names: &mut OutputNames,
+    graph: &PackageGraph,
+    root: usize,
+    target: Target,
+    output: &Str,
+) -> Result<Vec<NamedFile>, LoadError> {
+    // One with no name is told of as it is written.
+    let name = name(output) else ""
+    let debug = debug_path(heap, target, name)?
+    // On macOS that is a folder, with the file deep in it.
+    let debug = debug.as_str().split('/').next() else ""
+    return names.take(graph, root, target, &[name, debug])?
 }
 
 /// Windows runs no file whose name does not end in `.exe`.

@@ -18,6 +18,7 @@ mod compiler;
 mod debug_info;
 mod debugger;
 mod examples;
+mod files;
 mod formatter;
 mod host;
 mod images;

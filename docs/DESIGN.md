@@ -38,7 +38,7 @@ src/main.hype:4:12: error: ...        # how an error starts; the source line fol
   - Refused: C restricted to what `hype` uses, which left whole files unchecked; C frozen at the first release, as [Go's from 1.4](https://go.dev/doc/install/source), by which later features have one checker and a build from nothing gets longer with each release; errors alike in their first place alone, by which nobody sees a bad one that no test has.
   - The one exception is which values are told as needing themselves, where several circles of them share a wrong type. Both compilers refuse such a program, and each value they name is in a circle that is there, but they may name others: 4 of 60,000 random programs made of such circles differ. It stays so, as to end it both would keep a graph of what every value and type asked for through every check, for programs that nobody writes.
 - **They share no stage, up to linking**, as a mistake in it would pass both checks. Shared behavior is changed in both and in their [shared tests](../tests/AGENTS.md). The syntax and interpreter tools in C belong to the tests alone.
-- **Only `hype` has the other commands, [package fetching](#packages), the caches, backend optimization and debug information.** The C compiler builds afresh from local sources, straight from MIR to machine code. This keeps an independent check on caching and optimization.
+- **Only `hype` has the other commands, [fetching](#packages) of packages and of their files, the caches, backend optimization and debug information.** The C compiler builds afresh from local sources, straight from MIR to machine code. This keeps an independent check on caching and optimization.
 - **The compiler treats no name in its own way where a rule for all would do.** The library is written as anyone's package is, and who reads a call knows its rules from the signature. What seems to need a special case is, in this order:
   1. written in plain Hype;
   2. made possible by a rule that every package may use: a trait, a marker, a value parameter, an effect;
@@ -496,6 +496,7 @@ Package(
 ```
 
 - **A package that has `unsafe` code says so in its manifest**, `has_unsafe: true`, and is an error without. One that says so and has none is an error too, whichever target its code is for, so nobody grants it for nothing.
+  - A [file that the package brings](#packages) counts as such code, for whichever target it is, as nothing checks what a library does.
   - Refused: read off the code, as effects are, by which `unsafe` enters a member of a workspace with no word of it.
 - **The package being built lists every other package of its build that may have `unsafe` code**, by name, `allow_unsafe: ["mona.sqlite"]`, those it reaches through others too. One with `has_unsafe: true` that is not listed is an error. As an effect touches the world in `unsafe` code alone, the list is of all that does.
   - It is read as `pins` are: only in the manifest of the package being built, never in a dependency's, and for a member in its workspace's file alone. The members of that workspace are not listed, as their own word is written in the same repository. A name that the build does not reach is no error, as a build of one member does not reach all that its workspace lists.
@@ -573,7 +574,7 @@ comptime match target.os {                                    // each system's c
 - **The library reaches Linux through `syscall`**, a function of its own that the compiler supplies, callable only in `unsafe` code, whether or not the program loads a library. On macOS and Windows a call of it is an error. The executable holds no outside code.
   - Refused: the kernel's own code in the program's memory, the vDSO, by which it tells the time in 11 ns: a system call takes 91.
 - **`unsafe extern "ws2_32.dll" fn` names another library by the whole name of its file**, as [Zig's `extern "ws2_32" fn`](https://ziglang.org/documentation/master/#Functions) does. The program loads it only where it reaches a function of it. `hype build` does not ask whether it is there, as it builds for other machines: the loader says what is missing. The name is what the system's loader takes:
-  - on Linux a file's name, `libsqlite3.so.0`, or a path, `$ORIGIN/libfoo.so` for one beside the executable;
+  - on Linux a file's name, `libsqlite3.so.0`, or a path, `$ORIGIN/libfoo.so` for one beside the executable, where a package may [bring it](#packages);
   - on macOS a path, `/usr/lib/libsqlite3.dylib` or `@executable_path/libfoo.dylib`, as nothing looks a bare name up there.
   - Refused: one name for all the functions of a file, where a declaration no longer says whose it is.
 - **An external function takes and returns only what C has too**: numbers, `bool`, raw pointers, an `extern fn(...)`, an `Option` of either, whose `None` is C's null, and a struct marked `@layout(c)`. It may return nothing, or `Never`.
@@ -958,6 +959,34 @@ hype update                               # every entry with a tag to the newest
   - Cost: before Windows 11 24H2 the console opens still.
 - **`macos: 26` says the first macOS that a package runs on**, and a program needs the latest that a package of it says. Without one it runs from macOS 12 on. The executable states it as [the system and the SDK it is for](https://developer.apple.com/documentation/xcode/build-settings-reference#macOS-Deployment-Target), so an earlier system says at the start that it is too old, and AppKit behaves as that version does.
   - Refused: a key of the program, which has to know what its packages call; the system the program is built on, by which one source gives two programs.
+
+**Files that a package brings**
+
+```
+Package(
+    name: "mona.sqlite",
+    has_unsafe: true,
+    files: [
+        File(target: "x86_64-linux", name: "libsqlite3.so", url: "https://example.org/3.55.0/linux.so", hash: "sha256:..."),
+        File(target: "x86_64-windows", name: "sqlite3.dll", url: "https://example.org/3.55.0/windows.dll", hash: "sha256:..."),
+    ],
+)
+```
+
+- **`files` names what a program needs beside it and no Hype source can give**, as a library of C, by address and hash. A program that depends on the package says nothing, and `hype build` puts the file of its target beside the executable.
+- **The address and the hash stand in the manifest**, as in SwiftPM's [`binaryTarget`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0272-swiftpm-binary-dependencies.md) and Julia's [`Artifacts.toml`](https://pkgdocs.julialang.org/v1/artifacts/). The hash of a fetched package covers its manifest, and so its files: who changes what lies at the address changes nothing but gets an error.
+  - Refused: the files in the repository, as [NuGet's packages](https://learn.microsoft.com/en-us/nuget/create-packages/native-files-in-net-packages) have them, which grows with each update; a program of the package that runs as it is built, as [Dart's hooks](https://dart.dev/tools/hooks) and Rust's `build.rs`, which may do anything on the machine of whoever builds.
+  - Refused: several addresses for one file, and a mirror.
+  - Cost: an address that is gone breaks a build where no cache has the file, as a repository's does, and a pin of the package names another.
+- **Only the file of the target is fetched, and only by what makes an executable**: `build`, `run`, `test` and `bench`. `check` and an editor ask no network for one.
+- **The machine's `curl` fetches it**, as `git` does packages: by `https` alone, through each redirect too, and 256 MiB at most. It is kept in the same cache by its hash, so a second build needs no network, and is held to the hash again as it is read.
+- **A package with `files` says `has_unsafe: true`**, as the code of a library can do all that [unsafe code](#unsafe-code) can, so the program that is built names it in `allow_unsafe`.
+- **One file for an entry, as it lies there**, and nothing is unpacked.
+  - Refused: archives, by which the compiler reads zip and tar, with their holes, before it has checked much.
+- **`name` is one name of a file, and is that of one file beside the executable**, by the rule for the names in a repository. Two packages that give one name to two contents are an error that names both, and so is a file with the name of an executable or of what a debugger reads. Capitals alone make no other name. Where a command writes several executables to one folder, this holds for all of them together.
+  - Cost: of two programs of a workspace that are built one after the other and have two contents for one name, the one that was built last has its own there. `run`, `test` and `bench` put back what theirs needs.
+- **A target with no entry is no error**, as a library may be needed on one system alone. The program finds it missing as it loads it. `x86_64-linux-musl` takes no file of `x86_64-linux`, as a library made for glibc does not load there.
+- **A file that lies there already with the same bytes is left alone**, as Windows writes over none that a program has open.
 
 **Versions**
 

@@ -19,7 +19,7 @@ Refused: tests of `hype.serial` itself, as what stands under `@when(test)` count
 
 `harness/` is no suite: it is the package in Rust that runs both compilers over all of this.
 
-What holds a package of the library to another program is in the [`tests/` of that package](../library/AGENTS.md#its-tests-and-scripts), and `peers/` is what those have in common: `peers.py` reads what a script is given, fetches what is compared with, builds, makes certificates and runs programs, none of which outlives its case. `peers_test.py` beside it holds it to that, and needs neither the network nor a compiler. What a comparison finds wrong is whole in `wrong.txt` of its folder.
+What holds a package of the library to another program is in the [`tests/` of that package](../library/AGENTS.md#its-tests-and-scripts), and `peers/` is what those have in common: `peers.py` reads what a script is given, fetches what is compared with, builds, makes certificates and runs programs, none of which outlives its case. `peers_test.py` beside it holds it to that, and needs neither the network nor a compiler. What a comparison finds wrong is whole in `wrong.txt` of its folder. `peers/file_server` is who gives files by `https` where the harness tests what `hype` fetches.
 
 `kernels/` is a package of ten small loops, each of another kind, with a test of what it computes and a bench: what the compiler makes is timed by them, `hype bench --against` an older build. `code_sizes.txt` is how many bytes of instructions they and `examples/tour` are, which `HYPE_BLESS=1 cargo gate-self the_code_is_as_large` writes. A size that a bench is of goes through `hidden`, as a loop of a size the compiler sees is another loop.
 

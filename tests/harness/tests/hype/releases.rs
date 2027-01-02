@@ -22,9 +22,9 @@ use crate::lsp::real;
 use crate::run::{End, Run, ended, gave, printed, write_program};
 
 /// What stands for a server: `https://example.org/<name>` is the repository `remotes/<name>`.
-struct Remotes {
+pub(crate) struct Remotes {
     /// Holds the repositories, the cache and the packages of a test.
-    root: PathBuf,
+    pub(crate) root: PathBuf,
 }
 
 /// A commit of a repository.
@@ -34,7 +34,7 @@ struct Commit {
     hash: String,
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut text, byte| {
         write!(text, "{byte:02x}").unwrap();
         text
@@ -60,7 +60,7 @@ fn content_hash(files: &[(&str, &str)]) -> String {
 
 impl Remotes {
     /// A new server for the test `group`.
-    fn new(group: &str) -> Self {
+    pub(crate) fn new(group: &str) -> Self {
         let group = format!("releases/{group}");
         let root = SCRATCH.folder(&group, &[]);
         let address = root.join("remotes").to_str().unwrap().replace('\\', "/");
@@ -74,7 +74,7 @@ impl Remotes {
         Self { root }
     }
 
-    fn command(&self, program: &Path) -> Command {
+    pub(crate) fn command(&self, program: &Path) -> Command {
         let mut command = Command::new(program);
         // A hook of `git` that runs these tests says by them which repository is meant.
         for (name, _) in env::vars_os() {
@@ -134,7 +134,7 @@ impl Remotes {
     }
 
     /// Commits `files` to the repository `name` and tags them `tag`. Gives the hash of the content.
-    fn release(&self, name: &str, tag: &str, files: &[(&str, &str)]) -> String {
+    pub(crate) fn release(&self, name: &str, tag: &str, files: &[(&str, &str)]) -> String {
         let commit = self.commit(name, files);
         let folder = self.root.join("remotes").join(name);
         self.git(&folder, &["tag", "--force", tag]);
@@ -142,7 +142,7 @@ impl Remotes {
     }
 
     /// Writes files under the test's folder.
-    fn write(&self, files: &[(&str, &str)]) {
+    pub(crate) fn write(&self, files: &[(&str, &str)]) {
         for (path, text) in files {
             let path = self.root.join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -177,7 +177,7 @@ impl Remotes {
 }
 
 /// An entry of the package `mona.<name>` of the repository of its name, at a tag.
-fn entry(name: &str, tag: &str, hash: &str) -> String {
+pub(crate) fn entry(name: &str, tag: &str, hash: &str) -> String {
     format!(
         "Git(url: \"https://example.org/{name}\", name: \"mona.{name}\", at: Tag(\"{tag}\"), hash: \"{hash}\")"
     )

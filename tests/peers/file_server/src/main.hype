@@ -1,0 +1,87 @@
+//! Prints a port of this machine, and sends to whoever asks there by `https` for `/<name>` all that the file `<name>` of a folder
+//! holds, which is a whole answer with its head, or is none, as a server may send anything. It asks for no end: who started it
+//! kills it.
+
+use args.about.About
+use args.arg.{Arg, Place}
+use args.args.Args
+use core.path.join
+use std.clock.{Clock, Duration}
+use std.env.Env
+use std.fs.Fs
+use std.net.Net
+use std.net.address.Address
+use std.net.stream.Stream
+use std.out.Out
+use std.random.Random
+use std.tasks.Tasks
+use std.terminal.Terminal
+use support.files.{certified, read_file}
+use tls.server_config.ServerConfig
+use tls.stream.{TlsError, TlsStream}
+
+@derive(Args)
+struct Asked {
+    @Place @Arg(help: "The file of its certificate") certificate: String,
+    @Place @Arg(help: "The file of the certificate's key") key: String,
+    @Place @Arg(help: "The folder of the answers") folder: String,
+}
+
+comptime ABOUT: About = About(
+    name: "file_server",
+    version: "0.1.0",
+    says: "Gives the files of a folder by `https`",
+)
+
+async fn main{Clock, Env, Fs, Net, Out, Random, Tasks, Terminal}(
+    heap: Heap,
+) -> Result<u8, OutOfMemory> {
+    let asked = Asked.from_env{Env, Terminal}(heap, &ABOUT) catch stop {
+        return stop.tell{Out, Terminal}(heap)?
+    }
+    let certified = certified{Fs}(heap, &asked.certificate, &asked.key)
+    let config = ServerConfig.new{Clock, Random}(heap, certified.move())?
+    let listener = Net.listen(Address(ip: .V4([127, 0, 0, 1]), port: 0)) catch _ {
+        panic("cannot listen")
+    }
+    defer listener.move().close{Net}()
+    let address = listener.address() else { panic("it is at an address") }
+    Out.print("${address.port}")
+    loop {
+        let tcp = listener.accept{Net}().await() catch _ { continue }
+        // Who breaks off, as one that a redirect leads away, is waited for no more, and the next one is asked.
+        answer(heap, tcp.move(), &config, &asked.folder).await() catch why { Out.print_error(why) }
+    }
+}
+
+async fn answer{Clock, Fs, Net, Random, Tasks}(
+    heap: Heap,
+    tcp: Stream,
+    config: &ServerConfig,
+    folder: &Str,
+) -> Result<(), TlsError> {
+    let stream = TlsStream.accept{Clock, Net, Random, Tasks}(
+        heap,
+        tcp.move(),
+        config,
+        &["http/1.1"],
+        Duration.from_s(10),
+    ).await()?
+    defer stream.move().close{Net}()
+    mut head = Vec<u8>.new(heap)
+    mut room = Array<u8, 4096>.filled(0)
+    while !head.as_slice().ends_with("\r\n\r\n".as_bytes()) {
+        let count = stream.read{Clock, Net, Random}(&mut room).await()?
+        if count == 0 {
+            return
+        }
+        head.push_all(&room[..count])?
+    }
+    // `GET /a.so HTTP/1.1`
+    let head = Str.from_bytes(&head) else ""
+    mut words = head.split(' ')
+    words.next().drop()
+    let name = (words.next() else "").strip_prefix("/") else ""
+    stream.write{Net}(&read_file{Fs}(heap, &join(heap, folder, name)?)).await()?
+    stream.finish{Net}().await()?
+}

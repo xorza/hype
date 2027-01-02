@@ -1,5 +1,5 @@
-//! What is kept of the repositories that were fetched, by the hash of what they hold: a package that is
-//! here needs no network, and it does not matter where it came from. An editor finds this compiler's
+//! What is kept of the repositories that were fetched, by the hash of what they hold, and the files that packages name, each by
+//! its own: what is here needs no network, and it does not matter where it came from. An editor finds this compiler's
 //! library beside them, and what the compiler made is in the [`MadeStore`](made_store.MadeStore). Nothing that was
 //! fetched is taken away, and the whole folder may be at any time.
 
@@ -15,6 +15,7 @@ use load_error.{LoadError, of_path}
 use made_store.MadeStore
 use manifest.content_hash.ContentHash
 use manifest.content_list.{ContentFile, ContentList}
+use manifest.file.FileHash
 use manifest.release.{At, CommitId, Origin}
 use manifest.repository.Repository
 use package_files.exists
@@ -26,7 +27,7 @@ use std.fs.Fs
 use std.hex
 use whole_file
 
-/// What is kept of the repositories, each kind in a folder of its own.
+/// What is kept of what was fetched, each kind in a folder of its own.
 @derive(Copy)
 enum CacheKind {
     /// The files of one, in a folder named by their hash.
@@ -35,6 +36,8 @@ enum CacheKind {
     Commit,
     /// Whether one commit has another in its history, a small file for each.
     History,
+    /// A file that a package names, by the hash of its bytes.
+    File,
 }
 
 impl CacheKind {
@@ -43,6 +46,7 @@ impl CacheKind {
             .Repository => "repositories",
             .Commit => "commits",
             .History => "histories",
+            .File => "files",
         }
     }
 }
@@ -108,7 +112,7 @@ impl Cache {
     /// How much room what was fetched takes.
     export fn fetched_size{Fs}(self: &Self) -> Result<ByteSize, LoadError> {
         mut size = 0_u64
-        for kind in &[CacheKind.Repository, .Commit, .History] {
+        for kind in &[CacheKind.Repository, .Commit, .History, .File] {
             let folder = join(self.heap, &self.root, kind.folder())?
             size += size_of(self.heap, &folder, 0)?
         }
@@ -157,6 +161,33 @@ impl Cache {
         let name = list.hash.digits(heap)?
         self.keep(&new, .Repository, &name)?
         return self.place(.Repository, &name)?
+    }
+
+    /// The bytes of the file whose hash is `hash`, where it is here.
+    pub fn file{Fs}(self: &Self, hash: FileHash) -> Result<Option<Vec<u8>>, LoadError> {
+        let place = self.place(.File, &hash.digits(self.heap)?)?
+        let bytes = match Fs.read_all(self.heap, &place) {
+            Ok(bytes) => bytes.move(),
+            Err(.NotFound) => return None,
+            Err(cause) => fail LoadError.of_io(place.move(), cause),
+        }
+        if FileHash.of(&bytes) != hash {
+            fail .ChangedFile(place.move())
+        }
+        return Some(bytes.move())
+    }
+
+    /// Keeps the file that holds `bytes`, whose hash is `hash`.
+    pub fn keep_file{Clock, Fs}(
+        self: &Self,
+        hash: FileHash,
+        bytes: &[u8],
+    ) -> Result<(), LoadError> {
+        self.with_scratch(|scratch| {
+            let new = join(self.heap, scratch, "file")?
+            self.write(&new, bytes)?
+            self.keep(&new, .File, &hash.digits(self.heap)?)?
+        })?
     }
 
     /// The folder of the library this compiler holds, whose [`library_hash`] is `hash`. It is written where it is

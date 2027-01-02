@@ -1,0 +1,69 @@
+//! The bytes of the files that packages name, from the cache or from where each lies.
+
+use cache.Cache
+use curl.Curl
+use file_error.FileError
+use load_error.LoadError
+use manifest.file.FileHash
+use output_names.NamedFile
+use source.hidden_char.Untrusted
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.Processes
+use streams.tell
+
+/// A file as it is to lie beside an executable.
+export struct FetchedFile { export name: String, export bytes: Vec<u8> }
+
+/// Each of `files` with its bytes. One that is not in the cache is there after this.
+export fn fetched{Clock, Env, Fs, Out, Processes}(
+    heap: Heap,
+    files: &[NamedFile],
+) -> Result<Vec<FetchedFile>, LoadError> {
+    mut fetched = Vec<FetchedFile>.new(heap)
+    if files.is_empty() {
+        return fetched.move()
+    }
+    let cache = Cache.open(heap)?
+    mut curl: Option<Curl> = None
+    for NamedFile(file:, by:) in files {
+        let bytes = if cache.file(file.hash)? is Some(bytes) {
+            bytes.move()
+        } else {
+            if curl is None {
+                curl = Some(Curl.find(heap)?)
+            }
+            let curl = curl.as_ref() else { panic("it was found") }
+            tell(&String.from(heap, "fetching `${Untrusted.of(&file.url.text)}`\n")?)
+            let given = match curl.file(&file.url) {
+                Ok(bytes) => {
+                    let found = FileHash.of(&bytes)
+                    if found == file.hash {
+                        Ok(bytes.move())
+                    } else {
+                        Err(FileError.OtherContent(stated: file.hash, found:))
+                    }
+                },
+                Err(cause) => Err(cause.move()),
+            }
+            let bytes = given.move() catch cause {
+                if cause is .OutOfMemory {
+                    fail .OutOfMemory
+                }
+                let (by:, url:) = (by: by.as_str(), url: file.url.text.as_str())
+                fail .File(
+                    by: String.from(heap, by)?,
+                    url: String.from(heap, url)?,
+                    cause: cause.move(),
+                )
+            }
+            cache.keep_file(file.hash, &bytes)?
+            bytes.move()
+        }
+        let name = String.from(heap, file.name.of.text.as_str())?
+        fetched.push(FetchedFile(name: name.move(), bytes: bytes.move()))?
+    }
+    return fetched.move()
+}

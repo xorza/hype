@@ -19,6 +19,7 @@ use loading.Loading
 use metrics.Metrics
 use one_thread.OneThread
 use package_loader.load
+use packages.fetched_file.FetchedFile
 use packages.listed_fs.ListedFs
 use packages.package_graph.PackageGraph
 use packages.whole_file
@@ -168,12 +169,13 @@ pub fn make_shaders(program: &mut Program) -> Result<(), BuildError> {
 }
 
 /// Compiles the program from `entry` and writes its executable to `output`, and beside it what a
-/// debugger reads.
+/// debugger reads and the files `beside` that its packages name.
 pub fn write{Clock, Fs, Metrics, Threads}(
     heap: Heap,
     program: &Program,
     entry: InstanceId,
     output: &Str,
+    beside: Vec<FetchedFile>,
     verify: Verify,
     forms: &mut Forms,
 ) -> Result<BuiltProgram, BuildError> {
@@ -188,16 +190,29 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     Metrics.begin(.Write)
     let Linked(executable: bytes, debug: debug_bytes, ..) = linked.move()
     let debug_path = debug_path(heap, program.target, name)?
-    let files = [
-        // Another run may start the one that is there. It goes first: where it cannot be written, as Windows has it of one
-        // that runs, the debugger's file stays that of the program which is there.
-        NewFile(path: String.from(heap, output)?, bytes: bytes.move(), mode: .WriteProgram),
+    let folder = path.parent(output) else ""
+    mut files = Vec<NewFile>.new(heap)
+    // Another run may start the one that is there. It goes first: where it cannot be written, as Windows has it of one
+    // that runs, the debugger's file stays that of the program which is there.
+    files.push(NewFile(path: String.from(heap, output)?, bytes: bytes.move(), mode: .WriteProgram))?
+    files.push(
         NewFile(
-            path: path.join(heap, path.parent(output) else "", &debug_path)?,
+            path: path.join(heap, folder, &debug_path)?,
             bytes: debug_bytes.move(),
             mode: .Write,
         ),
-    ]
+    )?
+    // The name of each that is a package's, and what it is where it is there already. Such a one is left alone: a program may have it
+    // open, and Windows writes over none of those.
+    mut names = Vec<(name: String, there: Option<FileInfo>)>.new(heap)
+    for FetchedFile(name:, bytes:, ..) in beside.move() {
+        let path = path.join(heap, folder, &name)?
+        let there = holding(heap, &path, &bytes)?
+        names.push((name: name.move(), there:))?
+        if there is None {
+            files.push(NewFile(path: path.move(), bytes: bytes.move(), mode: .Write))?
+        }
+    }
     let written = whole_file.write_together{Clock, Fs}(heap, &files) catch error {
         match error.move() {
             .Io(path:, cause:) => fail .Output(path: path.move(), cause:),
@@ -205,8 +220,26 @@ pub fn write{Clock, Fs, Metrics, Threads}(
         }
     }
     let (executable:, debug:) = (executable: written[0], debug: written[1])
-    let files = BuiltFiles.new(executable, debug_path.move(), debug)
+    mut files = BuiltFiles.new(heap, executable, debug_path.move(), debug)
+    mut written = written[2..].iter()
+    for (name:, there:) in names.move() {
+        let info = there else *(written.next() else { panic("each that was not there is written") })
+        files.add(name.move(), info)?
+    }
     return BuiltProgram.new(String.from(heap, output)?, files.move())
+}
+
+/// What the file at `path` is, where there is one that holds `bytes`.
+fn holding{Fs}(heap: Heap, path: &Str, bytes: &[u8]) -> Result<Option<FileInfo>, OutOfMemory> {
+    let info = Fs.info(path) catch _ { return None }
+    if info.kind != .File || info.size != u64.from(bytes.len()) {
+        return None
+    }
+    return match Fs.read_all(heap, path) {
+        Ok(there) => (there.as_slice() == bytes).then(|| info),
+        Err(.OutOfMemory) => fail OutOfMemory(),
+        Err(_) => None,
+    }
 }
 
 /// The bytes of the executable, whose file is `name`, and those that a debugger reads.

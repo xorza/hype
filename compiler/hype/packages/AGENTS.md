@@ -1,6 +1,6 @@
 # The packages of a build
 
-Which files a build has, the graph of its packages, what is fetched from a repository, and the folder where what was made is kept. It checks nothing, so it stands below [`sema`](../sema/AGENTS.md). What a manifest means and which release of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it says what it has to read next, and is given it.
+Which files a build has, the graph of its packages, what is fetched, and the folder where what was made is kept. It checks nothing, so it stands below [`sema`](../sema/AGENTS.md). What a manifest means and which release of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it says what it has to read next, and is given it.
 
 - **The graph is made of manifests alone, before a module is read**: which release of a package is taken is known once all are. Where no package is of a repository, a manifest that cannot be read is told in the order the bootstrap tells it, when its turn to be loaded comes.
 - **The `std` of the compiler is read where some package may need it**: its manifest asks for it or has an error, or a text of it has the word `std`, `test` or `bench`. Most of a small check is reading `std`, and a word too many costs that time alone. Whether a program holds `std` is another question, answered by the manifests: a test needs it in a package that does not ask for it.
@@ -26,6 +26,10 @@ Which files a build has, the graph of its packages, what is fetched from a repos
 - **`git` gets none of the variables of a repository, and those of a person**: the first are [what it lists itself](https://git-scm.com/docs/git-rev-parse#Documentation/git-rev-parse.txt---local-env-vars), held by a test, with `GIT_NAMESPACE` and `GIT_QUARANTINE_PATH`; but `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT` stay, as a person's `insteadOf` comes by them too.
   - Refused: every `GIT_*` taken away but a short list, as [pre-commit](https://github.com/pre-commit/pre-commit/blob/main/pre_commit/git.py) does, which loses what a person set up.
 - **A commit that a server does not give by its name is looked for in all there is, and after no other failure**: a refusal is an error of `git` that names the commit.
+- **`curl` is asked as `git` is**: what a person set up, as a proxy in a `.curlrc`, holds, and the options after it say what may not be otherwise: `https` alone, an end to a connection that stands still, and the most bytes, which are counted again as they are read. Whatever a `.curlrc` does to the bytes, they are held to the hash.
+  - Refused: `--disable`, by which who needs a proxy sets it a second time in the environment; a client of our own by `hype.http`, for which the compiler would have cryptography to answer for.
+- **A file that a package names is kept as one file, `files/<hash>`**, and is read whole, as its hash is asked each time.
+- **`OutputNames` holds the names of one folder apart before anything is fetched or written**, as what lies over another file is seen by nobody until the program loads the wrong one.
 - **A name of a file is printed with its hidden characters as escapes, to a file or a pipe too**, as a control character moves the cursor of a terminal.
 - **Bounds**: 1,024 packages in a build, 64 MiB of packages' files in a repository, 255 bytes in a name of a file, which is what ext4, APFS and NTFS take, and 1,024 in a path, as each folder of one is kept to hold names apart.
 - **What a run that was killed left is taken away by a later one that writes there**, once it is older than any run takes: an hour for what was made, and a day for what is fetched, as the time of a folder does not move while `git` writes below it.

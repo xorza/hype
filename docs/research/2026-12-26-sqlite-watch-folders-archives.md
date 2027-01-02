@@ -1,7 +1,7 @@
 # SQLite, file watching, temporary files, a program's folders and archives
 
 2026-12-26. For the proposals on [SQLite](../proposals/sqlite.md), [watching files](../../library/std/src/watch/AGENTS.md), [temporary files](../../library/std/src/fs/AGENTS.md#temporary-folders-and-files-that-are-replaced-whole),
-[a program's folders](../../library/std/src/fs/AGENTS.md#the-folders-of-a-program), [compression](../../library/compress/AGENTS.md), [archives](../../library/archive/AGENTS.md) and [files of a package](../proposals/package-files.md).
+[a program's folders](../../library/std/src/fs/AGENTS.md#the-folders-of-a-program), [compression](../../library/compress/AGENTS.md), [archives](../../library/archive/AGENTS.md) and [files of a package](../DESIGN.md#packages).
 
 ## What was tried
 

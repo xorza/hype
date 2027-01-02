@@ -1,0 +1,97 @@
+use core.io_error.IoError
+use finished.NotFinished
+use manifest.file.FileHash
+use source.hidden_char.Untrusted
+use source.page.Page
+use source.report.Report
+
+/// Why a file that a package names cannot be used.
+export enum FileError {
+    /// `curl` did not do what was asked: `output` is what it said.
+    Curl(output: String),
+    /// `curl` is not run, or not to its end.
+    NotRun(program: String, cause: IoError),
+    /// The address holds another file than the one whose hash is stated.
+    OtherContent(stated: FileHash, found: FileHash),
+    TooLarge,
+    /// There is no more memory to give.
+    OutOfMemory,
+}
+
+impl FileError {
+    /// Adds what its line leaves out to a report of it.
+    pub fn remark(self: &Self, heap: Heap, report: &mut Report) -> Result<(), OutOfMemory> {
+        match self {
+            .Curl(output) => for line in output.as_str().lines() {
+                if !line.is_empty() {
+                    report.remark(heap, line)?
+                }
+            },
+            .NotRun(program:, cause:) => {
+                let line = String.from(heap, "${Untrusted.of(program)}: ${*cause}")?
+                report.remark(heap, &line)?
+            },
+            .OtherContent(stated:, found:) => {
+                report.remark(heap, &String.from(heap, "its hash is ${*found}")?)?
+                report.remark(heap, &String.from(heap, "and not ${*stated}")?)?
+            },
+            .TooLarge | .OutOfMemory => (),
+        }
+    }
+}
+
+/// What stands after the file's address.
+impl Show for FileError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Curl(_) | .NotRun(..) => out.put("is not fetched"),
+            .OtherContent(..) => out.put("is another file than is stated"),
+            .TooLarge => out.put("is larger than 256 MiB"),
+            .OutOfMemory => OutOfMemory().show(out),
+        }
+    }
+}
+
+impl From<OutOfMemory> for FileError {
+    fn from(_error: OutOfMemory) -> FileError {
+        FileError.OutOfMemory
+    }
+}
+
+impl From<NotFinished> for FileError {
+    fn from(error: NotFinished) -> FileError {
+        match error.move() {
+            .TooLarge => .TooLarge,
+            .NotRun(program:, cause:) => .NotRun(program: program.move(), cause:),
+            .OutOfMemory => .OutOfMemory,
+        }
+    }
+}
+
+test "each error says what is wrong with the file" fn(heap: Heap) {
+    let text = |text: &Str| String.from(heap, text)
+    let (stated:, found:) = (stated: FileHash.of("a".as_bytes()), found: FileHash.of(&[]))
+    let cases = [
+        (error: FileError.TooLarge, shown: "error: it is larger than 256 MiB\n"),
+        (
+            error: .Curl(text("curl: (22) 404\n")?),
+            shown: "error: it is not fetched\nnote: curl: (22) 404\n",
+        ),
+        (
+            error: .NotRun(program: text("a/curl")?, cause: .NoPermission),
+            shown: "error: it is not fetched\nnote: a/curl: permission denied\n",
+        ),
+        (
+            error: .OtherContent(stated:, found:),
+            shown:
+                "error: it is another file than is stated\nnote: its hash is sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nnote: and not sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb\n",
+        ),
+    ]
+    for case in &cases {
+        mut report = Report.nowhere(heap, String.from(heap, "it ${case.error}")?)?
+        case.error.remark(heap, &mut report)?
+        mut out = String.new(heap)
+        report.render(Page(), &mut out)?
+        assert(out.as_str() == case.shown)
+    }
+}

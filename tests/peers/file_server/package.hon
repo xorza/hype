@@ -1,0 +1,5 @@
+// Gives files by `https`, for the harness's tests of what `hype` fetches.
+Package(
+    name: "tests.file_server",
+    dependencies: (std: Compiler, args: Workspace, tls: Workspace, support: Workspace),
+)

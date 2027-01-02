@@ -1,0 +1,71 @@
+//! The machine's `curl`, which fetches one file by `https`.
+
+use file_error.FileError
+use finished.{output_of, program_named}
+use load_error.LoadError
+use manifest.file.FileUrl
+use std.env.Env
+use std.fs.Fs
+use std.process.{Command, Processes}
+
+/// The most bytes of a file, as of one in `assets`.
+comptime FILE_LEN_MAX: usize = 0x1000_0000
+comptime FILE_LEN_MAX_TEXT: &Str = "268435456"
+
+/// The status by which `curl` tells that a file is
+/// [larger than it may be](https://curl.se/docs/manpage.html#63).
+comptime TOO_LARGE: u32 = 63
+
+/// What a person wrote in a `.curlrc`, as a proxy, comes before these, which so count where both say something. No bytes come by a
+/// way that is not `https`, [a redirect's](https://curl.se/docs/manpage.html#--proto) among them. A connection that is not made in
+/// half a minute is given up, and one that gives less than a kilobyte a second for a minute, as for `git`.
+comptime OPTIONS: &[&Str] = &[
+    "--silent",
+    "--show-error",
+    "--fail",
+    "--location",
+    "--proto",
+    "=https",
+    "--connect-timeout",
+    "30",
+    "--speed-limit",
+    "1000",
+    "--speed-time",
+    "60",
+    "--max-filesize",
+    FILE_LEN_MAX_TEXT,
+    // A bracket in an address is one, and no list of addresses.
+    "--globoff",
+    "--output",
+    "-",
+    "--url",
+]
+
+pub struct Curl { heap: Heap, program: String }
+
+impl Curl {
+    pub fn find{Env, Fs}(heap: Heap) -> Result<Curl, LoadError> {
+        let program = program_named(heap, "curl")? else { fail .NoCurl }
+        return Curl(heap:, program: program.move())
+    }
+
+    /// The bytes that lie at `url`.
+    pub fn file{Processes}(self: &Self, url: &FileUrl) -> Result<Vec<u8>, FileError> {
+        mut args = Vec<&Str>.new(self.heap)
+        args.push_all(OPTIONS)?
+        args.push(&url.text)?
+        let command = Command(program: &self.program, args: &args, streams: .Read(&[]))
+        let finished = output_of(self.heap, &command, FILE_LEN_MAX)?
+        if finished.ended == .Exited(TOO_LARGE) {
+            fail .TooLarge
+        }
+        if !finished.is_well() {
+            fail .Curl(finished.error.move())
+        }
+        return finished.output.move()
+    }
+}
+
+test "the most that `curl` takes is the most that is read of it" fn(heap: Heap) {
+    assert(String.from(heap, FILE_LEN_MAX)?.as_str() == FILE_LEN_MAX_TEXT)
+}

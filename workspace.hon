@@ -55,6 +55,7 @@ Workspace(
         pick: "examples/pick",
         rerun: "examples/rerun",
         support: "tests/peers/support",
+        file_server: "tests/peers/file_server",
         kernels: "tests/kernels",
         hon: "tests/hon",
     ),

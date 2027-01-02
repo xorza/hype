@@ -14,7 +14,7 @@ The order is the user's choice:
 2. **[A `Date` is a day, and a `DateTime` a day and a clock time](proposals/time-zones.md)**, batch 1 there, by which `time.date()` becomes `time.in_utc()`.
 3. **A command that makes a new package**, whose manifest a person writes by hand now.
 4. **[Time zones](proposals/time-zones.md)**, from batch 2 on, so a program shows a person the hour of their own clock.
-5. **[Files that a package names by address](proposals/package-files.md)**, and then **[SQLite](proposals/sqlite.md)**, the first to need them.
+5. **[SQLite](proposals/sqlite.md)**, the first package with [files of its own](DESIGN.md#packages).
 6. **[Unicode's rules for text](proposals/unicode-text.md)**, in a package `hype.unicode`: where a text may be cut, normal forms, and text from right to left. Fonts and text layout stand on it.
 
 ## Postponed
