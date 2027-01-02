@@ -77,6 +77,12 @@ pub struct Build {
     ) pub output: Option<String>,
     /// Asked for by the compiler's own tests.
     @Arg(help: "Hold what the compiler makes to its own rules", is_hidden: true) pub verify: bool,
+    @Arg(
+        help:
+            "Put the functions in an order of this number, by which a program is timed in several",
+        value: "seed",
+        is_hidden: true,
+    ) pub placement: Option<u64>,
     /// By which the harness finds where the time of a run goes.
     @Arg(help: "Tell what the compiler took", is_hidden: true) pub metrics: bool,
 }
@@ -134,6 +140,12 @@ pub struct Bench {
             "An executable of an older build, a copy of build/<target>/<name>.bench: its benches run in turns with these, and what changed is told",
         value: "path",
     ) pub against: Option<String>,
+    @Arg(
+        help:
+            "Time nothing, and write the executable with its functions in an order of this number",
+        value: "seed",
+        is_hidden: true,
+    ) pub placement: Option<u64>,
 }
 
 @derive(Args)

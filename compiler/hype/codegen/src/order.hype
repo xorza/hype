@@ -1,0 +1,46 @@
+//! Where each function of a program lies.
+
+use names.Item
+use sema.program.instance.InstanceId
+use std.random.{Random, SeededRandom}
+
+/// In which order the functions of an executable lie.
+@derive(Copy, Eq)
+export enum Order {
+    /// Each after the one that first names it.
+    AsNamed,
+    /// Any, by the seed. How long a program takes hangs on where its code lies, so a mean over some of these says
+    /// what a change of the code does to it.
+    Shuffled(seed: u64),
+}
+
+impl Order {
+    /// Puts functions in this order, but for the first, where a program starts.
+    pub fn arrange(self: Self, functions: &mut [Item]) {
+        if self is .Shuffled(seed) && !functions.is_empty() {
+            with Random = SeededRandom.new(seed) { Random.shuffle(&mut functions[1..]) }
+        }
+    }
+}
+
+test "the first stays and the seed tells where the others go" fn(heap: Heap) {
+    mut named = Vec.from_slice(heap, &[Item.Start])?
+    for nth in 0..6_usize {
+        named.push(.Instance(InstanceId.new(nth)))?
+    }
+    let arranged = |order: Order| -> Result<Vec<Item>, OutOfMemory> {
+        mut functions = Vec.from_slice(heap, &named)?
+        order.arrange(&mut functions)
+        return functions.move()
+    }
+    assert(arranged(.AsNamed)? == named)
+    let (one:, other:) = (one: arranged(.Shuffled(1))?, other: arranged(.Shuffled(2))?)
+    assert(one == arranged(.Shuffled(1))?)
+    assert(one != named)
+    assert(one != other)
+    assert(one[0] == .Start)
+    for item in &named {
+        assert(one.contains(item))
+    }
+    Order.Shuffled(1).arrange(&mut [])
+}

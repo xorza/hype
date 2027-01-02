@@ -10,7 +10,7 @@ use harness::{Executable, Mode, Stated, repository, sha256, tell};
 use crate::SCRATCH;
 use crate::asked::{Compiler, of_both};
 use crate::compiler::hype;
-use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable, mark};
+use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable, executable_name, mark};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed, transcript};
 
@@ -342,6 +342,37 @@ unsafe extern fn GetTickCount64() -> u64
         program.name
     );
     assert_eq!(built("x86_64-linux"), of_linux);
+}
+
+/// `--placement` is for `tests/timing`, whose every order is to be of one program. A build without it takes none for its own.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_the_same_in_any_order_of_its_functions() {
+    let built = |folder: &str, placement: &[&str]| {
+        let folder = SCRATCH.folder(&format!("self/placement/{folder}"), &[]);
+        let output = folder.join(executable_name("kernels", *HOST));
+        let args = [
+            "build",
+            "tests/kernels",
+            "--output",
+            output.to_str().unwrap(),
+        ];
+        assert_eq!(
+            hype(&repository(), &[&args, placement].concat()),
+            printed("")
+        );
+        let run = ended(&mut Command::new(&output), &folder);
+        (fs::read(&output).unwrap(), transcript(run))
+    };
+    let (named, said) = built("one", &[]);
+    let (first, of_first) = built("one", &["--placement", "1"]);
+    let (again, _) = built("two", &["--placement", "1"]);
+    let (second, of_second) = built("two", &["--placement", "2"]);
+    assert_eq!([&of_first, &of_second], [&said, &said]);
+    assert!(first == again);
+    assert!(first != named);
+    assert!(first != second);
+    assert!(built("one", &[]).0 == named);
 }
 
 /// How many bytes of instructions the ten loops of `tests/kernels` and the tour are, so a change that makes code larger is seen in

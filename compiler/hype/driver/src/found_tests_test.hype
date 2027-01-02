@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use codegen.options.CodeOptions
 use core.build.test
 use core.io_error.IoError
 use core.path.{join, parent}
@@ -51,7 +52,7 @@ fn{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(heap: Heap) {
     env.set_executable(&Env.executable(heap)?)?
     mut made = with Env = &env { Made.open(heap)? }
     mut first = found(heap, &mut made)?
-    assert(first.build(heap, &mut made)? is Some(_))
+    assert(first.build(heap, CodeOptions(), &mut made)? is Some(_))
     let gone = String.from(heap, first.packages[1].executable.as_str())?
     assert(Fs.info(&gone) is Ok(_))
 
@@ -60,12 +61,12 @@ fn{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(heap: Heap) {
     mut second = found(heap, &mut made)?
     Fs.remove(&first.packages[0].executable)?
     Fs.remove(&gone)?
-    assert(second.build(heap, &mut made)? is Some(_))
+    assert(second.build(heap, CodeOptions(), &mut made)? is Some(_))
     assert(Fs.info(&first.packages[0].executable) is Ok(_))
     assert(Fs.info(&gone) is Err(_))
 
     mut third = found(heap, &mut made)?
-    assert(third.build(heap, &mut made)? is Some(_))
+    assert(third.build(heap, CodeOptions(), &mut made)? is Some(_))
     assert(Fs.info(&gone) is Ok(_))
     Fs.remove_all(heap, FOLDER)?
 }

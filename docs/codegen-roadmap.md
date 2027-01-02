@@ -20,7 +20,7 @@ What to try so that the programs `hype` builds run faster, in the order it is re
 
 **An experiment ends in one of three ways**, by the [rule for a step](../compiler/hype/ir/AGENTS.md#doing-less):
 
-- **It helps and hurts nothing**: it is finished and stays. A gain or a loss counts only where it is larger than what the measurement moves by itself: 3% for the mean of the kernels and 0.3% for a check of the compiler, until [item 1](#1-a-measurement-that-placement-does-not-move) has better ones.
+- **It helps and hurts nothing**: it is finished and stays. A gain or a loss counts only where its interval leaves out that nothing changed, by [`tests/timing`](../tests/AGENTS.md), on an Intel, an AMD and an Apple processor.
 - **It does not help**: it goes to [Not recommended](#not-recommended), or to what is refused in the `AGENTS.md` it belongs to, with its number.
 - **It helps one thing and hurts another**, and no rule here says which counts more: that is the user's decision where the gain is at least 1% of the time of the compiler, the library's benches or the kernels. With less it is refused, with its number. The decision waits without holding up the work. The code leaves the tree and is kept in a folder of its own, `codegen/undecided/<experiment>/`:
   - `change.patch`, all of the change with its tests, which applies to the commit that the text names and passes the gate there. It is written by `git diff --binary --full-index`, so that `git apply -3` can merge it into later code.
@@ -44,7 +44,7 @@ A roadmap in `codegen/` is deleted with its last item, as a proposal is. The ord
 
 | | Item | Who gains | What speaks for it | Size |
 |---|---|---|---|---|
-| 1 | [A measurement that placement does not move](#1-a-measurement-that-placement-does-not-move) | every item below | the same bytes moved are up to 27% slower | small |
+| 1 | [Loops on one line of code](#1-loops-on-one-line-of-code) | small loops, on AMD | the same loop takes up to twice as long in one place of four | small |
 | 2 | [Fewer moves](#2-fewer-moves) | all programs | 10 to 20% of instructions, 4.9% in clang's code | small |
 | 3 | [Instructions each processor has](#3-instructions-each-processor-has) | all programs | 4% of AArch64's instructions by pairs alone | small, in parts |
 | 4 | [Blocks in the order they run](#4-blocks-in-the-order-they-run) | large programs, loops a little | 2.4% of the time of clang's code | medium |
@@ -55,14 +55,14 @@ A roadmap in `codegen/` is deleted with its last item, as a proposal is. The ord
 | 9 | [Cold code apart](#9-cold-code-apart) | large programs | what the compiler runs fills 42 pages and lies on 394 | medium |
 | 10 | [Loops](#10-loops) | numeric programs | 2.4 times clang's time for matrices, without vectors | medium |
 
-Small items that help every program come first. 4 comes before 5, 8 and 9, which read what it finds, and 7 before 10.
+Small items come first. 4 comes before 5, 8 and 9, which read what it finds, and 7 before 10.
 
-### 1. A measurement that placement does not move
+### 1. Loops on one line of code
 
-Builds with the functions in several random orders, timed together, so that a result is a mean over placements. Beside them programs of three kinds, since each item helps another: the compiler, the benches of the library and the ten kernels.
+A small loop begins where a processor reads all of it at once. Today it begins at a multiple of 16 bytes, and [where among 64](research/2027-01-02-placement.md#what-the-place-alone-changes) is chance.
 
-- **First, as every item changes where code lies.** RSA and `fib` have moved by 8 to 20% with changes that do not touch them, which is more than most items here can bring.
-- **It needs times on AArch64, and on Windows and macOS.** So far AArch64 was counted and the other two were not looked at. Which machines may be used for it is asked of the user when the item is begun.
+- **First, as it also makes every later measurement on AMD surer.** The ten kernels together move by 2.7% there with 12 orders, and by 0.2% on Intel.
+- **It costs bytes**, and functions have to begin at such a place too for a loop in them to know where it is. So it is asked which loops are worth it, and how large they may be.
 
 ### 2. Fewer moves
 

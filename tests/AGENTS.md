@@ -23,6 +23,12 @@ What holds a package of the library to another program is in the [`tests/` of th
 
 `kernels/` is a package of ten small loops, each of another kind, with a test of what it computes and a bench: what the compiler makes is timed by them, `hype bench --against` an older build. `code_sizes.txt` is how many bytes of instructions they and `examples/tour` are, which `HYPE_BLESS=1 cargo gate-self the_code_is_as_large` writes. A size that a bench is of goes through `hidden`, as a loop of a size the compiler sees is another loop.
 
+`timing/` tells what a change of the compiler does to the time of the code it makes: `tests/timing/timing.py <older hype> <newer hype> <folder>`, on a machine that does nothing else. Both build the compiler, the ten kernels and eight benches of the library, each time with the functions in another order, by the option `--placement`, which no help names.
+- **A result is a mean over orders, with its interval**, and no time of one executable. The place alone makes [one of these loops take twice as long](../docs/research/2027-01-02-placement.md) on a processor. Go's [`bent`](https://github.com/golang/benchmarks/blob/master/cmd/bent/configs/configurations-random.toml) does the same.
+  - One interval in 20 leaves out the truth, so a single bench that moved a little says less than the mean of its kind.
+- **It is run on an Intel, an AMD and an Apple processor before a step is judged**, as what one does not feel may cost another a fifth.
+  - Cost: a quarter of an hour on each. `--only` names the kinds of program to time, and `--orders` fewer orders.
+
 A case of the suites from `check/` on holds the files of a package, and one of `fmt/` may. A line `//- src/world/map.hype` starts the file at that path, from the package's own folder, and it runs to the next such line. The first line is one, and `package.hon` is among the files: nothing is left for a reader to add. One in a folder `assets/` is what the package embeds, and no compiler is asked to parse it. A dependency lies in a folder, as `json/package.hon` and `json/src/parse.hype`, which a manifest names as `Path("json")`. A manifest has `{repo}` for the repository's folder, so a case names a package of the library as `Path("{repo}/library/args")`. The package of a case is named `corpus.<case>`, as the executable of a program is looked for under that name. Every case has the compiler's `core` and `std`, but one whose own package or member is named so and declares items of the language itself, as those of their shapes and their errors do.
 
 Decisions:

@@ -3,6 +3,7 @@
 
 @when(test) module
 
+use codegen.options.CodeOptions
 use core.build.test
 use destination
 use executable
@@ -91,7 +92,7 @@ fn built{Loading, Metrics, Threads}(
         tests.entry,
         &output,
         Vec.new(heap),
-        .Skip,
+        CodeOptions(),
         &mut forms,
     ) catch error {
         error.render(heap, &session.program, Page(), &mut told)?

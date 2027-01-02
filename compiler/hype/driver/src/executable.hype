@@ -3,6 +3,7 @@
 use built_program.{BuiltFiles, BuiltProgram}
 use codegen.compile.compile
 use codegen.error.CodegenError
+use codegen.options.CodeOptions
 use core.build.test
 use core.io_error.IoError
 use core.mem.replace
@@ -11,7 +12,6 @@ use host.host
 use ir.error.Unbuilt
 use ir.forms.Forms
 use ir.program.Functions
-use ir.verify.Verify
 use link.error.LinkError
 use link.executable.{Output, debug_path, link}
 use link.linked.Linked
@@ -176,7 +176,7 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     entry: InstanceId,
     output: &Str,
     beside: Vec<FetchedFile>,
-    verify: Verify,
+    options: CodeOptions,
     forms: &mut Forms,
 ) -> Result<BuiltProgram, BuildError> {
     let name = path.name(output) else {
@@ -186,7 +186,7 @@ pub fn write{Clock, Fs, Metrics, Threads}(
     if Fs.info(output) is Ok(FileInfo(kind: .Other, ..)) {
         fail .NoFile(String.from(heap, output)?)
     }
-    let linked = linked(heap, program, entry, name, verify, forms)?
+    let linked = linked(heap, program, entry, name, options, forms)?
     Metrics.begin(.Write)
     let Linked(executable: bytes, debug: debug_bytes, ..) = linked.move()
     let debug_path = debug_path(heap, program.target, name)?
@@ -248,16 +248,16 @@ fn linked{Clock, Metrics, Threads}(
     program: &Program,
     entry: InstanceId,
     name: &Str,
-    verify: Verify,
+    options: CodeOptions,
     forms: &mut Forms,
 ) -> Result<Linked, BuildError> {
     Metrics.begin(.Optimize)
-    let functions = match Functions.build{Threads}(heap, program, entry, verify, forms) {
+    let functions = match Functions.build{Threads}(heap, program, entry, options.verify, forms) {
         Ok(functions) => functions.move(),
         Err(cause) => fail BuildError.from(CodegenError.from(cause)),
     }
     Metrics.begin(.Encode)
-    let object = compile{Threads}(heap, program, functions.move(), entry, verify)?
+    let object = compile{Threads}(heap, program, functions.move(), entry, options)?
     Metrics.begin(.Link)
     let output = Output(
         target: program.target,
@@ -340,12 +340,19 @@ fn{Clock, Env, Fs, Metrics, Out, Processes, Threads}(heap: Heap) {
     drive.check(&mut program)?
     let entry = program.entry(root) else { panic("it has a `main`") }
     mut forms = Forms.unshared(heap)
-    let by_many = linked(heap, &program, entry, "app", .Every, &mut forms) catch _ {
-        panic("it is one")
-    }
+    let by_many = linked(
+        heap,
+        &program,
+        entry,
+        "app",
+        CodeOptions(verify: .Every),
+        &mut forms,
+    ) catch _ { panic("it is one") }
     for order in &[OneThread.FirstToLast, .LastToFirst] {
         let by_one = with Threads = order {
-            linked(heap, &program, entry, "app", .Every, &mut forms) catch _ { panic("it is one") }
+            linked(heap, &program, entry, "app", CodeOptions(verify: .Every), &mut forms) catch _ {
+                panic("it is one")
+            }
         }
         // Not in the asserts, which would print the files.
         let is_same = by_one.executable == by_many.executable
@@ -455,7 +462,7 @@ fn{Clock, Env, Fs, Metrics, Out, Processes, Threads}(heap: Heap) {
         let entry = program.entry(root) else { panic("it has a `main`") }
         mut forms = Forms.unshared(heap)
         written.push(
-            (linked(heap, &program, entry, "app", .Every, &mut forms) catch _ {
+            (linked(heap, &program, entry, "app", CodeOptions(verify: .Every), &mut forms) catch _ {
                 panic("it is one")
             }),
         )?

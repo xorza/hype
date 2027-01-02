@@ -1,10 +1,10 @@
 //! The packages that a command asks for, from their files to an executable. What is wrong is printed as it is found.
 
 use built_program.BuiltProgram
+use codegen.options.CodeOptions
 use executable
 use executable.make_shaders
 use ir.forms.Forms
-use ir.verify.Verify
 use loading.Loading
 use made.{Bodies, Made, Roots}
 use metrics.Metrics
@@ -170,7 +170,7 @@ impl CheckedPackages {
         entry: InstanceId,
         output: &Str,
         beside: &[NamedFile],
-        verify: Verify,
+        options: CodeOptions,
         forms: &mut Forms,
         made: &mut Made,
     ) -> Result<Option<BuiltProgram>, OutOfMemory> {
@@ -186,7 +186,7 @@ impl CheckedPackages {
         let made_shaders = make_shaders(&mut self.session.program)
         let program = &self.session.program
         let built = match made_shaders.move() {
-            Ok(_) => executable.write(heap, program, entry, output, beside.move(), verify, forms),
+            Ok(_) => executable.write(heap, program, entry, output, beside.move(), options, forms),
             Err(error) => Err(error.move()),
         }
         return match built.move() {

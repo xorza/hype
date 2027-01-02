@@ -61,6 +61,7 @@ Decisions of how the form of [`ir`](../ir/AGENTS.md) becomes machine code, and o
 - **A frame under 16 MiB and a function that a branch reaches across, each an error that names the function**: 128 MiB for aarch64 and 2 GiB for x86-64.
 - **A function that a conditional branch of aarch64 does not reach across, 1 MiB, is written once more, each such branch as one over a `b`**, by the same plan, so only that function pays.
 - **Only what `main` reaches is compiled, in the order first named**, so two builds give the same bytes.
+  - But for `--placement <seed>`, which no help names: an order by the seed, in which [`tests/timing`](../../../tests/AGENTS.md) times what a change does to code. As Go's [`-randlayout`](https://github.com/golang/go/blob/master/src/cmd/link/internal/ld/data.go).
 
 ## The systems
 

@@ -1,0 +1,6 @@
+use ir.verify.Verify
+use order.Order
+
+/// How the code of a program is made.
+@derive(Copy)
+export struct CodeOptions { export verify: Verify = .Skip, export order: Order = .AsNamed }

@@ -5,6 +5,8 @@ use add_run.add
 use args.args.Args
 use cache_run.cache
 use checked_packages.{CheckedPackages, ReadPackages}
+use codegen.options.CodeOptions
+use codegen.order.Order
 use collections.id.Id
 use collections.table.Table
 use command
@@ -106,12 +108,15 @@ fn command_work{In, Loading, Metrics, Random, Terminal, Threads, Usage}(
         },
         .Build(asked) => {
             let target = command.target(asked.target) else host()
-            let verify = if asked.verify { Verify.Every } else { Verify.Skip }
+            let code = CodeOptions(
+                verify: if asked.verify { Verify.Every } else { Verify.Skip },
+                order: order_of(asked.placement),
+            )
             let output = text(&asked.output)
             with_made(
                 heap,
-                true,
-                |made| build(heap, command.folder(&asked.package), target, output, verify, made),
+                code.order == .AsNamed,
+                |made| build(heap, command.folder(&asked.package), target, output, code, made),
             )?
         },
         .Run(asked) => {
@@ -128,10 +133,11 @@ fn command_work{In, Loading, Metrics, Random, Terminal, Threads, Usage}(
         },
         .Bench(asked) => {
             let (only:, against:) = (only: text(&asked.only), against: text(&asked.against))
+            let order = order_of(asked.placement)
             with_made(
                 heap,
-                true,
-                |made| bench(heap, command.folder(&asked.package), only, against, made),
+                order == .AsNamed,
+                |made| bench(heap, command.folder(&asked.package), only, against, order, made),
             )?
         },
         .Format(asked) => {
@@ -328,6 +334,15 @@ fn ended{Out, Terminal}(heap: Heap, done: Result<(), LoadError>) -> Result<u8, O
     }
 }
 
+/// The order that `--placement` asks for. A build with a number keeps nothing and takes nothing that was kept, as
+/// what is kept does not say in which order it lies.
+fn order_of(placement: Option<u64>) -> Order {
+    match placement {
+        Some(seed) => Order.Shuffled(seed),
+        None => .AsNamed,
+    }
+}
+
 /// Prints what was not read or written, and gives the status of that.
 fn not_read{Out, Terminal}(heap: Heap, error: LoadError) -> Result<u8, OutOfMemory> {
     tell_report{Out, Terminal}(heap, &error.move().report(heap)?)?
@@ -341,11 +356,11 @@ fn build{Loading, Metrics, Terminal, Threads}(
     folder: &Str,
     target: Target,
     output: Option<&Str>,
-    verify: Verify,
+    code: CodeOptions,
     made: &mut Made,
 ) -> Result<u8, OutOfMemory> {
     return match PackageGraph.asked{Fs}(heap, folder, .Command) {
-        Ok(graph) => build_programs(heap, graph.move(), target, output, verify, made)?,
+        Ok(graph) => build_programs(heap, graph.move(), target, output, code, made)?,
         Err(error) => not_read(heap, error.move())?,
     }
 }
@@ -355,7 +370,7 @@ fn build_programs{Loading, Metrics, Terminal, Threads}(
     graph: PackageGraph,
     target: Target,
     output: Option<&Str>,
-    verify: Verify,
+    code: CodeOptions,
     made: &mut Made,
 ) -> Result<u8, OutOfMemory> {
     mut graph = graph.move()
@@ -374,16 +389,7 @@ fn build_programs{Loading, Metrics, Terminal, Threads}(
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
     for node in &programs {
-        let built = build_package(
-            heap,
-            &mut graph,
-            *node,
-            target,
-            output,
-            &mut names,
-            verify,
-            made,
-        )?
+        let built = build_package(heap, &mut graph, *node, target, output, &mut names, code, made)?
         if built is None {
             return FAILURE
         }
@@ -400,7 +406,7 @@ fn build_package{Loading, Metrics, Terminal, Threads}(
     target: Target,
     output: Option<&Str>,
     names: &mut OutputNames,
-    verify: Verify,
+    code: CodeOptions,
     made: &mut Made,
 ) -> Result<Option<String>, OutOfMemory> {
     let folder = graph.nodes[node].folder.copy(heap)?
@@ -423,12 +429,12 @@ fn build_package{Loading, Metrics, Terminal, Threads}(
         return None
     }
     // One that was built before says nothing of what this compiler makes.
-    let is_built = verify == .Skip &&
+    let is_built = code.verify == .Skip &&
         &output is Ok(output) &&
         made.program(&packages.keys, 0, output)? is Some(_)
     if !is_built || !made.is_right(&packages.keys)? {
         // So that a build that takes them is held to this one.
-        let bodies = match verify {
+        let bodies = match code.verify {
             .Every => Bodies.Checked,
             .Skip => .Taken,
         }
@@ -456,7 +462,7 @@ fn build_package{Loading, Metrics, Terminal, Threads}(
                 entry,
                 output,
                 &beside,
-                verify,
+                code,
                 &mut forms,
                 made,
             )? else { return None }).drop()
@@ -496,7 +502,7 @@ fn run{Loading, Metrics, Terminal, Threads}(
         host(),
         None,
         &mut names,
-        .Skip,
+        CodeOptions(),
         made,
     )? else { return FAILURE }
     return match executable.run(heap, &output, args) {
@@ -521,7 +527,7 @@ fn test{Loading, Metrics, Terminal, Threads}(
         return FAILURE
     }
     mut found = found.move()
-    if found.build(heap, made)? is None {
+    if found.build(heap, CodeOptions(), made)? is None {
         return FAILURE
     }
     return match test_run.run{Clock, Out, Processes, Threads}(
@@ -539,12 +545,14 @@ fn test{Loading, Metrics, Terminal, Threads}(
 }
 
 /// Times the benches of the packages of `folder` whose name holds `only`, against those of the older
-/// executable `against`, where one is given. The status is a failure as that of a run of tests.
+/// executable `against`, where one is given. Where the functions are shuffled it only writes the executables. The
+/// status is a failure as that of a run of tests.
 fn bench{Loading, Metrics, Terminal, Threads}(
     heap: Heap,
     folder: &Str,
     only: Option<&Str>,
     against: Option<&Str>,
+    order: Order,
     made: &mut Made,
 ) -> Result<u8, OutOfMemory> {
     let found = FoundTests.find(heap, folder, only, .Bench, None, made)? else { return FAILURE }
@@ -560,8 +568,11 @@ fn bench{Loading, Metrics, Terminal, Threads}(
         },
         None => None,
     }
-    if found.build(heap, made)? is None {
+    if found.build(heap, CodeOptions(order:), made)? is None {
         return FAILURE
+    }
+    if order is .Shuffled(_) {
+        return 0
     }
     return match bench_run.run{Clock, Out, Processes}(heap, &found.packages, older.as_ref()) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },

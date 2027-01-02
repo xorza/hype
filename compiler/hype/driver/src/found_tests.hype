@@ -2,6 +2,7 @@
 
 use built_program.BuiltProgram
 use checked_packages.{CheckedPackages, ReadPackages}
+use codegen.options.CodeOptions
 use core.iter.IntoIterator
 use core.mem.replace
 use destination
@@ -277,6 +278,7 @@ impl FoundTests {
     pub fn build{Loading, Metrics, Terminal, Threads}(
         self: &mut Self,
         heap: Heap,
+        code: CodeOptions,
         made: &mut Made,
     ) -> Result<Option<()>, OutOfMemory> {
         // Every package runs much of `core` and `std`.
@@ -326,7 +328,7 @@ impl FoundTests {
                 tests.entry,
                 output,
                 &beside,
-                .Skip,
+                code,
                 &mut forms,
                 made,
             )? else { return None }

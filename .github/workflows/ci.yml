@@ -322,6 +322,8 @@ jobs:
       - if: ${{ !cancelled() }}
         run: tests/peers/peers_test.py
       - if: ${{ !cancelled() }}
+        run: tests/timing/timing_test.py
+      - if: ${{ !cancelled() }}
         run: .github/macos_test.py
 
   # The grammars of the editors, held to the compiler's cases and to its lists of words.

@@ -11,10 +11,10 @@ use core.sync.Atomic
 use error.CodegenError
 use ir.function.Function
 use ir.program.Functions
-use ir.verify.Verify
 use link.object.{FunctionParts, Object}
 use machine.Machine
 use names.Item
+use options.CodeOptions
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.runtime.Runtime
@@ -37,7 +37,7 @@ export fn compile{Threads}(
     program: &Program,
     functions: Functions,
     entry: InstanceId,
-    verify: Verify,
+    options: CodeOptions,
 ) -> Result<Object, CodegenError> {
     assert(program.is_sound())
     let target = program.target
@@ -49,20 +49,21 @@ export fn compile{Threads}(
     }
     return match target.arch {
         .Aarch64 =>
-            object_of<A64Assembler>(heap, system, program, functions.move(), entry, verify)?,
-        .X86_64 => object_of<X64Assembler>(heap, system, program, functions.move(), entry, verify)?,
+            object_of<A64Assembler>(heap, system, program, functions.move(), entry, options)?,
+        .X86_64 =>
+            object_of<X64Assembler>(heap, system, program, functions.move(), entry, options)?,
     }
 }
 
-/// The code of a program: where it starts, then every function it reaches, each after the one that first
-/// names it, so the object is the same however the threads ran.
+/// The code of a program: where it starts, then every function it reaches in the order that is asked for, so
+/// the object is the same however the threads ran.
 fn object_of<M: Machine + Send>{Threads}(
     heap: Heap,
     system: Os,
     program: &Program,
     functions: Functions,
     entry: InstanceId,
-    verify: Verify,
+    options: CodeOptions,
 ) -> Result<Object, CodegenError> {
     let registers = M.registers(heap, system)?
     let job = Job(
@@ -72,17 +73,17 @@ fn object_of<M: Machine + Send>{Threads}(
         system:,
         calls_library: functions.calls_library,
         registers: &registers,
-        verify:,
+        verify: options.verify,
     )
     mut writers: Vec<Writer<M>> = write_all(heap, job, &functions)?
-    mut places = Map<Item, (writer: usize, index: usize)>.new(heap)
+    mut places = Map<Item, Place>.new(heap)
     places.reserve(functions.list.len())?
     // The object is as large as what they wrote, and the functions are read no more.
     functions.drop()
     for writer in 0..writers.len() {
         let functions = writers[writer].functions.as_slice()
         for index in 0..functions.len() {
-            places.insert(functions[index].item, (writer:, index:))?
+            places.insert(functions[index].item, Place(writer:, index:))?
         }
     }
     // Where one could not be written nothing is the same as another, so that the walk below tells of the first one it
@@ -94,25 +95,58 @@ fn object_of<M: Machine + Send>{Threads}(
     }
     let alike = Alike.find(heap, &written)?
     written.drop()
-    mut symbols = Symbols.new(heap, system, &alike)?
-    mut parts = FunctionParts()
-    for writer in &writers {
-        writer.count(&mut parts)
+    mut code = Code(writers: writers.move(), places: places.move())
+    let symbols = code.gathered(heap, job, &alike, &[Item.Start])?
+    if options.order == .AsNamed {
+        return symbols.move().finish(program)?
     }
-    symbols.reserve(parts)?
-    symbols.function(.Start)?.drop()
-    // A function is there once, so this ends after the program's functions and the few of the runtime.
-    while symbols.next() is Some(item) {
-        let (writer:, index:) = match places.get(&item) {
-            Some(place) => *place,
-            None => {
-                writers[0].write_runtime(job, item)?
-                (writer: 0, index: writers[0].functions.len() - 1)
-            },
+    // Which there are is known once each was added, as what names a function may be data.
+    mut items = Vec.from_slice(heap, symbols.named_functions())?
+    symbols.drop()
+    options.order.arrange(&mut items)
+    return code.gathered(heap, job, &alike, &items)?.finish(program)?
+}
+
+/// Where a function is: in the code of which writer, as which of it.
+@derive(Copy)
+struct Place { writer: usize, index: usize }
+
+/// All the functions that were written, each by one of the writers, and where each is.
+struct Code<M> { writers: Vec<Writer<M>>, places: Map<Item, Place> }
+
+impl<M: Machine> Code<M> {
+    /// The functions `first`, and after them those that the program reaches from there, each once.
+    fn gathered(
+        self: &mut Self,
+        heap: Heap,
+        job: Job,
+        alike: &Alike,
+        first: &[Item],
+    ) -> Result<Symbols, CodegenError> from alike {
+        mut symbols = Symbols.new(heap, job.system, alike)?
+        mut parts = FunctionParts()
+        for writer in &self.writers {
+            writer.count(&mut parts)
         }
-        symbols.add(program, writers[writer].function(index)?)?
+        symbols.reserve(parts)?
+        for item in first {
+            symbols.function(*item)?.drop()
+        }
+        // A function is there once, so this ends after the program's functions and the few of the runtime.
+        while symbols.next() is Some(item) {
+            let Place(writer:, index:) = match self.places.get(&item) {
+                Some(place) => *place,
+                None => {
+                    self.writers[0].write_runtime(job, item)?
+                    let place = Place(writer: 0, index: self.writers[0].functions.len() - 1)
+                    self.places.insert(item, place)?
+                    place
+                },
+            }
+            symbols.add(job.program, self.writers[writer].function(index)?)?
+        }
+        return symbols.move()
     }
-    return symbols.move().finish(program)?
 }
 
 /// The instances that the writers wrote, or the error of any that could not be.
