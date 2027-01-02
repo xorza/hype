@@ -2,6 +2,7 @@
 
 use collections.id.Id
 use collections.sha256
+use core.simd.Simd
 use core.sync.Once
 use hidden_char.Untrusted
 use span.Span
@@ -93,19 +94,36 @@ fn is_too_large(len: usize) -> bool {
     u32.checked_from(len) is None
 }
 
+/// How many bytes are looked through at once for the end of a line, as every command does with all of the library.
+comptime LANES: usize = 32
+
+fn line_starts_of(heap: Heap, bytes: &[u8]) -> Result<Vec<usize>, OutOfMemory> {
+    let ends = Simd<u8, LANES>.filled(0x0a)
+    mut starts = Vec.from(heap, [0_usize])?
+    mut at = 0_usize
+    while bytes.len() - at >= LANES {
+        mut marked = Simd<u8, LANES>.load(&bytes[at..]).eq_each(ends).to_bits()
+        while marked != 0 {
+            starts.push(at + usize.from(marked.trailing_zeros()) + 1)?
+            marked = marked & marked - 1
+        }
+        at += LANES
+    }
+    for last in at..bytes.len() {
+        if bytes[last] == 0x0a {
+            starts.push(last + 1)?
+        }
+    }
+    return starts.move()
+}
+
 impl SourceFile {
     /// `name` is the path as it is shown; nothing here opens it.
     export fn new(heap: Heap, name: String, text: String) -> Result<SourceFile, SourceError> {
         if is_too_large(text.len()) {
             fail .TooLarge(text.len())
         }
-        mut line_starts = Vec.from(heap, [0_usize])?
-        let bytes = text.as_str().as_bytes()
-        for at in 0..bytes.len() {
-            if char.from(bytes[at]) == '\n' {
-                line_starts.push(at + 1)?
-            }
-        }
+        let line_starts = line_starts_of(heap, text.as_str().as_bytes())?
         return SourceFile(
             name: name.move(),
             text: text.move(),
@@ -301,6 +319,28 @@ test "a file is hashed once it is asked for" fn(heap: Heap) {
     assert(*file.digest() == sha256.digest(&[97, 98, 99]))
     assert(file.is_hashed())
     assert(!file.copy(heap)?.is_hashed())
+}
+
+test "each line end is found wherever it is" fn(heap: Heap) {
+    // On both sides of what is looked through at once, and at the end.
+    for len in 0..70_usize {
+        for nth in 0..len {
+            mut bytes = Vec.filled(heap, len, 0x0b_u8)?
+            bytes[nth] = 0x0a
+            bytes[len - 1] = 0x0a
+            let starts = line_starts_of(heap, &bytes)?
+            if nth == len - 1 {
+                assert(starts.as_slice() == &[0, len])
+            } else {
+                assert(starts.as_slice() == &[0, nth + 1, len])
+            }
+        }
+    }
+    let all = line_starts_of(heap, &Array<u8, 33>.filled(0x0a))?
+    assert(all.len() == 34)
+    for nth in 0..34_usize {
+        assert(all[nth] == nth)
+    }
 }
 
 test "a line ends before its line end" fn(heap: Heap) {
