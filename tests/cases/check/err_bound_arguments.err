@@ -1,0 +1,33 @@
+src/main.hype:41:7: error: two traits give `more`: name the one called, `Trait.more(value)`
+    x.more(1).drop()
+      ^^^^
+src/main.hype:1:7: note: one trait that gives it
+trait Of<T> {
+      ^^
+src/main.hype:1:7: note: another
+trait Of<T> {
+      ^^
+src/main.hype:51:5: note: found in the instance `other<Two, Two>`
+    other(two, two)
+    ^^^^^^^^^^^^^^^
+src/main.hype:42:7: error: two traits give `more`: name the one called, `Trait.more(value)`
+    y.more(2).drop()
+      ^^^^
+src/main.hype:1:7: note: one trait that gives it
+trait Of<T> {
+      ^^
+src/main.hype:1:7: note: another
+trait Of<T> {
+      ^^
+src/main.hype:51:5: note: found in the instance `other<Two, Two>`
+    other(two, two)
+    ^^^^^^^^^^^^^^^
+src/main.hype:47:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    Of.more(x, 1).drop()
+               ^
+src/main.hype:52:5: note: found in the instance `beside<Two>`
+    beside(two)
+    ^^^^^^^^^^^
+src/main.hype:55:45: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn by_trait<T: Of<i32>>(x: &T) { Of.more(x, 1).drop() }
+                                            ^

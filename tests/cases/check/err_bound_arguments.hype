@@ -1,0 +1,58 @@
+//- package.hon
+Package(name: "corpus.err_bound_arguments")
+//- src/main.hype
+trait Of<T> {
+    type Number
+    fn more(self: &Self, by: T) -> Self.Number
+}
+trait Above: Of<i32> {
+    fn plain(self: &Self) -> Self.Number { self.more(1) }
+}
+struct Two { x: i32, y: i32 }
+impl Of<i32> for Two {
+    type Number = i32
+    fn more(self: &Self, by: i32) -> i32 { self.x + by }
+}
+impl Of<u8> for Two {
+    type Number = u8
+    fn more(self: &Self, by: u8) -> u8 { by }
+}
+impl Above for Two { }
+/// In an instance a type has the arguments of its parameter's bound.
+fn reads<T: Of<i32>>(x: &T) -> T.Number {
+    comptime if T.is_number { }
+    x.more(1)
+}
+fn reads_above<T: Above>(x: &T) {
+    comptime if T.is_number { }
+    x.more(1).drop()
+    x.plain().drop()
+}
+fn main() {
+    let two = Two(x: 1, y: 2)
+    reads(&two).drop()
+    reads_above(&two)
+}
+fn same<T: Of<i32>, U: Of<i32>>(x: &T, y: &U) {
+    comptime if T.is_number { }
+    x.more(1).drop()
+    y.more(2).drop()
+}
+/// Of two that differ neither is meant.
+fn other<T: Of<i32>, U: Of<u8>>(x: &T, y: &U) {
+    comptime if T.is_number { }
+    x.more(1).drop()
+    y.more(2).drop()
+}
+fn beside<T: Of<i32>>(x: &T) {
+    comptime if T.is_number { }
+    Two(x: 1, y: 2).more(1).drop()
+    Of.more(x, 1).drop()
+}
+fn use_all(two: &Two) { 
+    same(two, two)
+    other(two, two)
+    beside(two)
+ }
+/// What is called by its trait takes them of the call alone.
+fn by_trait<T: Of<i32>>(x: &T) { Of.more(x, 1).drop() }

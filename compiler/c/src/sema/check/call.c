@@ -32,6 +32,7 @@
 #include "sema/resolve/requirements.h"
 #include "sema/resolve/scope.h"
 #include "sema/resolve/started.h"
+#include "sema/resolve/traits.h"
 #include "sema/resolve/type_name.h"
 #include "sema/resolve/type_read.h"
 #include "sema/resolve/variables.h"
@@ -156,20 +157,21 @@ typedef struct {
     // `Conv<i32>` of `Conv<i32>.conv(x)`, whose function is called by the name of its trait.
     const Node *trait;
 } CallSite;
-// Of a call of a trait's function on a parameter or a `dyn`, the arguments that its bound states,
-// where one alone is by that trait: of several the call's own say which is meant.
-static void bound_arguments(const Trait *trait, Generics g) {
+// Of a call of a trait's function on a parameter, on what one stands for in an instance or on a
+// `dyn`, the arguments that its bound states, where those of all by that trait are the same: of
+// others the call's own say which is meant.
+static void bound_arguments(Checker *c, const Trait *trait, Generics g) {
     const Type self = g.args[0].type;
     const Bound *stated = NULL;
-    for (const Bound *b = self.kind == TYPE_PARAM ? type_parameter(self)->bounds
-                                                  : bound_if_any(self);
-         b; b = b->next) {
-        if (b->trait == trait) {
-            if (stated) {
-                return;
-            }
-            stated = b;
+    for (const Bound *b = self.kind == DYN_TYPE ? bound_if_any(self) : bounds_of(c, self); b;
+         b = b->next) {
+        if (b->trait != trait) {
+            continue;
         }
+        if (stated && !same_arguments(stated->args, b->args)) {
+            return;
+        }
+        stated = b;
     }
     for (size_t i = 1; stated && i < g.count && i < trait->generics.count; ++i) {
         g.args[i] = stated->args.args[i];
@@ -379,7 +381,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         return failed_call(c, n);
     }
     if (f->trait) {
-        bound_arguments(f->trait, g);
+        bound_arguments(c, f->trait, g);
     }
     const Generics stated = stated_by_call(f, g);
     const bool misplaced = site.expect.state != SOUND && want.kind == UNKNOWN;
