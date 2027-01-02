@@ -49,6 +49,8 @@ export enum MadeKind {
     Program,
     /// The tests of a package that passed.
     Tests,
+    /// The trees of a library that the compiler holds.
+    Trees,
 }
 
 impl MadeKind {
@@ -57,6 +59,7 @@ impl MadeKind {
             .Package => "packages",
             .Program => "programs",
             .Tests => "tests",
+            .Trees => "trees",
         }
     }
 }

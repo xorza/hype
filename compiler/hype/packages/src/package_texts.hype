@@ -82,6 +82,8 @@ export struct ModuleText {
     /// Its path in the package: `["world", "map"]`.
     export path: Vec<String>,
     export file: SourceFile,
+    /// Whether the text is the one that this compiler holds, and not another that an editor has of it.
+    export is_held: bool,
     /// Its tree, once it is known.
     export ast: Option<Ast>,
 }
@@ -213,14 +215,19 @@ impl Reading {
                 Some(folder) => join(heap, folder, held.path)?,
                 None => String.from(heap, "${library.name()}/${held.inner()}")?,
             }
-            let text = reader.text(heap, &shown)? else held.text
+            let (text:, is_held:) = match reader.text(heap, &shown)? {
+                Some(text) => (text:, is_held: text == held.text),
+                None => (text: held.text, is_held: true),
+            }
             let file = package_files.source(heap, shown.move(), String.from(heap, text)?)?
             if held.inner() == MANIFEST_FILE {
                 manifest = Some(file.move())
                 continue
             }
             let path = module_path(heap, &held.inner()[FOLDER.len() + 1..])?
-            self.texts.modules.push(ModuleText(path: path.move(), file: file.move(), ast: None))?
+            self.texts.modules.push(
+                ModuleText(path: path.move(), file: file.move(), is_held:, ast: None),
+            )?
             module_count += 1
         }
         let manifest = manifest.move() else { panic("each package has one") }
@@ -381,7 +388,12 @@ impl Reading {
                 None => package_files.read_as(heap, path, shown.move(), reader)?,
             }
             self.texts.modules.push(
-                ModuleText(path: module_path(heap, &below)?, file: file.move(), ast: None),
+                ModuleText(
+                    path: module_path(heap, &below)?,
+                    file: file.move(),
+                    is_held: false,
+                    ast: None,
+                ),
             )?
         }
         for asset in assets.move() {

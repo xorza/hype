@@ -24,7 +24,7 @@ use ir.program.Functions
 use ir.verify.Verify
 use loading.Loading
 use lsp_run.serve
-use made.{Bodies, Made, Roots}
+use made.{Bodies, Made, Roots, Takes}
 use metrics.{Measured, Metrics}
 use packages.given_fs.{GivenFs, given_files}
 use packages.load_error.LoadError
@@ -102,9 +102,9 @@ fn command_work{In, Loading, Metrics, Random, Terminal, Threads, Usage}(
             if asked.stdin {
                 return check_given(heap, folder, target, asked.dump)?
             }
-            // What the forms are compared by is made anew.
-            let is_kept = asked.dump is None
-            with_made(heap, is_kept, |made| check(heap, folder, target, asked.dump, made))?
+            // What the forms are compared by is made anew, of the same trees.
+            let takes = if asked.dump is None { Takes.All } else { Takes.Trees }
+            with_made(heap, takes, |made| check(heap, folder, target, asked.dump, made))?
         },
         .Build(asked) => {
             let target = command.target(asked.target) else host()
@@ -115,19 +115,19 @@ fn command_work{In, Loading, Metrics, Random, Terminal, Threads, Usage}(
             let output = text(&asked.output)
             with_made(
                 heap,
-                code.order == .AsNamed,
+                taken_in(code.order),
                 |made| build(heap, command.folder(&asked.package), target, output, code, made),
             )?
         },
         .Run(asked) => {
             let args = asked.args.iter().map(|text| text.as_str()).collect(heap)?
-            with_made(heap, true, |made| run(heap, command.folder(&asked.package), &args, made))?
+            with_made(heap, .All, |made| run(heap, command.folder(&asked.package), &args, made))?
         },
         .Test(asked) => {
             let only = text(&asked.only)
             with_made(
                 heap,
-                true,
+                .All,
                 |made| test(heap, command.folder(&asked.package), only, asked.options(), made),
             )?
         },
@@ -136,7 +136,7 @@ fn command_work{In, Loading, Metrics, Random, Terminal, Threads, Usage}(
             let order = order_of(asked.placement)
             with_made(
                 heap,
-                order == .AsNamed,
+                taken_in(order),
                 |made| bench(heap, command.folder(&asked.package), only, against, order, made),
             )?
         },
@@ -175,13 +175,13 @@ fn command_work{In, Loading, Metrics, Random, Terminal, Threads, Usage}(
     }
 }
 
-/// Gives `work` what the commands before this one made, where it `is_kept`, and ends with what this one did.
+/// Gives `work` what it `takes` of what the commands before this one made, and ends with what this one did.
 fn with_made{Clock, Env, Fs}(
     heap: Heap,
-    is_kept: bool,
+    takes: Takes,
     work: &mut fn(&mut Made) -> Result<u8, OutOfMemory>,
 ) -> Result<u8, OutOfMemory> {
-    mut made = if is_kept { Made.open(heap)? } else { Made.nothing(heap) }
+    mut made = Made.open(heap, takes)?
     let status = work(&mut made)?
     made.end()
     return status
@@ -198,7 +198,7 @@ fn check_given{In, Loading, Metrics, Terminal, Threads}(
         Ok(given) => given.move(),
         Err(error) => return not_read(heap, error.move())?,
     }
-    mut made = Made.nothing(heap)
+    mut made = Made.open(heap, .Trees)?
     with Fs = GivenFs.new(heap, &given, Fs) {
         return check(heap, package, target, dump, &mut made)?
     }
@@ -317,7 +317,7 @@ fn tell_missing_grants{Loading, Metrics, Terminal, Threads}(heap: Heap) -> Resul
         Err(.OutOfMemory) => fail OutOfMemory(),
         Err(_) => return,
     }
-    mut made = Made.open(heap)?
+    mut made = Made.open(heap, .All)?
     match ReadPackages.read(heap, &mut graph, host(), None, &made) {
         Ok(packages) => packages.move().tell_missing_grants(heap, &graph, &mut made)?,
         Err(.OutOfMemory) => fail OutOfMemory(),
@@ -334,13 +334,18 @@ fn ended{Out, Terminal}(heap: Heap, done: Result<(), LoadError>) -> Result<u8, O
     }
 }
 
-/// The order that `--placement` asks for. A build with a number keeps nothing and takes nothing that was kept, as
-/// what is kept does not say in which order it lies.
+/// The order that `--placement` asks for.
 fn order_of(placement: Option<u64>) -> Order {
     match placement {
         Some(seed) => Order.Shuffled(seed),
         None => .AsNamed,
     }
+}
+
+/// What a build takes that lays code out in an order. One with a number has no record, which does not say in which order
+/// it lies.
+fn taken_in(order: Order) -> Takes {
+    if order == .AsNamed { Takes.All } else { Takes.Trees }
 }
 
 /// Prints what was not read or written, and gives the status of that.

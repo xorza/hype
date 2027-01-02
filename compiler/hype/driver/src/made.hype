@@ -8,6 +8,7 @@ use core.iter.IntoIterator
 use link.identity.ID_LEN
 use made.known_proofs.KnownProofs
 use made.records.{KeptEffect, KeptPassed, KeptProgram, KeptProof, KeptRoot, KeptRuns, KeptTest}
+use manifest.library.Library
 use package_key.{BuildOf, PackageKeys, RootKeys}
 use packages.cache.Cache
 use packages.load_error.LoadError
@@ -38,7 +39,15 @@ use testing.test_run.TestOptions
 pub struct Made {
     heap: Heap,
     /// `None` where nothing is kept.
-    open: Option<(store: MadeStore, compiler: Array<u8, ID_LEN>)>,
+    open: Option<(store: MadeStore, compiler: Array<u8, ID_LEN>, takes: Takes)>,
+}
+
+/// What a command takes of what is kept, and leaves there.
+@derive(Copy, Eq)
+pub enum Takes {
+    All,
+    /// The trees of the library, which are no answer of a check.
+    Trees,
 }
 
 /// What a program does for the bodies that it reaches of a package that is known to be right.
@@ -77,7 +86,7 @@ impl Made {
         Made(heap:, open: None)
     }
 
-    pub fn open{Env, Fs}(heap: Heap) -> Result<Made, OutOfMemory> {
+    pub fn open{Env, Fs}(heap: Heap, takes: Takes) -> Result<Made, OutOfMemory> {
         // Before anything else, as the file may be replaced meanwhile.
         let compiler = of_this_compiler(heap)? else { return Made.nothing(heap) }
         let store = match made_store(heap) {
@@ -88,10 +97,10 @@ impl Made {
         if store.limit.bytes == 0 {
             return Made.nothing(heap)
         }
-        return Made(heap:, open: Some((store: store.move(), compiler:)))
+        return Made(heap:, open: Some((store: store.move(), compiler:, takes:)))
     }
 
-    /// The keys of the packages of `texts`, the files of `graph`. `None` where nothing is kept.
+    /// The keys of the packages of `texts`, the files of `graph`. `None` where nothing is kept of them.
     pub fn keys{Fs, Threads}(
         self: &Self,
         graph: &PackageGraph,
@@ -99,7 +108,11 @@ impl Made {
         target: Target,
         tests: Option<TestKind>,
     ) -> Result<Option<PackageKeys>, OutOfMemory> {
-        let compiler = (self.open.as_ref() else { return None }).compiler
+        let (compiler:, takes:, ..) = (self.open.as_ref() else { return None })
+        if *takes == .Trees {
+            return None
+        }
+        let compiler = *compiler
         return Some(PackageKeys.of(self.heap, graph, texts, BuildOf(compiler:, target:, tests:))?)
     }
 
@@ -448,6 +461,35 @@ impl Made {
         writer.put_text(&seed)?
         writer.put_count(usize.from(options.times))?
         return writer.key()
+    }
+
+    /// Whether what a command gives it is kept, as far as the disk takes it.
+    pub fn is_open(self: &Self) -> bool {
+        self.open is Some(_)
+    }
+
+    /// The trees of the modules of a library that this compiler holds, as [`keep_trees`](Self.keep_trees) got them.
+    pub fn trees{Clock, Fs}(self: &Self, library: Library) -> Result<Option<Vec<u8>>, OutOfMemory> {
+        let key = self.key_of_trees(library)? else { return None }
+        return self.take(.Trees, key)?
+    }
+
+    pub fn keep_trees{Clock, Fs}(
+        self: &mut Self,
+        library: Library,
+        trees: Vec<u8>,
+    ) -> Result<(), OutOfMemory> {
+        let key = self.key_of_trees(library)? else { return }
+        self.keep(.Trees, key, trees.move())?
+    }
+
+    /// By this compiler, which has the text in it.
+    fn key_of_trees(self: &Self, library: Library) -> Result<Option<Key>, OutOfMemory> {
+        let (compiler:, ..) = (self.open.as_ref() else { return None })
+        mut writer = KeyWriter.new(self.heap)
+        writer.put(compiler)?
+        writer.put_text(library.label())?
+        return Some(writer.key())
     }
 
     /// Ends the work of a command.

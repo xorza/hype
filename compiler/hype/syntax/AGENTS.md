@@ -10,6 +10,7 @@ Decisions of the lexer and the parser. What a program may write is `DESIGN.md`'s
 - **A wrong token is reported and still emitted**, so `5u8` stays one literal the parser reads on from.
 - **A substitution's format is one token**, from the `:` outside every bracket to the `}`.
 - **`self`, `Self` and `type` are names**, `type` a word only before a name in a trait or its impl, as `DESIGN.md` reads a field's type as `f.type`.
+- **A tree is put as its columns, each number as it lies in memory**, for the driver to keep that of the library. `hype.serial` has it in half the bytes, and [takes twice as long](../../../docs/research/2027-01-02-kept-trees.md) to read it.
 - **A node keeps its first and its last token**, eight bytes for a span in constant time.
 - **A chain of operators, calls, fields or `else if` nests nothing, and makes the tree higher by a level a link.** What nests has one bound, 256, and how high a tree is another, 16,384, so every later stage may call itself for each level. The driver does all its work on a stack of 1 GiB for that, and parses on others as large, of which the system gives what is reached: a link takes up to 25 KiB in a build that is not optimized. clang [has its work on a thread](https://clang.llvm.org/doxygen/Stack_8h_source.html) of a stack that it states too, and rustc [grows its own](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_data_structures/stack/fn.ensure_sufficient_stack.html).
   - Refused: a loop along the links in each of some 80 walks of the two compilers, where the one that is forgotten crashes.

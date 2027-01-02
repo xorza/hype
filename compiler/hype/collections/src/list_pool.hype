@@ -45,6 +45,15 @@ impl<@unsized T> ListPool<T> {
         ListPool(ids: Vec.new(heap))
     }
 
+    /// One with the ids of all its lists, as [`ids`](Self.ids) gives them.
+    export fn of_ids(ids: Vec<Id<T>>) -> ListPool<T> {
+        ListPool(ids: ids.move())
+    }
+
+    export fn ids(self: &Self) -> &[Id<T>] {
+        &self.ids
+    }
+
     export fn push(self: &mut Self, ids: &[Id<T>]) -> Result<IdList<T>, OutOfMemory> {
         let start = self.ids.len()
         self.ids.push_all(ids)?
@@ -66,4 +75,6 @@ test "a list is read back" fn(heap: Heap) {
     assert(pool.get(no_ids()).is_empty())
     assert(first.len() == 2 && !first.is_empty())
     assert(first != second)
+    let again = ListPool.of_ids(Vec.from_slice(heap, pool.ids())?)
+    assert(again.get(second) == &ids[2..3])
 }

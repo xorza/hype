@@ -56,7 +56,7 @@ pub fn give{Fs, Threads}(
 }
 
 /// Makes the tree of each module that has none, by several threads where that is much.
-fn parse{Threads}(
+pub fn parse{Threads}(
     heap: Heap,
     unreadable: Unreadable,
     modules: &mut [ModuleText],

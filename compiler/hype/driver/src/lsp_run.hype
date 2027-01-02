@@ -32,7 +32,7 @@ pub fn serve{In, Loading, Terminal, Threads, Usage}(heap: Heap) -> Result<u8, Ou
     mut disk = Disk(
         heap:,
         library:,
-        made: Made.open(heap)?,
+        made: Made.open(heap, .All)?,
         keys: Map.new(heap),
         known: Map.new(heap),
     )
@@ -132,9 +132,9 @@ impl Disk {
                         mut known = self.known.remove(folder) else KnownProofs.new(heap)
                         let is_to_check = &reason is .Check
                         let trusted = if is_to_check {
-                            Trusted.Made(made: &self.made, known: &mut known)
+                            Trusted.Made(made: &mut self.made, known: &mut known)
                         } else {
-                            Trusted.Same(made: &self.made, known: &known)
+                            Trusted.Same(made: &mut self.made, known: &known)
                         }
                         let read = editor.program(
                             heap,

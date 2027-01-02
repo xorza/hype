@@ -2,6 +2,7 @@
 
 use collections.id.Run
 use collections.table.Ids
+use column.{put_column, take_column}
 use error.SyntaxError
 use escape.unescape
 use lexer.Lexer
@@ -24,6 +25,16 @@ impl Tokens {
 
     pub fn new(heap: Heap) -> Tokens {
         Tokens(kinds: Vec.new(heap), starts: Vec.new(heap))
+    }
+
+    pub fn put(self: &Self, out: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+        put_column(&self.kinds, out)?
+        put_column(&self.starts, out)?
+    }
+
+    /// What [`put`](Self.put) wrote from `at` on, which is then behind it.
+    pub fn take(heap: Heap, bytes: &[u8], at: &mut usize) -> Result<Tokens, OutOfMemory> {
+        return Tokens(kinds: take_column(heap, bytes, at)?, starts: take_column(heap, bytes, at)?)
     }
 
     /// Whether one of them is `kind`.

@@ -1,0 +1,115 @@
+//! The columns of a tree as bytes, for what keeps a tree from one run to the next.
+
+use collections.id.Id
+use core.mem.size_of
+use token.TokenKind
+
+/// What a column has in a row, which is as many bytes there as in memory, the lowest first.
+pub trait Cell: Copy {
+    fn put(self: Self, into: &mut [u8])
+
+    fn of(bytes: &[u8]) -> Self
+}
+
+impl Cell for u8 {
+    fn put(self: Self, into: &mut [u8]) {
+        into[0] = self
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        bytes[0]
+    }
+}
+
+impl Cell for u16 {
+    fn put(self: Self, into: &mut [u8]) {
+        self.put_le(into)
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        u16.from_le(bytes)
+    }
+}
+
+impl Cell for u32 {
+    fn put(self: Self, into: &mut [u8]) {
+        self.put_le(into)
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        u32.from_le(bytes)
+    }
+}
+
+impl<@unsized T> Cell for Id<T> {
+    fn put(self: Self, into: &mut [u8]) {
+        u32.from(self.index()).put_le(into)
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        Id.new(usize.from(u32.from_le(bytes)))
+    }
+}
+
+impl Cell for TokenKind {
+    fn put(self: Self, into: &mut [u8]) {
+        into[0] = self.place()
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        TokenKind.at_place(bytes[0])
+    }
+}
+
+/// Appends how many rows there are, and then each.
+pub fn put_column<T: Cell>(rows: &[T], out: &mut Vec<u8>) -> Result<(), OutOfMemory> {
+    let size = size_of<T>()
+    let start = out.len()
+    out.resize(start + 4 + rows.len() * size, 0)?
+    let into = &mut out.as_mut_slice()[start..]
+    u32.from(rows.len()).put_le(into)
+    for (at: nth, item: row) in rows.iter().enumerate() {
+        row.put(&mut into[4 + nth * size..])
+    }
+}
+
+/// The column that [`put_column`] wrote from `at` on, which is then behind it.
+pub fn take_column<T: Cell>(
+    heap: Heap,
+    bytes: &[u8],
+    at: &mut usize,
+) -> Result<Vec<T>, OutOfMemory> {
+    let size = size_of<T>()
+    let count = usize.from(u32.from_le(&bytes[*at..]))
+    let start = *at + 4
+    *at = start + count * size
+    let held = &bytes[start..*at]
+    mut rows = Vec<T>.new(heap)
+    rows.reserve(count)?
+    for nth in 0..count {
+        rows.push(T.of(&held[nth * size..]))?
+    }
+    return rows.move()
+}
+
+test "a column is its count and its rows" fn(heap: Heap) {
+    mut out = Vec.from(heap, [9_u8])?
+    put_column(&[0x0201_u16, 3], &mut out)?
+    put_column(&[TokenKind.Ident, .Underscore], &mut out)?
+    put_column(&[Id<u8>.new(0xffff_fffe)], &mut out)?
+    put_column<u32>(&[], &mut out)?
+    assert(
+        out.as_slice() ==
+            &[
+                9, 2, 0, 0, 0, 1, 2, 3, 0, 2, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0xfe, 0xff, 0xff, 0xff, 0,
+                0, 0, 0,
+            ],
+    )
+    mut at = 1_usize
+    assert(take_column<u16>(heap, &out, &mut at)?.as_slice() == &[0x0201, 3])
+    assert(at == 9)
+    assert(take_column<TokenKind>(heap, &out, &mut at)?.as_slice() == &[.Ident, .Underscore])
+    assert(take_column<Id<u8>>(heap, &out, &mut at)?.as_slice() == &[Id.new(0xffff_fffe)])
+    assert(take_column<u32>(heap, &out, &mut at)?.is_empty())
+    assert(at == out.len())
+}

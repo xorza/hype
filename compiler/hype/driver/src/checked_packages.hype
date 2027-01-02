@@ -4,6 +4,7 @@ use built_program.BuiltProgram
 use codegen.options.CodeOptions
 use executable
 use executable.make_shaders
+use held_trees.give_trees
 use ir.forms.Forms
 use loading.Loading
 use made.{Bodies, Made, Roots}
@@ -138,7 +139,8 @@ impl ReadPackages {
         hir: Option<&mut String>,
         made: &mut Made,
     ) -> Result<(session: Session, roots: Vec<PackageId>, keys: Option<PackageKeys>), OutOfMemory> {
-        let ReadPackages(texts:, target:, tests:, keys:) = self.move()
+        ReadPackages(mut texts:, let target:, let tests:, let keys:) = self.move()
+        give_trees(heap, made, &mut texts)?
         mut session = Session.new(heap, target, tests)?
         let roots = session.take(graph, texts.move())?
         if &keys is Some(keys) {

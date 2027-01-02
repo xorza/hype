@@ -2,6 +2,7 @@
 
 use core.iter.IntoIterator
 use core.path.{join, name, parent}
+use held_trees.give_trees
 use host.host
 use ide.file_kind.FileKind
 use loading.Loading
@@ -100,10 +101,10 @@ pub fn is_on_disk{Fs}(
 /// Which packages of a program are taken for right.
 pub enum Trusted {
     /// Those that a check before this one found so. `known` has what the program before this one was told of them.
-    Made(made: &Made, known: &mut KnownProofs),
+    Made(made: &mut Made, known: &mut KnownProofs),
     /// Those of `known` alone that the program before this one takes for right still: that is the one this is held to, and
     /// each knows what the names of the same bodies stand for.
-    Same(made: &Made, known: &KnownProofs),
+    Same(made: &mut Made, known: &KnownProofs),
 }
 
 /// A program that is read, and by what it is known which of its packages its check finds right, where that is kept.
@@ -144,9 +145,9 @@ fn known_texts(
 ) -> Result<PackageTexts, OutOfMemory> {
     let PackageTexts(packages:, modules:, assets:, ..) = texts.move()
     mut known = Vec<ModuleText>.new(heap)
-    for ModuleText(path:, file:, ..) in modules.move() {
+    for ModuleText(path:, file:, is_held:, ..) in modules.move() {
         let KnownFile(file:, ast:, ..) = program.known(file.move())
-        known.push(ModuleText(path: path.move(), file: file.move(), ast: ast.move()))?
+        known.push(ModuleText(path: path.move(), file: file.move(), is_held:, ast: ast.move()))?
     }
     mut known_assets = Vec<AssetFile>.new(heap)
     mut assets = assets.move().into_iter()
@@ -168,7 +169,7 @@ fn read_program{Loading, Threads}(
     folder: &Str,
     before: Option<Program>,
     reader: Reader,
-    trusted: Trusted,
+    mut trusted: Trusted,
 ) -> Result<ReadProgram, LoadError> {
     mut taken = Set<String>.new(heap)
     if &before is Some(before) {
@@ -182,21 +183,23 @@ fn read_program{Loading, Threads}(
     }
     mut session = Session.for_editor(heap, host(), before.move())?
     mut graph = PackageGraph.asked{Fs}(heap, folder, reader)?
-    let texts = known_texts(
+    mut texts = known_texts(
         heap,
         PackageTexts.read{Loading}(heap, &mut graph, .Always)?,
         &mut session.program,
     )?
-    let made = match &trusted {
-        .Made(made:, ..) | .Same(made:, ..) => *made,
+    let keys = match &mut trusted {
+        .Made(made:, ..) | .Same(made:, ..) => {
+            give_trees(heap, *made, &mut texts)?
+            made.keys(&graph, &texts, host(), None)?
+        },
     }
-    let keys = made.keys(&graph, &texts, host(), None)?
     session.take(&graph, texts.move())?.drop()
     mut program = session.move().into_program()
     if &keys is Some(keys) {
         match trusted.move() {
-            .Made(known:, ..) => made.prove_again(keys, known, &mut program)?,
-            .Same(known:, ..) => made.prove_same(keys, known, &taken, &mut program)?,
+            .Made(made:, known:) => made.prove_again(keys, known, &mut program)?,
+            .Same(made:, known:) => made.prove_same(keys, known, &taken, &mut program)?,
         }
     }
     return ReadProgram(program: program.move(), keys: keys.move())

@@ -136,7 +136,33 @@ export enum TokenKind {
     Invalid,
 }
 
+/// Each kind at its place.
+comptime KINDS: Array<TokenKind, KIND_COUNT> = kinds()
+
+comptime KIND_COUNT: usize = usize.from(TokenKind.Invalid.place()) + 1
+
+fn kinds() -> Array<TokenKind, KIND_COUNT> {
+    mut kinds = Array<TokenKind, KIND_COUNT>.filled(.Ident)
+    comptime for v in TokenKind.variants {
+        kinds[v.index] = v()
+    }
+    kinds
+}
+
 impl TokenKind {
+    /// The place among them all.
+    pub fn place(self: Self) -> u8 {
+        match self {
+            comptime for v in Self.variants {
+                v(_) => u8.from(v.index),
+            }
+        }
+    }
+
+    pub fn at_place(place: u8) -> Self {
+        KINDS[usize.from(place)]
+    }
+
     /// The kind of a word: its keyword, `_`, or a name.
     export fn of_word(word: &Str) -> Self {
         match word {

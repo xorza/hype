@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::LazyLock;
 #[cfg(unix)]
 use std::thread;
 
@@ -13,23 +14,55 @@ use crate::SCRATCH;
 use crate::beside::workspace;
 use crate::changed::is_tested;
 use crate::compared::first_difference;
-use crate::compiler::COMPILER;
+use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Server, asked, changed, opened, real, uri, written};
 use crate::program::Program;
-use crate::run::{End, Run, ended, gave, printed};
+use crate::run::{CACHE, End, Run, ended, gave, printed};
 
 /// A folder in which a compiler keeps what it makes.
 pub(crate) struct Cache(PathBuf);
 
+/// The trees of the library, as the compiler keeps them in [`CACHE`].
+static TREES: LazyLock<Vec<PathBuf>> = LazyLock::new(|| {
+    let root = SCRATCH.folder(
+        "self/trees",
+        &[
+            (
+                "package.hon",
+                b"Package(name: \"t.a\", dependencies: (std: Compiler))\n",
+            ),
+            ("src/main.hype", b"fn main() { }\n"),
+        ],
+    );
+    let run = hype(&root, &["check", "--dump", "mir"]);
+    assert_eq!(run.end, End::Status(0), "{run:?}");
+    let trees = Cache(CACHE.clone()).trees();
+    assert_eq!(trees.len(), 2, "those of `core` and those of `std`");
+    trees
+});
+
+/// Has the cache at `folder`, which a test has for itself, hold the trees of the library, which are 8 MB and would be written
+/// by each such test.
+pub(crate) fn give_trees(folder: &Path) {
+    let to = folder.join("made/trees");
+    fs::create_dir_all(&to).unwrap();
+    for tree in &*TREES {
+        fs::hard_link(tree, to.join(tree.file_name().unwrap())).unwrap();
+    }
+}
+
 impl Cache {
+    /// One that holds nothing but the trees of the library.
     fn empty(name: &str) -> Self {
-        Self(SCRATCH.folder(name, &[]))
+        let folder = SCRATCH.folder(name, &[]);
+        give_trees(&folder);
+        Self(folder)
     }
 
     /// One in which nothing is kept.
     pub(crate) fn of_nothing(name: &str) -> Self {
-        let cache = Self::empty(name);
+        let cache = Self(SCRATCH.folder(name, &[]));
         assert_eq!(cache.run(&cache.0, &["cache", "--limit", "0"]), printed(""));
         cache
     }
@@ -41,7 +74,16 @@ impl Cache {
 
     /// The records of packages.
     fn packages(&self) -> Vec<PathBuf> {
-        let entries = fs::read_dir(self.0.join("made/packages")).unwrap();
+        self.entries("packages")
+    }
+
+    /// The trees of `core` and those of `std`, as far as they are kept.
+    fn trees(&self) -> Vec<PathBuf> {
+        self.entries("trees")
+    }
+
+    fn entries(&self, kind: &str) -> Vec<PathBuf> {
+        let entries = fs::read_dir(self.0.join("made").join(kind)).unwrap();
         entries.map(|entry| entry.unwrap().path()).collect()
     }
 }
@@ -107,6 +149,57 @@ fn an_executable_is_the_same_whatever_is_kept() {
         wrong
     });
     assert_eq!(wrong.concat(), "");
+}
+
+/// A check asks for the trees of the library only where it has to look at the program, one that tells a form of it takes
+/// those and nothing else, and a build of them is that of the texts.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_trees_of_the_library_are_taken_where_they_are_needed() {
+    let root = SCRATCH.folder(
+        "self/kept/trees",
+        &[
+            (
+                "package.hon",
+                b"Package(name: \"t.a\", dependencies: (std: Compiler))\n",
+            ),
+            (
+                "src/main.hype",
+                b"use std.out.Out\nfn main{Out}() { Out.print(\"${7_u8}\") }\n",
+            ),
+        ],
+    );
+    let cache = Cache(SCRATCH.folder("self/kept/trees_kept", &[]));
+    let form = cache.run(&root, &["check", "--dump", "mir"]);
+    assert_eq!(form.end, End::Status(0), "{form:?}");
+    let trees = cache.trees();
+    assert_eq!(trees.len(), 2, "those of `core` and those of `std`");
+    assert!(!cache.0.join("made/packages").exists());
+    assert_eq!(cache.run(&root, &["check", "--dump", "mir"]), form);
+
+    assert_eq!(cache.run(&root, &["check"]), printed(""));
+    assert!(!cache.packages().is_empty());
+    let whole = fs::read(&trees[0]).unwrap();
+    for wrong in [&whole[..whole.len() / 2], b""] {
+        fs::write(&trees[0], wrong).unwrap();
+        assert_eq!(cache.run(&root, &["check"]), printed(""));
+        assert_eq!(
+            fs::read(&trees[0]).unwrap(),
+            wrong,
+            "it is right as is known"
+        );
+        assert_eq!(cache.run(&root, &["check", "--dump", "mir"]), form);
+        assert!(fs::read(&trees[0]).unwrap() == whole);
+    }
+
+    let output = root.join("program.exe");
+    let nothing = Cache::of_nothing("self/kept/trees_nothing");
+    let expected = built(&nothing, &root, ".", &output);
+    assert!(expected.1.is_some(), "{:?}", expected.0);
+    assert!(!nothing.0.join("made/trees").exists());
+    fs::remove_file(&output).unwrap();
+    let is_same = built(&cache, &root, ".", &output) == expected;
+    assert!(is_same, "the trees give another program");
 }
 
 /// Changed copies of the cases with several packages, each built after another in one cache and to one place: what is

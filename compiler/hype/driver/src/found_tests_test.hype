@@ -50,7 +50,7 @@ fn{Clock, Env, Fs, Metrics, Out, Processes, Terminal, Threads}(heap: Heap) {
     mut env = GivenEnv.new(heap)
     env.set("HYPE_CACHE", "build/found-tests/cache")?
     env.set_executable(&Env.executable(heap)?)?
-    mut made = with Env = &env { Made.open(heap)? }
+    mut made = with Env = &env { Made.open(heap, .All)? }
     mut first = found(heap, &mut made)?
     assert(first.build(heap, CodeOptions(), &mut made)? is Some(_))
     let gone = String.from(heap, first.packages[1].executable.as_str())?

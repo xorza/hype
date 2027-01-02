@@ -1,0 +1,153 @@
+//! The trees of the library that this compiler holds, which are parsed once.
+
+use core.build.test
+use loading.Loading
+use made.Made
+use manifest.library.Library
+use package_loader.parse
+use packages.package_graph.PackageGraph
+use packages.package_texts.{ModuleText, PackageTexts}
+use std.clock.Clock
+use std.env.Env
+use std.env.given_env.GivenEnv
+use std.fs.Fs
+use std.threads.Threads
+use syntax.ast.Ast
+
+/// Gives each module of a library that this compiler holds, whose text is the one that it holds, its tree. What is not kept of
+/// them is parsed, and kept.
+pub fn give_trees{Clock, Fs, Threads}(
+    heap: Heap,
+    made: &mut Made,
+    texts: &mut PackageTexts,
+) -> Result<(), OutOfMemory> {
+    mut start = 0_usize
+    for package in &texts.packages {
+        let modules = &mut texts.modules[start..start + package.module_count]
+        start += package.module_count
+        let .Held(library) = package.of else { continue }
+        if modules.iter().all(|one| one.ast is Some(_)) {
+            continue
+        }
+        if made.trees(library)? is Some(bytes) {
+            // Each after its length.
+            mut at = 0_usize
+            for module in modules.iter_mut() {
+                let end = at + 4 + usize.from(u32.from_le(&bytes[at..]))
+                at += 4
+                if module.is_held && module.ast is None {
+                    module.ast = Some(Ast.take(heap, &bytes, &mut at)?)
+                    assert(at == end)
+                }
+                at = end
+            }
+            assert(at == bytes.len())
+            continue
+        }
+        if !made.is_open() || !modules.iter().all(|one| one.is_held) {
+            continue
+        }
+        parse(heap, .Kept, modules)?
+        mut bytes = Vec<u8>.new(heap)
+        for module in modules.iter() {
+            let ast = module.ast.as_ref() else { panic("it is parsed") }
+            let place = bytes.len()
+            bytes.push_all(&[0, 0, 0, 0])?
+            ast.put(&mut bytes)?
+            let len = u32.from(bytes.len() - place - 4)
+            len.put_le(&mut bytes.as_mut_slice()[place..])
+        }
+        made.keep_trees(library, bytes.move())?
+    }
+}
+
+@when(test)
+comptime FOLDER: &Str = "build/held-trees"
+
+/// The texts of a package that uses `std`, `core` among them, with no tree.
+@when(test)
+fn texts_of_one{Loading}(heap: Heap) -> Result<PackageTexts, OutOfMemory> {
+    mut graph = PackageGraph.asked{Fs}(heap, FOLDER, .Command) catch _ { panic("it is one") }
+    return PackageTexts.read{Loading}(heap, &mut graph, .Always) catch _ { panic("it is one") }
+}
+
+/// The modules of a library.
+@when(test)
+fn modules_of(texts: &mut PackageTexts, library: Library) -> &mut [ModuleText] {
+    mut start = 0_usize
+    for package in &texts.packages {
+        if package.of == .Held(library) {
+            return &mut texts.modules[start..start + package.module_count]
+        }
+        start += package.module_count
+    }
+    panic("it is held")
+}
+
+@when(test)
+fn bytes_of(heap: Heap, module: &ModuleText) -> Result<Vec<u8>, OutOfMemory> {
+    mut bytes = Vec<u8>.new(heap)
+    (module.ast.as_ref() else { panic("it has a tree") }).put(&mut bytes)?
+    return bytes.move()
+}
+
+test "a tree that is kept is the one that is parsed" fn{Loading, Threads}(heap: Heap) {
+    Fs.remove_all(heap, FOLDER).drop()
+    Fs.make_folders("build/held-trees/src")?
+    Fs.write_all("build/held-trees/package.hon", "Package(name: \"t.a\")\n".as_bytes())?
+    Fs.write_all("build/held-trees/src/main.hype", "fn main() { }\n".as_bytes())?
+    mut env = GivenEnv.new(heap)
+    env.set("HYPE_CACHE", "build/held-trees/cache")?
+    env.set_executable(&Env.executable(heap)?)?
+    mut made = with Env = &env { Made.open(heap, .Trees)? }
+
+    mut parsed = texts_of_one(heap)?
+    parse(heap, .Kept, &mut parsed.modules)?
+    // Of the first nothing is kept, and the second takes what it kept.
+    for _ in 0..2_usize {
+        mut texts = texts_of_one(heap)?
+        give_trees(heap, &mut made, &mut texts)?
+        mut without = 0_usize
+        for (at: nth, item: module) in texts.modules.iter().enumerate() {
+            if module.ast is None {
+                assert(module.file.name().ends_with("src/main.hype"))
+                without += 1
+                continue
+            }
+            assert(bytes_of(heap, module)? == bytes_of(heap, &parsed.modules[nth])?)
+        }
+        assert(without == 1)
+        assert(made.trees(.Core)? is Some(_))
+        assert(made.trees(.Std)? is Some(_))
+    }
+
+    // One that is another text by now is left to be parsed, and takes nothing from those beside it.
+    mut texts = texts_of_one(heap)?
+    let core = modules_of(&mut texts, .Core)
+    core[1].is_held = false
+    give_trees(heap, &mut made, &mut texts)?
+    let core = modules_of(&mut texts, .Core)
+    let of_parsed = modules_of(&mut parsed, .Core)
+    for nth in 0..core.len() {
+        if nth == 1 {
+            assert(core[nth].ast is None)
+        } else {
+            assert(bytes_of(heap, &core[nth])? == bytes_of(heap, &of_parsed[nth])?)
+        }
+    }
+
+    // Nor is a library kept with such a one in it.
+    Fs.remove_all(heap, "build/held-trees/cache/made")?
+    mut texts = texts_of_one(heap)?
+    modules_of(&mut texts, .Core)[1].is_held = false
+    give_trees(heap, &mut made, &mut texts)?
+    assert(made.trees(.Core)? is None)
+    assert(made.trees(.Std)? is Some(_))
+
+    // Where nothing is kept, all of them are left.
+    mut nothing = Made.nothing(heap)
+    mut texts = texts_of_one(heap)?
+    give_trees(heap, &mut nothing, &mut texts)?
+    assert(texts.modules.iter().all(|module| module.ast is None))
+    Fs.remove_all(heap, FOLDER)?
+}

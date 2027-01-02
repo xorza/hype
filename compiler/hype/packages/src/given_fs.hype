@@ -112,9 +112,7 @@ impl{Fs} Fs for GivenFs {
             let one = &mut opened[usize.wrapping_from(file.number)]
             let rest = &one.bytes.as_slice()[one.read_size..]
             let size = min(rest.len(), into.len())
-            for nth in 0..size {
-                into[nth] = rest[nth]
-            }
+            into[..size].copy_from(&rest[..size])
             one.read_size += size
             return size
         })?
