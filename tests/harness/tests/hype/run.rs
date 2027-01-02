@@ -19,6 +19,10 @@ use crate::slots;
 /// End a stalled command in time to report which program held up the lane.
 pub(crate) const LIMIT: Duration = Duration::from_mins(10);
 
+/// That of a compiler that is not optimized as it builds the compiler, most of it on one thread: over 9 minutes on the
+/// slowest machine of CI, beside all other tests.
+const FIRST_LIMIT: Duration = Duration::from_mins(20);
+
 /// How long a stream may stay open behind the program that had it, as one that it started has it too.
 const STREAM_LIMIT: Duration = Duration::from_secs(5);
 
@@ -117,7 +121,7 @@ pub(crate) fn ended(command: &mut Command, folder: &Path) -> Run {
 /// As [`ended`], with no wait for a slot: of the few that the end of the run waits for.
 pub(crate) fn ended_first(command: &mut Command, folder: &Path) -> Run {
     let child = start(command.current_dir(folder), b"");
-    run_of(raw_of(started(child, command), b"", LIMIT))
+    run_of(raw_of(started(child, command), b"", FIRST_LIMIT))
 }
 
 /// What a command run from `folder` gave that has `input` to read.
