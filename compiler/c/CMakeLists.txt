@@ -4,6 +4,12 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
     message(FATAL_ERROR "Use a separate build directory, e.g. cmake --preset tcc")
 endif()
 
+if(CMAKE_HOST_APPLE AND CMAKE_LINKER_TYPE STREQUAL "LLD")
+    # Apple's Clang has its own LLVM, whose bitcode names a stack probe that LLD's refuses, and CMake gives every LLD the
+    # options of GNU's linker.
+    set(CMAKE_LINKER_TYPE SYSTEM)
+endif()
+
 project(bootstrap-c LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
