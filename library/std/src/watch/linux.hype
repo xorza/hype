@@ -15,7 +15,7 @@ use tasks.WaitError
 use tasks.scheduler.Scheduler
 use tasks.source.Source
 use usage.Usage
-use watch.{WatchError, Where}
+use watch.{WatchError, WatchHandle, Where}
 
 comptime INOTIFY_INIT1 = number(26, 294)
 comptime INOTIFY_ADD_WATCH = number(27, 254)
@@ -84,11 +84,11 @@ struct Watched {
     len: usize,
 }
 
-unsafe fn at(number: usize) -> *mut Watched {
-    unsafe { from_address(number) } else { panic("a watch has a number") }
+unsafe fn at(watch: &WatchHandle) -> *mut Watched {
+    unsafe { from_address(watch.number) } else { panic("a watch has a number") }
 }
 
-local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
+local unsafe fn start(heap: Heap, root: &Str) -> Result<WatchHandle, WatchError> {
     let root = String.from(heap, root)?
     unsafe {
         let file = syscall(INOTIFY_INIT1, FLAGS, 0, 0, 0, 0, 0)
@@ -115,7 +115,7 @@ local unsafe fn start(heap: Heap, root: &Str) -> Result<usize, WatchError> {
                 len: 0,
             ),
         )
-        return place.address()
+        return WatchHandle(number: place.address())
     }
 }
 
@@ -126,9 +126,9 @@ fn error(code: isize) -> WatchError {
     WatchError.from(posix.error(i32.from(-code)))
 }
 
-local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
+local unsafe fn add(watch: &WatchHandle, folder: &Str) -> Result<usize, WatchError> {
     unsafe {
-        let watched = &mut *at(number)
+        let watched = &mut *at(watch)
         let path = join(watched.heap, &watched.root, folder)?
         let path = posix.zero_ended(path.as_str().as_bytes())
         let path = path.as_slice().as_ptr().address()
@@ -153,9 +153,9 @@ local unsafe fn add(number: usize, folder: &Str) -> Result<usize, WatchError> {
     }
 }
 
-local unsafe fn forget(number: usize, folder: &Str, place: usize) {
+local unsafe fn forget(watch: &WatchHandle, folder: &Str, place: usize) {
     unsafe {
-        let watched = &mut *at(number)
+        let watched = &mut *at(watch)
         let id = i32.from(place)
         if watched.folders.get(&id) is Some(known) && known.as_str() == folder {
             watched.folders.remove(&id).drop()
@@ -165,9 +165,9 @@ local unsafe fn forget(number: usize, folder: &Str, place: usize) {
     }
 }
 
-local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
+local async unsafe fn wait(watch: &WatchHandle) -> Result<(), WaitError> {
     unsafe {
-        let watched = at(number)
+        let watched = at(watch)
         while (*watched).len == 0 {
             let into = (*watched).words.as_mut_slice().as_mut_ptr().address()
             let source = (*watched).source
@@ -184,10 +184,10 @@ local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
 }
 
 local unsafe fn take(
-    number: usize,
+    watch: &WatchHandle,
     give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
 ) -> Result<(), OutOfMemory> {
-    let watched = unsafe { &mut *at(number) }
+    let watched = unsafe { &mut *at(watch) }
     mut nth = 0_usize
     while nth * 4 < watched.len {
         // An `inotify_event`: the number of the watch, what came, one that pairs a rename's two, the bytes of the name with zeros after
@@ -249,9 +249,10 @@ unsafe fn close_file(source: *mut Source) {
     }
 }
 
-local unsafe fn end(number: usize) {
+local unsafe fn end(watch: WatchHandle) {
     unsafe {
-        let watched = at(number)
+        let watched = at(&watch)
+        let WatchHandle(number: _) = watch.move()
         close_file((*watched).source)
         let heap = (*watched).heap
         watched.drop_in_place()
@@ -312,7 +313,13 @@ fn{Usage}(heap: Heap) {
             held = Some(block)
         }
         assert(String.from(heap, &folder) is Ok(_))
-        assert(start(heap, &folder) is Err(.OutOfMemory))
+        match start(heap, &folder) {
+            Ok(watch) => {
+                end(watch.move())
+                panic("there is memory for it")
+            },
+            Err(why) => assert(why == .OutOfMemory),
+        }
         assert(next_file() == file)
         while held is Some(block) {
             held = block.cast<Option<*mut u8>>().read()

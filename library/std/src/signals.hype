@@ -3,25 +3,29 @@
 use tasks.WaitError
 
 /// The requests to stop that a program is made: Ctrl-C, a service manager's, and its terminal closed. An
-/// implementation names one who listens by a number of its own, which `StopRequest` alone passes to it.
+/// implementation gives one who listens a `SignalsHandle`, which `StopRequest` alone passes to it.
 export effect Signals {
-    fn start(self: &Self) -> usize
+    fn start(self: &Self) -> SignalsHandle
 
-    async fn wait(self: &Self, number: usize) -> Result<(), WaitError>
+    async fn wait(self: &Self, listener: &SignalsHandle) -> Result<(), WaitError>
 
-    fn end(self: &Self, number: usize)
+    fn end(self: &Self, listener: SignalsHandle)
 }
+
+/// One who listens, by a number of the `Signals` that it asked.
+@must_close
+export struct SignalsHandle { export number: usize }
 
 /// A request to stop, which the program has asked to be told of until `close`. Meanwhile one does nothing but
 /// end each `wait`, and without it the system ends the program.
 @must_close
-export struct StopRequest { number: usize, signals: &dyn Signals }
+export struct StopRequest { handle: SignalsHandle, signals: &dyn Signals }
 
 impl Signals {
     /// Listens for a request to stop from here on. One that the program was started to ignore, as by `nohup`, is
     /// none.
     export fn listen{Signals}() -> StopRequest from Signals {
-        StopRequest(number: Signals.start(), signals: Signals)
+        StopRequest(handle: Signals.start(), signals: Signals)
     }
 }
 
@@ -29,12 +33,12 @@ impl StopRequest {
     /// Waits until the program is asked to stop, or does not where it was since `listen`. After the window of its
     /// console was closed Windows ends it within 5 s.
     export async fn wait{Signals}(self: &Self) -> Result<(), WaitError> {
-        self.signals.wait(self.number).await()?
+        self.signals.wait(&self.handle).await()?
     }
 
     /// Has the next request end the program at once, unless somebody else listens.
     export fn close{Signals}(self: Self) {
-        let StopRequest(number:, signals:) = self
-        signals.end(number)
+        let StopRequest(handle:, signals:) = self
+        signals.end(handle.move())
     }
 }

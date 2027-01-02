@@ -29,6 +29,7 @@ For desktop apps and games first, in this order:
 - regex, linear time
 - WebSocket
 - CSV and XML
+- an owned object of Objective-C, and of COM, that ends by itself, in `window` and `gpu`
 
 Later:
 

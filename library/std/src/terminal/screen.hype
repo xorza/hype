@@ -7,14 +7,18 @@ use tasks.WaitError
 use terminal.event.Event
 use terminal.screen.shown.Shown
 
-/// What opens the program's terminal. An implementation names a `Screen` by a number of its own, which that alone passes to it.
+/// What opens the program's terminal. An implementation gives it out as a `ScreenHandle`, which a `Screen` alone passes to it.
 export effect Screens {
-    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<usize, OpenError>
+    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<ScreenHandle, OpenError>
 
-    async fn next(self: &Self, number: usize) -> Result<Event, InputError>
+    async fn next(self: &Self, screen: &ScreenHandle) -> Result<Event, InputError>
 
-    fn end(self: &Self, number: usize)
+    fn end(self: &Self, screen: ScreenHandle)
 }
+
+/// An open terminal, by a number of the `Screens` that opened it.
+@must_close
+export struct ScreenHandle { export number: usize }
 
 impl Screens {
     /// Has the terminal give each key as it is pressed, until `close`.
@@ -22,7 +26,7 @@ impl Screens {
         heap: Heap,
         options: ScreenOptions,
     ) -> Result<Screen, OpenError> from Screens {
-        return Screen(number: Screens.start(heap, options)?, screens: Screens)
+        return Screen(handle: Screens.start(heap, options)?, screens: Screens)
     }
 }
 
@@ -113,18 +117,18 @@ impl From<OutOfMemory> for OpenError {
 /// ended from elsewhere. Nothing that is typed is shown, and what the program prints stands where the cursor is. `close` puts the
 /// terminal back as it was, and so do a panic and a request to stop that nobody listens to.
 @must_close
-export struct Screen { number: usize, screens: &dyn Screens }
+export struct Screen { handle: ScreenHandle, screens: &dyn Screens }
 
 impl Screen {
     /// Waits for the next event. One that is stopped, as by a `timeout`, loses none: the next call gives it.
     export async fn next{Screens}(self: &mut Self) -> Result<Event, InputError> {
-        return self.screens.next(self.number).await()?
+        return self.screens.next(&self.handle).await()?
     }
 
     /// What was typed and no `next` gave is left to whoever reads there next.
     export fn close{Screens}(self: Self) {
-        let Screen(number:, screens:) = self
-        screens.end(number)
+        let Screen(handle:, screens:) = self
+        screens.end(handle.move())
     }
 }
 
@@ -132,16 +136,17 @@ struct SystemScreens { }
 
 @default
 impl Screens for SystemScreens {
-    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<usize, OpenError> {
+    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result<ScreenHandle, OpenError> {
         unsafe { Shown.open(heap, options) }?
-        return 0
+        return ScreenHandle(number: 0)
     }
 
-    async fn next(self: &Self, _number: usize) -> Result<Event, InputError> {
+    async fn next(self: &Self, _screen: &ScreenHandle) -> Result<Event, InputError> {
         return unsafe { Shown.next().await()? }
     }
 
-    fn end(self: &Self, _number: usize) {
+    fn end(self: &Self, screen: ScreenHandle) {
+        let ScreenHandle(number: _) = screen
         unsafe { Shown.close() }
     }
 }

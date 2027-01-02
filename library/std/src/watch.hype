@@ -18,31 +18,31 @@ use watch.tree.Tree
 /// As many paths are told of, at some 150 bytes each.
 comptime PATHS_MAX = 1_000_000_usize
 
-/// What tells a program of changes on the disk. An implementation names a watch by a number of its own, which `Watch` alone passes to
+/// What tells a program of changes on the disk. An implementation gives a watch out as a `WatchHandle`, which `Watch` alone passes to
 /// it, and says only where to look: what has changed is found by `look` and `list`.
 export effect Watches {
     /// Watches the folder `root` from here on, or what is in it alone where `below` is `Unwatched`.
-    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError>
+    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<WatchHandle, WatchError>
 
     /// Has a watch tell of what is in `folder`, a path below its root, and gives what the system names that by. Each folder of a watch is
     /// given to it once it is found, and before it is listed.
-    pub fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError>
+    pub fn add(self: &Self, watch: &WatchHandle, folder: &Str) -> Result<usize, WatchError>
 
     /// Ends one that `add` gave `place` for, where the watch has not got that for another path since.
-    pub fn forget(self: &Self, number: usize, folder: &Str, place: usize)
+    pub fn forget(self: &Self, watch: &WatchHandle, folder: &Str, place: usize)
 
     /// Waits until there is something to take.
-    async fn wait(self: &Self, number: usize) -> Result<(), WaitError>
+    async fn wait(self: &Self, watch: &WatchHandle) -> Result<(), WaitError>
 
     /// Gives where to look of what came since the last call, by paths below the root with a `/` between the names. After a `wait` that
     /// gave no error it does not wait.
     fn take(
         self: &Self,
-        number: usize,
+        watch: &WatchHandle,
         give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
     ) -> Result<(), OutOfMemory>
 
-    fn end(self: &Self, number: usize)
+    fn end(self: &Self, watch: WatchHandle)
 
     /// What is at a path itself, a link and not what it leads to.
     pub fn look(self: &Self, path: &Str) -> Result<Seen, IoError>
@@ -168,6 +168,10 @@ comptime TOO_MANY: &Str = if target.os == .Linux {
     "too many files to watch"
 }
 
+/// An open watch, by a number of the `Watches` that started it.
+@must_close
+export struct WatchHandle { export number: usize }
+
 /// How long a change waits for others to end, at most.
 comptime LATE_MAX: Duration = Duration.from_ms(500)
 
@@ -182,7 +186,7 @@ export struct Watch {
     /// Whether that is a folder.
     is_folder: bool,
     quiet: Duration,
-    number: usize,
+    handle: WatchHandle,
     watches: &dyn Watches,
     tree: Tree,
 }
@@ -201,7 +205,7 @@ impl Watch {
 
     /// Finds what is there as the watch starts.
     fn look_first{Watches}(self: &mut Self) -> Result<(), WatchError> {
-        self.tree.compare(self.watches, self.number)?
+        self.tree.compare(self.watches, &self.handle)?
         if self.tree.is_gone {
             fail .NotFound
         }
@@ -219,7 +223,7 @@ impl Watch {
     ) -> Result<Vec<Change>, WatchError> {
         loop {
             self.settle().await()?
-            let compared = Tasks.blocking(|| self.tree.compare(self.watches, self.number)).await()
+            let compared = Tasks.blocking(|| self.tree.compare(self.watches, &self.handle)).await()
             compared?
             let changes = self.take_changes(heap)?
             if !changes.is_empty() {
@@ -237,7 +241,7 @@ impl Watch {
             return
         }
         while !self.tree.is_asked() {
-            self.watches.wait(self.number).await()?
+            self.watches.wait(&self.handle).await()?
             self.take_places()?.drop()
         }
         mut now = Clock.now()
@@ -246,7 +250,7 @@ impl Watch {
         while now < quiet_end && now < end {
             let left = min(quiet_end - now, end - now)
             let waited: Result<(), WatchError> = Tasks.timeout(left, async || {
-                self.watches.wait(self.number).await()?
+                self.watches.wait(&self.handle).await()?
             }).await()
             now = Clock.now()
             match waited {
@@ -260,8 +264,9 @@ impl Watch {
     /// Notes where to look, and gives whether there is anywhere new.
     fn take_places{Watches}(self: &mut Self) -> Result<bool, OutOfMemory> {
         mut is_new = false
-        self.watches.take(self.number, |path, place| {
-            if self.tree.ask(path, place)? {
+        let tree = &mut self.tree
+        self.watches.take(&self.handle, |path, place| {
+            if tree.ask(path, place)? {
                 is_new = true
             }
         })?
@@ -286,8 +291,8 @@ impl Watch {
     }
 
     export fn close{Watches}(self: Self) {
-        let Watch(number:, watches:, ..) = self
-        watches.end(number)
+        let Watch(handle:, watches:, ..) = self
+        watches.end(handle.move())
     }
 }
 
@@ -309,7 +314,7 @@ fn start{Watches}(
         path: path.move(),
         is_folder:,
         quiet: options.quiet,
-        number: Watches.start(heap, root, below)?,
+        handle: Watches.start(heap, root, below)?,
         watches: Watches,
         tree: tree.move(),
     )
@@ -324,7 +329,7 @@ struct SystemWatches { }
 
 @default
 impl Watches for SystemWatches {
-    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError> {
+    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<WatchHandle, WatchError> {
         return unsafe {
             comptime match target.os {
                 .Linux => linux.start(heap, root)?,
@@ -334,17 +339,17 @@ impl Watches for SystemWatches {
         }
     }
 
-    fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError> {
-        return comptime if target.os == .Linux { unsafe { linux.add(number, folder)? } } else { 0 }
+    fn add(self: &Self, watch: &WatchHandle, folder: &Str) -> Result<usize, WatchError> {
+        return comptime if target.os == .Linux { unsafe { linux.add(watch, folder)? } } else { 0 }
     }
 
-    fn forget(self: &Self, number: usize, folder: &Str, place: usize) {
+    fn forget(self: &Self, watch: &WatchHandle, folder: &Str, place: usize) {
         comptime if target.os == .Linux {
-            unsafe { linux.forget(number, folder, place) }
+            unsafe { linux.forget(watch, folder, place) }
         }
     }
 
-    async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
+    async fn wait(self: &Self, watch: &WatchHandle) -> Result<(), WaitError> {
         let task = this_task().await()
         if unsafe { Task.is_of_world(task) } {
             panic(
@@ -354,33 +359,33 @@ impl Watches for SystemWatches {
         unsafe {
             begin(task).await()?
             comptime match target.os {
-                .Linux => linux.wait(number).await()?,
-                .Macos => macos.wait(number).await()?,
-                .Windows => windows.wait(number).await()?,
+                .Linux => linux.wait(watch).await()?,
+                .Macos => macos.wait(watch).await()?,
+                .Windows => windows.wait(watch).await()?,
             }
         }
     }
 
     fn take(
         self: &Self,
-        number: usize,
+        watch: &WatchHandle,
         give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
     ) -> Result<(), OutOfMemory> {
         unsafe {
             comptime match target.os {
-                .Linux => linux.take(number, give)?,
-                .Macos => macos.take(number, give)?,
-                .Windows => windows.take(number, give)?,
+                .Linux => linux.take(watch, give)?,
+                .Macos => macos.take(watch, give)?,
+                .Windows => windows.take(watch, give)?,
             }
         }
     }
 
-    fn end(self: &Self, number: usize) {
+    fn end(self: &Self, watch: WatchHandle) {
         unsafe {
             comptime match target.os {
-                .Linux => linux.end(number),
-                .Macos => macos.end(number),
-                .Windows => windows.end(number),
+                .Linux => linux.end(watch.move()),
+                .Macos => macos.end(watch.move()),
+                .Windows => windows.end(watch.move()),
             }
         }
     }

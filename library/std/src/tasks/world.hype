@@ -16,7 +16,7 @@ use net.network.Network
 use net.world_net.WorldNet
 use random.{Random, SeededRandom}
 use random.handed.HandedRandom
-use signals.Signals
+use signals.{Signals, SignalsHandle}
 use tasks.{Tasks, WaitError, result_of}
 use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
@@ -334,15 +334,17 @@ test "what has no time goes on until it waits" fn{Random, Tasks}(heap: Heap) {
 struct Asked { requests: &Channel<()> }
 
 impl Signals for Asked {
-    fn start(self: &Self) -> usize {
-        0
+    fn start(self: &Self) -> SignalsHandle {
+        SignalsHandle(number: 0)
     }
 
-    async fn wait(self: &Self, _number: usize) -> Result<(), WaitError> {
+    async fn wait(self: &Self, _listener: &SignalsHandle) -> Result<(), WaitError> {
         self.requests.receive().await() catch _ { fail .Stopped }
     }
 
-    fn end(self: &Self, _number: usize) { }
+    fn end(self: &Self, listener: SignalsHandle) {
+        let SignalsHandle(number: _) = listener
+    }
 }
 
 test "a test asks a task of a world to stop, and what blocks runs in it"

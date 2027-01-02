@@ -13,7 +13,7 @@ use std.clock.Duration
 use std.env.Env
 use std.out.Out
 use std.process.{Child, Command, Ended, Processes, Streams}
-use std.signals.{Signals, StopRequest}
+use std.signals.{Signals, SignalsHandle, StopRequest}
 use std.tasks.{Tasks, WaitError}
 
 comptime SHORT: Duration = Duration.from_ms(20)
@@ -172,17 +172,18 @@ async fn kid{Out, Processes, Signals, Tasks}(this: &Str, name: &Str, signal: &St
 struct Asks { }
 
 impl Signals for Asks {
-    fn start(self: &Self) -> usize {
-        5
+    fn start(self: &Self) -> SignalsHandle {
+        SignalsHandle(number: 5)
     }
 
-    async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
-        if number != 5 {
+    async fn wait(self: &Self, listener: &SignalsHandle) -> Result<(), WaitError> {
+        if listener.number != 5 {
             fail .Stopped
         }
     }
 
-    fn end(self: &Self, number: usize) {
+    fn end(self: &Self, listener: SignalsHandle) {
+        let SignalsHandle(number:, ..) = listener
         assert(number == 5)
     }
 }

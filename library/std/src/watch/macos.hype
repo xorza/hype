@@ -10,7 +10,7 @@ use platform.{c, memory, posix}
 use tasks.WaitError
 use tasks.bell.{Bell, wait_outside}
 use tasks.task.this_task
-use watch.{Below, WatchError, Where}
+use watch.{Below, WatchError, WatchHandle, Where}
 
 unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFTypeArrayCallBacks: u8
 
@@ -96,11 +96,11 @@ struct Told {
     bell: Bell,
 }
 
-unsafe fn at(number: usize) -> *mut Watched {
-    unsafe { from_address(number) } else { panic("a watch has a number") }
+unsafe fn at(watch: &WatchHandle) -> *mut Watched {
+    unsafe { from_address(watch.number) } else { panic("a watch has a number") }
 }
 
-local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError> {
+local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<WatchHandle, WatchError> {
     unsafe {
         let path = posix.zero_ended(root.as_bytes())
         // A `struct statfs`, 2168 bytes, the marks from the 64th on.
@@ -140,7 +140,7 @@ local unsafe fn start(heap: Heap, root: &Str, below: Below) -> Result<usize, Wat
             end_unstarted(watched)
             fail .TooMany
         }
-        return watched.address()
+        return WatchHandle(number: watched.address())
     }
 }
 
@@ -247,10 +247,10 @@ impl Told {
     }
 }
 
-local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
+local async unsafe fn wait(watch: &WatchHandle) -> Result<(), WaitError> {
     let task = this_task().await()
     unsafe {
-        let watched = at(number)
+        let watched = at(watch)
         wait_outside(task, || unsafe {
             (*watched).told.lock(|told| unsafe { told.bell.look(task) })
         }).await()?
@@ -258,11 +258,11 @@ local async unsafe fn wait(number: usize) -> Result<(), WaitError> {
 }
 
 local unsafe fn take(
-    number: usize,
+    watch: &WatchHandle,
     give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
 ) -> Result<(), OutOfMemory> {
     unsafe {
-        (*at(number)).told.lock(|told| unsafe {
+        (*at(watch)).told.lock(|told| unsafe {
             if told.is_lost {
                 give("", .AllBelow)?
             } else {
@@ -286,9 +286,10 @@ local unsafe fn take(
     }
 }
 
-local unsafe fn end(number: usize) {
+local unsafe fn end(watch: WatchHandle) {
     unsafe {
-        let watched = at(number)
+        let watched = at(&watch)
+        let WatchHandle(number: _) = watch.move()
         FSEventStreamStop((*watched).stream)
         end_unstarted(watched)
     }

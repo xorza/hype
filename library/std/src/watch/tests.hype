@@ -4,6 +4,7 @@
 
 use channel.Channel
 use clock.{Clock, Duration, Instant}
+use core.alloc.Alloc
 use core.build.test
 use core.failing_alloc.FailingAlloc
 use core.io_error.IoError
@@ -17,7 +18,7 @@ use tasks.{Tasks, WaitError}
 use tasks.world.{Weather, World}
 use time.Time
 use usage.Usage
-use watch.{Below, Change, Watch, WatchError, WatchOptions, Watches, Where}
+use watch.{Below, Change, Watch, WatchError, WatchHandle, WatchOptions, Watches, Where}
 use watch.tree.Tree
 
 struct Disk { heap: Heap, state: Mutex<State>, called: Channel<()> }
@@ -142,18 +143,26 @@ impl Disk {
     }
 }
 
+/// Has a tree look where it was asked to, for the one watch of an `OnDisk`.
+fn compare<A: Alloc>{Watches}(tree: &mut Tree<A>) -> Result<(), WatchError> {
+    let watch = WatchHandle(number: 7)
+    let compared = tree.compare(Watches, &watch)
+    let WatchHandle(number: _) = watch.move()
+    compared?
+}
+
 /// What a test hands on.
 struct OnDisk { disk: &Disk }
 
 impl Watches for OnDisk {
-    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<usize, WatchError> {
+    fn start(self: &Self, heap: Heap, root: &Str, below: Below) -> Result<WatchHandle, WatchError> {
         assert(root == "top")
         self.disk.state.lock(|state| state.is_started = true)
-        return 7
+        return WatchHandle(number: 7)
     }
 
-    fn add(self: &Self, number: usize, folder: &Str) -> Result<usize, WatchError> {
-        assert(number == 7)
+    fn add(self: &Self, watch: &WatchHandle, folder: &Str) -> Result<usize, WatchError> {
+        assert(watch.number == 7)
         let below = join(self.disk.heap, "top", folder)?
         let path = if folder.is_empty() { "top" } else { &below }
         return self.disk.state.lock(|state| {
@@ -167,15 +176,15 @@ impl Watches for OnDisk {
         })?
     }
 
-    fn forget(self: &Self, number: usize, folder: &Str, place: usize) {
-        assert(number == 7)
+    fn forget(self: &Self, watch: &WatchHandle, folder: &Str, place: usize) {
+        assert(watch.number == 7)
         self.disk.state.lock(|state| if state.watched.get(folder) == Some(&u64.from(place)) {
             state.watched.remove(folder).drop()
         })
     }
 
-    async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
-        assert(number == 7)
+    async fn wait(self: &Self, watch: &WatchHandle) -> Result<(), WaitError> {
+        assert(watch.number == 7)
         while self.disk.state.lock(|state| state.told.is_empty()) {
             self.disk.called.receive().await() catch _ { fail .Stopped }
         }
@@ -183,10 +192,10 @@ impl Watches for OnDisk {
 
     fn take(
         self: &Self,
-        number: usize,
+        watch: &WatchHandle,
         give: &mut fn(&Str, Where) -> Result<(), OutOfMemory>,
     ) -> Result<(), OutOfMemory> {
-        assert(number == 7)
+        assert(watch.number == 7)
         self.disk.state.lock(|state| {
             for told in &state.told {
                 give(&told.path, told.place)?
@@ -195,7 +204,8 @@ impl Watches for OnDisk {
         })?
     }
 
-    fn end(self: &Self, number: usize) {
+    fn end(self: &Self, watch: WatchHandle) {
+        let WatchHandle(number:) = watch
         assert(number == 7)
         self.disk.state.lock(|state| state.is_ended = true)
     }
@@ -708,21 +718,21 @@ test "more paths than a watch holds are too many, until there are fewer" fn{Watc
         // The root and two more.
         mut tree = Tree.new(heap, "top", None, &[], 3)?
         tree.ask("", .AllBelow)?.drop()
-        assert(tree.compare(Watches, 7) == Ok(()))
+        assert(compare(&mut tree) == Ok(()))
         disk.act(&.File(path: "top/b", size: 0))?
         tree.ask("b", .Itself)?.drop()
-        assert(tree.compare(Watches, 7) == Ok(()))
+        assert(compare(&mut tree) == Ok(()))
         disk.act(&.File(path: "top/c", size: 0))?
         for (path:, place:) in [
             (path: "c", place: Where.Itself),
             (path: "", place: .AllBelow),
         ].iter() {
             tree.ask(*path, *place)?.drop()
-            assert(tree.compare(Watches, 7) == Err(.TooMany))
+            assert(compare(&mut tree) == Err(.TooMany))
         }
         disk.act(&.Remove("top/a"))?
         tree.ask("a", .Itself)?.drop()
-        assert(tree.compare(Watches, 7) == Ok(()))
+        assert(compare(&mut tree) == Ok(()))
         mut told = String.new(heap)
         for change in tree.changes() {
             told.append("${change.path} ${change.kind} ")?
@@ -731,7 +741,7 @@ test "more paths than a watch holds are too many, until there are fewer" fn{Watc
         // As many are held where the root does not name all.
         disk.act(&.Trouble(path: "top", trouble: Some(.OddName)))?
         tree.ask("", .AllBelow)?.drop()
-        assert(tree.compare(Watches, 7) == Ok(()))
+        assert(compare(&mut tree) == Ok(()))
     }
 }
 
@@ -742,18 +752,18 @@ fn{Watches}(heap: Heap) {
     with Watches = OnDisk(disk: &disk) {
         mut tree = Tree.new(heap, "top", None, &[], 100)?
         tree.ask("", .AllBelow)?.drop()
-        assert(tree.compare(Watches, 7) == Ok(()))
+        assert(compare(&mut tree) == Ok(()))
         disk.act(&.Trouble(path: "top", trouble: Some(.Shut)))?
         // The root, `a`, the root to list it, and `a` that it does not name. Then the root and `a` alone.
         for looks in &[4_usize, 2] {
             let before = disk.looks()
             tree.ask("a", .Itself)?.drop()
-            assert(tree.compare(Watches, 7) == Ok(()))
+            assert(compare(&mut tree) == Ok(()))
             assert(disk.looks() - before == *looks)
         }
         disk.act(&.Remove("top"))?
         tree.ask("", .Itself)?.drop()
-        assert(tree.compare(Watches, 7) == Ok(()))
+        assert(compare(&mut tree) == Ok(()))
         mut told = String.new(heap)
         for change in tree.changes() {
             told.append("${change.path} ${change.kind} ")?
@@ -767,7 +777,7 @@ test "where more places are told than are kept, all is looked at" fn{Watches}(he
     with Watches = OnDisk(disk: &disk) {
         mut tree = Tree.new(heap, "top", None, &[], 100)?
         tree.ask("", .AllBelow)?.drop()
-        assert(tree.compare(Watches, 7) == Ok(()))
+        assert(compare(&mut tree) == Ok(()))
         disk.act(&.File(path: "top/a", size: 0))?
         for (count:, looks:) in [
             (count: 4096_u32, looks: 4097_usize),
@@ -777,7 +787,7 @@ test "where more places are told than are kept, all is looked at" fn{Watches}(he
             for nth in 0..*count {
                 tree.ask(&String.from(heap, "none${nth}")?, .Itself)?.drop()
             }
-            assert(tree.compare(Watches, 7) == Ok(()))
+            assert(compare(&mut tree) == Ok(()))
             assert(disk.looks() - before == *looks)
         }
         mut told = String.new(heap)
@@ -823,10 +833,10 @@ fn lacking{Watches}(heap: Heap, only: Option<&Str>, scenes: &[Scene]) {
                         tree.ask(*path, *place)?.drop()
                     }
                 }
-                if tree.compare(Watches, 7) is Err(why) {
+                if compare(&mut tree) is Err(why) {
                     assert(why == .OutOfMemory)
                     has_lacked = true
-                    if tree.compare(Watches, 7) is Err(why) {
+                    if compare(&mut tree) is Err(why) {
                         // It has none from there on.
                         assert(why == .OutOfMemory)
                         fail OutOfMemory()

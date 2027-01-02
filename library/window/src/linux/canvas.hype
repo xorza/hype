@@ -5,6 +5,7 @@
 use core.{mem, slice, target}
 use core.ops.Destroy
 use linux.listener.Listener
+use linux.pipe.File
 use platform.linux.system
 use platform.linux.wayland_protocol.{Object, WlBuffer, WlShm, WlShmPool}
 use platform.surface.Pixels
@@ -123,24 +124,23 @@ impl Canvas {
             room *= 2
         }
         unsafe {
-            let file = system.memfd_create("title bar\0".as_bytes().as_ptr(), system.MFD_CLOEXEC)
-            if file < 0 {
+            let number = system.memfd_create("title bar\0".as_bytes().as_ptr(), system.MFD_CLOEXEC)
+            if number < 0 {
                 return None
             }
-            mut sheet: Option<Sheet> = None
-            if system.ftruncate(file, i64.from(room)) == 0 {
-                let access = system.PROT_READ | system.PROT_WRITE
-                let at = system.mmap(None, room, access, system.MAP_SHARED, file, 0)
-                if at.address() != system.MAP_FAILED {
-                    let memory = Memory(at:, len: room)
-                    if self.shm.create_pool(file, i32.from(room)) is Ok(pool) {
-                        sheet = Some(Sheet(memory: memory.move(), pool:, picture: None))
-                    }
-                }
+            // It may end here: both ends have the memory still.
+            let file = File(number:)
+            if system.ftruncate(file.number, i64.from(room)) != 0 {
+                return None
             }
-            // Both ends have the memory still.
-            system.close(file).drop()
-            return sheet.move()
+            let access = system.PROT_READ | system.PROT_WRITE
+            let at = system.mmap(None, room, access, system.MAP_SHARED, file.number, 0)
+            if at.address() == system.MAP_FAILED {
+                return None
+            }
+            let memory = Memory(at:, len: room)
+            let pool = self.shm.create_pool(file.number, i32.from(room)) catch _ { return None }
+            return Some(Sheet(memory: memory.move(), pool:, picture: None))
         }
     }
 

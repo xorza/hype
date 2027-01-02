@@ -7,7 +7,7 @@ use core.ordered_map.OrderedMap
 use core.path.join
 use fs.Seen
 use platform.files.is_shortage
-use watch.{ChangeKind, WatchError, Watches, Where}
+use watch.{ChangeKind, WatchError, WatchHandle, Watches, Where}
 
 /// Past as many places to look at, all is looked at.
 comptime PLACES_MAX = 4096_usize
@@ -160,7 +160,7 @@ impl<A: Alloc> Tree<A> {
     pub fn compare{Watches}(
         self: &mut Self,
         watches: &dyn Watches,
-        number: usize,
+        watch: &WatchHandle,
     ) -> Result<(), WatchError> {
         if self.is_gone {
             return
@@ -180,13 +180,13 @@ impl<A: Alloc> Tree<A> {
         while self.places.first() is Some((key: path, value: place)) {
             let place = *place
             let path = String.from(self.alloc, path)?
-            if self.find(watches, number, &path, place)? is Some(found) {
+            if self.find(watches, watch, &path, place)? is Some(found) {
                 let gone = self.known_without(&path, &found)?
                 let count = self.known.len() - gone.known_count + found.len()
                 if count > self.paths_max {
                     fail .TooMany
                 }
-                self.settle(watches, number, &gone.paths, found.move())?
+                self.settle(watches, watch, &gone.paths, found.move())?
                 self.forget_places_below(&path)?
             }
             // Only now, as what fails is to be looked at again.
@@ -212,7 +212,7 @@ impl<A: Alloc> Tree<A> {
     fn find{Watches}(
         self: &mut Self,
         watches: &dyn Watches,
-        number: usize,
+        watch: &WatchHandle,
         path: &Str,
         place: Where,
     ) -> Result<Option<Vec<Found<A>, A>>, WatchError> {
@@ -243,7 +243,7 @@ impl<A: Alloc> Tree<A> {
         mut kept = Vec<Found<A>>.new(self.alloc)
         mut nth = 0_usize
         while nth < found.len() {
-            self.list_into(watches, number, nth, &mut found, &mut kept)?
+            self.list_into(watches, watch, nth, &mut found, &mut kept)?
             nth += 1
         }
         for found in found.as_mut_slice().iter_mut() {
@@ -267,7 +267,7 @@ impl<A: Alloc> Tree<A> {
     fn list_into{Watches}(
         self: &Self,
         watches: &dyn Watches,
-        number: usize,
+        watch: &WatchHandle,
         nth: usize,
         found: &mut Vec<Found<A>, A>,
         kept: &mut Vec<Found<A>, A>,
@@ -284,7 +284,7 @@ impl<A: Alloc> Tree<A> {
         }
         let first = found.len()
         // First, so that nothing which is made in it meanwhile is missed.
-        let why = match watches.add(number, path) {
+        let why = match watches.add(watch, path) {
             Ok(place) => {
                 found[nth].known.place = Some(place)
                 self.list_names(watches, path, found)?
@@ -431,7 +431,7 @@ impl<A: Alloc> Tree<A> {
     fn settle{Watches}(
         self: &mut Self,
         watches: &dyn Watches,
-        number: usize,
+        watch: &WatchHandle,
         gone: &Vec<String<A>, A>,
         found: Vec<Found<A>, A>,
     ) -> Result<(), OutOfMemory> {
@@ -440,7 +440,7 @@ impl<A: Alloc> Tree<A> {
         for path in gone {
             let known = self.known.remove(path.as_str()) else { continue }
             if known.place is Some(place) {
-                watches.forget(number, path, place)
+                watches.forget(watch, path, place)
             }
         }
         // From the last on, so a folder is known as it was until all in it is known.
@@ -448,7 +448,7 @@ impl<A: Alloc> Tree<A> {
             if self.known.get(path.as_str()) is Some(before) &&
                     before.place is Some(place) &&
                     known.place != before.place {
-                watches.forget(number, &path, place)
+                watches.forget(watch, &path, place)
             }
             self.known.insert(path.move(), known)?
         }

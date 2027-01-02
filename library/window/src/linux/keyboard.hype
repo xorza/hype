@@ -7,6 +7,7 @@ use inbox.{Inbox, ToldKey}
 use keyboard.{KeyPress, KeyState, Modifiers}
 use linux.keys.code_of
 use linux.layout.{Layout, Typed}
+use linux.pipe.File
 use linux.repeat.Repeat
 use linux.toplevel.{Toplevel, window_of}
 use platform.linux.system
@@ -42,7 +43,8 @@ impl Keyboard {
         inbox: &mut Inbox,
     ) -> Result<(), OutOfMemory> {
         match *event {
-            .Keymap(format:, fd:, size:) => unsafe { self.read_layout(format, fd, size) },
+            .Keymap(format:, fd:, size:) =>
+                unsafe { self.read_layout(format, File(number: fd), size) },
             .Enter(surface:, ..) => if window_of(windows, surface) is Some(window) {
                 // Gamepads are read whether a window has the keys or not.
                 inbox.focus(window.id, &[])
@@ -76,21 +78,27 @@ impl Keyboard {
         }
     }
 
-    /// Takes the file, whether or not it holds a layout.
-    unsafe fn read_layout(self: &mut Self, format: u32, file: i32, size: u32) {
+    /// Takes the layout that the file holds, if any.
+    unsafe fn read_layout(self: &mut Self, format: u32, file: File, size: u32) {
         self.repeat.stop()
         self.layout = None
         unsafe {
             // The text ends with a zero.
             if format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 && size > 1 {
                 let size = usize.from(size)
-                let text = system.mmap(None, size, system.PROT_READ, system.MAP_PRIVATE, file, 0)
+                let text = system.mmap(
+                    None,
+                    size,
+                    system.PROT_READ,
+                    system.MAP_PRIVATE,
+                    file.number,
+                    0,
+                )
                 if text.address() != system.MAP_FAILED {
                     self.layout = Layout.new(self.heap, text, size - 1)
                     system.munmap(text, size).drop()
                 }
             }
-            system.close(file).drop()
         }
     }
 

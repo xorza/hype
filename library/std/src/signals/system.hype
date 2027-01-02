@@ -1,6 +1,6 @@
 //! The requests to stop that the system makes.
 
-use signals.Signals
+use signals.{Signals, SignalsHandle}
 use tasks.WaitError
 use tasks.scheduler.Scheduler
 
@@ -8,18 +8,19 @@ struct SystemSignals { }
 
 @default
 impl Signals for SystemSignals {
-    fn start(self: &Self) -> usize {
+    fn start(self: &Self) -> SignalsHandle {
         unsafe {
             let scheduler = &*Scheduler.of_program()
-            scheduler.requests.listen(&scheduler.poller)
+            SignalsHandle(number: scheduler.requests.listen(&scheduler.poller))
         }
     }
 
-    async fn wait(self: &Self, number: usize) -> Result<(), WaitError> {
-        unsafe { (*Scheduler.of_program()).requests.wait(number).await()? }
+    async fn wait(self: &Self, listener: &SignalsHandle) -> Result<(), WaitError> {
+        unsafe { (*Scheduler.of_program()).requests.wait(listener.number).await()? }
     }
 
-    fn end(self: &Self, _number: usize) {
+    fn end(self: &Self, listener: SignalsHandle) {
+        let SignalsHandle(number: _) = listener
         unsafe {
             let scheduler = &*Scheduler.of_program()
             scheduler.requests.close(&scheduler.poller)

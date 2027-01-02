@@ -290,16 +290,16 @@ fn bad{Fs}() -> Result<(), Error> {
 }                                       // error: f is neither closed nor passed on
 
 @must_close
-struct File { fd: i32, fs: &dyn Fs }
+struct File { handle: FileHandle, fs: &dyn Fs }
 
 impl File {
     fn open{Fs}(path: &Str) -> Result<File, IoError> from Fs {
-        return File(fd: Fs.open(path)?, fs: Fs)
+        return File(handle: Fs.open(path)?, fs: Fs)
     }
 
     fn close{Fs}(self: Self) {
-        let File(fd:, fs:) = self.move()    // takes the value apart: nothing is left to close
-        fs.close(fd)                        // the one that opened it
+        let File(handle:, fs:) = self.move()    // takes the value apart: nothing is left to close
+        fs.close(handle.move())                 // the one that opened it
     }
 }
 ```
@@ -320,7 +320,7 @@ Memory is freed by itself at the end of a block. Everything else is closed by a 
 **Values that must be closed**
 
 - **A type whose cleanup needs an effect, a file or a socket, has no destructor and is marked `@must_close`.** A type that holds one is must-close by its field, with no mark. An unclosed value is a compile error. It is not copied, and takes no `.drop()`.
-- **It ends by being taken apart with a pattern**, `let File(fd:) = self.move()`. That takes code where every field is visible, with `..` too, so the type's own module, unless its fields are marked: the type's author writes the function that closes it. As [Austral](https://austral.github.io/spec/spec.html) consumes a linear value.
+- **It ends by being taken apart with a pattern**, `let File(handle:, ..) = self.move()`. That takes code where every field is visible, with `..` too, so the type's own module, unless its fields are marked: the type's author writes the function that closes it. As [Austral](https://austral.github.io/spec/spec.html) consumes a linear value.
 - **A type parameter takes a must-close type only where it is marked**: `fn unwrap<@must_close T>(self: Option<T>) -> T`. Code under the mark never drops a `T`, but hands it on. Without the mark such a type is refused, as `Vec<File>`. It holds for a parameter of a function, a type or an impl, and for a trait that such a type implements, `@must_close trait Show`. An associated type is never must-close. As Swift's [`~Copyable`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0427-noncopyable-generics.md).
   - Refused: the rule checked at each instance, where the error names the library's code.
 - **`defer` postpones a call until the block exits**, by `?` and `fail` too. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. It cannot leave its block: a `break`, `continue` or `return` in it is an error, and so is a `?` or a `fail` in what it is given.
