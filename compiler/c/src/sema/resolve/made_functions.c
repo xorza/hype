@@ -224,7 +224,7 @@ bool takes_loops(const Node *block) {
 static Written **add_written(Arena *arena, const Node *n, Written **tail) {
     if (n->kind != N_COMPTIME && n->kind != N_IF && n->kind != N_FOR && n->kind != N_ITEMS) {
         *tail = NEW(arena, Written, 1);
-        (*tail)->node = n;
+        **tail = (Written){.node = n};
         return &(*tail)->next;
     }
     for (size_t i = 0; i < n->count; ++i) {
@@ -303,14 +303,16 @@ static const Turn *turn_of(Checker *c, const Function *f, const MadeFor *made) {
                    .name = made->name,
                    .value = {.kind = INVALID_REFLECTION, .owner = type}};
     const Record *record = whole_record(type);
-    if (record && !record->invalid_fields) {
-        if (type.kind == ENUM_TYPE) {
-            turn->value.kind = REFLECT_VARIANT;
-            turn->value.part.variant = &record->variants[made->nth];
-        } else {
-            turn->value.kind = REFLECT_FIELD;
-            turn->value.part.field = &record->members[made->nth];
-        }
+    if (!record || record->invalid_fields) {
+        return turn;
+    }
+    // An instance has no fields yet as the bounds of a function are read, which name none.
+    if (type.kind == ENUM_TYPE && record->variants) {
+        turn->value.kind = REFLECT_VARIANT;
+        turn->value.part.variant = &record->variants[made->nth];
+    } else if (type.kind != ENUM_TYPE && record->members) {
+        turn->value.kind = REFLECT_FIELD;
+        turn->value.part.field = &record->members[made->nth];
     }
     return turn;
 }
