@@ -13,50 +13,71 @@ use random.Random
 use tasks.{Tasks, run_each}
 use tasks.place.Original
 
-/// The sockets of the system. An implementation names an open one by a number of its own, which
+/// The sockets of the system. An implementation gives an open one out as a `SocketHandle`, which
 /// `Listener`, `Stream` and `UdpSocket` alone pass to it. Its operations are `&Self`, so tasks share it.
 export effect Net {
     pub fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError>
 
     pub fn bind_udp(self: &Self, at: Address) -> Result<Bound, NetError>
 
-    pub async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError>
+    pub async fn accept(self: &Self, listener: &SocketHandle) -> Result<Accepted, NetError>
 
-    pub async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError>
+    pub async fn connect_tcp(self: &Self, to: Address) -> Result<SocketHandle, NetError>
 
-    pub fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError>
+    pub fn listen_unix(self: &Self, path: &Str) -> Result<SocketHandle, NetError>
 
-    pub async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError>
+    pub async fn connect_unix(self: &Self, path: &Str) -> Result<SocketHandle, NetError>
 
     /// The addresses of a name, `example.org`, or of an address as a text, in the order they are to be tried.
     /// There is one at least, and 16 of each kind at the most.
     export async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result<Vec<Ip>, NetError>
 
     /// Fills `into` from its start and gives how many bytes were read: 0 once the other end wrote its last.
-    pub async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError>
+    pub async fn read(
+        self: &Self,
+        stream: &SocketHandle,
+        into: &mut [u8],
+    ) -> Result<usize, NetError>
 
     /// Writes every byte.
-    pub async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError>
+    pub async fn write(self: &Self, stream: &SocketHandle, bytes: &[u8]) -> Result<(), NetError>
 
     /// Writes the first of the bytes, one at least where there are any, and gives how many. One that is stopped
     /// has written none.
-    pub async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError>
+    pub async fn write_some(
+        self: &Self,
+        stream: &SocketHandle,
+        bytes: &[u8],
+    ) -> Result<usize, NetError>
 
     /// Writes the first of the bytes, as many as there is room for now, and gives how many: 0 where there is none, or another task
     /// writes.
-    pub fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError>
+    pub fn try_write(self: &Self, stream: &SocketHandle, bytes: &[u8]) -> Result<usize, NetError>
 
-    pub fn finish(self: &Self, stream: usize) -> Result<(), NetError>
+    pub fn finish(self: &Self, stream: &SocketHandle) -> Result<(), NetError>
 
-    pub fn keep_alive(self: &Self, stream: usize, keep: Option<KeepAlive>) -> Result<(), NetError>
+    pub fn keep_alive(
+        self: &Self,
+        stream: &SocketHandle,
+        keep: Option<KeepAlive>,
+    ) -> Result<(), NetError>
 
     /// The next message, written to `into` from its start. One that is longer is `TooLong`, and lost.
-    pub async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError>
+    pub async fn receive(
+        self: &Self,
+        socket: &SocketHandle,
+        into: &mut [u8],
+    ) -> Result<Received, NetError>
 
     /// Sends one message.
-    pub async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError>
+    pub async fn send(
+        self: &Self,
+        socket: &SocketHandle,
+        bytes: &[u8],
+        to: Address,
+    ) -> Result<(), NetError>
 
-    pub fn close(self: &Self, number: usize)
+    pub fn close(self: &Self, socket: SocketHandle)
 }
 
 impl Net {
@@ -64,25 +85,25 @@ impl Net {
     /// on macOS, where one may have it at an address of its own.
     export fn listen{Net}(at: Address) -> Result<Listener, NetError> from Net {
         let Bound(socket:, address:) = Net.listen_tcp(at.plain())?
-        return Listener(number: socket, address: Some(address), net: Net)
+        return Listener(handle: socket.move(), address: Some(address), net: Net)
     }
 
     /// A socket that sends messages from `at` and receives those sent there, from here on.
     export fn bind{Net}(at: Address) -> Result<UdpSocket, NetError> from Net {
         let Bound(socket:, address:) = Net.bind_udp(at.plain())?
-        return UdpSocket(number: socket, address:, net: Net)
+        return UdpSocket(handle: socket.move(), address:, net: Net)
     }
 
     /// Takes the connections programs of this machine make to a path, where it makes a file. One that is there
     /// already is `AddressInUse`, also where its listener is gone, so the program removes what it left:
     /// `close` does not, as the file may be another's by then.
     export fn listen_at{Net}(path: &Str) -> Result<Listener, NetError> from Net {
-        return Listener(number: Net.listen_unix(path)?, address: None, net: Net)
+        return Listener(handle: Net.listen_unix(path)?, address: None, net: Net)
     }
 
     /// A connection to who listens at a path.
     export async fn connect_at{Net}(path: &Str) -> Result<Stream, NetError> from Net {
-        return Stream(number: Net.connect_unix(path).await()?, peer: .Unix, net: Net)
+        return Stream(handle: Net.connect_unix(path).await()?, peer: .Unix, net: Net)
     }
 
     /// A connection to the port of a name, or of an address as a text. The addresses of a name are tried one after
@@ -100,8 +121,8 @@ impl Net {
     /// so what a listener at any address gives as its own can be connected to.
     export async fn connect_to{Net}(to: Address) -> Result<Stream, NetError> from Net {
         let to = to.reached()
-        let number = Net.connect_tcp(to).await()?
-        return Stream(number:, peer: .Tcp(to), net: Net)
+        let handle = Net.connect_tcp(to).await()?
+        return Stream(handle: handle.move(), peer: .Tcp(to), net: Net)
     }
 
     /// As `Tasks.each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
@@ -124,13 +145,15 @@ impl Net {
     }
 }
 
+/// An open socket, by a number of the `Net` that opened it.
+@must_close
+export struct SocketHandle { export number: usize }
+
 /// A socket at an address of this machine, and that address.
-@derive(Copy)
-export struct Bound { export socket: usize, export address: Address }
+export struct Bound { export socket: SocketHandle, export address: Address }
 
 /// A connection, and who made it.
-@derive(Copy)
-export struct Accepted { export socket: usize, export peer: Peer }
+export struct Accepted { export socket: SocketHandle, export peer: Peer }
 
 /// A message that came: how long it is, and who sent it.
 @derive(Copy)

@@ -9,7 +9,7 @@ use core.marker.Send
 use core.mem.replace
 use core.number.Parse
 use core.ptr.dangling
-use net.{Accepted, Bound, Received}
+use net.{Accepted, Bound, Received, SocketHandle}
 use net.address.{Address, Ip}
 use net.names.{LOCAL, is_local, is_name}
 use net.names.addresses.Addresses
@@ -79,12 +79,16 @@ struct Socket<A: Alloc = Heap> {
 
 enum Kind<A: Alloc = Heap> {
     /// It takes connections, those that wait first.
-    Listener(place: Place<A>, waiting: Deque<Accepted, A>),
+    Listener(place: Place<A>, waiting: Deque<Waiting, A>),
     /// One end of a connection, from when it is made for whoever asks for it: `at_ns` is when it is to be there.
     Asked(to: Place<A>, at_ns: i64),
     Stream(stream: Stream<A>),
     Messages(address: Address, inbox: Vec<Message<A>, A>),
 }
+
+/// The end of a connection that nobody has accepted, and who made it.
+@derive(Copy)
+struct Waiting { socket: usize, peer: Peer }
 
 /// Where one listens, or is connected to.
 enum Place<A: Alloc = Heap> { Port(address: Address), Path(path: String<A>) }
@@ -129,7 +133,7 @@ enum Sent<A: Alloc = Heap> {
 }
 
 /// What became of asking a socket.
-pub enum Answer<T> {
+pub enum Answer<@must_close T> {
     Done(value: T),
     /// There is nothing before that time, or before something happens.
     NotBefore(ns: i64),
@@ -216,33 +220,34 @@ impl<A: Alloc> Network<A> {
         self.sent.reserve(1 + 2 * (self.sockets.len() + 1))?
     }
 
-    fn open(self: &mut Self, kind: Kind<A>) -> Result<usize, OutOfMemory> {
+    /// Opens a socket, with room for what it sends first.
+    fn open(self: &mut Self, kind: Kind<A>) -> Result<SocketHandle, OutOfMemory> {
         self.make_room()?
         let socket = Socket(source: Source.new(dangling(), 0), kind: kind.move())
         let socket = Some(Box.new(self.alloc, socket.move())?)
         for nth in 0..self.sockets.len() {
             if self.sockets[nth] is None {
                 self.sockets[nth] = socket.move()
-                return nth
+                return SocketHandle(number: nth)
             }
         }
         self.sockets.push(socket.move())?
-        return self.sockets.len() - 1
+        return SocketHandle(number: self.sockets.len() - 1)
     }
 
     pub fn listen(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, false)?
         let socket = self.open(.Listener(place: .Port(address), waiting: Deque.new(self.alloc)))?
-        return Bound(socket:, address:)
+        return Bound(socket: socket.move(), address:)
     }
 
     pub fn bind(self: &mut Self, at: Address) -> Result<Bound, NetError> {
         let address = self.free(at, true)?
         let socket = self.open(.Messages(address:, inbox: Vec.new(self.alloc)))?
-        return Bound(socket:, address:)
+        return Bound(socket: socket.move(), address:)
     }
 
-    pub fn listen_at(self: &mut Self, path: &Str) -> Result<usize, NetError> {
+    pub fn listen_at(self: &mut Self, path: &Str) -> Result<SocketHandle, NetError> {
         if RawAddress.at_path(path) is None {
             fail .BadPath
         }
@@ -308,7 +313,7 @@ impl<A: Alloc> Network<A> {
     }
 
     /// Asks for a connection to an address, which `connected` tells of.
-    pub fn connect(self: &mut Self, to: Address, now: i64) -> Result<usize, OutOfMemory> {
+    pub fn connect(self: &mut Self, to: Address, now: i64) -> Result<SocketHandle, OutOfMemory> {
         for late in &self.late {
             if late.ip == to.ip {
                 let at_ns = if late.after_ns == NEVER { NEVER } else { now + late.after_ns }
@@ -341,17 +346,19 @@ impl<A: Alloc> Network<A> {
         count
     }
 
-    pub fn connect_at(self: &mut Self, path: &Str) -> Result<usize, NetError> {
+    pub fn connect_at(self: &mut Self, path: &Str) -> Result<SocketHandle, NetError> {
         if RawAddress.at_path(path) is None {
             fail .BadPath
         }
         return self.ask(.Path(String.from(self.alloc, path)?))?
     }
 
-    fn ask(self: &mut Self, to: Place<A>) -> Result<usize, OutOfMemory> {
+    fn ask(self: &mut Self, to: Place<A>) -> Result<SocketHandle, OutOfMemory> {
         let socket = self.open(.Asked(to: to.move(), at_ns: NEVER))?
-        self.sent.push(.Asked(socket))?
-        return socket
+        self.sent.push(.Asked(socket.number)) catch _ {
+            panic("a socket has room for what it asks")
+        }
+        return socket.move()
     }
 
     /// Whether the connection is there that a socket asked for, which it is an end of from then on.
@@ -377,10 +384,11 @@ impl<A: Alloc> Network<A> {
             _ => panic("it asked for a connection"),
         }
         mut stream = Stream.new(alloc, near, is_of_path)?
-        let far = self.open(.Stream(Stream.new(alloc, near, is_of_path)?))?
+        // It is the queue's from here on, which has numbers.
+        let SocketHandle(number: far) = self.open(.Stream(Stream.new(alloc, near, is_of_path)?))?
         let waits: Result<(), NetError> = match &mut self.socket(listener).kind {
             .Listener(waiting:, ..) if waiting.len() < usize.from(WAITING_MAX) =>
-                match waiting.push_back(Accepted(socket: far, peer:)) {
+                match waiting.push_back(Waiting(socket: far, peer:)) {
                     Ok(_) => Ok(()),
                     Err(_) => Err(.OutOfMemory),
                 },
@@ -407,14 +415,14 @@ impl<A: Alloc> Network<A> {
         if self.accept_errors.pop_front() is Some(error) {
             fail error
         }
-        let answer = match &mut self.socket(listener).kind {
+        return match &mut self.socket(listener).kind {
             .Listener(waiting:, ..) => match waiting.pop_front() {
-                Some(accepted) => Answer.Done(accepted),
+                Some(Waiting(socket:, peer:)) =>
+                    Answer.Done(Accepted(socket: SocketHandle(number: socket), peer:)),
                 None => .NotBefore(NEVER),
             },
             _ => panic("it takes connections"),
         }
-        return answer.move()
     }
 
     pub fn read(
@@ -801,11 +809,13 @@ test "who listens at an address is reached by what is sent there" fn() {
 test "a message that cannot be sent is an error" fn(heap: Heap) {
     mut network = Network.new(heap, Weather.USUAL)
     let from = Address(ip: .V4([192, 0, 2, 1]), port: 53)
-    let bound = network.bind(from) catch why { panic("${why}") }
-    let socket = bound.socket
+    let Bound(socket: SocketHandle(number:), address: _) = network.bind(from) catch why {
+        panic("${why}")
+    }
     let wide = Address(ip: Address.any(0).ip, port: 53)
     let bytes = Vec<u8>.filled(heap, MESSAGE_MAX + 1, 1)?
-    assert(network.send(socket, &bytes[..1], wide) == Err(.Unreachable))
-    assert(network.send(socket, &bytes, from) == Err(.TooLong))
-    assert(network.send(socket, &bytes[..MESSAGE_MAX], from) == Ok(()))
+    assert(network.send(number, &bytes[..1], wide) == Err(.Unreachable))
+    assert(network.send(number, &bytes, from) == Err(.TooLong))
+    assert(network.send(number, &bytes[..MESSAGE_MAX], from) == Ok(()))
+    network.close(number)
 }

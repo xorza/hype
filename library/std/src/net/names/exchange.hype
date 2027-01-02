@@ -13,6 +13,7 @@ use net.names.message.{MESSAGE_MAX, Question, Reply}
 use net.names.servers.Server
 use net.net_error.NetError
 use net.raw_address.RawAddress
+use net.socket.source_of
 use net.stream.{Listener, address_of}
 use net.udp_socket.UdpSocket
 use tasks.Tasks
@@ -46,8 +47,9 @@ impl SystemExchange {
     ) -> Result<Reply, NetError> {
         unsafe {
             let family = server.address.ip.family()
-            let source = readiness.connect_to(&mut raw_of(server), family).await()?
-            defer socket.close(source)
+            let asked = readiness.connect_to(&mut raw_of(server), family).await()?
+            defer socket.close(asked.move())
+            let source = source_of(&asked)
             let bytes = question.bytes.as_slice()
             mut sent = Vec<u8>.from(self.heap, length_of(bytes))?
             sent.push_all(bytes)?
@@ -75,8 +77,9 @@ impl Exchange for SystemExchange {
     ) -> Result<Reply, NetError> {
         unsafe {
             let family = server.address.ip.family()
-            let source = socket.open_messages(&mut raw_of(server), family)?
-            defer socket.close(source)
+            let asked = socket.open_messages(&mut raw_of(server), family)?
+            defer socket.close(asked.move())
+            let source = source_of(&asked)
             readiness.write(source, &question.bytes).await()?
             mut room = Vec<u8>.filled(self.heap, usize.from(MESSAGE_MAX), 0)?
             loop {

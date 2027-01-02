@@ -5,7 +5,7 @@ Package(
 )
 //- src/main.hype
 // A network that a package makes, by what the library exports alone.
-use std.net.{Accepted, Bound, Net, Received}
+use std.net.{Accepted, Bound, Net, Received, SocketHandle}
 use std.net.address.{Address, Ip}
 use std.net.keep_alive.KeepAlive
 use std.net.net_error.NetError
@@ -16,26 +16,29 @@ struct Numbered { }
 
 impl Net for Numbered {
     fn listen_tcp(self: &Self, at: Address) -> Result<Bound, NetError> {
-        return Bound(socket: 1, address: at)
+        return Bound(socket: SocketHandle(number: 1), address: at)
     }
 
     fn bind_udp(self: &Self, at: Address) -> Result<Bound, NetError> {
-        return Bound(socket: 2, address: at)
+        return Bound(socket: SocketHandle(number: 2), address: at)
     }
 
-    async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
-        return Accepted(socket: listener + 10, peer: .Tcp(Address.local(70)))
+    async fn accept(self: &Self, listener: &SocketHandle) -> Result<Accepted, NetError> {
+        return Accepted(
+            socket: SocketHandle(number: listener.number + 10),
+            peer: .Tcp(Address.local(70)),
+        )
     }
 
-    async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
+    async fn connect_tcp(self: &Self, to: Address) -> Result<SocketHandle, NetError> {
         fail NetError.Refused
     }
 
-    fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
+    fn listen_unix(self: &Self, path: &Str) -> Result<SocketHandle, NetError> {
         fail NetError.Refused
     }
 
-    async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
+    async fn connect_unix(self: &Self, path: &Str) -> Result<SocketHandle, NetError> {
         fail NetError.Refused
     }
 
@@ -43,33 +46,52 @@ impl Net for Numbered {
         fail NetError.Refused
     }
 
-    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError> {
-        into[0] = u8.from(stream)
+    async fn read(self: &Self, stream: &SocketHandle, into: &mut [u8]) -> Result<usize, NetError> {
+        into[0] = u8.from(stream.number)
         return 1
     }
 
-    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError> { }
+    async fn write(self: &Self, stream: &SocketHandle, bytes: &[u8]) -> Result<(), NetError> { }
 
-    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
+    async fn write_some(
+        self: &Self,
+        stream: &SocketHandle,
+        bytes: &[u8],
+    ) -> Result<usize, NetError> {
         return bytes.len()
     }
 
-    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
+    fn try_write(self: &Self, stream: &SocketHandle, bytes: &[u8]) -> Result<usize, NetError> {
         return bytes.len()
     }
 
-    fn finish(self: &Self, stream: usize) -> Result<(), NetError> { }
+    fn finish(self: &Self, stream: &SocketHandle) -> Result<(), NetError> { }
 
-    fn keep_alive(self: &Self, stream: usize, keep: Option<KeepAlive>) -> Result<(), NetError> { }
+    fn keep_alive(
+        self: &Self,
+        stream: &SocketHandle,
+        keep: Option<KeepAlive>,
+    ) -> Result<(), NetError> { }
 
-    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError> {
-        into[0] = u8.from(socket)
+    async fn receive(
+        self: &Self,
+        socket: &SocketHandle,
+        into: &mut [u8],
+    ) -> Result<Received, NetError> {
+        into[0] = u8.from(socket.number)
         return Received(count: 1, from: Address.local(80))
     }
 
-    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError> { }
+    async fn send(
+        self: &Self,
+        socket: &SocketHandle,
+        bytes: &[u8],
+        to: Address,
+    ) -> Result<(), NetError> { }
 
-    fn close(self: &Self, number: usize) { }
+    fn close(self: &Self, socket: SocketHandle) {
+        let SocketHandle(number: _, ..) = socket
+    }
 }
 
 async fn main{Out}() -> Result<(), NetError> {

@@ -1,12 +1,12 @@
-//! What is one for the sockets of every system: how one is opened and closed. One is named by the
-//! address of its `Source`.
+//! What is one for the sockets of every system: how one is opened and closed. The number of its
+//! `SocketHandle` is the address of its `Source`.
 
 use core.build.test
 use core.ptr.from_address
 use core.target
-use net.{Bound, calls}
+use net.{Bound, SocketHandle, calls}
 use net.address.Address
-use net.calls.Kind
+use net.calls.{Kind, RawSocket}
 use net.failure.Failure
 use net.family.Family
 use net.keep_alive.{KeepAlive, USUAL}
@@ -20,22 +20,20 @@ use tasks.task.{Task, this_task}
 /// How many connections wait to be accepted: a system takes its own bound where that is less.
 local comptime WAITING_MAX = 4096_i32
 
-/// The record a number stands for, which `Bound`, `Accepted` or a connection has.
-local unsafe fn source_of(socket: usize) -> *mut Source {
-    from_address(socket) else { panic("a socket has a record") }
+/// The record of an open socket.
+local unsafe fn source_of(socket: &SocketHandle) -> *mut Source {
+    from_address(socket.number) else { panic("a socket has a record") }
 }
 
 /// Opens a socket at an address: one that listens, or that messages come to.
 local unsafe fn bind(at: Address, kind: Kind) -> Result<Bound, NetError> {
     unsafe {
-        let first = bound(at, kind)
-        // A machine with no IPv6 has the addresses of the other kind alone.
-        let given = if first is Err(.NoFamily) && at.ip.is_any() {
-            bound(Address(ip: .V4([0, 0, 0, 0]), port: at.port), kind)
-        } else {
-            first
+        return match bound(at, kind) {
+            // A machine with no IPv6 has the addresses of the other kind alone.
+            Err(.NoFamily) if at.ip.is_any() =>
+                bound(Address(ip: .V4([0, 0, 0, 0]), port: at.port), kind)?,
+            given => given.move()?,
         }
-        return given?
     }
 }
 
@@ -43,14 +41,11 @@ unsafe fn bound(at: Address, kind: Kind) -> Result<Bound, Failure> {
     unsafe {
         let family = at.ip.family()
         let socket = calls.new_socket(family, kind)?
-        let address = match name(socket, at, kind) {
-            Ok(address) => address,
-            Err(failure) => {
-                calls.close_socket(socket)
-                fail failure
-            },
+        let address = name(socket.number, at, kind) catch failure {
+            calls.close_socket(socket.move())
+            fail failure
         }
-        return Bound(socket: open(socket, family)?.address(), address:)
+        return Bound(socket: open(socket.move(), family)?, address:)
     }
 }
 
@@ -81,16 +76,16 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result<Address, Failur
 }
 
 /// Opens a socket that listens at a path.
-local unsafe fn listen_at_path(path: &Str) -> Result<*mut Source, NetError> {
+local unsafe fn listen_at_path(path: &Str) -> Result<SocketHandle, NetError> {
     mut raw = RawAddress.at_path(path) else { fail .BadPath }
     unsafe {
         let socket = calls.new_socket(.Unix, .Stream)?
-        if listen_as(socket, &mut raw) is Err(failure) {
-            calls.close_socket(socket)
+        if listen_as(socket.number, &mut raw) is Err(failure) {
+            calls.close_socket(socket.move())
             let why = NetError.from(failure)
             fail if is_no_path(why) { NetError.BadPath } else { why }
         }
-        return open(socket, .Unix)?
+        return open(socket.move(), .Unix)?
     }
 }
 
@@ -106,16 +101,15 @@ local fn is_no_path(error: NetError) -> bool {
     error is .Other(2 | 20) | .Unreachable
 }
 
-/// The record of a socket, which is closed where the system cannot tell of it.
-local unsafe fn open(socket: usize, family: Family) -> Result<*mut Source, Failure> {
-    return unsafe {
-        match (*Scheduler.of_program()).open(socket, family) {
-            Ok(source) => source,
-            Err(code) => {
-                calls.close_socket(socket)
-                fail calls.failure(code)
-            },
+/// Has the scheduler know a socket, which is closed where the system cannot tell of it.
+local unsafe fn open(socket: RawSocket, family: Family) -> Result<SocketHandle, Failure> {
+    unsafe {
+        let source = (*Scheduler.of_program()).open(socket.number, family) catch code {
+            calls.close_socket(socket.move())
+            fail calls.failure(code)
         }
+        let RawSocket(number: _) = socket.move()
+        return SocketHandle(number: source.address())
     }
 }
 
@@ -125,10 +119,10 @@ local unsafe fn open(socket: usize, family: Family) -> Result<*mut Source, Failu
 local unsafe fn open_messages(
     to: &mut RawAddress,
     family: Family,
-) -> Result<*mut Source, NetError> {
+) -> Result<SocketHandle, NetError> {
     return unsafe {
         match messages(to, family) {
-            Ok(source) => source,
+            Ok(socket) => socket.move(),
             // Linux says so where no port is free for it.
             Err(.NotYet) => fail .AddressInUse,
             Err(failure) => fail NetError.from(failure),
@@ -137,14 +131,14 @@ local unsafe fn open_messages(
 }
 
 @when(target.os == .Linux)
-unsafe fn messages(to: &mut RawAddress, family: Family) -> Result<*mut Source, Failure> {
+unsafe fn messages(to: &mut RawAddress, family: Family) -> Result<SocketHandle, Failure> {
     unsafe {
         let socket = calls.new_socket(family, .Datagram)?
-        if calls.connect_to(socket, to) is Err(failure) {
-            calls.close_socket(socket)
+        if calls.connect_to(socket.number, to) is Err(failure) {
+            calls.close_socket(socket.move())
             fail failure
         }
-        return open(socket, family)?
+        return open(socket.move(), family)?
     }
 }
 
@@ -229,10 +223,12 @@ local unsafe fn keep_alive(source: *mut Source, keep: Option<KeepAlive>) -> Resu
     }
 }
 
-local unsafe fn close(source: *mut Source) {
+local unsafe fn close(socket: SocketHandle) {
     unsafe {
+        let source = source_of(&socket)
+        let SocketHandle(number: _) = socket.move()
         // The system tells of it no more. What it told before is of a record that is there still.
-        calls.close_socket((*source).number)
+        calls.close_socket(RawSocket(number: (*source).number))
         (*(*source).scheduler).close(source)
     }
 }
@@ -254,19 +250,27 @@ test "a port that one has at any address nobody has at one of them" fn() {
         for kind in &[Kind.Stream, .Datagram] {
             let one = unsafe { bind(*first, *kind) } catch why { panic("${why}") }
             let at = Address(ip: second.ip, port: one.address.port)
-            assert(unsafe { bind(at, *kind) } is Err(.AddressInUse))
-            unsafe { close(source_of(one.socket)) }
+            match unsafe { bind(at, *kind) } {
+                Ok(other) => {
+                    let Bound(socket:, address: _) = other.move()
+                    unsafe { close(socket.move()) }
+                    panic("two have one port")
+                },
+                Err(why) => assert(why == .AddressInUse),
+            }
+            let Bound(socket:, address: _) = one.move()
+            unsafe { close(socket.move()) }
         }
     }
 }
 
 test "a socket that was given its own address to connect to is told" fn() {
-    let one = listen(Address.local(0)) catch why { panic("${why}") }
+    let Bound(socket:, address:) = listen(Address.local(0)) catch why { panic("${why}") }
     unsafe {
-        let source = source_of(one.socket)
-        assert(is_to_itself(source, one.address))
+        let source = source_of(&socket)
+        assert(is_to_itself(source, address))
         assert(!is_to_itself(source, Address.local(1)))
-        close(source)
+        close(socket.move())
     }
 }
 

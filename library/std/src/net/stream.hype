@@ -4,7 +4,7 @@ use clock.Duration
 use core.build.test
 use core.target
 use log.logged.Logged
-use net.{Accepted, Net, calls}
+use net.{Accepted, Net, SocketHandle, calls}
 use net.address.Address
 use net.keep_alive.KeepAlive
 use net.net_error.NetError
@@ -13,12 +13,16 @@ use tasks.Tasks
 
 /// What takes connections, at an address or a path, until `close`. It asks the `Net` that made it, whichever is in force.
 @must_close
-export struct Listener { local number: usize, local address: Option<Address>, local net: &dyn Net }
+export struct Listener {
+    local handle: SocketHandle,
+    local address: Option<Address>,
+    local net: &dyn Net,
+}
 
 /// A connection, over the network or between two programs of one machine: what one end writes the other reads. One task may read
 /// while another writes, and of two that read, or write, at once, one waits for the other.
 @must_close
-export struct Stream { local number: usize, local peer: Peer, local net: &dyn Net }
+export struct Stream { local handle: SocketHandle, local peer: Peer, local net: &dyn Net }
 
 /// Who is at the other end of a connection.
 @derive(Copy, Eq, Logged)
@@ -47,14 +51,14 @@ impl Listener {
     /// The next connection, once one is made. One that is gone before it is taken is passed over. After `TooManyOpen` and `OutOfMemory`
     /// a server waits a little and asks again, as some of the connections it has will end. Any other error is the listener's own.
     export async fn accept{Net}(self: &Self) -> Result<Stream, NetError> {
-        let Accepted(socket:, peer:) = self.net.accept(self.number).await()?
-        return Stream(number: socket, peer:, net: self.net)
+        let Accepted(socket:, peer:) = self.net.accept(&self.handle).await()?
+        return Stream(handle: socket.move(), peer:, net: self.net)
     }
 
     /// The file of a path stays.
     export fn close{Net}(self: Self) {
-        let Listener(number:, address: _, net:) = self
-        net.close(number)
+        let Listener(handle:, address: _, net:) = self
+        net.close(handle.move())
     }
 }
 
@@ -67,32 +71,32 @@ impl Stream {
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that
     /// is: 0 once the other end has said that it writes no more.
     export async fn read{Net}(self: &Self, into: &mut [u8]) -> Result<usize, NetError> {
-        return self.net.read(self.number, into).await()?
+        return self.net.read(&self.handle, into).await()?
     }
 
     /// Writes every byte: each is on its way, and none is known to have come. After an error some may have
     /// been written, so the stream is of use to nothing but `close`.
     export async fn write{Net}(self: &Self, bytes: &[u8]) -> Result<(), NetError> {
-        self.net.write(self.number, bytes).await()?
+        self.net.write(&self.handle, bytes).await()?
     }
 
     /// Writes the first of `bytes`, as many as the system takes once it takes any, and gives how many: 0 where
     /// there are none. Where it was stopped, or failed, it has written nothing, so what is left is known, and who
     /// writes after goes on from there.
     export async fn write_some{Net}(self: &Self, bytes: &[u8]) -> Result<usize, NetError> {
-        return self.net.write_some(self.number, bytes).await()?
+        return self.net.write_some(&self.handle, bytes).await()?
     }
 
     /// Writes the first of `bytes`, as many as the system takes now, and gives how many: 0 where it takes none, or where another
     /// task writes. It waits for nothing, so a task that was stopped may call it.
     export fn try_write{Net}(self: &Self, bytes: &[u8]) -> Result<usize, NetError> {
-        return self.net.try_write(self.number, bytes)?
+        return self.net.try_write(&self.handle, bytes)?
     }
 
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
     /// Where the other end is gone there is none to be told, which is no error.
     export fn finish{Net}(self: &Self) -> Result<(), NetError> {
-        self.net.finish(self.number)?
+        self.net.finish(&self.handle)?
     }
 
     /// Has it ask by itself whether the other end is there, so that what waits for one that is gone ends, with
@@ -103,13 +107,13 @@ impl Stream {
         if self.peer == .Unix {
             return
         }
-        self.net.keep_alive(self.number, keep)?
+        self.net.keep_alive(&self.handle, keep)?
     }
 
     /// Ends it. It neither waits nor tells whether what was written has come.
     export fn close{Net}(self: Self) {
-        let Stream(number:, peer: _, net:) = self
-        net.close(number)
+        let Stream(handle:, peer: _, net:) = self
+        net.close(handle.move())
     }
 }
 
@@ -136,7 +140,7 @@ async fn{Net}() {
     defer near.move().close()
     let far = listener.accept().await() catch why { panic("${why}") }
     for stream in &[&near, &far] {
-        let options = unsafe { calls.stream_options((*source_of(stream.number)).number) }
+        let options = unsafe { calls.stream_options((*source_of(&stream.handle)).number) }
         assert(options is Ok(options) && options == [1, 1, 15, 15, 9])
     }
     // A server that is started again finds its port, though the system has not forgotten a connection of the last one.
@@ -227,13 +231,13 @@ async fn{Net, Tasks}() {
     let short = Duration.from_ms(5)
     let count = Tasks.timeout(short, async || near.read(&mut into).await()).await()
     assert(count == Err(.TimedOut))
-    let number = near.number
+    let number = near.handle.number
     near.move().close()
     mut is_free = false
     // On Windows the system says first that it is done with it.
     for _ in 0..1000_u32 {
         let other = Net.bind(Address.local(0)) catch why { panic("${why}") }
-        is_free = other.number == number
+        is_free = other.handle.number == number
         other.move().close()
         if is_free {
             break
@@ -250,9 +254,12 @@ test "as many connections wait to be accepted as were made" async fn{Net}(heap: 
     defer listener.move().close()
     mut streams = Vec<usize>.new(heap)
     for _ in 0..300_u32 {
-        streams.push(Net.connect_tcp(address_of(&listener)).await() catch why { panic("${why}") })?
+        let SocketHandle(number:) = Net.connect_tcp(address_of(&listener)).await() catch why {
+            panic("${why}")
+        }
+        streams.push(number)?
     }
     for stream in &streams {
-        Net.close(*stream)
+        Net.close(SocketHandle(number: *stream))
     }
 }

@@ -4,7 +4,7 @@
 
 use core.build.test
 use core.target
-use net.{Net, readiness, socket}
+use net.{Bound, Net, readiness, socket}
 use net.address.Address
 use net.calls.{Kind, Message, ws2_32}
 use net.failure.Failure
@@ -275,17 +275,20 @@ test "an error of the system is told by what it means" fn() {
 unsafe extern "kernel32.dll" fn GetHandleInformation(handle: usize, flags: *mut u32) -> i32
 
 test "a program that this one starts gets no socket" async fn{Net}() {
-    let listener = listen(Address.local(0)) catch why { panic("${why}") }
+    let Bound(socket: own, address:) = listen(Address.local(0)) catch why { panic("${why}") }
     unsafe {
-        let own = source_of(listener.socket)
-        let near = readiness.connect(listener.address).await() catch why { panic("${why}") }
-        let far = readiness.accept(own, &mut RawAddress.new()).await() catch why { panic("${why}") }
-        for source in &[own, near, far] {
+        let near = readiness.connect(address).await() catch why { panic("${why}") }
+        let far = readiness.accept(source_of(&own), &mut RawAddress.new()).await() catch why {
+            panic("${why}")
+        }
+        for handle in &[&own, &near, &far] {
             mut flags = 1_u32
-            assert(GetHandleInformation((**source).number, &mut flags) != 0)
+            assert(GetHandleInformation((*source_of(*handle)).number, &mut flags) != 0)
             // `HANDLE_FLAG_INHERIT`.
             assert(flags & 1 == 0)
-            socket.close(*source)
         }
+        socket.close(own.move())
+        socket.close(near.move())
+        socket.close(far.move())
     }
 }

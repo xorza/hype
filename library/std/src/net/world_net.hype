@@ -7,7 +7,7 @@ use core.alloc.Alloc
 use core.build.test
 use core.marker.Sync
 use core.sync.Atomic
-use net.{Accepted, Bound, Net, Received}
+use net.{Accepted, Bound, Net, Received, SocketHandle}
 use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
 use net.keep_alive.{KeepAlive, Times}
 use net.net_error.NetError
@@ -44,7 +44,7 @@ impl<A: Alloc> WorldNet<A> {
     }
 
     /// What `ask` gives of a side of a socket once it is done, for one task at a time.
-    async fn wait_for<T>(
+    async fn wait_for<@must_close T>(
         self: &Self,
         socket: usize,
         side: Side,
@@ -65,17 +65,18 @@ impl<A: Alloc> WorldNet<A> {
     }
 
     /// Waits until the connection is there that a socket asked for, which is closed where it is not to be had.
-    async fn connected(self: &Self, socket: usize) -> Result<usize, NetError> {
+    async fn connected(self: &Self, socket: SocketHandle) -> Result<SocketHandle, NetError> {
         let is_there = self.wait_for(
-            socket,
+            socket.number,
             .Write,
-            |now| self.world.network(|network| network.connected(socket, now)),
+            |now| self.world.network(|network| network.connected(socket.number, now)),
         ).await()
         if is_there is Err(why) {
-            self.world.network(|network| network.close(socket))
+            let SocketHandle(number:) = socket.move()
+            self.world.network(|network| network.close(number))
             fail why
         }
-        return socket
+        return socket.move()
     }
 }
 
@@ -106,25 +107,25 @@ impl<A: Alloc> Net for WorldNet<A> {
         return self.world.network(|network| network.bind(at))?
     }
 
-    fn listen_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
+    fn listen_unix(self: &Self, path: &Str) -> Result<SocketHandle, NetError> {
         return self.world.network(|network| network.listen_at(path))?
     }
 
-    async fn accept(self: &Self, listener: usize) -> Result<Accepted, NetError> {
+    async fn accept(self: &Self, listener: &SocketHandle) -> Result<Accepted, NetError> {
         return self.wait_for(
-            listener,
+            listener.number,
             .Read,
-            |_| self.world.network(|network| network.accept(listener)),
+            |_| self.world.network(|network| network.accept(listener.number)),
         ).await()?
     }
 
-    async fn connect_tcp(self: &Self, to: Address) -> Result<usize, NetError> {
+    async fn connect_tcp(self: &Self, to: Address) -> Result<SocketHandle, NetError> {
         unsafe { task.begin(self.task().await()).await()? }
         let now = self.world.now_ns()
         return self.connected(self.world.network(|network| network.connect(to, now))?).await()?
     }
 
-    async fn connect_unix(self: &Self, path: &Str) -> Result<usize, NetError> {
+    async fn connect_unix(self: &Self, path: &Str) -> Result<SocketHandle, NetError> {
         unsafe { task.begin(self.task().await()).await()? }
         return self.connected(self.world.network(|network| network.connect_at(path))?).await()?
     }
@@ -134,24 +135,26 @@ impl<A: Alloc> Net for WorldNet<A> {
         return self.world.network(|network| network.resolve(heap, name))?
     }
 
-    async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result<usize, NetError> {
+    async fn read(self: &Self, stream: &SocketHandle, into: &mut [u8]) -> Result<usize, NetError> {
         return self.wait_for(
-            stream,
+            stream.number,
             .Read,
-            |now| self.world.network(|network| network.read(stream, into, now)),
+            |now| self.world.network(|network| network.read(stream.number, into, now)),
         ).await()?
     }
 
-    async fn write(self: &Self, stream: usize, bytes: &[u8]) -> Result<(), NetError> {
+    async fn write(self: &Self, stream: &SocketHandle, bytes: &[u8]) -> Result<(), NetError> {
         let task = self.task().await()
-        let source = self.world.network(|network| network.source(stream))
+        let source = self.world.network(|network| network.source(stream.number))
         unsafe {
             Source.enter(source, .Write).await()?
             defer Source.leave(source, .Write)
             mut written = 0_usize
             while written < bytes.len() {
                 let now = self.world.now_ns()
-                match self.world.network(|network| network.write(stream, &bytes[written..], now))? {
+                match self.world.network(
+                    |network| network.write(stream.number, &bytes[written..], now),
+                )? {
                     .Done(count) => {
                         written += count
                         spend(task).await()
@@ -162,54 +165,72 @@ impl<A: Alloc> Net for WorldNet<A> {
         }
     }
 
-    async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
+    async fn write_some(
+        self: &Self,
+        stream: &SocketHandle,
+        bytes: &[u8],
+    ) -> Result<usize, NetError> {
         return self.wait_for(
-            stream,
+            stream.number,
             .Write,
-            |now| self.world.network(|network| network.write(stream, bytes, now)),
+            |now| self.world.network(|network| network.write(stream.number, bytes, now)),
         ).await()?
     }
 
-    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result<usize, NetError> {
-        let source = self.world.network(|network| network.source(stream))
+    fn try_write(self: &Self, stream: &SocketHandle, bytes: &[u8]) -> Result<usize, NetError> {
+        let source = self.world.network(|network| network.source(stream.number))
         unsafe {
             if !Source.try_enter(source, .Write) {
                 return 0
             }
             defer Source.leave(source, .Write)
             let now = self.world.now_ns()
-            return match self.world.network(|network| network.write(stream, bytes, now))? {
+            return match self.world.network(|network| network.write(stream.number, bytes, now))? {
                 .Done(count) => count,
                 .NotBefore(_) => 0,
             }
         }
     }
 
-    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result<Received, NetError> {
+    async fn receive(
+        self: &Self,
+        socket: &SocketHandle,
+        into: &mut [u8],
+    ) -> Result<Received, NetError> {
         return self.wait_for(
-            socket,
+            socket.number,
             .Read,
-            |now| self.world.network(|network| network.receive(socket, into, now)),
+            |now| self.world.network(|network| network.receive(socket.number, into, now)),
         ).await()?
     }
 
-    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result<(), NetError> {
+    async fn send(
+        self: &Self,
+        socket: &SocketHandle,
+        bytes: &[u8],
+        to: Address,
+    ) -> Result<(), NetError> {
         unsafe { task.begin(self.task().await()).await()? }
-        self.world.network(|network| network.send(socket, bytes, to))?
+        self.world.network(|network| network.send(socket.number, bytes, to))?
     }
 
-    fn finish(self: &Self, stream: usize) -> Result<(), NetError> {
-        self.world.network(|network| network.finish(stream))
+    fn finish(self: &Self, stream: &SocketHandle) -> Result<(), NetError> {
+        self.world.network(|network| network.finish(stream.number))
     }
 
-    fn keep_alive(self: &Self, _stream: usize, keep: Option<KeepAlive>) -> Result<(), NetError> {
+    fn keep_alive(
+        self: &Self,
+        _stream: &SocketHandle,
+        keep: Option<KeepAlive>,
+    ) -> Result<(), NetError> {
         // It is held to its bounds as the system's is.
         if keep is Some(keep) {
             Times.of(keep).drop()
         }
     }
 
-    fn close(self: &Self, number: usize) {
+    fn close(self: &Self, socket: SocketHandle) {
+        let SocketHandle(number:) = socket
         self.world.network(|network| network.close(number))
     }
 }

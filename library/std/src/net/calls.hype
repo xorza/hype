@@ -10,6 +10,10 @@ use net.keep_alive.{KeepAlive, Times, USUAL}
 use net.raw_address.RawAddress
 use platform.contract.PIECE_MAX
 
+/// A socket that the scheduler does not know yet.
+@must_close
+local struct RawSocket { local number: usize }
+
 /// What a socket is for.
 @derive(Copy, Eq)
 pub enum Kind { Stream, Datagram }
@@ -88,14 +92,15 @@ local unsafe fn reach_all(socket: usize) -> Result<(), Failure> {
 }
 
 /// A program this one starts does not get the socket.
-local unsafe fn new_socket(family: Family, kind: Kind) -> Result<usize, Failure> {
-    return unsafe {
+local unsafe fn new_socket(family: Family, kind: Kind) -> Result<RawSocket, Failure> {
+    let number = unsafe {
         comptime match target.os {
             .Linux => linux.new_socket(family, kind)?,
             .Macos => macos.new_socket(family, kind)?,
             .Windows => windows.new_socket(family, kind)?,
         }
     }
+    return RawSocket(number:)
 }
 
 /// What a connection has of `write_at_once` and `keep_alive`: whether each is on, and the three numbers of the second.
@@ -187,29 +192,30 @@ local unsafe fn end_writes(socket: usize) -> Result<(), Failure> {
     }
 }
 
-local unsafe fn close_socket(socket: usize) {
+local unsafe fn close_socket(socket: RawSocket) {
+    let RawSocket(number:) = socket
     unsafe {
         comptime match target.os {
-            .Linux => linux.close_socket(socket),
-            .Macos => macos.close_socket(socket),
-            .Windows => windows.close_socket(socket),
+            .Linux => linux.close_socket(number),
+            .Macos => macos.close_socket(number),
+            .Windows => windows.close_socket(number),
         }
     }
 }
 
 /// The next connection, and who made it. What `set_stream` sets it has from its listener.
-local unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<usize, Failure> {
-    return unsafe {
-        comptime match target.os {
+local unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result<RawSocket, Failure> {
+    unsafe {
+        let number = comptime match target.os {
             .Linux => linux.accept_from(socket, from)?,
-            .Macos => {
-                let accepted = macos.accept_from(socket, from)?
-                // But for this. One over a path has no such time.
-                set_option(accepted, IPPROTO_TCP, KEEP.idle, Times.of(USUAL).idle_s).drop()
-                accepted
-            },
+            .Macos => macos.accept_from(socket, from)?,
             .Windows => windows.accept_from(socket, from)?,
         }
+        comptime if target.os == .Macos {
+            // But for this. One over a path has no such time.
+            set_option(number, IPPROTO_TCP, KEEP.idle, Times.of(USUAL).idle_s).drop()
+        }
+        return RawSocket(number:)
     }
 }
 

@@ -151,7 +151,6 @@ Stream.close(self) -> Net.close(SocketHandle) -> socket.close(SocketHandle)
 
 Each batch stands alone and passes the gate.
 
-1. **`Net`**: `SocketHandle`, `RawSocket`, `Bound` and `Accepted`, in the system's and in the `World`'s.
-2. **`Watches`, `Signals` and `Screens`**, and `File` in `window`.
+1. **`Watches`, `Signals` and `Screens`**, and `File` in `window`.
 
 With the last one, [the rule of the library](../../library/AGENTS.md) that an implementation's number keeps a reference to it no longer says that a file's number is a number to the compiler, and gains what is decided here of the two kinds of type, of lists and of numbers. The `File` that [the design](../DESIGN.md#destructors) shows holds a `FileHandle` too. What is decided of the GPU goes to [its notes](../../library/gpu/AGENTS.md).

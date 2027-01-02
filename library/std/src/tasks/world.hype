@@ -109,7 +109,7 @@ impl<A: Alloc> World<A> {
         self.network(|network| network.fail_accepts(errors))?
     }
 
-    pub fn network<R>(self: &Self, f: fn(&mut Network<A>) -> R) -> R {
+    pub fn network<@must_close R>(self: &Self, f: fn(&mut Network<A>) -> R) -> R {
         self.network.lock(f.move())
     }
 

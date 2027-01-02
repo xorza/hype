@@ -1,8 +1,10 @@
 //! A connection to a name, by whichever of its addresses answers first.
 
 use clock.Duration
+use core.mem.replace
+use given.Given
 use monitor.Monitor
-use net.Net
+use net.{Net, SocketHandle}
 use net.address.{Address, Ip}
 use net.net_error.NetError
 use net.stream.Stream
@@ -64,7 +66,7 @@ fn push_next(
 
 /// How several tries for one connection stand.
 struct Tries {
-    won: Option<(number: usize, peer: Address)>,
+    has_won: bool,
     error: Option<NetError>,
     /// How many failed for which no other was begun yet.
     failed_count: usize,
@@ -76,7 +78,9 @@ async fn connect_first{Net, Tasks}(
     ips: &[Ip],
     port: u16,
 ) -> Result<Stream, NetError> from net {
-    let tries = Monitor.new(Tries(won: None, error: None, failed_count: 0))
+    let tries = Monitor.new(Tries(has_won: false, error: None, failed_count: 0))
+    mut won: Option<(handle: SocketHandle, peer: Address)> = None
+    let place = unsafe { Given.new(&mut won) }
     mut nth = 0_usize
     let (left: tried, right: _) = Tasks.race(
         async || Tasks.each(
@@ -97,7 +101,7 @@ async fn connect_first{Net, Tasks}(
                     ).await()
                         .drop()
                 }
-                if nth == ips.len() || tries.look(|tries| tries.won is Some(_)) {
+                if nth == ips.len() || tries.look(|tries| tries.has_won) {
                     return None
                 }
                 nth += 1
@@ -105,17 +109,10 @@ async fn connect_first{Net, Tasks}(
             },
             async |to| {
                 match net.connect_tcp(to).await() {
-                    Ok(number) => {
-                        let is_first = tries.lock(|tries| {
-                            let is_first = tries.won is None
-                            if is_first {
-                                tries.won = Some((number:, peer: to))
-                            }
-                            is_first
-                        })
-                        if !is_first {
-                            net.close(number)
-                        }
+                    Ok(handle) => if tries.lock(|tries| replace(&mut tries.has_won, true)) {
+                        net.close(handle.move())
+                    } else {
+                        place.put((handle: handle.move(), peer: to))
                     },
                     Err(error) => tries.lock(|tries| {
                         // The task itself was stopped, unless there is a connection already.
@@ -127,15 +124,16 @@ async fn connect_first{Net, Tasks}(
                 }
             },
         ).await(),
-        async || tries.wait(|tries| tries.won.map(|_| ())).await().drop(),
+        async || tries.wait(|tries| tries.has_won.then(|| ())).await().drop(),
     ).await()
-    let (won:, error:) = tries.look(|tries| (won: tries.won, error: tries.error))
-    if won is Some(won) {
-        return Stream(number: won.number, peer: .Tcp(won.peer), net:)
+    match won.move() {
+        Some((handle:, peer:)) => return Stream(handle: handle.move(), peer: .Tcp(peer), net:),
+        None => {
+            // Some address was not tried.
+            tried?
+            fail tries.look(|tries| tries.error) else .Stopped
+        },
     }
-    // Some address was not tried.
-    tried?
-    fail error else .Stopped
 }
 
 test "addresses are tried of the two kinds in turn" fn(heap: Heap) {

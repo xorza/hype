@@ -1,13 +1,13 @@
 //! Messages between machines.
 
-use net.{Net, Received}
+use net.{Net, Received, SocketHandle}
 use net.address.Address
 use net.net_error.NetError
 
 /// Messages to and from any address, each whole. One may be lost, or come twice, or after a later one. One
 /// task may send while another receives.
 @must_close
-export struct UdpSocket { local number: usize, local address: Address, local net: &dyn Net }
+export struct UdpSocket { local handle: SocketHandle, local address: Address, local net: &dyn Net }
 
 impl UdpSocket {
     /// Where it is, with the port the system chose where it was asked for any.
@@ -18,16 +18,16 @@ impl UdpSocket {
     /// The next message, written to `into` from its start, once one comes. One that `into` has no room for is
     /// lost, and gives `TooLong`.
     export async fn receive{Net}(self: &Self, into: &mut [u8]) -> Result<Received, NetError> {
-        return self.net.receive(self.number, into).await()?
+        return self.net.receive(&self.handle, into).await()?
     }
 
     /// Sends one message. None is told of that does not come.
     export async fn send{Net}(self: &Self, bytes: &[u8], to: Address) -> Result<(), NetError> {
-        self.net.send(self.number, bytes, to.reached()).await()?
+        self.net.send(&self.handle, bytes, to.reached()).await()?
     }
 
     export fn close{Net}(self: Self) {
-        let UdpSocket(number:, address: _, net:) = self
-        net.close(number)
+        let UdpSocket(handle:, address: _, net:) = self
+        net.close(handle.move())
     }
 }

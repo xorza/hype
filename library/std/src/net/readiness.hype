@@ -3,7 +3,7 @@
 
 use clock.Duration
 use core.target
-use net.{Received, calls}
+use net.{Bound, Received, SocketHandle, calls}
 use net.address.Address
 use net.calls.windows
 use net.failure.Failure
@@ -24,75 +24,76 @@ use tasks.task.{spend, this_task}
 local async unsafe fn accept(
     source: *mut Source,
     from: &mut RawAddress,
-) -> Result<*mut Source, NetError> {
+) -> Result<SocketHandle, NetError> {
     unsafe {
         enter(source, .Read).await()?
         defer Source.leave(source, .Read)
         loop {
             *from = RawAddress.new()
             match calls.accept_from((*source).number, from) {
-                Ok(socket) => return open(socket, (*source).family)?,
+                Ok(socket) => return open(socket.move(), (*source).family)?,
                 Err(failure) => wait(source, .Read, failure).await()?,
             }
         }
     }
 }
 
-local async unsafe fn connect(to: Address) -> Result<*mut Source, NetError> {
+local async unsafe fn connect(to: Address) -> Result<SocketHandle, NetError> {
     let family = to.ip.family()
     unsafe {
-        let source = connect_to(&mut RawAddress.of(to, family), family).await()?
-        if is_to_itself(source, to) {
-            close(source)
+        let socket = connect_to(&mut RawAddress.of(to, family), family).await()?
+        if is_to_itself(source_of(&socket), to) {
+            close(socket.move())
             fail .Refused
         }
-        return source
+        return socket.move()
     }
 }
 
 local async unsafe fn connect_to(
     to: &mut RawAddress,
     family: Family,
-) -> Result<*mut Source, NetError> {
+) -> Result<SocketHandle, NetError> {
     unsafe {
         let socket = calls.new_socket(family, .Stream)?
-        set_stream(socket)
-        let is_there = match calls.connect_to(socket, to) {
+        set_stream(socket.number)
+        let is_there = match calls.connect_to(socket.number, to) {
             Ok(_) => true,
             Err(.NotYet | .Again) => false,
             Err(failure) => {
-                calls.close_socket(socket)
+                calls.close_socket(socket.move())
                 fail no_connection(NetError.from(failure))
             },
         }
-        let source = open(socket, family)?
-        if !is_there && connected(source).await() is Err(why) {
-            close(source)
+        let socket = open(socket.move(), family)?
+        if !is_there && connected(source_of(&socket)).await() is Err(why) {
+            close(socket.move())
             fail no_connection(why)
         }
-        return source
+        return socket.move()
     }
 }
 
 /// A connection to who listens at a path.
-local async unsafe fn connect_to_path(path: &Str) -> Result<*mut Source, NetError> {
+local async unsafe fn connect_to_path(path: &Str) -> Result<SocketHandle, NetError> {
     mut raw = RawAddress.at_path(path) else { fail .BadPath }
     unsafe {
         let socket = calls.new_socket(.Unix, .Stream)?
-        let source = open(socket, .Unix)?
-        let made: Result<(), NetError> = match calls.connect_to(socket, &mut raw) {
+        let number = socket.number
+        let socket = open(socket.move(), .Unix)?
+        let made: Result<(), NetError> = match calls.connect_to(number, &mut raw) {
             Ok(_) => Ok(()),
             // Linux says so where more wait to be accepted than may, and does not go on by itself.
             Err(.NotYet) if target.os == .Linux => Err(.Refused),
-            Err(.NotYet) => connected(source).await(),
+            Err(.NotYet) => connected(source_of(&socket)).await(),
             Err(failure) => Err(NetError.from(failure)),
         }
         if made is Err(why) {
-            close(source)
+            close(socket.move())
             // Windows does not tell a path that is not there from one nobody listens at any more.
             fail if is_no_path(why) { NetError.Refused } else { why }
         }
-        return source
+        return socket.move()
     }
 }
 
@@ -214,20 +215,20 @@ async unsafe fn wait(source: *mut Source, side: Side, failure: Failure) -> Resul
 }
 
 test "who waits for room is told of none because the other end writes no more" async fn{Tasks}() {
-    let listener = listen(Address.local(0)) catch why { panic("${why}") }
+    let Bound(socket: own, address:) = listen(Address.local(0)) catch why { panic("${why}") }
     let long = Duration.from_ms(50)
     unsafe {
-        let own = source_of(listener.socket)
-        let near = connect(listener.address).await() catch why { panic("${why}") }
-        let far = accept(own, &mut RawAddress.new()).await() catch why { panic("${why}") }
-        finish(far) catch why { panic("${why}") }
+        let near = connect(address).await() catch why { panic("${why}") }
+        let far = accept(source_of(&own), &mut RawAddress.new()).await() catch why {
+            panic("${why}")
+        }
+        finish(source_of(&far)) catch why { panic("${why}") }
         mut bytes = Array<u8, 4096>.filled(1)
-        assert(read(near, &mut bytes).await() == Ok(0))
-        let near = near.address()
+        assert(read(source_of(&near), &mut bytes).await() == Ok(0))
         // Until nothing more goes, also once the other end has taken what it has room for.
         loop {
             let written = Tasks.timeout(long, async || unsafe {
-                write_some(source_of(near), &bytes).await()
+                write_some(source_of(&near), &bytes).await()
             }).await()
             if written is Err(_) {
                 break
@@ -236,15 +237,15 @@ test "who waits for room is told of none because the other end writes no more" a
         // Linux and macOS tell that there is room where the other end writes no more, but once.
         let told: Result<(), NetError> = Tasks.timeout(long, async || unsafe {
             loop {
-                wait(source_of(near), .Write, .NotYet).await()?
+                wait(source_of(&near), .Write, .NotYet).await()?
                 comptime if target.os == .Windows {
                     return
                 }
             }
         }).await()
         assert(told == Err(.TimedOut))
-        close(source_of(near))
-        close(far)
-        close(own)
+        close(near.move())
+        close(far.move())
+        close(own.move())
     }
 }
