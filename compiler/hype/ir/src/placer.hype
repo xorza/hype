@@ -1,5 +1,5 @@
-//! Puts the blocks of a function in the order that they are written in, those that lead only to a stop after all others, and
-//! has the checks of one marked `@panics_at_caller` name the line that it is passed.
+//! Puts the blocks of a function in the order that they are written in, those of each loop together and those that lead only to
+//! a stop after all others, and has the checks of one marked `@panics_at_caller` name the line that it is passed.
 //!
 //! It is the last step that writes a function: an earlier one goes by dominators, and would have each block right after the
 //! one it branches from. Up to here a check is one instruction, as any other is, so that each pass does with it what it does
@@ -11,6 +11,8 @@ use core.iter.DoubleEndedIterator
 use function.{BlockId, ENTRY, Function, OWN}
 use inline.{NO_SHIFT, copied, copy_marks, ended, placed, start}
 use inst.{Class, Inst, Op, ValueId}
+use loops.Loops
+use preds.Preds
 use sema.program.Program
 use sema.program.instance.InstanceId
 
@@ -32,6 +34,10 @@ fn is_placed(program: &Program, function: &Function, inst: Inst) -> bool {
 }
 
 pub struct Placer {
+    preds: Preds,
+    loops: Loops,
+    /// The blocks with those of each loop together.
+    gathered: Vec<BlockId>,
     /// Whether each block leads only to a stop, by its index.
     is_ending: Vec<bool>,
     /// The blocks as they are written.
@@ -48,6 +54,9 @@ pub struct Placer {
 impl Placer {
     pub fn new(heap: Heap) -> Self {
         Placer(
+            preds: Preds.new(heap),
+            loops: Loops.new(heap),
+            gathered: Vec.new(heap),
             is_ending: Vec.new(heap),
             order: Vec.new(heap),
             blocks: Vec.new(heap),
@@ -72,13 +81,16 @@ impl Placer {
             }
             self.is_ending[nth] = is_ending
         }
+        self.preds.find(function)?
+        self.loops.find(function, &self.preds)?
+        self.loops.gather(&mut self.gathered)?
         self.order.clear()
         mut is_moved = false
         for of_ending in &[false, true] {
-            for id in function.blocks.ids() {
+            for id in &self.gathered {
                 if self.is_ending[id.index()] == *of_ending {
                     is_moved = is_moved || id.index() != self.order.len()
-                    self.order.push(id)?
+                    self.order.push(*id)?
                 }
             }
         }

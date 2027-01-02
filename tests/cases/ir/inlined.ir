@@ -72,20 +72,20 @@ b0(v0: word):
 b1(v2: word, v3: word):
     ; total = v3
     ; nth of each = v2
-    branch v2 >=u 3, b2, b3
+    branch v2 >=u 3, b3, b2
 b2:
-    return v3
-b3:
-    v7: word = Shl[usize](v2, 3)
-    v8: word = AddWrapping[usize](v0, v7)
-    v9: word = Load[word](v8)
+    v6: word = Shl[usize](v2, 3)
+    v7: word = AddWrapping[usize](v0, v6)
+    v8: word = Load[word](v7)
     ; **total of {closure#0} = gone
-    ; value of {closure#0} = v9
-    v10: word = Add[i64](v3, v9)
-    ; total = v10
-    v11: word = AddWrapping[usize](v2, 1)
-    ; nth of each = v11
-    jump b1(v11, v10)
+    ; value of {closure#0} = v8
+    v9: word = Add[i64](v3, v8)
+    ; total = v9
+    v10: word = AddWrapping[usize](v2, 1)
+    ; nth of each = v10
+    jump b1(v10, v9)
+b3:
+    return v3
 main.checked
 b0(v0: word):
     ; at = v0

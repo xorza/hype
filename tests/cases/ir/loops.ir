@@ -18,19 +18,19 @@ b0(v0: word, v1: word, v2: word):
     jump b1(0, 0)
 b1(v6: word, v7: word):
     ; sum = v7
-    branch v2 <=u v6, b2, b3
+    branch v2 <=u v6, b3, b2
 b2:
-    return v7
-b3:
     ; at = v6
-    v10: word = AddWrapping[usize](v6, 1)
-    v11: word = Add[usize](v7, v6)
-    ; sum = v11
+    v9: word = AddWrapping[usize](v6, 1)
+    v10: word = Add[usize](v7, v6)
+    ; sum = v10
     Check(v4 == 0, "integer overflow")
-    v13: word = BitXor[usize](v5, v6)
-    v14: word = BitXor[usize](v11, v13)
-    ; sum = v14
-    jump b1(v10, v14)
+    v12: word = BitXor[usize](v5, v6)
+    v13: word = BitXor[usize](v10, v12)
+    ; sum = v13
+    jump b1(v9, v13)
+b3:
+    return v7
 main.stays
 b0(v0: word, v1: word, v2: word, v3: word, v4: word):
     ; a = v0
@@ -42,32 +42,32 @@ b0(v0: word, v1: word, v2: word, v3: word, v4: word):
     jump b1(0, 0)
 b1(v6: word, v7: word):
     ; sum = v7
-    branch v4 <=u v6, b2, b3
+    branch v4 <=u v6, b3, b2
 b2:
-    return v7
-b3:
     ; at = v6
-    v10: word = AddWrapping[usize](v6, 1)
-    v11: word = Add[usize](v0, v1)
-    v12: word = BitXor[usize](v7, v11)
-    ; sum = v12
-    v13: word = Mul[i64](v2, v3)
-    v14: word = BitXor[usize](v12, v13)
-    ; sum = v14
+    v9: word = AddWrapping[usize](v6, 1)
+    v10: word = Add[usize](v0, v1)
+    v11: word = BitXor[usize](v7, v10)
+    ; sum = v11
+    v12: word = Mul[i64](v2, v3)
+    v13: word = BitXor[usize](v11, v12)
+    ; sum = v13
     Check(v1 != 0, "division by zero")
-    v16: word = Div[usize](v0, v1)
-    v17: word = BitXor[usize](v14, v16)
-    ; sum = v17
+    v15: word = Div[usize](v0, v1)
+    v16: word = BitXor[usize](v13, v15)
+    ; sum = v16
     Check(v0 <=u 768614336404564650, "integer overflow")
-    v21: word = MulWrapping[usize](v0, 24)
-    v22: word = BitXor[usize](v17, v21)
-    ; sum = v22
-    v23: word = BitXor[usize](v0, v1)
-    v24: word = BitXor[usize](v22, v23)
+    v20: word = MulWrapping[usize](v0, 24)
+    v21: word = BitXor[usize](v16, v20)
+    ; sum = v21
+    v22: word = BitXor[usize](v0, v1)
+    v23: word = BitXor[usize](v21, v22)
+    ; sum = v23
+    v24: word = BitXor[usize](v23, v6)
     ; sum = v24
-    v25: word = BitXor[usize](v24, v6)
-    ; sum = v25
-    jump b1(v10, v25)
+    jump b1(v9, v24)
+b3:
+    return v7
 main.on_one_way
 b0(v0: word, v1: word, v2: word):
     ; a = v0
@@ -78,25 +78,25 @@ b0(v0: word, v1: word, v2: word):
     jump b1(0, 0)
 b1(v5: word, v6: word):
     ; sum = v6
-    branch v2 <=u v5, b2, b3
+    branch v2 <=u v5, b6, b2
 b2:
-    return v6
-b3:
     ; at = v5
-    v9: word = AddWrapping[usize](v5, 1)
-    v10: word = BitAnd[usize](v5, 1)
-    branch v10 != 0, b4, b5
+    v8: word = AddWrapping[usize](v5, 1)
+    v9: word = BitAnd[usize](v5, 1)
+    branch v9 != 0, b3, b4
+b3:
+    jump b5(v6)
 b4:
-    jump b6(v6)
-b5:
-    v11: word = BitXor[usize](v6, v4)
+    v10: word = BitXor[usize](v6, v4)
+    ; sum = v10
+    jump b5(v10)
+b5(v11: word):
     ; sum = v11
-    jump b6(v11)
-b6(v12: word):
+    v12: word = BitXor[usize](v11, v5)
     ; sum = v12
-    v13: word = BitXor[usize](v12, v5)
-    ; sum = v13
-    jump b1(v9, v13)
+    jump b1(v8, v12)
+b6:
+    return v6
 main.seven
 b0(v0: f64, v1: word):
     ; a = v0
@@ -111,28 +111,28 @@ b0(v0: f64, v1: word):
     jump b1(0, 0.0)
 b1(v10: word, v11: f64):
     ; sum = v11
-    branch v1 <=u v10, b2, b3
+    branch v1 <=u v10, b3, b2
 b2:
-    return v11
-b3:
-    v14: word = AddWrapping[usize](v10, 1)
+    v13: word = AddWrapping[usize](v10, 1)
     ; two = v4
     ; four = v5
     ; eight = v6
     ; sixteen = v7
-    v15: f64 = Add(v11, v4)
-    v16: f64 = Mul(v15, v5)
-    ; sum = v16
-    v17: f64 = Add(v16, v6)
-    v18: f64 = Mul(v17, v7)
-    ; sum = v18
-    v19: f64 = Add(v18, v8)
-    v20: f64 = Mul(v19, v9)
-    ; sum = v20
-    v21: f64 = Add(v0, v6)
-    v22: f64 = Add(v20, v21)
-    ; sum = v22
-    jump b1(v14, v22)
+    v14: f64 = Add(v11, v4)
+    v15: f64 = Mul(v14, v5)
+    ; sum = v15
+    v16: f64 = Add(v15, v6)
+    v17: f64 = Mul(v16, v7)
+    ; sum = v17
+    v18: f64 = Add(v17, v8)
+    v19: f64 = Mul(v18, v9)
+    ; sum = v19
+    v20: f64 = Add(v0, v6)
+    v21: f64 = Add(v19, v20)
+    ; sum = v21
+    jump b1(v13, v21)
+b3:
+    return v11
 main.nested
 b0(v0: word, v1: word):
     ; a = v0
@@ -141,29 +141,29 @@ b0(v0: word, v1: word):
     jump b1(0, 0)
 b1(v3: word, v4: word):
     ; sum = v4
-    branch v1 <=u v3, b2, b3
+    branch v1 <=u v3, b6, b2
 b2:
-    return v4
-b3:
     ; row = v3
-    v7: word = AddWrapping[usize](v3, 1)
-    v8: word = MulWrapping[usize](v0, v1)
-    v9: word = BitXor[usize](v4, v8)
-    ; sum = v9
-    v10: word = MulWrapping[usize](v3, v0)
-    jump b4(0, v9)
-b4(v11: word, v12: word):
-    ; sum = v12
-    branch v1 <=u v11, b5, b6
+    v6: word = AddWrapping[usize](v3, 1)
+    v7: word = MulWrapping[usize](v0, v1)
+    v8: word = BitXor[usize](v4, v7)
+    ; sum = v8
+    v9: word = MulWrapping[usize](v3, v0)
+    jump b3(0, v8)
+b3(v10: word, v11: word):
+    ; sum = v11
+    branch v1 <=u v10, b5, b4
+b4:
+    ; at = v10
+    v12: word = AddWrapping[usize](v10, 1)
+    v13: word = BitXor[usize](v10, v9)
+    v14: word = BitXor[usize](v11, v13)
+    ; sum = v14
+    jump b3(v12, v14)
 b5:
-    jump b1(v7, v12)
+    jump b1(v6, v11)
 b6:
-    ; at = v11
-    v13: word = AddWrapping[usize](v11, 1)
-    v14: word = BitXor[usize](v11, v10)
-    v15: word = BitXor[usize](v12, v14)
-    ; sum = v15
-    jump b4(v13, v15)
+    return v4
 main.read
 b0(v0: word, v1: word):
     ; from = v0
@@ -172,17 +172,17 @@ b0(v0: word, v1: word):
     jump b1(0, 0)
 b1(v3: word, v4: word):
     ; sum = v4
-    branch v1 <=u v3, b2, b3
+    branch v1 <=u v3, b3, b2
 b2:
-    return v4
-b3:
-    v7: word = AddWrapping[usize](v3, 1)
+    v6: word = AddWrapping[usize](v3, 1)
     Call main.seen(v4)
-    v9: word = Load[word](v0)
-    v10: word = MulWrapping[usize](v9, v9)
-    v11: word = BitXor[usize](v4, v10)
-    ; sum = v11
-    jump b1(v7, v11)
+    v8: word = Load[word](v0)
+    v9: word = MulWrapping[usize](v8, v8)
+    v10: word = BitXor[usize](v4, v9)
+    ; sum = v10
+    jump b1(v6, v10)
+b3:
+    return v4
 main.seen
 b0(v0: word):
     ; value = v0

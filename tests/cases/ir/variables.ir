@@ -64,20 +64,20 @@ b0(v0: word, v1: word):
     jump b1(0, 0)
 b1(v3: word, v4: word):
     ; sum = v4
-    branch v1 <=u v3, b2, b3
+    branch v1 <=u v3, b3, b2
 b2:
-    return v4
+    v7: word = Shl[usize](v3, 3)
+    v8: word = AddWrapping[usize](v0, v7)
+    ; x = v8
+    v9: word = AddWrapping[usize](v3, 1)
+    v10: word = Load[word](v8)
+    v11: word = Add[i64](v10, 1)
+    ; x = v11
+    v12: word = Add[i64](v4, v11)
+    ; sum = v12
+    jump b1(v9, v12)
 b3:
-    v8: word = Shl[usize](v3, 3)
-    v9: word = AddWrapping[usize](v0, v8)
-    ; x = v9
-    v10: word = AddWrapping[usize](v3, 1)
-    v11: word = Load[word](v9)
-    v12: word = Add[i64](v11, 1)
-    ; x = v12
-    v13: word = Add[i64](v4, v12)
-    ; sum = v13
-    jump b1(v10, v13)
+    return v4
 main.put
     s0: 8 align 8
     s1: 8 align 8
@@ -104,27 +104,27 @@ b0(v0: word):
     jump b1(0, 0)
 b1(v2: word, v3: word):
     ; sum = v3
-    branch v0 <= v2, b2, b3
+    branch v0 <= v2, b3, b2
 b2:
-    return v3
-b3:
     ; turn = v2
-    v6: word = Add[i64](v2, 1)
+    v5: word = Add[i64](v2, 1)
     ; row = home
     Fresh(s0, 72)
     Fresh(s0, 72)
     Fill[word, 72](s0, v2)
     Call main.fill(s0)
     ; row = gone
-    v13: word = AddWrapping[usize](s0, 72)
-    Fill[word, 72](v13, 0)
+    v12: word = AddWrapping[usize](s0, 72)
+    Fill[word, 72](v12, 0)
     Call main.fill(s0)
-    v16: word = Load[word](s0 + 64)
-    v17: word = Load[word](s0 + 72)
-    v18: word = Add[i64](v16, v17)
-    v19: word = Add[i64](v3, v18)
-    ; sum = v19
-    jump b1(v6, v19)
+    v15: word = Load[word](s0 + 64)
+    v16: word = Load[word](s0 + 72)
+    v17: word = Add[i64](v15, v16)
+    v18: word = Add[i64](v3, v17)
+    ; sum = v18
+    jump b1(v5, v18)
+b3:
+    return v3
 main.read
 b0:
     return 7

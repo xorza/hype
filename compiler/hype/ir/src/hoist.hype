@@ -95,13 +95,6 @@ impl Hoister {
             if !self.is_in(id, header) {
                 continue
             }
-            // Nothing stands before every turn of a loop that is entered in two places.
-            for way in self.preds.of(id) {
-                if id != header && !(*way >= header && self.is_in(*way, header)) {
-                    self.taken.clear()
-                    return
-                }
-            }
             for nth in function.blocks[id].insts {
                 let value = ValueId.new(nth)
                 let op = function.insts[value].op

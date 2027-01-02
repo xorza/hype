@@ -1,11 +1,13 @@
 use core.build.test
 use core.cmp.max
+use core.iter.DoubleEndedIterator
 use dominators.graph
 use function.{BlockId, Function}
 use preds.Preds
 
-/// The loops of a function: the blocks from which a block before leads back to one, with nothing else
-/// that leads into their midst.
+/// The loops of a function: the blocks from which one leads back to the first of them, with nothing else
+/// that leads into their midst. What is entered in two places is none, as where a function goes on that waited in
+/// a loop.
 export struct Loops {
     /// Which loop each block is in, by its index: the innermost one's place in the list.
     of: Vec<Option<usize>>,
@@ -13,7 +15,17 @@ export struct Loops {
     export list: Vec<Loop>,
     /// The blocks still to visit of the loop being found.
     waiting: Vec<BlockId>,
+    /// What was taken into it: a block, or the first one of a loop in it.
+    taken: Vec<BlockId>,
+    /// What `gather` has put in turn of each loop, by its place in the list, and last of what is in none.
+    chains: Vec<Option<Chain>>,
+    /// The block after each in its chain, by its index.
+    next: Vec<Option<BlockId>>,
 }
+
+/// Blocks in turn: the first and the last.
+@derive(Copy)
+struct Chain { first: BlockId, last: BlockId }
 
 @derive(Copy)
 export struct Loop {
@@ -29,7 +41,14 @@ export struct Loop {
 
 impl Loops {
     export fn new(heap: Heap) -> Self {
-        Loops(of: Vec.new(heap), list: Vec.new(heap), waiting: Vec.new(heap))
+        Loops(
+            of: Vec.new(heap),
+            list: Vec.new(heap),
+            waiting: Vec.new(heap),
+            taken: Vec.new(heap),
+            chains: Vec.new(heap),
+            next: Vec.new(heap),
+        )
     }
 
     export fn find(self: &mut Self, function: &Function, preds: &Preds) -> Result<(), OutOfMemory> {
@@ -50,9 +69,15 @@ impl Loops {
             let nth = self.list.len()
             self.list.push(Loop(header:, last: header, above: None, is_innermost: true))?
             self.of[header.index()] = Some(nth)
+            self.taken.clear()
             // Each block, or each loop found before, is taken into this one once.
             loop {
                 let block = self.waiting.pop() else { break }
+                // Each block that is led to through the header alone stands after it.
+                if block.index() < header.index() {
+                    self.give_up()
+                    break
+                }
                 let from = match self.outermost(block) {
                     Some(inner) if inner == nth => continue,
                     Some(inner) => {
@@ -70,6 +95,7 @@ impl Loops {
                         block
                     },
                 }
+                self.taken.push(from)?
                 for pred in preds.of(from) {
                     // What leads back into an inner loop is of it.
                     self.waiting.push(*pred)?
@@ -78,9 +104,59 @@ impl Loops {
         }
     }
 
+    /// Forgets the loop being found.
+    fn give_up(self: &mut Self) {
+        let given_up = self.list.pop() else { return }
+        let nth = self.list.len()
+        self.of[given_up.header.index()] = None
+        for block in &self.taken {
+            match self.of[block.index()] {
+                Some(inner) if inner < nth => self.list[inner].above = None,
+                _ => self.of[block.index()] = None,
+            }
+        }
+        self.waiting.clear()
+    }
+
     /// The innermost loop a block is in.
     export fn of(self: &Self, block: BlockId) -> Option<Loop> {
         return self.of[block.index()].map(|nth| self.list[nth])
+    }
+
+    /// Fills `order` with the blocks of the function, those of each loop together: what stands among them and is none of
+    /// them comes after the loop. As it leads to none of them either, each block still follows one that leads to it.
+    export fn gather(self: &mut Self, order: &mut Vec<BlockId>) -> Result<(), OutOfMemory> {
+        let count = self.of.len()
+        let none = self.list.len()
+        self.chains.refill(none + 1, None)?
+        self.next.refill(count, None)?
+        // A loop begins with the first of its blocks, so the chain of all others is whole as that is met.
+        for nth in (0..count).rev() {
+            let block = BlockId.new(nth)
+            let own = self.of[nth]
+            let (chain:, around:) = match own {
+                Some(own) if self.list[own].header == block => (
+                    chain: self.joined(Chain(first: block, last: block), self.chains[own]),
+                    around: self.list[own].above,
+                ),
+                _ => (chain: Chain(first: block, last: block), around: own),
+            }
+            let around = around else none
+            self.chains[around] = Some(self.joined(chain, self.chains[around]))
+        }
+        order.clear()
+        mut next = self.chains[none].map(|chain| chain.first)
+        while next is Some(block) {
+            order.push(block)?
+            next = self.next[block.index()]
+        }
+    }
+
+    /// Puts a chain before another.
+    fn joined(self: &mut Self, chain: Chain, after: Option<Chain>) -> Chain {
+        let after = after else { return chain }
+        self.next[chain.last.index()] = Some(after.first)
+        return Chain(first: chain.first, last: after.last)
     }
 
     /// The outermost loop found so far that a block is in.
@@ -125,10 +201,57 @@ test "a block is in the innermost loop around it" fn(heap: Heap) {
     for found in &loops.list {
         assert(found.is_innermost == (found.header != BlockId.new(1)))
     }
+    // 1 and 2 lead to one another and are both entered, 3 and 4 are a loop inside of that, and 5 is one by itself.
+    let twice = graph(heap, &[&[1, 2], &[2], &[3, 5], &[4, 1], &[3], &[5, 6], &[]])?
+    preds.find(&twice)?
+    loops.find(&twice, &preds)?
+    let inner = Some(Ends(first: 3, last: 4))
+    let own = Some(Ends(first: 5, last: 5))
+    let expected = [None, None, None, inner, inner, own, None]
+    for block in 0..expected.len() {
+        assert(around(&loops, block) == expected[block])
+    }
+    for found in &loops.list {
+        assert(found.is_innermost)
+    }
     // The next function forgets it.
     let straight = graph(heap, &[&[1], &[]])?
     preds.find(&straight)?
     loops.find(&straight, &preds)?
     assert(loops.list.is_empty())
     assert(around(&loops, 1) == None)
+}
+
+/// Holds in which order the blocks of a function are with each loop together.
+@when(test)
+fn gathers(heap: Heap, ways: &[&[usize]], expected: &[usize]) -> Result<(), OutOfMemory> {
+    let function = graph(heap, ways)?
+    mut preds = Preds.new(heap)
+    preds.find(&function)?
+    mut loops = Loops.new(heap)
+    loops.find(&function, &preds)?
+    mut order = Vec<BlockId>.new(heap)
+    loops.gather(&mut order)?
+    assert(order.len() == expected.len())
+    for nth in 0..order.len() {
+        assert(order[nth].index() == expected[nth])
+    }
+}
+
+test "what stands in a loop and is none of it comes after it" fn(heap: Heap) {
+    // 2 is where the loop of 1 and 3 is left.
+    gathers(heap, &[&[1], &[2, 3], &[], &[1]], &[0, 1, 3, 2])?
+    // The loop of 2 and 5 is left to 3, which is of the one around it from 1 to 6, and 4 is of neither.
+    gathers(
+        heap,
+        &[&[1], &[2], &[3, 5], &[4, 6], &[7], &[2], &[1], &[]],
+        &[0, 1, 2, 5, 3, 6, 4, 7],
+    )?
+    // The loop of 3 and 5 begins before that of 1, 2 and 4 ends.
+    gathers(heap, &[&[1], &[2, 3], &[4], &[5, 6], &[1], &[3], &[]], &[0, 1, 2, 4, 3, 5, 6])?
+    // 1 and 2 are entered in two places, so 3 stays where it was.
+    gathers(heap, &[&[1, 2], &[3, 4], &[1], &[], &[2]], &[0, 1, 2, 3, 4])?
+    // Without a loop each is where it was.
+    gathers(heap, &[&[1, 2], &[3], &[3], &[]], &[0, 1, 2, 3])?
+    gathers(heap, &[&[]], &[0])?
 }

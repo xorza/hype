@@ -22,36 +22,36 @@ b0(v0: word, v1: word, v2: word):
     jump b1(0, 0)
 b1(v4: word, v5: word):
     ; sum = v5
-    branch v2 <=u v4, b2, b3
+    branch v2 <=u v4, b7, b2
 b2:
-    return v5
-b3:
     ; y = v4
-    v8: word = AddWrapping[usize](v4, 1)
-    jump b4(0, v5)
-b4(v9: word, v10: word):
-    ; sum = v10
-    branch v2 <=u v9, b5, b6
+    v7: word = AddWrapping[usize](v4, 1)
+    jump b3(0, v5)
+b3(v8: word, v9: word):
+    ; sum = v9
+    branch v2 <=u v8, b6, b4
+b4:
+    ; x = v8
+    v10: word = AddWrapping[usize](v8, 1)
+    branch v1 == v8, b8, b5
 b5:
-    v11: word = BitXor[u32](v10, 1)
-    ; sum = v11
-    jump b1(v8, v11)
-b6:
-    ; x = v9
-    v12: word = AddWrapping[usize](v9, 1)
-    branch v1 == v9, b8, b7
-b7:
     Check(v1 >u v4, "index out of bounds")
-    v14: word = Extend[u32](v9)
-    v16: word = Shl[usize](v4, 2)
-    v17: word = AddWrapping[usize](v0, v16)
-    v18: word = Load[u32](v17)
-    v19: word = BitXor[u32](v18, v14)
-    v20: word = BitXor[u32](v10, v19)
-    ; sum = v20
-    jump b4(v12, v20)
+    v12: word = Extend[u32](v8)
+    v14: word = Shl[usize](v4, 2)
+    v15: word = AddWrapping[usize](v0, v14)
+    v16: word = Load[u32](v15)
+    v17: word = BitXor[u32](v16, v12)
+    v18: word = BitXor[u32](v9, v17)
+    ; sum = v18
+    jump b3(v10, v18)
+b6:
+    v19: word = BitXor[u32](v9, 1)
+    ; sum = v19
+    jump b1(v7, v19)
+b7:
+    return v5
 b8:
-    Store[word](s0, v9)
+    Store[word](s0, v8)
     Store[word](s1, v1)
     Call hype.core/panic.assert_failed_at("src/main.hype:8:13: panic: ", 27, "!=", 2, s0, table usize as dyn Show, s1, table usize as dyn Show)
     stop
