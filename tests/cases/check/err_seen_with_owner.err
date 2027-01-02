@@ -1,0 +1,45 @@
+src/main.hype:7:31: error: `Named` is private to its module, and what is `pub` names it
+pub trait Shown { fn shown<T: Named>(of: T)
+                              ^^^^^
+src/main.hype:3:7: note: declared here
+trait Named { fn named() }
+      ^^^^^
+src/main.hype:8:14: error: `Clock` is private to its module, and what is `pub` names it
+    fn timed{Clock}() }
+             ^^^^^
+src/main.hype:1:8: note: declared here
+effect Clock { fn now(self: &Self) -> i32 }
+       ^^^^^
+src/main.hype:16:18: error: `Named` is private to its module, and what is `pub` names it
+    pub fn of<T: Named>(of: T) { of.drop() }
+                 ^^^^^
+src/main.hype:3:7: note: declared here
+trait Named { fn named() }
+      ^^^^^
+src/main.hype:17:18: error: `Clock` is private to its module, and what is `pub` names it
+    pub fn timed{Clock}() { }
+                 ^^^^^
+src/main.hype:1:8: note: declared here
+effect Clock { fn now(self: &Self) -> i32 }
+       ^^^^^
+src/main.hype:26:23: error: `Named` is private to its module, and what is `pub` names it
+    pub fn of_byte<T: Named>(of: T) { of.drop() }
+                      ^^^^^
+src/main.hype:3:7: note: declared here
+trait Named { fn named() }
+      ^^^^^
+src/main.hype:33:6: error: `u8` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+impl u8 { pub fn timed_u8{Clock}() { } }
+     ^^
+src/main.hype:34:16: error: `Named` is private to its module, and what is `pub` names it
+pub fn free<T: Named>(of: T) { of.drop() }
+               ^^^^^
+src/main.hype:3:7: note: declared here
+trait Named { fn named() }
+      ^^^^^
+src/main.hype:37:6: error: `Nope` is not declared
+impl Nope { pub fn of<T: Named>(of: T) { of.drop() }
+     ^^^^
+src/main.hype:40:9: error: `Nope` is not declared
+impl Of<Nope> { pub fn of_nope<T: Named>(of: T) { of.drop() } }
+        ^^^^

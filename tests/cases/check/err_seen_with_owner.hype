@@ -1,0 +1,43 @@
+//- package.hon
+Package(name: "corpus.err_seen_with_owner")
+//- src/main.hype
+effect Clock { fn now(self: &Self) -> i32 }
+struct Kept { x: i32 }
+trait Named { fn named() }
+struct Two { x: i32, y: i32 }
+pub struct Seen { x: i32 }
+pub struct Of<T> { x: T }
+pub trait Shown { fn shown<T: Named>(of: T)
+    fn timed{Clock}() }
+// Nobody sees `Two` and its functions but this module.
+impl Two {
+    pub fn at() -> Kept { Kept(x: 1) }
+    pub fn of<T: Named>(of: T) { of.drop() }
+    pub fn timed{Clock}() { }
+}
+impl Seen {
+    pub fn of<T: Named>(of: T) { of.drop() }
+    pub fn timed{Clock}() { }
+    fn mine<T: Named>(of: T) { of.drop() }
+}
+// Nor what names `Kept`.
+impl Of<Kept> {
+    pub fn of<T: Named>(of: T) { of.drop() }
+    pub fn timed{Clock}() { }
+}
+impl Of<u8> {
+    pub fn of_byte<T: Named>(of: T) { of.drop() }
+}
+impl Clock {
+    pub fn at() -> Kept { Kept(x: 1) }
+    pub fn of<T: Named>(of: T) { of.drop() }
+    pub fn timed{Clock}() { }
+}
+impl u8 { pub fn timed_u8{Clock}() { } }
+pub fn free<T: Named>(of: T) { of.drop() }
+fn main() { }
+// The block is told, and nothing in it.
+impl Nope { pub fn of<T: Named>(of: T) { of.drop() }
+    pub fn timed{Clock}() { }
+}
+impl Of<Nope> { pub fn of_nope<T: Named>(of: T) { of.drop() } }

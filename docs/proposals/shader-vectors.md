@@ -154,8 +154,3 @@ The rules of the vectors go into the `AGENTS.md` of both libraries.
 - **The functions** are there but for what gives two values, as `IAddCarry`, or a matrix, and for `ImageRead`, as the images that a shader writes to are another type in Metal. `packing` names `core.float` for what it has the names of, and the slopes are in a module of their own, `gpu_slope`.
 
 - **The loops that make functions** take less than a body's: a bound of a function so made names no `f.type`, as it is read before the fields are, a condition compares names alone, and a marker on the function is one for all that the loop makes and knows none of its names.
-
-## Found
-
-- **The compiler in Hype holds a bound and an effect of a function to who sees the function alone**, where the types of its signature, and the C compiler, go by who sees it and its owner. A `pub fn` of a private struct that names a private trait in a bound is refused by one compiler and taken by the other (`audience_of` in `resolve/traits/bounds.hype`).
-- **The C compiler does not know the arguments of a trait above**: in a default of `trait Above: Of<i32>`, `self.more(1)` of `fn more(self: &Self, by: T)` asks for the type of the number, and the compiler in Hype takes it.

@@ -2,7 +2,7 @@
 
 use collections.id.Run
 use program.Program
-use program.audience.{Audience, audience_of}
+use program.audience.{Audience, audience_of, audience_of_member}
 use program.def.{Def, DefId}
 use program.generic_param.{own_args, param_arg}
 use program.goal.{SUPERTRAITS_MAX, self_arg}
@@ -193,6 +193,11 @@ fn read_bounds(
     match resolver.node(node) {
         .Test(used_effects:, ..) => read_uses(resolver, def, used_effects, audience, bounds)?,
         .Fn(generics:, used_effects:, ..) => {
+            // One of a block for no type is of nobody, and the block is told.
+            let audience = match resolver.scope.self_of {
+                Some(Err(_)) => Audience.Module,
+                _ => audience_of_member(resolver.program, def)?,
+            }
             param_bounds(resolver, generics, before, audience, bounds)?
             read_uses(resolver, def, used_effects, audience, bounds)?
         },
