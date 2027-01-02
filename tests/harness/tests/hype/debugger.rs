@@ -109,7 +109,7 @@ up
 ";
 
 /// Commands to gdb over `debugger/shown.hype`, and what it answers to those that are asked for that.
-const GDB_SHOWS: [(&str, &str); 48] = [
+const GDB_SHOWS: [(&str, &str); 49] = [
     ("set confirm off", ""),
     ("set pagination off", ""),
     ("set debuginfod enabled off", ""),
@@ -146,6 +146,7 @@ const GDB_SHOWS: [(&str, &str); 48] = [
     ("next", ""),
     ("print sum", "$16 = 2"),
     ("next", ""),
+    ("next", ""),
     ("print x", "$17 = 3"),
     // What a call whose code stands in its place was given, and its caller.
     ("break main.twice", ""),
@@ -168,7 +169,7 @@ const GDB_SHOWS: [(&str, &str); 48] = [
 ];
 
 /// The same of LLDB.
-const LLDB_SHOWS: [(&str, &str); 42] = [
+const LLDB_SHOWS: [(&str, &str); 43] = [
     ("breakpoint set --name main.stop", ""),
     ("run", ""),
     ("up", ""),
@@ -203,6 +204,7 @@ const LLDB_SHOWS: [(&str, &str); 42] = [
     ("frame variable x", "(long) x = 2"),
     ("next", ""),
     ("frame variable sum", "(long) sum = 2"),
+    ("next", ""),
     ("next", ""),
     ("frame variable x", "(long) x = 3"),
     ("breakpoint set --name main.twice", ""),
@@ -311,7 +313,7 @@ const ENGINE_SHOWS: [(&str, &str); 57] = [
 /// order it stands in memory.
 const LINES: &str = "\
 main.add main.hype:1 main.hype:2 main.hype:3 main.hype:2
-main.total main.hype:5 main.hype:8 main.hype:13 main.hype:9 main.hype:10
+main.total main.hype:5 main.hype:8 main.hype:9 main.hype:10 main.hype:13 main.hype:10
 main.main main.hype:19 main.hype:20 main.scaled>main.hype:16,main.hype:20 main.hype:21 \
 main.scaled>main.hype:16,main.hype:20
 ";
