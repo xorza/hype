@@ -78,7 +78,7 @@ impl<T: Float> Quat<T> {
         }
         let of_self = ((ONE - by) * (half + half)).sin() / whole
         let of_to = (by * (half + half)).sin() / whole
-        self.times(Self.filled(of_self)).plus(to.times(Self.filled(of_to)))
+        self.times(Self.uniform(of_self)).plus(to.times(Self.uniform(of_to)))
     }
 }
 

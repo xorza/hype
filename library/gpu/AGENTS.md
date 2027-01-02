@@ -55,6 +55,8 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **A mesh is sized by giving it away**: `Mesh` is no `Copy`, and `sized` gives the `SizedMesh` that has corners and triangles.
   - Refused: `set_counts` beside the others, by which a second call, or a corner before it, is undefined.
 - **Neither a mesh nor a task takes a `Subgroup`**, which Vulkan promises to a dispatch alone.
+- **What a shader does with a vector is in traits here**, `GpuVec3` and its like, whose names are those of [`hype.linear`](../linear/AGENTS.md), each order of the parts among them, so an expression reads alike on both sides.
+  - Refused: `gpu fn`s in `hype.linear`, which would have to say `has_unsafe`, so each program with a vector would [list it](../../docs/DESIGN.md#unsafe-code), and a type declares one function of a name.
 - **How many groups there are and where a thread stands are arrays**, `Array<u32, 3>`, and no `Vec3<u32>`, as the compiler fills and reads them and knows no type of `hype.linear`.
 - **`Read<T>` is an address that nothing writes to while the shader runs**, by the program's word, `address.read_only()`. A driver may then keep what it read: a loop took 1.4 ms in place of 3.5 [on one GPU](../../docs/research/2026-12-26-gpu-rules-measured.md).
 - **`wait` is for a `Group` and `wait_for_memory` for all else too**: two functions, as SPIR-V wants the choice as a constant, which the value of a parameter is not.

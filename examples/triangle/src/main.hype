@@ -12,7 +12,7 @@ use gpu.draw_pass.Draw
 use gpu.fragment_shader.FragmentStage
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use gpu.gpu_vector.GpuVec3
+use gpu.gpu_vector.{GpuVec2, GpuVec3}
 use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
 use gpu.swapchain.Swapchain
 use gpu.vertex_shader.{Corner, Vertex, VertexStage}
@@ -31,22 +31,15 @@ use window.window.WindowOptions
 struct Root { turn: Vec2, scale: Vec2 }
 
 comptime HALF_ROOT_3 = 0.8660254_f32
-comptime CORNERS = [
-    Vec2(x: 0.0, y: 1.0),
-    Vec2(x: -HALF_ROOT_3, y: -0.5),
-    Vec2(x: HALF_ROOT_3, y: -0.5),
-]
+comptime CORNERS = [Vec2.of(0.0, 1.0), Vec2.of(-HALF_ROOT_3, -0.5), Vec2.of(HALF_ROOT_3, -0.5)]
 comptime COLORS = [Vec3<f32>.X, Vec3<f32>.Y, Vec3<f32>.Z]
 
 @VertexStage
 gpu fn corner(root: Root, vertex: Vertex) -> Corner<Vec3> {
     let at = CORNERS[vertex.index]
-    let turned = Vec2(
-        x: at.x * root.turn.x - at.y * root.turn.y,
-        y: at.x * root.turn.y + at.y * root.turn.x,
-    )
+    let turned = root.turn * at.x + root.turn.yx() * Vec2.of(-at.y, at.y)
     let place = turned * root.scale
-    Corner(place: Vec4(x: place.x, y: place.y, z: 0.0, w: 1.0), given: COLORS[vertex.index])
+    Corner(place: place.with_z(0.0).with_w(1.0), given: COLORS[vertex.index])
 }
 
 @FragmentStage
@@ -123,8 +116,8 @@ fn draw{Gpu}(
     // As high as it is wide, whatever the window is.
     let side = f32.from(min(size.width, size.height)) * 0.9
     let root = Root(
-        turn: Vec2(x: f32.from(angle.cos()), y: f32.from(angle.sin())),
-        scale: Vec2(x: side / f32.from(size.width), y: side / f32.from(size.height)),
+        turn: Vec2.of(f32.from(angle.cos()), f32.from(angle.sin())),
+        scale: Vec2.of(side / f32.from(size.width), side / f32.from(size.height)),
     )
     mut commands = Commands.new(device)?
     let target = ColorTarget(picture: swapchain.picture(), load: .Clear([0.02, 0.02, 0.02, 1.0]))

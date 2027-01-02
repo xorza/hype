@@ -7,7 +7,8 @@ use core.simd.{Part, Simd}
 pub trait Parts: Copy {
     type Number: Part
 
-    fn filled(part: Self.Number) -> Self {
+    /// Each part is `part`.
+    fn uniform(part: Self.Number) -> Self {
         Self(comptime for f in Self.fields { ${f.name}: part })
     }
 
@@ -83,7 +84,7 @@ pub trait Parts: Copy {
         if !is_length(largest) {
             return largest
         }
-        let scaled = self.over(Self.filled(largest))
+        let scaled = self.over(Self.uniform(largest))
         product(largest, root(scaled.sum_of_products(scaled)))
     }
 
@@ -94,8 +95,8 @@ pub trait Parts: Copy {
         if !is_length(largest) {
             return None
         }
-        let scaled = self.over(Self.filled(largest))
-        return Some(scaled.over(Self.filled(root(scaled.sum_of_products(scaled)))))
+        let scaled = self.over(Self.uniform(largest))
+        return Some(scaled.over(Self.uniform(root(scaled.sum_of_products(scaled)))))
     }
 
     /// Of floats: the size of its largest part, a NaN where one is.

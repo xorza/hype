@@ -155,6 +155,47 @@ gpu fn of_vectors(root: FunctionRoot) {
     put_sum(root, &mut at, down.refracted(Vec3.Y, 2.0))
 }
 
+gpu fn put_four(root: FunctionRoot, at: &mut u32, v: Vec4<f32>) {
+    put(root, at, v.dot(Vec4.of(1.0, 10.0, 100.0, 1000.0)))
+}
+
+/// Orders of the parts, some of them set, and a number with each.
+@Compute(group: [1, 1, 1])
+gpu fn of_orders(root: FunctionRoot) {
+    mut at = 0_u32
+    let two = Vec2.of(root.one * 3.0, 5.0)
+    let three = Vec3.of(root.one * 2.0, 3.0, 6.0)
+    let four = Vec4.of(root.one * 2.0, 3.0, 6.0, 9.0)
+    put_sum(root, &mut at, four.zyx())
+    put_sum(root, &mut at, four.wxx())
+    put_sum(root, &mut at, four.zw().with_z(1.0))
+    put_four(root, &mut at, four.wzyx())
+    put_four(root, &mut at, three.yyzx())
+    put_sum(root, &mut at, two.yxy())
+    put_four(root, &mut at, four.with_zx(Vec2.of(7.0, 8.0)))
+    put_four(root, &mut at, four.with_wyx(Vec3.of(1.0, 4.0, 5.0)))
+    put_sum(root, &mut at, three.with_yz(Vec2.of(4.0, 5.0)))
+    put_sum(root, &mut at, Vec3.filled(root.one * 4.0))
+    put_sum(root, &mut at, (two + 1.0).with_z(0.0))
+    put_sum(root, &mut at, (two - 1.0).with_z(0.0))
+    put_sum(root, &mut at, three + 1.0)
+    put_sum(root, &mut at, three - 1.0)
+    put_four(root, &mut at, four + 1.0)
+    put_four(root, &mut at, four - 2.0)
+    mut changed = two
+    changed += 2.0
+    changed -= 3.0
+    put_sum(root, &mut at, changed.with_z(0.0))
+    mut changed = three
+    changed += 2.0
+    changed -= 3.0
+    put_sum(root, &mut at, changed)
+    mut changed = four
+    changed += 2.0
+    changed -= 3.0
+    put_four(root, &mut at, changed)
+}
+
 @precise
 gpu fn sum_error(a: f32, b: f32) -> f32 {
     let sum = a + b
@@ -236,6 +277,7 @@ pub fn run{Gpu, Out}(bench: &Bench) -> Result<(), GpuError> {
     floats(bench)?
     integers(bench)?
     vectors(bench)?
+    orders(bench)?
     packed(bench)?
     matrices(bench)?
     precise(bench)?
@@ -304,6 +346,20 @@ fn vectors{Gpu}(bench: &Bench) -> Result<(), GpuError> {
         8600, -7400, -9239, 0,
     ]
     same("functions of vectors", &given(bench, of_vectors, want.len())?, &want)
+}
+
+fn orders{Gpu}(bench: &Bench) -> Result<(), GpuError> {
+    let want = [
+        // (6, 3, 2), (9, 2, 2), (6, 9, 1), (9, 6, 3, 2), (3, 3, 6, 2) and (5, 3, 5), by their places.
+        236_000_i32, 229_000, 196_000, 2_369_000, 2_633_000, 535_000,
+        // (8, 3, 7, 9), (5, 4, 6, 1), (2, 4, 5) and four of each.
+        9_738_000, 1_645_000, 542_000, 444_000,
+        // (4, 6), (2, 4), (3, 4, 7), (1, 2, 5), (3, 4, 7, 10) and (0, 1, 4, 7).
+        64000, 42000, 743_000, 521_000, 10_743_000, 7_410_000,
+        // One less of each: (2, 4), (1, 2, 5) and (1, 2, 5, 8).
+        42000, 521_000, 8_521_000,
+    ]
+    same("orders of the parts", &given(bench, of_orders, want.len())?, &want)
 }
 
 fn packed{Gpu}(bench: &Bench) -> Result<(), GpuError> {

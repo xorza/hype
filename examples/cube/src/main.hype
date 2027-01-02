@@ -42,16 +42,13 @@ struct Point { at: Vec3, out_of: Vec3 }
 struct Root { clip: Mat4, turn: Mat3, points: Address<Point> }
 
 /// Where the light comes from.
-comptime LIGHT: Vec3 = Vec3(x: 0.48, y: 0.6, z: 0.64)
+comptime LIGHT: Vec3 = Vec3.of(0.48, 0.6, 0.64)
 
 @VertexStage
 gpu fn stand(root: Root, vertex: Vertex) -> Corner<Vec3> {
     let point = root.points[vertex.index]
     let light = 0.15 + 0.85 * (root.turn * point.out_of).dot(LIGHT).max(0.0)
-    Corner(
-        place: root.clip * point.at.with_w(1.0),
-        given: (Vec3(x: 0.55, y: 0.55, z: 0.55) + point.out_of * 0.45) * light,
-    )
+    Corner(place: root.clip * point.at.with_w(1.0), given: (point.out_of * 0.45 + 0.55) * light)
 }
 
 @FragmentStage
@@ -145,7 +142,7 @@ fn points_of_a_cube(heap: Heap) -> Result<Vec<Point>, OutOfMemory> {
     mut points = Vec<Point>.new(heap)
     for side in &[Vec3.X, Vec3.Y, Vec3.Z, -Vec3<f32>.X, -Vec3<f32>.Y, -Vec3<f32>.Z] {
         let out_of = *side
-        let right = Vec3(x: out_of.y, y: out_of.z, z: out_of.x)
+        let right = out_of.yzx()
         let up = out_of.cross(right)
         let lower = out_of - right - up
         let upper = out_of + right + up
@@ -178,11 +175,11 @@ impl Scene {
         if self.depths.size() != size {
             self.depths = depths_of(self.device, size)?
         }
-        let eye = View(eye: Vec3(x: 0.0_f32, y: 2.0, z: 6.0), target: Vec3.ZERO)
+        let eye = View(eye: Vec3.of(0.0_f32, 2.0, 6.0), target: Vec3.ZERO)
         let view = eye.matrix() else { panic("the eye is beside what it looks at") }
         let aspect = f32.from(size.width) / f32.from(size.height)
         let clip = Perspective(fov_y: 0.8, aspect:, near: 0.1).matrix() * view
-        let turned = Quat.about(Vec3(x: 0.3, y: 1.0, z: 0.0), angle)
+        let turned = Quat.about(Vec3.of(0.3, 1.0, 0.0), angle)
         let around = Quat.about(Vec3.Y, -angle)
         let cubes = [
             Placement(turned:),

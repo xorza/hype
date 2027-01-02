@@ -19,6 +19,12 @@ Vectors of 2 to 4 numbers, matrices of 3 and 4, and turns, for graphics, games a
   - Refused: `Mat4.perspective(1.0, 1.6, 0.1)`, of which nobody reads which is which.
 - **`normalized`, `inverse`, `View.matrix` and `Quat.between` give an `Option`**, None where there is no answer: a length of 0 or one that is not finite, a determinant of 0. `Quat.about` panics for an axis with no direction, as it is written in the program.
 - **`Quat.between` of two opposite directions is a half turn** about an axis at right angles to them, one of many that are all right.
-- **`*` of two vectors is part by part**, as in GLSL, and the other products have names. A number stands at the right, `v * 2.0`: the left one would need an `impl` for each kind of number.
+- **`*` of two vectors is part by part**, as in GLSL, and the other products have names. A number stands at the right, `v * 2.0`.
+- **Each order of the parts is a function**, `v.zyx()`, `v.xx()`, and `v.with_xy(…)` gives a vector with some of them set, made by a [loop](../../docs/DESIGN.md#reflection) over the fields. The 31,000 lines of GLSL of two engines do so in some 2,850 places.
+  - Refused: `v.zyx` with no parentheses, a field that both compilers would know by a trait. `v.rgb()`, a second spelling of each.
+  - Cost: what is changed is named twice, `color = color.with_xyz(color.xyz() * light)`.
+- **`Vec3.of(x, y, z)` stands beside `Vec3(x:, y:, z:)`**, as everybody knows the order, and those engines write it 1,730 times.
+- **A number may stand at the right of `+` and `-` too**, `v + 1.0`, which is each part with it.
+  - Refused: `2.0 * v`, for which an `impl` for `f32` was tried: a literal at the left was still taken for a vector.
 - **An angle is in radians**, as those of `sin`.
 - **`hype.gpu` depends on it and gives each type its `GpuData`**, as an impl stands with its trait or its type: a `Mat3` is 48 bytes there, its fields.

@@ -3,6 +3,7 @@ use core.ops.{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssig
 use core.simd.Part
 use parts.{Parts, number}
 use vec3.Vec3
+use vec4.Vec4
 
 /// Two numbers: a place on a screen, a size, a cell of a grid.
 @derive(Copy, Eq, Hash, Show)
@@ -13,10 +14,20 @@ impl<T: Part> Parts for Vec2<T> {
 }
 
 impl<T: Part> Vec2<T> {
-    export comptime ZERO: Self = Self.filled(number<T>(0))
-    export comptime ONE: Self = Self.filled(number<T>(1))
+    export comptime ZERO: Self = Self.uniform(number<T>(0))
+    export comptime ONE: Self = Self.uniform(number<T>(1))
     export comptime X: Self = Vec2(x: number(1), y: number(0))
     export comptime Y: Self = Vec2(x: number(0), y: number(1))
+
+    /// `Vec2(x:, y:)` with no names, as the order is known to all.
+    export fn of(x: T, y: T) -> Self {
+        Vec2(x:, y:)
+    }
+
+    /// Each part is `part`.
+    export fn filled(part: T) -> Self {
+        Self.uniform(part)
+    }
 
     /// Each part as `T.from` gives it: a panic where one does not fit.
     export fn from_each<U: Part>(from: Vec2<U>) -> Self {
@@ -40,6 +51,37 @@ impl<T: Part> Vec2<T> {
     /// It with a third part.
     export fn with_z(self: Self, z: T) -> Vec3<T> {
         Vec3(x: self.x, y: self.y, z:)
+    }
+}
+
+// Each order of the parts, as GLSL's `v.zyx`.
+impl<T: Part> Vec2<T> {
+    comptime for a in Self.fields {
+        comptime for b in Self.fields {
+            /// These two parts, in this order.
+            export fn ${a.name}${b.name}(self: Self) -> Vec2<T> {
+                Vec2(x: self.${a.name}, y: self.${b.name})
+            }
+
+            comptime for c in Self.fields {
+                /// These three parts, in this order.
+                export fn ${a.name}${b.name}${c.name}(self: Self) -> Vec3<T> {
+                    Vec3(x: self.${a.name}, y: self.${b.name}, z: self.${c.name})
+                }
+
+                comptime for d in Self.fields {
+                    /// These four parts, in this order.
+                    export fn ${a.name}${b.name}${c.name}${d.name}(self: Self) -> Vec4<T> {
+                        Vec4(
+                            x: self.${a.name},
+                            y: self.${b.name},
+                            z: self.${c.name},
+                            w: self.${d.name},
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -101,6 +143,24 @@ impl<T: Part> Sub<Vec2<T>> for Vec2<T> {
     }
 }
 
+impl<T: Part> Sub<T> for Vec2<T> {
+    type Output = Self
+
+    /// From each part.
+    fn sub(self: Self, by: T) -> Self {
+        self.minus(Self.uniform(by))
+    }
+}
+
+impl<T: Part> Add<T> for Vec2<T> {
+    type Output = Self
+
+    /// To each part.
+    fn add(self: Self, by: T) -> Self {
+        self.plus(Self.uniform(by))
+    }
+}
+
 impl<T: Part> Mul<Vec2<T>> for Vec2<T> {
     type Output = Self
 
@@ -123,7 +183,7 @@ impl<T: Part> Mul<T> for Vec2<T> {
     type Output = Self
 
     fn mul(self: Self, by: T) -> Self {
-        self.times(Self.filled(by))
+        self.times(Self.uniform(by))
     }
 }
 
@@ -131,7 +191,7 @@ impl<T: Part> Div<T> for Vec2<T> {
     type Output = Self
 
     fn div(self: Self, by: T) -> Self {
-        self.over(Self.filled(by))
+        self.over(Self.uniform(by))
     }
 }
 
@@ -152,6 +212,18 @@ impl<T: Part> AddAssign<Vec2<T>> for Vec2<T> {
 impl<T: Part> SubAssign<Vec2<T>> for Vec2<T> {
     fn sub_assign(self: &mut Self, b: Self) {
         *self = *self - b
+    }
+}
+
+impl<T: Part> AddAssign<T> for Vec2<T> {
+    fn add_assign(self: &mut Self, by: T) {
+        *self = *self + by
+    }
+}
+
+impl<T: Part> SubAssign<T> for Vec2<T> {
+    fn sub_assign(self: &mut Self, by: T) {
+        *self = *self - by
     }
 }
 

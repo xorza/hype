@@ -12,6 +12,11 @@ export trait GpuVector: Copy {
     /// What each part is.
     type Number: Part
 
+    /// Each part is `part`.
+    gpu fn filled(part: Self.Number) -> Self {
+        Self(comptime for f in Self.fields { ${f.name}: part })
+    }
+
     /// The sum of the products of the parts.
     gpu fn dot(self: Self, b: Self) -> Self.Number
 
@@ -189,20 +194,55 @@ impl<T: Float> GpuFloatVector for Vec4<T> {
     }
 }
 
-/// Two parts turned into other numbers, and into three.
-export trait GpuVec2 {
+/// What makes two parts, turns them into other numbers and into three, and each order of them.
+export trait GpuVec2: Copy {
     /// What each part is.
     type Number: Part
+
+    /// `Vec2(x:, y:)` with no names, as the order is known to all.
+    gpu fn of(x: Self.Number, y: Self.Number) -> Self
 
     /// Each part as `T.from` gives it.
     gpu fn from_each<U: Part>(from: Vec2<U>) -> Vec2<Self.Number>
 
     /// It with a third part.
     gpu fn with_z(self: Self, z: Self.Number) -> Vec3<Self.Number>
+
+    comptime for a in Vec2.fields {
+        comptime for b in Vec2.fields {
+            /// These two parts, in this order.
+            gpu fn ${a.name}${b.name}(self: Self) -> Vec2<Self.Number> {
+                Vec2(x: self.${a.name}, y: self.${b.name})
+            }
+
+            comptime for c in Vec2.fields {
+                /// These three parts, in this order.
+                gpu fn ${a.name}${b.name}${c.name}(self: Self) -> Vec3<Self.Number> {
+                    Vec3(x: self.${a.name}, y: self.${b.name}, z: self.${c.name})
+                }
+
+                comptime for d in Vec2.fields {
+                    /// These four parts, in this order.
+                    gpu fn ${a.name}${b.name}${c.name}${d.name}(self: Self) -> Vec4<Self.Number> {
+                        Vec4(
+                            x: self.${a.name},
+                            y: self.${b.name},
+                            z: self.${c.name},
+                            w: self.${d.name},
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl<T: Part> GpuVec2 for Vec2<T> {
     type Number = T
+
+    gpu fn of(x: T, y: T) -> Self {
+        Vec2(x:, y:)
+    }
 
     gpu fn from_each<U: Part>(from: Vec2<U>) -> Vec2<T> {
         Vec2(x: T.from(from.x), y: T.from(from.y))
@@ -213,32 +253,71 @@ impl<T: Part> GpuVec2 for Vec2<T> {
     }
 }
 
-/// Three parts turned into other numbers, into two and into four, and what only three have.
-export trait GpuVec3 {
+/// What makes three parts, turns them into other numbers and into four, each order of them, and what only three have.
+export trait GpuVec3: Copy {
     /// What each part is.
     type Number: Part
 
+    /// `Vec3(x:, y:, z:)` with no names, as the order is known to all.
+    gpu fn of(x: Self.Number, y: Self.Number, z: Self.Number) -> Self
+
     /// Each part as `T.from` gives it.
     gpu fn from_each<U: Part>(from: Vec3<U>) -> Vec3<Self.Number>
-
-    gpu fn xy(self: Self) -> Vec2<Self.Number>
 
     /// It with a fourth part.
     gpu fn with_w(self: Self, w: Self.Number) -> Vec4<Self.Number>
 
     /// What is at right angles to both, as long as the area between them: `X` by `Y` is `Z`.
     gpu fn cross(self: Self, b: Self) -> Self
+
+    comptime for a in Vec3.fields {
+        comptime for b in Vec3.fields {
+            /// These two parts, in this order.
+            gpu fn ${a.name}${b.name}(self: Self) -> Vec2<Self.Number> {
+                Vec2(x: self.${a.name}, y: self.${b.name})
+            }
+
+            comptime if a.name != b.name {
+                /// It with these two parts set.
+                gpu fn with_${a.name}${b.name}(self: Self, by: Vec2<Self.Number>) -> Self {
+                    mut made = self
+                    made.${a.name} = by.x
+                    made.${b.name} = by.y
+                    made
+                }
+            }
+
+            comptime for c in Vec3.fields {
+                /// These three parts, in this order.
+                gpu fn ${a.name}${b.name}${c.name}(self: Self) -> Vec3<Self.Number> {
+                    Vec3(x: self.${a.name}, y: self.${b.name}, z: self.${c.name})
+                }
+
+                comptime for d in Vec3.fields {
+                    /// These four parts, in this order.
+                    gpu fn ${a.name}${b.name}${c.name}${d.name}(self: Self) -> Vec4<Self.Number> {
+                        Vec4(
+                            x: self.${a.name},
+                            y: self.${b.name},
+                            z: self.${c.name},
+                            w: self.${d.name},
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl<T: Part> GpuVec3 for Vec3<T> {
     type Number = T
 
-    gpu fn from_each<U: Part>(from: Vec3<U>) -> Vec3<T> {
-        Vec3(x: T.from(from.x), y: T.from(from.y), z: T.from(from.z))
+    gpu fn of(x: T, y: T, z: T) -> Self {
+        Vec3(x:, y:, z:)
     }
 
-    gpu fn xy(self: Self) -> Vec2<T> {
-        Vec2(x: self.x, y: self.y)
+    gpu fn from_each<U: Part>(from: Vec3<U>) -> Vec3<T> {
+        Vec3(x: T.from(from.x), y: T.from(from.y), z: T.from(from.z))
     }
 
     gpu fn with_w(self: Self, w: T) -> Vec4<T> {
@@ -254,25 +333,78 @@ impl<T: Part> GpuVec3 for Vec3<T> {
     }
 }
 
-/// Four parts turned into other numbers, and into three.
-export trait GpuVec4 {
+/// What makes four parts and turns them into other numbers, and each order of them.
+export trait GpuVec4: Copy {
     /// What each part is.
     type Number: Part
+
+    /// `Vec4(x:, y:, z:, w:)` with no names, as the order is known to all.
+    gpu fn of(x: Self.Number, y: Self.Number, z: Self.Number, w: Self.Number) -> Self
 
     /// Each part as `T.from` gives it.
     gpu fn from_each<U: Part>(from: Vec4<U>) -> Vec4<Self.Number>
 
-    gpu fn xyz(self: Self) -> Vec3<Self.Number>
+    comptime for a in Vec4.fields {
+        comptime for b in Vec4.fields {
+            /// These two parts, in this order.
+            gpu fn ${a.name}${b.name}(self: Self) -> Vec2<Self.Number> {
+                Vec2(x: self.${a.name}, y: self.${b.name})
+            }
+
+            comptime if a.name != b.name {
+                /// It with these two parts set.
+                gpu fn with_${a.name}${b.name}(self: Self, by: Vec2<Self.Number>) -> Self {
+                    mut made = self
+                    made.${a.name} = by.x
+                    made.${b.name} = by.y
+                    made
+                }
+            }
+
+            comptime for c in Vec4.fields {
+                /// These three parts, in this order.
+                gpu fn ${a.name}${b.name}${c.name}(self: Self) -> Vec3<Self.Number> {
+                    Vec3(x: self.${a.name}, y: self.${b.name}, z: self.${c.name})
+                }
+
+                comptime if a.name != b.name && a.name != c.name && b.name != c.name {
+                    /// It with these three parts set.
+                    gpu fn with_${a.name}${b.name}${c.name}(
+                        self: Self,
+                        by: Vec3<Self.Number>,
+                    ) -> Self {
+                        mut made = self
+                        made.${a.name} = by.x
+                        made.${b.name} = by.y
+                        made.${c.name} = by.z
+                        made
+                    }
+                }
+
+                comptime for d in Vec4.fields {
+                    /// These four parts, in this order.
+                    gpu fn ${a.name}${b.name}${c.name}${d.name}(self: Self) -> Vec4<Self.Number> {
+                        Vec4(
+                            x: self.${a.name},
+                            y: self.${b.name},
+                            z: self.${c.name},
+                            w: self.${d.name},
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 impl<T: Part> GpuVec4 for Vec4<T> {
     type Number = T
 
-    gpu fn from_each<U: Part>(from: Vec4<U>) -> Vec4<T> {
-        Vec4(x: T.from(from.x), y: T.from(from.y), z: T.from(from.z), w: T.from(from.w))
+    gpu fn of(x: T, y: T, z: T, w: T) -> Self {
+        Vec4(x:, y:, z:, w:)
     }
 
-    gpu fn xyz(self: Self) -> Vec3<T> {
-        Vec3(x: self.x, y: self.y, z: self.z)
+    gpu fn from_each<U: Part>(from: Vec4<U>) -> Vec4<T> {
+        Vec4(x: T.from(from.x), y: T.from(from.y), z: T.from(from.z), w: T.from(from.w))
     }
 }

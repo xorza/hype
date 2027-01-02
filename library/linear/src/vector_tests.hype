@@ -57,6 +57,52 @@ test "a vector becomes one of other numbers or of another length" fn() {
     assert(v.xyz().xy() == Vec2(x: 1, y: 2))
 }
 
+test "each order of the parts is there" fn() {
+    let v = Vec4.of(1_u8, 2, 3, 4)
+    assert(v == Vec4(x: 1, y: 2, z: 3, w: 4))
+    assert(v.zw() == Vec2(x: 3, y: 4))
+    assert(v.yx() == Vec2(x: 2, y: 1))
+    assert(v.zyx() == Vec3(x: 3, y: 2, z: 1))
+    assert(v.wxx() == Vec3(x: 4, y: 1, z: 1))
+    assert(v.wzyx() == Vec4(x: 4, y: 3, z: 2, w: 1))
+    assert(v.xyzw() == v)
+    let v = Vec3.of(5_i16, 6, 7)
+    assert(v.xz() == Vec2(x: 5, y: 7))
+    assert(v.yyy() == Vec3(x: 6, y: 6, z: 6))
+    assert(v.zyxz() == Vec4(x: 7, y: 6, z: 5, w: 7))
+    let v = Vec2.of(8_u64, 9)
+    assert(v.yx() == Vec2(x: 9, y: 8))
+    assert(v.xyy() == Vec3(x: 8, y: 9, z: 9))
+    assert(v.yxxy() == Vec4(x: 9, y: 8, z: 8, w: 9))
+}
+
+test "some of the parts are set, each to what stands at its place" fn() {
+    let v = Vec4.of(1_i32, 2, 3, 4)
+    assert(v.with_zx(Vec2.of(7, 8)) == Vec4(x: 8, y: 2, z: 7, w: 4))
+    assert(v.with_xyz(v.xyz() * 2) == Vec4(x: 2, y: 4, z: 6, w: 4))
+    assert(v.with_wyx(Vec3.of(5, 6, 7)) == Vec4(x: 7, y: 6, z: 3, w: 5))
+    assert(v.xyz().with_yz(Vec2.of(8, 9)) == Vec3(x: 1, y: 8, z: 9))
+}
+
+test "a number is added to each part, and taken from it" fn() {
+    mut a = Vec2.of(1.5_f32, 2.0)
+    assert(a + 1.0 == Vec2(x: 2.5, y: 3.0))
+    assert(a - 0.5 == Vec2(x: 1.0, y: 1.5))
+    a += 2.0
+    assert(a == Vec2(x: 3.5, y: 4.0))
+    a -= 3.0
+    assert(a == Vec2(x: 0.5, y: 1.0))
+    mut b = Vec3<i32>.filled(4)
+    assert(b == Vec3(x: 4, y: 4, z: 4))
+    b += 1
+    b -= 3
+    assert(b - 5 + 1 == Vec3(x: -2, y: -2, z: -2))
+    mut c = Vec4<u8>.filled(4)
+    c += 3
+    c -= 1
+    assert(c + 1 - 2 == Vec4(x: 5, y: 5, z: 5, w: 5))
+}
+
 test "a length" fn() {
     assert(Vec2(x: 3.0_f32, y: -4.0).length() == 5.0)
     // 4 + 9 + 36

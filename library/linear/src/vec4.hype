@@ -2,6 +2,7 @@ use core.number.Float
 use core.ops.{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign}
 use core.simd.Part
 use parts.{Parts, number}
+use vec2.Vec2
 use vec3.Vec3
 
 /// Four numbers: a color with its opacity, a place before the division by `w`.
@@ -13,12 +14,22 @@ impl<T: Part> Parts for Vec4<T> {
 }
 
 impl<T: Part> Vec4<T> {
-    export comptime ZERO: Self = Self.filled(number<T>(0))
-    export comptime ONE: Self = Self.filled(number<T>(1))
+    export comptime ZERO: Self = Self.uniform(number<T>(0))
+    export comptime ONE: Self = Self.uniform(number<T>(1))
     export comptime X: Self = Vec4(x: number(1), y: number(0), z: number(0), w: number(0))
     export comptime Y: Self = Vec4(x: number(0), y: number(1), z: number(0), w: number(0))
     export comptime Z: Self = Vec4(x: number(0), y: number(0), z: number(1), w: number(0))
     export comptime W: Self = Vec4(x: number(0), y: number(0), z: number(0), w: number(1))
+
+    /// `Vec4(x:, y:, z:, w:)` with no names, as the order is known to all.
+    export fn of(x: T, y: T, z: T, w: T) -> Self {
+        Vec4(x:, y:, z:, w:)
+    }
+
+    /// Each part is `part`.
+    export fn filled(part: T) -> Self {
+        Self.uniform(part)
+    }
 
     /// Each part as `T.from` gives it: a panic where one does not fit.
     export fn from_each<U: Part>(from: Vec4<U>) -> Self {
@@ -38,9 +49,57 @@ impl<T: Part> Vec4<T> {
     export fn max(self: Self, b: Self) -> Self {
         self.most(b)
     }
+}
 
-    export fn xyz(self: Self) -> Vec3<T> {
-        Vec3(x: self.x, y: self.y, z: self.z)
+// Each order of the parts, as GLSL's `v.zyx`.
+impl<T: Part> Vec4<T> {
+    comptime for a in Self.fields {
+        comptime for b in Self.fields {
+            /// These two parts, in this order.
+            export fn ${a.name}${b.name}(self: Self) -> Vec2<T> {
+                Vec2(x: self.${a.name}, y: self.${b.name})
+            }
+
+            comptime if a.name != b.name {
+                /// It with these two parts set.
+                export fn with_${a.name}${b.name}(self: Self, by: Vec2<T>) -> Self {
+                    mut made = self
+                    made.${a.name} = by.x
+                    made.${b.name} = by.y
+                    made
+                }
+            }
+
+            comptime for c in Self.fields {
+                /// These three parts, in this order.
+                export fn ${a.name}${b.name}${c.name}(self: Self) -> Vec3<T> {
+                    Vec3(x: self.${a.name}, y: self.${b.name}, z: self.${c.name})
+                }
+
+                comptime if a.name != b.name && a.name != c.name && b.name != c.name {
+                    /// It with these three parts set.
+                    export fn with_${a.name}${b.name}${c.name}(self: Self, by: Vec3<T>) -> Self {
+                        mut made = self
+                        made.${a.name} = by.x
+                        made.${b.name} = by.y
+                        made.${c.name} = by.z
+                        made
+                    }
+                }
+
+                comptime for d in Self.fields {
+                    /// These four parts, in this order.
+                    export fn ${a.name}${b.name}${c.name}${d.name}(self: Self) -> Vec4<T> {
+                        Vec4(
+                            x: self.${a.name},
+                            y: self.${b.name},
+                            z: self.${c.name},
+                            w: self.${d.name},
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -102,6 +161,24 @@ impl<T: Part> Sub<Vec4<T>> for Vec4<T> {
     }
 }
 
+impl<T: Part> Sub<T> for Vec4<T> {
+    type Output = Self
+
+    /// From each part.
+    fn sub(self: Self, by: T) -> Self {
+        self.minus(Self.uniform(by))
+    }
+}
+
+impl<T: Part> Add<T> for Vec4<T> {
+    type Output = Self
+
+    /// To each part.
+    fn add(self: Self, by: T) -> Self {
+        self.plus(Self.uniform(by))
+    }
+}
+
 impl<T: Part> Mul<Vec4<T>> for Vec4<T> {
     type Output = Self
 
@@ -124,7 +201,7 @@ impl<T: Part> Mul<T> for Vec4<T> {
     type Output = Self
 
     fn mul(self: Self, by: T) -> Self {
-        self.times(Self.filled(by))
+        self.times(Self.uniform(by))
     }
 }
 
@@ -132,7 +209,7 @@ impl<T: Part> Div<T> for Vec4<T> {
     type Output = Self
 
     fn div(self: Self, by: T) -> Self {
-        self.over(Self.filled(by))
+        self.over(Self.uniform(by))
     }
 }
 
@@ -153,6 +230,18 @@ impl<T: Part> AddAssign<Vec4<T>> for Vec4<T> {
 impl<T: Part> SubAssign<Vec4<T>> for Vec4<T> {
     fn sub_assign(self: &mut Self, b: Self) {
         *self = *self - b
+    }
+}
+
+impl<T: Part> AddAssign<T> for Vec4<T> {
+    fn add_assign(self: &mut Self, by: T) {
+        *self = *self + by
+    }
+}
+
+impl<T: Part> SubAssign<T> for Vec4<T> {
+    fn sub_assign(self: &mut Self, by: T) {
+        *self = *self - by
     }
 }
 
