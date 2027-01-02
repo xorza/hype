@@ -1,6 +1,6 @@
 # An unchanged `hype` is not asked again
 
-Where nothing that `hype` is made of has changed, the gate takes what it found before. It then ends in 46 s in place of 111, and reads 6 GB in place of 30. It comes after [`std` proven once](std-proven-once.md).
+Where nothing that `hype` is made of has changed, the gate takes what it found before. It then ends in 46 s in place of 111, and reads 6 GB in place of 30. `std` is [proven once a run](../../tests/harness/AGENTS.md) already.
 
 ## Why
 
@@ -26,7 +26,7 @@ All three keep only what passed. Go's tests of its own compiler also [share the 
 
 ## What it gives
 
-[Tried on the whole gate](../research/2027-01-02-gate.md#with-what-an-earlier-run-found), with `std` proven once:
+[Tried on the whole gate](../research/2027-01-02-gate.md#with-what-an-earlier-run-found), each with `std` proven once:
 
 | | Gate, s | CPU s | Asked to read, GB | To the drive, GB |
 |---|---:|---:|---:|---:|
@@ -132,7 +132,7 @@ Each batch leaves the gate green, and is timed by the gate with nothing changed.
 
 1. **Told, and a switch.** `takes_earlier`, `HYPE_RERUN`, and the line for what is left out, for what is settled of the compilers in C today. Tests: with nothing taken every case is asked, and the line has the right counts.
 2. **Folders that stay.**
-   - `kept_folder`, and the shared cache in it with its limit. `give_library` leaves a file that is already there.
+   - `kept_folder`, and the shared cache in it with its limit.
    - `bring_up_to_date`, and the copy for the package tests in `kept/workspace`, `tests/hon` with the files that its tests read among it. Its test: a changed file is written, an unchanged one is not, a removed one goes, the `build/` of a package stays, that of a removed package goes, and `compiler/hype/ir/src/build` is source.
 3. **`hype` is settled.**
    - `cases_of` and `Sweep` take the compilers that are asked, as the table has them. `ir` and `spirv` call `cases_of` in place of `all_cases`. `fmt` keeps that, as all its cases are formatted together before the first is compared.

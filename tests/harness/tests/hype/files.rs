@@ -11,9 +11,9 @@ use std::sync::LazyLock;
 use harness::{remove_folder, repository, sha256};
 
 use crate::SCRATCH;
+use crate::cache::give_library;
 use crate::compiler::COMPILER;
 use crate::host::{HOST, WINDOWS, executable_name};
-use crate::kept::give_trees;
 use crate::releases::{Remotes, entry, hex};
 use crate::run::{End, Run, ended, gave, printed, spawn};
 use crate::running::Running;
@@ -108,7 +108,7 @@ impl Server {
         for (name, answer) in answers {
             server.write(&[(&format!("answers/{name}"), answer)]);
         }
-        give_trees(&server.root.join("cache"));
+        give_library(&server.root.join("cache"));
         let mut command = Command::new(&*PROGRAM);
         command
             .args(["certificate", "key", "answers"])

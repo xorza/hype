@@ -12,8 +12,9 @@ use harness::side_by_side;
 use crate::SCRATCH;
 use crate::beside::repository_beside;
 use crate::bootstrap::PEER;
+use crate::cache::give_library;
 use crate::host::{HOST, TARGETS, debug_file, executable_name};
-use crate::run::{Run, WELL, ended, ended_first, printed, transcript, write_program};
+use crate::run::{CACHE, Run, WELL, ended, ended_first, printed, transcript, write_program};
 use crate::slots;
 
 type Digest = [u8; sha256::DIGEST_LEN];
@@ -34,7 +35,16 @@ pub(crate) fn is_whole_run() -> bool {
 }
 
 /// The compiler in Hype.
-pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| STARTED.path.clone());
+pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
+    // Not where the cache is first named: who starts a program has a slot by then, and the build of the library waits for one.
+    give_library(&CACHE);
+    started().to_path_buf()
+});
+
+/// The same, before [`CACHE`] has the library.
+pub(crate) fn started() -> &'static Path {
+    &STARTED.path
+}
 
 /// The compiler that the tests run, and what it started at.
 struct Started {

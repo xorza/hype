@@ -11,6 +11,7 @@ mod all_packages;
 mod asked;
 mod beside;
 mod bootstrap;
+mod cache;
 mod changed;
 mod commands;
 mod compared;

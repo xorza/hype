@@ -26,7 +26,7 @@ const FIRST_LIMIT: Duration = Duration::from_mins(20);
 /// How long a stream may stay open behind the program that had it, as one that it started has it too.
 const STREAM_LIMIT: Duration = Duration::from_secs(5);
 
-/// What the compilers under test keep, for all of the tests that name no other: it starts empty with each run of these, so none
+/// What the compilers under test keep, for all of the tests that name no other: each run of these makes it anew, so none
 /// reads what a person's own compiler kept.
 pub(crate) static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("cache", &[]));
 

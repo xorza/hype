@@ -3,7 +3,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::LazyLock;
 #[cfg(unix)]
 use std::thread;
 
@@ -12,81 +11,13 @@ use harness::{Fixture, Mutator, Suite, remove_folder, repository, side_by_side};
 
 use crate::SCRATCH;
 use crate::beside::workspace;
+use crate::cache::Cache;
 use crate::changed::is_tested;
 use crate::compared::first_difference;
-use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Server, asked, changed, opened, opened_as, real, told, uri, written};
 use crate::program::Program;
-use crate::run::{CACHE, End, Run, ended, gave, printed};
-
-/// A folder in which a compiler keeps what it makes.
-pub(crate) struct Cache(PathBuf);
-
-/// The trees of the library, as the compiler keeps them in [`CACHE`].
-static TREES: LazyLock<Vec<PathBuf>> = LazyLock::new(|| {
-    let root = SCRATCH.folder(
-        "self/trees",
-        &[
-            (
-                "package.hon",
-                b"Package(name: \"t.a\", dependencies: (std: Compiler))\n",
-            ),
-            ("src/main.hype", b"fn main() { }\n"),
-        ],
-    );
-    let run = hype(&root, &["check", "--dump", "mir"]);
-    assert_eq!(run.end, End::Status(0), "{run:?}");
-    let trees = Cache(CACHE.clone()).trees();
-    assert_eq!(trees.len(), 2, "those of `core` and those of `std`");
-    trees
-});
-
-/// Has the cache at `folder`, which a test has for itself, hold the trees of the library, which are 8 MB and would be written
-/// by each such test.
-pub(crate) fn give_trees(folder: &Path) {
-    let to = folder.join("made/trees");
-    fs::create_dir_all(&to).unwrap();
-    for tree in &*TREES {
-        fs::hard_link(tree, to.join(tree.file_name().unwrap())).unwrap();
-    }
-}
-
-impl Cache {
-    /// One that holds nothing but the trees of the library.
-    fn empty(name: &str) -> Self {
-        let folder = SCRATCH.folder(name, &[]);
-        give_trees(&folder);
-        Self(folder)
-    }
-
-    /// One in which nothing is kept.
-    pub(crate) fn of_nothing(name: &str) -> Self {
-        let cache = Self(SCRATCH.folder(name, &[]));
-        assert_eq!(cache.run(&cache.0, &["cache", "--limit", "0"]), printed(""));
-        cache
-    }
-
-    pub(crate) fn run(&self, folder: &Path, args: &[&str]) -> Run {
-        let mut command = Command::new(&*COMPILER);
-        ended(command.args(args).env("HYPE_CACHE", &self.0), folder)
-    }
-
-    /// The records of packages.
-    fn packages(&self) -> Vec<PathBuf> {
-        self.entries("packages")
-    }
-
-    /// The trees of `core` and those of `std`, as far as they are kept.
-    fn trees(&self) -> Vec<PathBuf> {
-        self.entries("trees")
-    }
-
-    fn entries(&self, kind: &str) -> Vec<PathBuf> {
-        let entries = fs::read_dir(self.0.join("made").join(kind)).unwrap();
-        entries.map(|entry| entry.unwrap().path()).collect()
-    }
-}
+use crate::run::{End, Run, ended, gave, printed};
 
 /// What a build tells, and what it writes to `output` and beside it, with what is kept in `cache`.
 fn built(
@@ -169,7 +100,7 @@ fn the_trees_of_the_library_are_taken_where_they_are_needed() {
             ),
         ],
     );
-    let cache = Cache(SCRATCH.folder("self/kept/trees_kept", &[]));
+    let cache = Cache::empty("self/kept/trees_kept");
     let form = cache.run(&root, &["check", "--dump", "mir"]);
     assert_eq!(form.end, End::Status(0), "{form:?}");
     let trees = cache.trees();
@@ -229,7 +160,7 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
     let results = side_by_side(&written, |_, (name, text)| {
         let case = Fixture::parse(name, text);
         let changeable = case.changeable();
-        let cache = Cache::empty(&format!("self/kept/caches/{name}"));
+        let cache = Cache::of_library(&format!("self/kept/caches/{name}"));
         let outputs = SCRATCH.folder(&format!("self/kept/outputs/{name}"), &[]);
         let mut mutator = Mutator::of(name);
         let mut wrong = String::new();
@@ -272,7 +203,7 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_is_written_again_only_where_it_is_another() {
     let root = workspace("self/kept/again");
-    let cache = Cache::empty("self/kept/again/cache");
+    let cache = Cache::of_library("self/kept/again/cache");
     let build = |of: &str| cache.run(&root, &["build", of]);
     let output = Program {
         above: root.clone(),
@@ -359,7 +290,7 @@ fn a_file_that_is_embedded_is_of_its_package() {
         ],
     );
     let output = root.join("app.exe");
-    let cache = Cache::empty("self/kept/assets_kept");
+    let cache = Cache::of_library("self/kept/assets_kept");
     let nothing = Cache::of_nothing("self/kept/assets_nothing");
     let given = |cache: &Cache| {
         let built = built(cache, &root, "app", &output);
@@ -411,7 +342,7 @@ fn a_build_that_is_verified_takes_no_body() {
         ],
     );
     let known = |name: &str| {
-        let cache = Cache::empty(&format!("self/kept/verified/{name}"));
+        let cache = Cache::of_library(&format!("self/kept/verified/{name}"));
         // The first build checks the whole of `core`.
         assert_eq!(cache.run(&root, &["build", "none"]), printed(""));
         cache
@@ -521,7 +452,7 @@ test "c waits" fn() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_workspace_has_checked_what_an_edit_reaches() {
     let root = Program::of_case("self/kept/members", "here", MEMBERS).folder();
-    let cache = Cache::empty("self/kept/members/cache");
+    let cache = Cache::of_library("self/kept/members/cache");
     let texts = ["a/src/a.hype", "b/src/b.hype", "c/src/c.hype"].map(|path| {
         let text = fs::read_to_string(root.join(path)).unwrap();
         (root.join(path), text)
@@ -624,7 +555,7 @@ export fn one() -> i32 { 1 }
 #[ignore = "`cargo gate-self` runs it"]
 fn a_test_that_passed_is_run_again_only_where_it_may_end_another_way() {
     let folder = Program::of_case("self/kept/tests", "tested", TESTED).folder();
-    let cache = Cache::empty("self/kept/tests/cache");
+    let cache = Cache::of_library("self/kept/tests/cache");
     // The names of the tests that are run, of those that are not, and of those that fail; and the last line.
     let ran = |args: &[&str]| {
         let run = cache.run(&folder, &[&["test"][..], args].concat());
@@ -726,7 +657,7 @@ test "a sum" fn() { assert(1_u8 + 1 == 3) }
 #[ignore = "`cargo gate-self` runs it"]
 fn a_test_of_a_replaced_executable_is_not_taken_to_pass() {
     let folder = Program::of_case("self/kept/replaced", "waiting", WAITING).folder();
-    let cache = Cache::empty("self/kept/replaced/cache");
+    let cache = Cache::of_library("self/kept/replaced/cache");
     let main = folder.join("src/main.hype");
     let wrong = fs::read_to_string(&main).unwrap();
     let sum = || cache.run(&folder, &["test", "--only", "a sum"]);
@@ -801,7 +732,7 @@ fn what_one_server_read_is_not_read_again(root: &Path, cache: &Cache, main: &str
 #[ignore = "`cargo gate-self` runs it"]
 fn a_server_goes_on_to_take_an_open_package_for_right() {
     let root = real(&workspace("self/kept/open"));
-    let cache = Cache::empty("self/kept/open/cache");
+    let cache = Cache::of_library("self/kept/open/cache");
     let tool = root.join("tool/src/main.hype");
     let text = fs::read_to_string(&tool).unwrap();
     let mut server = Server::with(&cache.0, "{}");
@@ -911,7 +842,7 @@ fn what_is_right_by_an_edited_library_is_not_kept_as_right() {
         ("src/main.hype", main.as_bytes()),
     ];
     let root = real(&SCRATCH.folder("self/kept/edited", &files));
-    let cache = Cache::empty("self/kept/edited_cache");
+    let cache = Cache::of_library("self/kept/edited_cache");
     let wrong = cache.run(&root, &["check"]);
     assert!(wrong.stderr.contains("`brand_new`"), "{wrong:?}");
 

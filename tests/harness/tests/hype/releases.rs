@@ -17,8 +17,8 @@ use harness::{remove_folder, repository, sha256};
 
 use crate::SCRATCH;
 use crate::beside::copy_library;
+use crate::cache::give_library;
 use crate::compiler::COMPILER;
-use crate::kept::give_trees;
 use crate::lsp::real;
 use crate::run::{End, Run, ended, gave, printed, write_program};
 
@@ -83,7 +83,7 @@ impl Remotes {
         if cache.exists() {
             remove_folder(&cache);
         }
-        give_trees(&cache);
+        give_library(&cache);
     }
 
     pub(crate) fn command(&self, program: &Path) -> Command {
