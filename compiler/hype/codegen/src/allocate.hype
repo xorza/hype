@@ -149,7 +149,6 @@ impl Allocator {
         preds: &Preds,
     ) -> Result<(), OutOfMemory> {
         self.loops.find(function, preds)?
-        self.lives.find(function, selected, preds)?
         let insts = function.insts.len()
         let blocks = function.blocks.len()
         self.homes.refill(insts, None)?
@@ -171,6 +170,7 @@ impl Allocator {
                 }
             }
         }
+        self.lives.find(function, selected, preds, &self.calls)?
     }
 
     fn hold(self: &mut Self, value: ValueId, reg: AnyReg) {
@@ -769,9 +769,11 @@ impl Allocating {
         return None
     }
 
-    /// Whether a value is held at a call that loses registers.
+    /// Whether a value is held at a call that loses registers, and one may be ahead.
     fn crosses(self: &mut Self, value: ValueId) -> bool {
-        self.next_call() is Some(call) && call < self.by.lives.reach(value)
+        self.by.lives.is_at_call(value) &&
+            self.next_call() is Some(call) &&
+            call < self.by.lives.reach(value)
     }
 
     fn mark(self: &mut Self, reg: AnyReg) {

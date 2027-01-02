@@ -4,7 +4,7 @@
 
 use core.build.test
 use draft.{Chosen, Draft, chosen}
-use ir.function.BlockId
+use ir.function.{BlockId, Function}
 use ir.inst.ValueId
 use ir.preds.Preds
 use lives.Lives
@@ -23,6 +23,33 @@ fn lives(lives: &Lives, value: usize, reads: &[u32], reach: u32) {
         assert(found[nth].at == reads[nth])
     }
     assert(lives.reach(v(value)) == reach)
+}
+
+fn find(
+    heap: Heap,
+    lives: &mut Lives,
+    function: &Function,
+    calls: &[u32],
+) -> Result<(), OutOfMemory> {
+    let registers = X64Assembler.registers(heap, .Linux)?
+    let Chosen(selected:, ..) = chosen<X64Assembler>(heap, function, registers.move())?
+    mut preds = Preds.new(heap)
+    preds.find(function)?
+    lives.find(function, &selected, &preds, calls)?
+}
+
+/// Holds which of the values are held at a call, where the calls are at some places.
+fn held_at(
+    heap: Heap,
+    function: &Function,
+    calls: &[u32],
+    expected: &[usize],
+) -> Result<(), OutOfMemory> {
+    mut lives = Lives.new(heap)
+    find(heap, &mut lives, function, calls)?
+    for value in 0..function.insts.len() {
+        assert(lives.is_at_call(v(value)) == expected.contains(&value))
+    }
 }
 
 /// ```text
@@ -48,12 +75,8 @@ test "a value is held to its last read and all around a loop" fn(heap: Heap) {
     draft.end(.Return(values))
     let function = draft.function.move()
 
-    let registers = X64Assembler.registers(heap, .Linux)?
-    let Chosen(selected:, ..) = chosen<X64Assembler>(heap, &function, registers.move())?
-    mut preds = Preds.new(heap)
-    preds.find(&function)?
     mut found = Lives.new(heap)
-    found.find(&function, &selected, &preds)?
+    find(heap, &mut found, &function, &[])?
 
     // The first parameter is read no later than at 6, but the loop goes round to it from 7.
     lives(&found, 0, &[2, 5, 6], 7)
@@ -69,4 +92,39 @@ test "a value is held to its last read and all around a loop" fn(heap: Heap) {
             assert(held[nth].index() == entering[block][nth])
         }
     }
+
+    // A call has read what it is given before it loses registers, and what it gives comes after. What is read in each turn
+    // of the loop is held at one in it.
+    held_at(heap, &function, &[], &[])?
+    held_at(heap, &function, &[2], &[0, 1])?
+    held_at(heap, &function, &[5], &[0, 1])?
+    held_at(heap, &function, &[2, 5], &[0, 1])?
+}
+
+/// ```text
+/// b0(v0, v1):  branch v0 < v0       at 2
+/// b1:          v2 = v0 + v0         at 2 + 1
+///              v3 = v2 + v2         at 3 + 1
+///              return v3            at 4 + 1
+/// b2:          return v1            at 4 + 2
+/// ```
+test "a value is at no call of a way that does not read it" fn(heap: Heap) {
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word, .Word])?.drop()
+    draft.branch(.Lt, v(0), v(0), (yes: 1, no: 2))
+    draft.block(&[])?.drop()
+    let sum = draft.int(.Add, v(0), v(0))?
+    let more = draft.int(.Add, sum, sum)?
+    let values = draft.function.push_list(&[more])?
+    draft.end(.Return(values))
+    draft.block(&[])?.drop()
+    let values = draft.function.push_list(&[v(1)])?
+    draft.end(.Return(values))
+    let function = draft.function.move()
+    held_at(heap, &function, &[3], &[])?
+    held_at(heap, &function, &[4], &[])?
+    mut lives = Lives.new(heap)
+    find(heap, &mut lives, &function, &[3])?
+    // All the same the blocks of that way stand before where it is read.
+    assert(lives.reach(v(1)) == 6)
 }

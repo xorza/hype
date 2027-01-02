@@ -19,6 +19,8 @@ pub struct Lives {
     entering: Groups<ValueId>,
     /// The last place each value is held at in the blocks' order, by its index.
     reach: Vec<u32>,
+    /// Whether each value is held at a call that loses registers, by its index.
+    is_at_call: Vec<bool>,
     /// The same as `entering`, by value.
     found: Vec<(block: BlockId, value: ValueId)>,
     /// The last value found to be held as a block begins, by the block's index.
@@ -46,17 +48,20 @@ impl Lives {
             reads: Groups.new(heap),
             entering: Groups.new(heap),
             reach: Vec.new(heap),
+            is_at_call: Vec.new(heap),
             found: Vec.new(heap),
             seen: Vec.new(heap),
             waiting: Vec.new(heap),
         )
     }
 
+    /// Finds them all. `calls` are the places of the calls that lose registers, in their order.
     pub fn find(
         self: &mut Self,
         function: &Function,
         selected: &Selected,
         preds: &Preds,
+        calls: &[u32],
     ) -> Result<(), OutOfMemory> {
         self.reads.fill(function.insts.len(), Read(at: 0, block: ENTRY), |give| {
             each_read(function, selected, |value, at, block| {
@@ -66,12 +71,13 @@ impl Lives {
         self.found.clear()
         self.seen.refill(function.blocks.len(), None)?
         self.reach.refill(function.insts.len(), 0)?
+        self.is_at_call.refill(function.insts.len(), false)?
         for id in function.blocks.ids() {
             let block = function.blocks[id]
             for nth in block.params.start()..block.insts.end() {
                 let value = ValueId.new(nth)
                 if !function.insts[value].op.is_remade() {
-                    self.hold(function, preds, value, id)?
+                    self.hold(function, preds, calls, value, id)?
                 }
             }
         }
@@ -98,19 +104,34 @@ impl Lives {
         self.reach[value.index()]
     }
 
+    /// Whether a value is held at a call that loses registers: one that is read on one way alone is not at a call of another,
+    /// though the blocks of that may stand before where it is read.
+    pub fn is_at_call(self: &Self, value: ValueId) -> bool {
+        self.is_at_call[value.index()]
+    }
+
     /// Finds where a value that `given` gives is held: in each block between that and a block that
     /// reads it.
     fn hold(
         self: &mut Self,
         function: &Function,
         preds: &Preds,
+        calls: &[u32],
         value: ValueId,
         given: BlockId,
     ) -> Result<(), OutOfMemory> {
+        // Where it is held from in a block.
+        let start = |block: BlockId| if block == given {
+            place(block, value.index()) + 1
+        } else {
+            place(block, function.blocks[block].insts.start())
+        }
         mut reach = 0_u32
+        mut is_at_call = false
         for read in self.reads.of(value.index()) {
             let Read(at:, block:) = *read
             reach = max(reach, at)
+            is_at_call = is_at_call || has_call(calls, start(block), at)
             self.waiting.push(block)?
             // Each block holds the value as it begins once.
             loop {
@@ -121,13 +142,22 @@ impl Lives {
                 self.seen[block.index()] = Some(value)
                 self.found.push((block:, value:))?
                 for pred in preds.of(block) {
-                    reach = max(reach, end_place(function, *pred))
+                    let end = end_place(function, *pred)
+                    reach = max(reach, end)
+                    is_at_call = is_at_call || has_call(calls, start(*pred), end)
                     self.waiting.push(*pred)?
                 }
             }
         }
         self.reach[value.index()] = reach
+        self.is_at_call[value.index()] = is_at_call
     }
+}
+
+/// Whether one of some calls in their order is from one place on and before another.
+fn has_call(calls: &[u32], from: u32, before: u32) -> bool {
+    let next = calls.count_before(|call| *call < from)
+    next < calls.len() && calls[next] < before
 }
 
 /// Runs `read` with each value that is read from a register, where, and the block of that.

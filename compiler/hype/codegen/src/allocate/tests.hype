@@ -419,3 +419,28 @@ test "a loop begins with what it reads in a register that its calls keep" fn(hea
     enters(heap, false, 5, &[2, 1, 0])?
     enters(heap, false, 4, &[0])?
 }
+
+/// ```text
+/// b0(v0):      jump b1(v0)
+/// b1(v1):      branch v1 < v1 to b2, b3
+/// b2:          v3 = call(v1)
+///              jump b1(v3)
+/// b3:          return v1
+/// ```
+test "a value that a call ends is in no register that calls keep" fn(heap: Heap) {
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
+    draft.jump(1, &[ValueId.new(0)])?
+    draft.block(&[.Word])?.drop()
+    draft.branch(.Lt, ValueId.new(1), ValueId.new(1), (yes: 2, no: 3))
+    draft.block(&[])?.drop()
+    let call = draft.call(&[ValueId.new(1)])?
+    let given = draft.give(.Word, .Given(call:, nth: 0))?
+    draft.jump(1, &[given])?
+    draft.block(&[])?.drop()
+    let values = draft.function.push_list(&[ValueId.new(1)])?
+    draft.end(.Return(values))
+    let by = Setting(system: .Linux, linkage: .Own, count: 14)
+    let Planned(plan:, ..) = planned<X64Assembler>(heap, &draft.function, by)?
+    assert(plan.saved.is_empty())
+}
