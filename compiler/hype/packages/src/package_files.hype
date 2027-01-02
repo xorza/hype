@@ -17,7 +17,7 @@ use whole_file
 pub comptime FOLDER_DEPTH_MAX: usize = 32
 
 /// The most bytes of one file under `assets`: a program is to have room for it.
-pub comptime ASSET_SIZE_MAX: usize = 256 << 20
+pub comptime ASSET_SIZE_MAX: u64 = 256 << 20
 
 /// What the files of one folder of a package are.
 @derive(Copy, Eq)
@@ -239,16 +239,19 @@ export fn files{Fs}(
 
 /// Reads the file at `path` of `assets`, whatever it is made of.
 pub fn asset_bytes{Fs}(heap: Heap, path: &Str) -> Result<Vec<u8>, LoadError> {
+    // Before it is read, as there may be no memory for it.
+    not_too_large(heap, path, of_path(heap, path, Fs.info(path))?.size)?
     let bytes = of_path(heap, path, Fs.read_all(heap, path))?
-    return not_too_large(heap, path, bytes.move())?
+    // It may have grown.
+    not_too_large(heap, path, u64.from(bytes.len()))?
+    return bytes.move()
 }
 
-/// `bytes`, which the file at `path` of `assets` holds, where a program has room for them.
-pub fn not_too_large(heap: Heap, path: &Str, bytes: Vec<u8>) -> Result<Vec<u8>, LoadError> {
-    if bytes.len() > ASSET_SIZE_MAX {
+/// Whether a program has room for the `size` bytes of the file at `path` of `assets`.
+pub fn not_too_large(heap: Heap, path: &Str, size: u64) -> Result<(), LoadError> {
+    if size > ASSET_SIZE_MAX {
         fail .AssetTooLarge(String.from(heap, path)?)
     }
-    return bytes.move()
 }
 
 /// Reads one file.

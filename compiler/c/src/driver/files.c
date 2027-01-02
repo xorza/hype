@@ -197,7 +197,11 @@ SourceRead source_read(const Files *files, const char *path, Syntax *syntax, Buf
 bool source_bytes(const Files *files, const char *path, Text *bytes, Buffer *told) {
     enum { SIZE_LIMIT = 256U << 20U };
     Buffer input = {.arena = files->arena};
-    const InputError error = read_source(files, path, &input);
+    InputError error = INPUT_SIZE;
+    // Before it is read, as there may be no memory for it.
+    if (inside(files, path) || !input_is_longer(files->arena, path, SIZE_LIMIT)) {
+        error = read_source(files, path, &input);
+    }
     if (error == INPUT_SIZE || (error == INPUT_OK && input.length > SIZE_LIMIT)) {
         return path_error(told, path, "a file in `assets/` has 256 MiB at most");
     }

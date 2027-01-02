@@ -17,6 +17,7 @@ What is kept:
   - Every command takes them, `check --dump` and `check --stdin` too: a tree is no answer of a check, and `held_trees.hype` holds each that is kept to the one that is parsed. `--stdin` keeps none, as its files are only read.
   - Where an editor has another text of a file of it, that library is a package like any other: it is parsed, and its key is made of its files.
   - Refused: a process that stays for many checks, which is some 10 ms faster still, as what one check leaves behind could reach the next; the trees in the executable, as the compiler that builds it may have another form of them.
+  - Refused: what is declared of it kept as well, 18 ms more, as the numbers in a program go by its own packages first.
   - Cost: 8 MB in the cache for each build of the compiler.
 - **A dependency that is known to be right has its bodies checked as they are reached**, as those of the compiler's `core` are, and its defaults that reflect too, so instances, layouts and errors have one rule. That takes off [a quarter to four fifths](../../../docs/research/2026-12-26-compiler-cache.md#with-what-was-checked-and-built) of a build.
 - **The record of a dependency has its bodies as they were checked, and a build [takes them](../sema/AGENTS.md#the-bodies-of-a-dependency-that-is-right) in place of a check.** The editor leaves them too, as the build after it finds the record there. Read whole, by a thread for each package, as its checksum is of all of it.

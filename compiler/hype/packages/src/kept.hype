@@ -34,7 +34,9 @@ impl Kept {
     /// Reads the file at `path`, from the repository's root, one of the `assets` of a package.
     export fn asset_bytes{Fs}(self: &Self, heap: Heap, path: &Str) -> Result<Vec<u8>, LoadError> {
         let at = join(heap, &self.folder, path)?
-        return not_too_large(heap, &at, self.bytes(heap, path, &at)?)?
+        let bytes = self.bytes(heap, path, &at)?
+        not_too_large(heap, &at, u64.from(bytes.len()))?
+        return bytes.move()
     }
 
     /// What the file at `path` holds, which lies at `at`.

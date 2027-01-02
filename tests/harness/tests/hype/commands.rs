@@ -798,6 +798,15 @@ fn a_link_is_no_asset(asked: Compiler) {
         &folder,
         "assets/b.txt: error: a file in `assets/` has 256 MiB at most",
     );
+    // Without reading it.
+    let mut said = asked
+        .run(&folder, &["check", "--metrics"])
+        .stderr
+        .into_bytes();
+    let metrics = Told::take_from(&mut said);
+    let files = metrics.iter().find(|told| told.of == "files").unwrap();
+    let read_bytes = files.number("read_bytes").unwrap();
+    assert!(read_bytes < 256 << 20, "{read_bytes}");
     fs::remove_file(&linked).unwrap();
 
     remove_folder(&folder.join("assets"));

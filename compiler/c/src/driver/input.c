@@ -1,4 +1,5 @@
 #include "input.h"
+#include "base/arena.h"
 #include "host.h"
 #include "source/text.h"
 #include <errno.h>
@@ -31,6 +32,16 @@ InputError read_bytes(const char *path, Buffer *out) {
     }
     errno = saved;
     return result;
+}
+
+bool input_is_longer(Arena *arena, const char *path, long size) {
+    FILE *file = open_input(arena, path);
+    if (!file) {
+        return false;
+    }
+    const bool is_longer = fseek(file, size, SEEK_SET) == 0 && fgetc(file) != EOF;
+    (void)fclose(file);
+    return is_longer;
 }
 
 const char *input_reason(InputError error) {
