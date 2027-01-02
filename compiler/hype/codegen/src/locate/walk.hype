@@ -30,6 +30,8 @@ local struct Walk {
     is_stale: Vec<bool>,
     /// Those that may be elsewhere as a block starts.
     moved: Vec<ValueId>,
+    /// What the cells were that a block written again hides, up to the next block.
+    hidden: Vec<(cell: Id<Cell>, state: State)>,
     /// The block whose parameters are not in memory yet.
     opening: Option<BlockId>,
     pub found: Vec<Found>,
@@ -117,6 +119,7 @@ impl Walk {
             stale: Vec.new(heap),
             is_stale: Vec.new(heap),
             moved: Vec.new(heap),
+            hidden: Vec.new(heap),
             opening: None,
             found: Vec.new(heap),
             aside: Aside(found: Vec.new(heap), lasts: Vec.new(heap)),
@@ -150,6 +153,7 @@ impl Walking {
         self.by.regs.occupied = NO_REGS
         self.by.reg_of.refill(function.insts.len(), None)?
         self.by.ways.resize(blocks, self.by.regs)?
+        self.by.hidden.clear()
         self.by.stale.clear()
         self.by.is_stale.refill(function.insts.len(), false)?
         self.by.opening = None
@@ -216,6 +220,10 @@ impl Walking {
         }
         let params = known.function.blocks[id].params
         self.by.opening = Some(id)
+        while self.by.hidden.pop() is Some((cell:, state:)) {
+            self.set_state(cell, state)
+            self.refresh(cell, spot.start)?
+        }
         for Arrival(cell:, state:, ..) in self.arrivals.into(id) {
             self.set_state(*cell, *state)
             self.refresh(*cell, spot.start)?
@@ -335,7 +343,12 @@ impl Walking {
         let known = self.known
         let at = known.spots.blocks[id.index()].end
         match end {
-            .Jump(to:, ..) => self.go(id, 0, to)?,
+            .Jump(to:, args:) => {
+                self.go(id, 0, to)?
+                if known.plan.repeated(known.function, id) is Some(test) {
+                    self.repeat(id, test, args)?
+                }
+            },
             .Return(..) => {
                 // The caller has these back.
                 for reg in &known.plan.saved {
@@ -354,6 +367,61 @@ impl Walking {
                 self.go_aside(id, 0, yes)
                 self.go(id, 1, no)?
             },
+        }
+    }
+
+    /// Goes through the block that is written again after another, in which each variable is what it was as the other
+    /// ended. One that the block changes is gone until the next begins, and so is one that has what the block gave in
+    /// this turn: where that was is what the next turn has.
+    fn repeat(self: &mut Self, id: BlockId, test: BlockId, args: Run) -> Result<(), OutOfMemory> {
+        let known = self.known
+        let way = known.plan.way(id, 0)
+        let at = if way.is_empty() {
+            known.spots.blocks[id.index()].end
+        } else {
+            known.spots.actions[way.end() - 1].end
+        }
+        let block = known.function.blocks[test]
+        for nth in block.marks {
+            // What is marked as the block begins is what the other one gives it.
+            if known.function.marks[nth].before <= block.insts.start() {
+                continue
+            }
+            let cell = self.cells.of_mark[nth] else { continue }
+            self.hide(cell, at)?
+            for other in self.cells.sharing(cell) {
+                self.hide(*other, at)?
+            }
+        }
+        let args = known.function.list(args)
+        for nth in 0..block.params.len() {
+            let param = ValueId.new(block.params.start() + nth)
+            if args[nth] != param {
+                self.hide_all(param, at)?
+            }
+        }
+        for nth in block.insts {
+            self.hide_all(ValueId.new(nth), at)?
+        }
+        for nth in known.plan.blocks[test.index()] {
+            self.act(known.plan.actions[nth], at, at)?
+        }
+    }
+
+    /// Hides each cell that has a value.
+    fn hide_all(self: &mut Self, value: ValueId, at: usize) -> Result<(), OutOfMemory> {
+        // One that is hidden is no longer in the list.
+        while self.by.first_of[value.index()] is Some(cell) {
+            self.hide(cell, at)?
+        }
+    }
+
+    fn hide(self: &mut Self, cell: Id<Cell>, at: usize) -> Result<(), OutOfMemory> {
+        let state = self.by.now[cell].state
+        if state != .Gone {
+            self.by.hidden.push((cell:, state:))?
+            self.set_state(cell, .Gone)
+            self.refresh(cell, at)?
         }
     }
 

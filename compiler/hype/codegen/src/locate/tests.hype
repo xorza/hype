@@ -493,6 +493,93 @@ test "a loop has what its first way there and its last turn agree of" fn(heap: H
     )
 }
 
+/// A loop whose test is written again after its body:
+///
+/// ```text
+/// b0(v0):  jump b1(v0)
+/// b1(v1):  v2 = v1 ^ v1
+///          branch v2 < v1 to b2, b3
+/// b2:      v3 = v1 ^ v1
+///          v4 = v3 ^ v3
+///          jump b1(v3), and there b1 again
+/// b3:      return
+/// ```
+fn tested_again(heap: Heap, in_memory: &[usize]) -> Result<Case, OutOfMemory> {
+    mut draft = Draft.new(heap)?
+    draft.block(&[.Word])?.drop()
+    draft.jump(1, &[ValueId.new(0)])?
+    draft.block(&[.Word])?.drop()
+    draft.int(.BitXor, ValueId.new(1), ValueId.new(1))?.drop()
+    branch(&mut draft, 2, 1, 2, 3)
+    draft.block(&[])?.drop()
+    draft.int(.BitXor, ValueId.new(1), ValueId.new(1))?.drop()
+    draft.int(.BitXor, ValueId.new(3), ValueId.new(3))?.drop()
+    draft.jump(1, &[ValueId.new(3)])?
+    draft.block(&[])?.drop()
+    give_back(&mut draft)?
+
+    mut case = Case.new(heap, draft.function.move())?
+    case.given(
+        &[
+            (value: 0, reg: RAX),
+            (value: 1, reg: RAX),
+            (value: 2, reg: RCX),
+            (value: 3, reg: RBX),
+            (value: 4, reg: RSI),
+        ],
+    )
+    for value in in_memory {
+        case.plan.spill(ValueId.new(*value))?
+    }
+    case.loses(2, &[RSI])
+    case.block(&[(reg: RAX, value: 0)], &[], &[])?
+    case.block(&[(reg: RAX, value: 1)], &[inst(2)], &[])?
+    let after = [(reg: RAX, value: 1_usize), (reg: RCX, value: 2)]
+    case.block(&after, &[inst(3), inst(4)], &[moved(RAX, RBX)])?
+    assert(case.plan.repeated(&case.function, BlockId.new(2)) == Some(BlockId.new(1)))
+    // What the block writes of its parameters, its instruction and the branch.
+    for _ in 0..(if in_memory.is_empty() { 2_usize } else { 3 }) {
+        case.step().drop()
+    }
+    case.block(&after, &[], &[])?
+    return case.move()
+}
+
+test "a test that is written again changes what it gives and keeps all else" fn(heap: Heap) {
+    // It is written again from 24 to 32.
+    mut case = tested_again(heap, &[])?
+    case.word(&[(block: 1, before: 2, shown: value(1)), (block: 2, before: 4, shown: value(3))])?
+    case.word(&[(block: 1, before: 3, shown: value(2))])?
+    case.word(&[(block: 2, before: 5, shown: value(4))])?
+    // What the test gave in this turn, which the next one gives anew.
+    case.word(&[(block: 2, before: 5, shown: value(2))])?
+    is_told(
+        &case.locate()?,
+        &[
+            whole(0, 0, 16, reg(RAX)),
+            whole(0, 16, 32, reg(RBX)),
+            whole(0, 32, 36, reg(RAX)),
+            // What it was in the turn before is where the next one is given.
+            whole(1, 8, 24, reg(RCX)),
+            whole(1, 32, 36, reg(RCX)),
+            // The instruction loses its register.
+            whole(2, 20, 24, reg(RSI)),
+            whole(3, 20, 24, reg(RCX)),
+        ],
+    )
+
+    // In memory both are what the next turn has once it is written again, from 28 to 40.
+    mut case = tested_again(heap, &[1, 2])?
+    case.word(&[(block: 1, before: 2, shown: value(1))])?
+    case.word(&[(block: 2, before: 5, shown: value(2))])?
+    let first = past(.Caller, -24)
+    let second = past(.Caller, -32)
+    is_told(
+        &case.locate()?,
+        &[whole(0, 8, 28, .At(first)), whole(0, 40, 44, .At(first)), whole(1, 24, 28, .At(second))],
+    )
+}
+
 test "where two ways meet a value is in the register that both have it in" fn(heap: Heap) {
     // 0(v0, v1): on to 1 or 2.
     // 1: v2 = v0 + v0, and a jump to 3.

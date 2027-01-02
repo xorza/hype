@@ -345,8 +345,9 @@ fn a_step_of_a_body_begins_a_row() {
         ("main.pick", &[5, 6, 7, 10, 8, 13, 6, 10, 8]),
         // The loop is entered at a row of its own, as no other step is ahead of it.
         // The end of a loop's body goes on to the condition, and the call in it to the next step.
-        // What follows the loop is after it, and the sum's panic is last.
-        ("main.count", &[15, 17, 17, 18, 19, 21, 23, 21]),
+        // The condition stands again where the loop goes round. What follows the loop is after it, and
+        // the sum's panic is last.
+        ("main.count", &[15, 17, 17, 18, 19, 21, 17, 23, 21]),
     ];
     for (target, _) in TARGETS {
         let args = ["build", "--target", target, "--output", "a.exe", "steps"];

@@ -2,6 +2,7 @@ use any_reg.AnyReg
 use collections.id.{NO_RUN, Run}
 use ir.function.{BlockId, Function}
 use ir.inst.{Class, ValueId}
+use ir.live.has_effect
 use ir.preds.Preds
 
 /// Which registers a function's values are in, and what is written besides its instructions so that
@@ -12,6 +13,8 @@ pub struct Plan {
     pub actions: Vec<Action>,
     /// The run of each block, by its index.
     pub blocks: Vec<Run>,
+    /// How many calls stand before each block, by its index, and last how many there are.
+    calls_before: Vec<usize>,
     /// The run of each way on, two a block, by twice its index and the way's.
     pub ways: Vec<Run>,
     /// What the registers hold as each block begins, in runs by its index.
@@ -48,6 +51,10 @@ pub comptime Reads = Array<Option<AnyReg>, 3>
 
 pub comptime NO_READS: Reads = [None, None, None]
 
+/// The most steps of a test that is written again where its loop jumps back: as many as the instructions that the form
+/// copies for a jump. In the compiler hardly one has more than three.
+comptime REPEATED_MAX: usize = 6
+
 /// What is written, a step at a time.
 @derive(Copy, Eq)
 pub enum Action {
@@ -73,6 +80,7 @@ impl Plan {
             preds: Preds.new(heap),
             actions: Vec.new(heap),
             blocks: Vec.new(heap),
+            calls_before: Vec.new(heap),
             ways: Vec.new(heap),
             starts: Vec.new(heap),
             held: Vec.new(heap),
@@ -94,6 +102,17 @@ impl Plan {
         self.preds.find(function)?
         self.actions.clear()
         self.blocks.resize(blocks, NO_RUN)?
+        self.calls_before.clear()
+        mut calls = 0_usize
+        for id in function.blocks.ids() {
+            self.calls_before.push(calls)?
+            for nth in function.blocks[id].insts {
+                if function.insts[ValueId.new(nth)].op is .Call(..) {
+                    calls += 1
+                }
+            }
+        }
+        self.calls_before.push(calls)?
         self.ways.resize(2 * blocks, NO_RUN)?
         self.starts.resize(blocks, NO_RUN)?
         self.held.clear()
@@ -146,6 +165,36 @@ impl Plan {
             return None
         }
         return Some(to)
+    }
+
+    /// Whether there is no call from one block to a later one, so that a turn of a loop of these is short enough to gain
+    /// by where its first instruction lies.
+    pub fn is_tight(self: &Self, first: BlockId, last: BlockId) -> bool {
+        return self.calls_before[first.index()] == self.calls_before[last.index() + 1]
+    }
+
+    /// The block that is written again at the end of another, in place of a jump back to it: the test that a loop begins
+    /// with. So a turn ends by its test and has no jump besides, and none leads into the loop either.
+    pub fn repeated(self: &Self, function: &Function, id: BlockId) -> Option<BlockId> {
+        let .Jump(to:, ..) = function.blocks[id].end else { return None }
+        let is_repeated = to.index() <= id.index() && self.is_short_test(function, to)
+        return if is_repeated { Some(to) } else { None }
+    }
+
+    /// Whether a block does little but test, and may do that in two places.
+    fn is_short_test(self: &Self, function: &Function, id: BlockId) -> bool {
+        let .Branch(yes:, no:, ..) = function.blocks[id].end else { return false }
+        let run = self.blocks[id.index()]
+        // A block that a branch goes over is written without its end, for that branch alone.
+        if run.len() > REPEATED_MAX || self.over(function, id, yes, no) is Some(_) {
+            return false
+        }
+        for nth in run {
+            if self.actions[nth] is .Inst(value) && has_effect(function, function.insts[value].op) {
+                return false
+            }
+        }
+        return true
     }
 
     /// The run of one of the ways a block goes on.

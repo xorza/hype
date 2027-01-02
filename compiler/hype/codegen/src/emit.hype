@@ -3,9 +3,9 @@ use code.Label
 use collections.id.{Id, Run}
 use frame.{Frame, WHOLE_FLOAT}
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
-use ir.inst.ValueId
+use ir.inst.{Test, ValueId}
 use ir.name.slot_offset
-use machine.{BranchStep, Machine, MemoryOperand, Places, Step}
+use machine.{BranchStep, Machine, MemoryOperand, Next, Places, Step}
 use names.{Named, Names}
 use needs.{Loaded, Needs}
 use plan.{Action, Plan, Reads}
@@ -21,8 +21,8 @@ pub struct Buffers {
     pub checks: Checks,
     /// The label of each block, by its index.
     labels: Vec<Label>,
-    /// Whether a loop begins with each block, by its index: one that a block from it on leads to.
-    is_header: Vec<bool>,
+    /// Whether the turns of a tight loop begin with each block, by its index.
+    is_turned_to: Vec<bool>,
     /// The ways on whose moves stand after the blocks.
     aside: Vec<Aside>,
     /// The call of the function's rows that stands at each origin, by its index.
@@ -52,7 +52,7 @@ impl Buffers {
         Buffers(
             checks: Checks.new(heap),
             labels: Vec.new(heap),
-            is_header: Vec.new(heap),
+            is_turned_to: Vec.new(heap),
             aside: Vec.new(heap),
             calls: Vec.new(heap),
             spots: Spots.new(heap),
@@ -72,11 +72,13 @@ impl<M: Machine> Emitter<M> {
             let label = self.asm.code_mut().label()?
             self.buffers.labels.push(label)?
         }
-        self.buffers.is_header.refill(function.blocks.len(), false)?
+        self.buffers.is_turned_to.refill(function.blocks.len(), false)?
         for id in function.blocks.ids() {
-            for to in function.blocks[id].end.targets() {
-                if to.index() <= id.index() {
-                    self.buffers.is_header[to.index()] = true
+            // After a test that is written again, they begin with what it leads to.
+            let from = self.plan.repeated(function, id) else id
+            for to in function.blocks[from].end.targets() {
+                if to.index() <= id.index() && self.plan.is_tight(to, id) {
+                    self.buffers.is_turned_to[to.index()] = true
                 }
             }
         }
@@ -103,7 +105,7 @@ impl<M: Machine> Emitter<M> {
         for nth in 0..self.buffers.aside.len() {
             let Aside(label:, moves:, to:) = self.buffers.aside[nth]
             self.asm.code_mut().bind(label)
-            self.moves(moves)?
+            self.write_all(moves)?
             self.asm.branch(self.label(to))?
         }
         self.panics()?
@@ -121,7 +123,7 @@ impl<M: Machine> Emitter<M> {
     fn block(self: &mut Self, id: BlockId) -> Result<(), OutOfMemory> {
         let block = self.function.blocks[id]
         let label = self.label(id)
-        if self.buffers.is_header[id.index()] {
+        if self.buffers.is_turned_to[id.index()] {
             self.asm.align_loop()?
         }
         // The function's own frame is made for its first block.
@@ -132,25 +134,24 @@ impl<M: Machine> Emitter<M> {
         }
         let body = self.here()
         let run = self.plan.blocks[id.index()]
-        mut is_row_open = false
         for nth in run {
-            let action = self.plan.actions[nth]
-            if !is_row_open {
-                // What is moved for an instruction is of its step.
-                self.row_ahead(nth, run, id)?
-                is_row_open = true
-            }
+            self.row_before(nth, run, id)?
             self.act(nth)?
-            if action is .Inst(..) {
-                is_row_open = false
-            }
         }
         self.buffers.spots.blocks.push(BlockSpot(start:, body:, end: self.here()))?
     }
 
-    /// The code written next is of the instruction that the steps from `nth` on lead to, or of the
-    /// block's end.
-    fn row_ahead(self: &mut Self, nth: usize, run: Run, block: BlockId) -> Result<(), OutOfMemory> {
+    /// The code of the step `nth` of a block is of the instruction that it leads to, or of the block's end: what is moved
+    /// for an instruction is of its step.
+    fn row_before(
+        self: &mut Self,
+        nth: usize,
+        run: Run,
+        block: BlockId,
+    ) -> Result<(), OutOfMemory> {
+        if nth > run.start() && !(self.plan.actions[nth - 1] is .Inst(..)) {
+            return
+        }
         for nth in nth..run.end() {
             if self.plan.actions[nth] is .Inst(value) {
                 return self.row(self.function.insts[value].origin)?
@@ -232,6 +233,13 @@ impl<M: Machine> Emitter<M> {
     fn moves(self: &mut Self, run: Run) -> Result<(), OutOfMemory> {
         for nth in run {
             self.act(nth)?
+        }
+    }
+
+    /// Writes actions where nothing asks for their place, as they have one already or stand apart.
+    fn write_all(self: &mut Self, run: Run) -> Result<(), OutOfMemory> {
+        for nth in run {
+            self.write(self.plan.actions[nth])?
         }
     }
 
@@ -365,7 +373,12 @@ impl<M: Machine> Emitter<M> {
                 if id == ENTRY && self.plan.blocks[id.index()].is_empty() {
                     self.row(block.origin)?
                 }
-                self.go(id, 0, to)?
+                if self.plan.repeated(self.function, id) is Some(test) {
+                    self.moves(self.plan.way(id, 0))?
+                    self.repeat(test, next)?
+                } else {
+                    self.go(id, 0, to)?
+                }
             },
             .Return(..) => {
                 self.row(block.origin)?
@@ -382,27 +395,15 @@ impl<M: Machine> Emitter<M> {
             .Stop => { },
             .Branch(test:, yes:, no:) => {
                 self.row(block.origin)?
-                let needs = self.selected.ends[id.index()]
-                let reads = self.plan.ends[id.index()]
-                let step = BranchStep(
-                    function: self.function,
-                    test:,
-                    places: self.places(
-                        self.selected.of_end(self.function, id).own(),
-                        needs,
-                        reads,
-                    ),
-                    memory: self.memory(needs),
-                )
                 // The moves of one way stand here, and those of the other one aside.
                 let is_yes_next = yes.index() == next
                 if self.plan.over(self.function, id, yes, no) is Some(to) {
                     let fall = self.label(if is_yes_next { no } else { yes })
                     let direct = self.label(to)
                     if is_yes_next {
-                        self.asm.branch_by(step, direct, fall, .No)?
+                        self.branch(id, test, direct, fall, .No)?
                     } else {
-                        self.asm.branch_by(step, fall, direct, .Yes)?
+                        self.branch(id, test, fall, direct, .Yes)?
                     }
                     self.block(if is_yes_next { yes } else { no })?
                     return next + 1
@@ -410,16 +411,68 @@ impl<M: Machine> Emitter<M> {
                 let here = self.asm.code_mut().label()?
                 if is_yes_next {
                     let no = self.way_aside(id, 1, no)?
-                    self.asm.branch_by(step, here, no, .Yes)?
+                    self.branch(id, test, here, no, .Yes)?
                 } else {
                     let yes = self.way_aside(id, 0, yes)?
-                    self.asm.branch_by(step, yes, here, .No)?
+                    self.branch(id, test, yes, here, .No)?
                 }
                 self.asm.code_mut().bind(here)
                 if is_yes_next { self.go(id, 0, yes)? } else { self.go(id, 1, no)? }
             },
         }
         return next
+    }
+
+    /// Branches by the test that a block ends with, and `next` is the way that is written next.
+    fn branch(
+        self: &mut Self,
+        id: BlockId,
+        test: Test,
+        yes: Label,
+        no: Label,
+        next: Next,
+    ) -> Result<(), OutOfMemory> {
+        let needs = self.selected.ends[id.index()]
+        let own = self.selected.of_end(self.function, id)
+        let step = BranchStep(
+            function: self.function,
+            test:,
+            places: self.places(own.own(), needs, self.plan.ends[id.index()]),
+            memory: self.memory(needs),
+        )
+        self.asm.branch_by(step, yes, no, next)?
+    }
+
+    /// Writes a block again which ends by a test, where the block of the index `next` follows.
+    fn repeat(self: &mut Self, id: BlockId, next: usize) -> Result<(), OutOfMemory> {
+        let block = self.function.blocks[id]
+        let .Branch(test:, yes:, no:) = block.end else { panic("only a test is written again") }
+        for nth in block.params {
+            self.keep(ValueId.new(nth))?
+        }
+        let run = self.plan.blocks[id.index()]
+        for nth in run {
+            self.row_before(nth, run, id)?
+            self.write(self.plan.actions[nth])?
+        }
+        self.row(block.origin)?
+        // The turns go on with what follows the test where it stands first, and the other way is that out of the loop.
+        let goes_on_by_yes = no.index() == next || yes.index() == id.index() + 1
+        let here = self.asm.code_mut().label()?
+        let (way:, to:) = if goes_on_by_yes {
+            let yes = self.way_aside(id, 0, yes)?
+            self.branch(id, test, yes, here, .No)?
+            (way: 1_usize, to: no)
+        } else {
+            let no = self.way_aside(id, 1, no)?
+            self.branch(id, test, here, no, .Yes)?
+            (way: 0_usize, to: yes)
+        }
+        self.asm.code_mut().bind(here)
+        self.write_all(self.plan.way(id, way))?
+        if to.index() != next {
+            self.asm.branch(self.label(to))?
+        }
     }
 
     /// Goes on by one of a block's ways.
