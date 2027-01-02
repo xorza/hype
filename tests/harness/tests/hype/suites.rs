@@ -688,8 +688,8 @@ fn the_programs_beside_the_source_of_a_package_have_no_error() {
     });
 }
 
-/// The errors, the warnings and the bodies of each case, and of whole packages: some wrong, the
-/// library for each target, and the workspace of the repository.
+/// The errors, the warnings and the bodies of each case, and of whole packages: some wrong, and the
+/// library for each target.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_is_checked_as_the_bootstrap_checks_it() {
@@ -700,15 +700,13 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
     copy_tree(&beside::packages(), &packages, 0);
     // Building core on its own exposes its typed bodies. Methods generated directly as MIR,
     // such as the built-in Show for an integer, have no source body to print there.
-    for (package, dump) in [(".", "mir"), ("library/core", "hir")] {
-        checks.push(Check {
-            files: Files::On(root.clone()),
-            package: String::from(package),
-            dump,
-            target: TARGETS[0].0,
-            expects: Expects::Dump,
-        });
-    }
+    checks.push(Check {
+        files: Files::On(root.clone()),
+        package: String::from("library/core"),
+        dump: "hir",
+        target: TARGETS[0].0,
+        expects: Expects::Dump,
+    });
     for (target, _) in TARGETS {
         for package in ["library/core", "library/std"] {
             checks.push(Check {

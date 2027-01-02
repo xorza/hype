@@ -5,8 +5,9 @@ The tests of both compilers, in Rust. Each compiler is started as a program, as 
 Decisions:
 
 - **It is in Rust, and apart from both compilers.** So a mistake of the compiler in Hype cannot hide itself in the program that looks for it, and what reads an ELF, a Mach-O, a PE, a DWARF or a PDB file shares no code with what wrote it.
-- **It has two builds of the bootstrap in C, one that is tested and one beside `hype`.** The first is TinyCC's on Linux, which has the [reason](../../compiler/c/AGENTS.md#verification), and the `native` one elsewhere. The second, `Compiler::Peer`, is `native`, as `hype` is started from it and held to it thousands of times, for which TinyCC's takes 2.5 times as long. CMake builds both where nothing changed too, and `HYPE_BOOTSTRAP` names one that is there already, for both. The harness needs the `interpret` and `texts` test executables beside it. Keeping them separate leaves the compiler with just `build` and `check`.
-  - Refused: one build for all, by which either the lanes take that much longer or TinyCC's is tested by CI alone; a compiler kept in the repository, whose bytes no diff shows.
+- **It has two builds of the bootstrap in C, one that is tested and one beside `hype`.** The first is TinyCC's in CI on Linux, which has the [reason](../../compiler/c/AGENTS.md#verification), and the `native` one elsewhere, so a machine has that alone. The second, `Compiler::Peer`, is `native`, as `hype` is started from it and held to it thousands of times, for which TinyCC's takes 2.5 times as long. CMake builds each where nothing changed too, and `HYPE_BOOTSTRAP` names one that is there already, for both. The harness needs the `interpret` and `texts` test executables beside it. Keeping them separate leaves the compiler with just `build` and `check`.
+  - TinyCC's on a machine too took [a seventh of the gate's processor time](../../docs/research/2027-01-02-gate.md#after-two-changes). The user's choice.
+  - Refused: TinyCC's for all, by which the lanes take that much longer; a compiler kept in the repository, whose bytes no diff shows.
 - **Thousands of texts are asked of one run of `texts`**, a program the bootstrap's build has beside it.
 - **No dependency**, which `the_harness_has_no_dependency` holds.
 - **Every program that a test starts goes through `run.rs`, and is killed after ten minutes**, as one that hangs else holds a lane of CI until that ends and names nothing. How it ended, by its status, a signal or that limit, is in what is compared, and `HYPE_BLESS=1` writes a status alone.
@@ -33,7 +34,7 @@ cargo fmt --all && cargo gate-lint && cargo gate-doc && cargo gate-all
 
 A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own test shape.
 
-- **On Linux what cargo starts has 60% of the machine's memory and no swap**, with all that it starts, by a scope of systemd that the `runner` of `.cargo/config.toml` asks for, so nobody has to think of it. Past that the kernel kills the program that has the most, as a compiler that loops, and its test fails. The gate has 6.3 GB at the most on 16 processors, of which one `bootstrap-c check` of the whole workspace has 4.
+- **On Linux what cargo starts has 60% of the machine's memory and no swap**, with all that it starts, by a scope of systemd that the `runner` of `.cargo/config.toml` asks for, so nobody has to think of it. Past that the kernel kills the program that has the most, as a compiler that loops, and its test fails. The gate has 7.6 GB at the most on 16 processors, of which one `bootstrap-c check` of the whole workspace has 4.
   - Refused: a limit for each program, by which 16 of them have 16 times as much.
   - It has no program that breaks down kept as a file either: that took 3 s where many did at once, which a test with a limit of time took for a program that does not end.
   - Cost: none on macOS and Windows, in CI, or where systemd has no session, and none on what cargo builds.

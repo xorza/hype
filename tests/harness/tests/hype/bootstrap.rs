@@ -9,7 +9,7 @@ use std::thread;
 use harness::repository;
 
 use crate::SCRATCH;
-use crate::compiler::hold_to_the_bootstrap;
+use crate::compiler::{hold_to_the_bootstrap, is_whole_run};
 use crate::host::{HOST, executable_name};
 use crate::run::{End, ended};
 
@@ -19,13 +19,15 @@ pub(crate) struct Bootstrap {
     compiler: PathBuf,
 }
 
-/// The preset of the build that the tests of the C compiler are of. On Linux that is TinyCC's, the link before this compiler in the
-/// chain that it is there to shorten.
-const TESTED: &str = if cfg!(target_os = "linux") {
-    "tcc"
-} else {
-    BESIDE
-};
+/// The preset of the build that the tests of the C compiler are of. In CI on Linux that is TinyCC's, the link before this compiler in
+/// the chain that it is there to shorten.
+static TESTED: LazyLock<&str> = LazyLock::new(|| {
+    if cfg!(target_os = "linux") && is_whole_run() {
+        "tcc"
+    } else {
+        BESIDE
+    }
+});
 
 /// The preset of the one that `hype` is started from and held to, by the compiler that the machine has. TinyCC's takes 2.5 times as long.
 const BESIDE: &str = "native";
@@ -38,10 +40,10 @@ static NAMED: LazyLock<Option<Bootstrap>> = LazyLock::new(|| {
 });
 
 pub(crate) static UNDER_TEST: LazyLock<Bootstrap> =
-    LazyLock::new(|| NAMED.clone().unwrap_or_else(|| Bootstrap::built(TESTED)));
+    LazyLock::new(|| NAMED.clone().unwrap_or_else(|| Bootstrap::built(*TESTED)));
 
 pub(crate) static PEER: LazyLock<Bootstrap> = LazyLock::new(|| {
-    if TESTED == BESIDE {
+    if *TESTED == BESIDE {
         return UNDER_TEST.clone();
     }
     NAMED.clone().unwrap_or_else(|| Bootstrap::built(BESIDE))

@@ -27,7 +27,7 @@ runs:
       shell: bash
       working-directory: tests/harness
       run: cargo --locked gate-doc
-    # On Linux the harness tests TinyCC's build unless one is named, which on Arm the job `bootstrap-c` has it do.
+    # On Linux the harness tests TinyCC's build where it is given the compilers and no build is named. On Arm the job `bootstrap-c` tests that.
     - name: Build the C bootstrap
       if: ${{ !cancelled() }}
       shell: bash

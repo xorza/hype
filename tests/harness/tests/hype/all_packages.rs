@@ -1,5 +1,5 @@
-//! The tests that the packages of the repository have themselves. A module of its own, as libtest takes tests by their names:
-//! it is one of the longest of the gate, and here it starts among the first.
+//! What is asked of all packages of the repository at once. A module of its own, as libtest takes tests by their names: these are
+//! among the longest of the gate, and here they start among the first.
 
 use std::fs;
 use std::path::Path;
@@ -7,7 +7,9 @@ use std::path::Path;
 use harness::{hype_files, repository};
 
 use crate::beside::{copy_tree, repository_beside};
+use crate::compared::{Check, Expects, Files, hold};
 use crate::compiler::hype;
+use crate::host::TARGETS;
 use crate::run::End;
 use crate::slots;
 
@@ -28,6 +30,18 @@ fn the_packages_of_the_repository_pass_their_tests() {
     assert!(left_out.len() > 20, "{left_out:?}");
     left_out.retain(|name| !run.stdout.contains(&format!("test {name}/")));
     assert_eq!(left_out, [""; 0], "{}", run.stdout);
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_workspace_is_checked_as_the_bootstrap_checks_it() {
+    hold(&[Check {
+        files: Files::On(repository_beside("self/workspace")),
+        package: String::from("."),
+        dump: "mir",
+        target: TARGETS[0].0,
+        expects: Expects::Dump,
+    }]);
 }
 
 /// The names of the packages of the workspace that have a test.

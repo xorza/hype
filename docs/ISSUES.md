@@ -11,7 +11,3 @@
   - **As it is, and its help says so** (recommended for now): a bench of a package is mostly of larger code, which moves by 1 to 2%. `tests/timing` does it for the compiler's own work.
   - **A new order for each of its turns**, as Go's [`bent`](https://github.com/golang/benchmarks/blob/master/cmd/bent/configs/configurations-random.toml) does. Ten links in place of one, and `--against` takes a folder of executables or the older source.
   - **One stated order as a public option**, as Go's [`-randlayout`](https://github.com/golang/go/blob/master/src/cmd/link/internal/ld/data.go): who doubts a result asks for another. It leaves the work to who knows of the matter.
-- **What should make the gate of a machine shorter?** It is held by the processor alone, and [what takes its time](research/2027-01-02-gate.md) is known. The three can be had together.
-  - **Keep what is read of the library between processes** (recommended first): to read and declare sources is 30% of the processor time of the programs, mostly the library anew in each. How much of it a kept form saves is not measured, and both compilers would need one.
-  - **Test the optimized build of the bootstrap on a machine, and TinyCC's in CI alone**: some 13% less. It gives up that [TinyCC's build is judged before a push](../compiler/c/AGENTS.md#verification).
-  - **Start the checks of the whole workspace earlier**: 12 s of 199 at the most, as the last of them ends alone, on one thread.
