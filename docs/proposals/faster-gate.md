@@ -1,6 +1,6 @@
 # A faster gate on a machine
 
-The gate does less work twice: the large jobs run once each where they are needed, `hype` takes its library already parsed, and the C compiler is not asked what it has answered before. CI asks all of it each time.
+The gate does less work twice: `hype` takes its library already parsed, and the C compiler is not asked what it has answered before. CI asks all of it each time.
 
 ## Why
 
@@ -12,22 +12,7 @@ The gate takes 170 s and 2,559 s of the processor, and [waits for nothing else](
 | The C compiler is not asked twice | 151 | 2,115 |
 | And the library is parsed once, in the slower of two forms | 175 | 2,059 |
 
-**Less work for the small programs does not end the gate sooner by itself.** Those that take gigabytes run two at a time: the tests of the packages, the two checks of the workspace, and the compiler that builds itself for four targets. In the last run `suites::of_hype::run` ended after 127 s, and the compiler built itself from 125 s to 169 s, with most cores idle. So this lane is first.
-
-## The large jobs
-
-Starting the compiler's builds of itself among the first tests was tried, and is no help: the gate took 170 s, as the tests of the packages then waited until 125 s for their turn.
-
-**A machine builds the compiler for itself alone, and CI for all four.** Each build takes 44 to 46 s of the processor and writes 70 to 80 MB, so this is some 135 s and 0.2 GB less.
-
-```rust
-/// The targets that this run builds the compiler for: all in CI, and on a machine its own.
-pub(crate) fn self_built() -> &'static [&'static str];
-```
-
-- **That the compiler leads to itself is held on a machine as before**, byte by byte, by the build for its own target.
-- **`a_program_has_the_debug_info_of_its_whole_code` reads the compiler for Windows where that is built**, and else the tour for it too, as for the others. That the PDB of more than 1,024 functions is right is then told by CI, and by a machine with Windows.
-- Cost: what is wrong with the whole compiler for another target alone is told after the push. Each case of `run/` is still built for one other target.
+**Less work for the small programs did not end the gate sooner by itself.** Those that take gigabytes run two at a time, and in the last run they ended long after the small ones. Since the compiler builds itself for this machine alone, the gate takes 159 s and 2,387 s of the processor, and `suites::of_hype::run` ends last.
 
 ## The library is parsed once
 
@@ -146,9 +131,8 @@ The drive reads 0.11 GB in a gate and writes 0.92. The 5.9 GB that programs read
 
 ## The plan
 
-1. **The large jobs**: `self_built`, for the compiler's builds of itself and for the debug info.
-2. **The trees**: `Ast.put` and `take`, `is_held`, `Takes`, `give_trees`, for the commands and the editor. No package of the compiler has `unsafe`, and the prototype that was measured did: the columns are to go by `Simd.load` and `store`, as the floats of `hype.serial` do, and a kind of token by its number. Where that takes over 3 ms more, the choice is asked for. Tests: each column taken is the one that was put; an entry of another build, a damaged one and a cache of nothing; an editor's copy of a file of the library that is another; a kept answer reads no tree.
-3. **`Settled`**, and its three users. Tests: each part of a hash, changed alone, is asked again; what was wrong is not kept; a file that is cut short.
-4. **The size of an asset before its bytes**, in both compilers, with the case that there is.
+1. **The trees**: `Ast.put` and `take`, `is_held`, `Takes`, `give_trees`, for the commands and the editor. No package of the compiler has `unsafe`, and the prototype that was measured did: the columns are to go by `Simd.load` and `store`, as the floats of `hype.serial` do, and a kind of token by its number. Where that takes over 3 ms more, the choice is asked for. Tests: each column taken is the one that was put; an entry of another build, a damaged one and a cache of nothing; an editor's copy of a file of the library that is another; a kept answer reads no tree.
+2. **`Settled`**, and its three users. Tests: each part of a hash, changed alone, is asked again; what was wrong is not kept; a file that is cut short.
+3. **The size of an asset before its bytes**, in both compilers, with the case that there is.
 
 After each the gate is timed twice, and it stays only where that shows it. The rules go to the `AGENTS.md` of the harness, the driver and `syntax`, and this file is deleted with the last.

@@ -148,7 +148,17 @@ static COMPILERS: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("self/comp
 /// Where the compiler for each of [`TARGETS`] is, once it is built.
 static BUILT: [OnceLock<PathBuf>; TARGETS.len()] = [const { OnceLock::new() }; TARGETS.len()];
 
-/// The compiler for `target`, which [`COMPILER`] builds once a process.
+/// Which of [`TARGETS`] this run has the compiler built for: all in CI, and on a machine its own, as each build takes
+/// gigabytes, and the gate waited for them at its end.
+pub(crate) fn self_built() -> Vec<&'static str> {
+    if is_whole_run() {
+        TARGETS.map(|(target, _)| target).to_vec()
+    } else {
+        vec![*HOST]
+    }
+}
+
+/// The compiler for `target`, one of [`self_built`], which [`COMPILER`] builds once a process.
 pub(crate) fn built_for(target: &str) -> &'static Path {
     let nth = TARGETS.iter().position(|&(of, _)| of == target).unwrap();
     BUILT[nth].get_or_init(|| {
@@ -310,8 +320,8 @@ fn is_proven_by_the_first() -> bool {
 /// So the one that runs here, built by itself or kept, builds itself again, and they are the same.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn the_compiler_builds_itself_for_every_target() {
-    side_by_side(&TARGETS, |_, (target, _)| built_for(target));
+fn the_compiler_builds_itself() {
+    side_by_side(&self_built(), |_, target| built_for(target));
     if let Some(given) = &*GIVEN {
         assert_eq!(other_files(&COMPILERS, given), [""; 0]);
     }

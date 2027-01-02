@@ -12,7 +12,7 @@ use harness::{
 };
 
 use crate::SCRATCH;
-use crate::compiler::{COMPILER, PACKAGE, built_for, hype};
+use crate::compiler::{COMPILER, PACKAGE, built_for, hype, self_built};
 use crate::host::{TARGETS, WINDOWS, debug_file, executable, mark};
 use crate::run::printed;
 
@@ -414,14 +414,14 @@ fn a_step_of_a_body_begins_a_row() {
 }
 
 /// Two programs hold nearly all the language: the compiler, looked at for Windows, which has both
-/// forms, and the tour, for the others. Refused: each case of `tests/cases/run`, a hundred builds more.
+/// forms, where this run builds it for that, and else the tour. Refused: each case of `tests/cases/run`, a hundred builds more.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_has_the_debug_info_of_its_whole_code() {
     const TOUR: &str = "examples/tour";
     let root = COMPILER.ancestors().nth(3).unwrap();
     side_by_side(&TARGETS, |_, &(target, mark)| {
-        if target == WINDOWS {
+        if target == WINDOWS && self_built().contains(&target) {
             let path = built_for(target);
             let pdb = Pdb::read(&debug_file(path, target));
             let package = root.join(PACKAGE);
@@ -446,6 +446,11 @@ fn a_program_has_the_debug_info_of_its_whole_code() {
         let debug = debug_file(&path, target);
         let package = root.join(TOUR);
         let mut sources = Sources::new(&package);
+        if target == WINDOWS {
+            let pdb = Pdb::read(&debug);
+            check_pdb(&file, &pdb, "program.pdb", &mut sources, target);
+            return;
+        }
         let info = DebugInfo::read(&Executable::read(&debug));
         check_dwarf(&file, &info, &mut sources, target);
         let mut names = HashSet::new();
