@@ -1,0 +1,114 @@
+err_made_names_unclosed.hype:3:16: error: expected `}`, found the end of the line
+    of.${f.name
+               ^
+err_made_names_unclosed.hype:4:24: error: expected `}`, found the end of the line
+    of.${f.name.x(1, 2)
+                       ^
+err_made_names_unclosed.hype:5:5: error: the string is not closed on its line
+    "${of.${f.name}"
+    ^^^^^^^^^^^^^^^^
+err_made_names_unclosed.hype:5:20: error: expected `}` of a substitution, found a string
+    "${of.${f.name}"
+                   ^
+err_made_names_unclosed.hype:6:5: error: the string is not closed on its line
+    "${of.${f.name"
+    ^^^^^^^^^^^^^^^
+err_made_names_unclosed.hype:6:19: error: expected `}`, found a string
+    "${of.${f.name"
+                  ^
+err_made_names_unclosed.hype:7:21: error: expected `}`, found the end of the line
+    of.${f.${g.name}
+                    ^
+err_made_names_unclosed.hype:12:17: error: expected `}`, found `:`
+        ${f.name: bool,
+                ^
+
+File
+  items:
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=reached
+      body: Block
+        statements:
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                Field name=name
+                  base: Name f
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                Call
+                  callee: Field name=x
+                    base: Field name=name
+                      base: Name f
+                  args:
+                    Int 1
+                    Int 2
+          Str
+            pieces:
+              Subst
+                value: MadeField
+                  base: Name of
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+          Str
+            pieces:
+              Subst
+                value: MadeField
+                  base: Name of
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                MadeField
+                  base: Name f
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name g
+    Struct visibility=Private name=Cut
+      generics:
+        TypeParam name=T
+      members:
+        Comptime
+          inner: For
+            pattern: Name f
+            iterable: Field name=fields
+              base: Name T
+            body: Members
+              members:
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                  ty: Name bool
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                      NameText _x
+                  ty: Name bool
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=after
+      body: Block
+        statements:
+          If
+            condition: Name a
+            then: Block
+              statements:
+                MadeField
+                  base: Name of
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=last
+      body: Block

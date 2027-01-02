@@ -5,10 +5,11 @@ use check.Checker
 use check.captures.capture
 use check.comptime_value.named_constant
 use check.construct.{field_position, fields_read}
-use check.expect.{FieldName, MethodName, WrittenArgs}
+use check.expect.{MemberName, MethodName, WrittenArgs}
 use check.fallible.option_value
 use check.literal.{constant, usize_constant}
-use check.place.field_of
+use check.name.module_before_dot
+use check.place.{field_of, member}
 use hir.{BindingId, ExprId}
 use program.adt.field
 use program.error.comptime_error.Reflecting
@@ -24,6 +25,7 @@ use syntax.number_type.U64
 use syntax.token.TokenId
 use types.reflects.sees_as_impl
 use value.int_value
+use value.symbol.Symbol
 
 /// What is read of a type, written at `node` where a value is.
 local fn reflected_value(
@@ -167,13 +169,12 @@ impl Asked {
     local fn stands_right(
         self: Self,
         checker: &mut Checker,
-        name: TokenId,
+        name: Symbol,
         node: NodeId,
     ) -> Result<(), Stopped> {
         if !self.in_parentheses {
             return
         }
-        let name = checker.names.symbol(name)?
         let of = checker.names.at(self.of)
         let at = checker.names.at(node)
         fail .Reported(checker.names.error(.Comptime(.KnownInParentheses(name:, of:, at:)))?)
@@ -242,7 +243,7 @@ fn payload_part(
     }
 }
 
-/// `a.field<name>()`, where `a` stands for all that a variant holds.
+/// `a.field<name>()`, `method` its `field`, where `a` stands for all that a variant holds.
 local fn payload_field(
     checker: &mut Checker,
     base: NodeId,
@@ -250,26 +251,64 @@ local fn payload_field(
     args: NodeList,
     node: NodeId,
 ) -> Result<Option<ExprId>, OutOfMemory> {
-    let MethodName(at: name, written:) = method
-    if checker.names.token_text(name) != "field" {
-        return None
-    }
-    let asked = Asked.of(&checker.names, written, args) else { return None }
+    let asked = Asked.of(&checker.names, method.written, args) else { return None }
     let (fields: of, first:) = (payload(checker, base)? else { return None })
-    if or_reported(asked.stands_right(checker, name, node))? is Err(_) {
+    if or_reported(asked.stands_right(checker, method.name.symbol, node))? is Err(_) {
         return Some(checker.error_expr(node)?)
     }
-    let found = match or_reported(known_field_name(checker, asked.of))? {
-        Ok(name) => match or_reported(fields_read(checker, of, node))? {
-            Ok(fields) => or_reported(field_position(checker, fields, name))?,
-            Err(reported) => Err(reported),
-        },
-        Err(reported) => Err(reported),
-    }
-    return Some(match found {
-        Ok(nth) => payload_part(checker, of, first, nth, node)?,
+    return Some(match or_reported(known_field_name(checker, asked.of))? {
+        Ok(name) => payload_named(checker, of, first, name, node)?,
         Err(_) => checker.error_expr(node)?,
     })
+}
+
+/// The field `name` of the variant `of`, whose fields the bindings from `first` on hold.
+fn payload_named(
+    checker: &mut Checker,
+    of: FieldsIn,
+    first: BindingId,
+    name: MemberName,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let fields = or_reported(fields_read(checker, of, node))? catch _ {
+        return checker.error_expr(node)?
+    }
+    let nth = or_reported(field_position(checker, fields, name))? catch _ {
+        return checker.error_expr(node)?
+    }
+    return payload_part(checker, of, first, nth, node)?
+}
+
+/// `base.${f.name}`, where `name` is what is after the dot: what a field or a constant written there is.
+local fn made_field(
+    checker: &mut Checker,
+    base: NodeId,
+    name: NodeId,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
+    let name = made_name(checker, base, name)? else { return checker.error_expr(node)? }
+    if payload(checker, base)? is Some((fields:, first:)) {
+        return payload_named(checker, fields, first, name, node)?
+    }
+    return member(checker, base, name, node)?
+}
+
+/// The name that is put together at `name`, after the dot of `base`. `None` where it is none, or where a
+/// module stands before the dot, which is reported.
+local fn made_name(
+    checker: &mut Checker,
+    base: NodeId,
+    name: NodeId,
+) -> Result<Option<MemberName>, OutOfMemory> {
+    let at = checker.names.at(name)
+    if module_before_dot(checker, base)? is Some(_) {
+        checker.names.error(.Comptime(.MadeNameInModule(at)))?.drop()
+        return None
+    }
+    return match or_reported(reflection.made_name(&mut checker.names, name))? {
+        Ok(symbol) => Some(MemberName(symbol:, at:, is_written: false)),
+        Err(_) => None,
+    }
 }
 
 /// The module whose sight the body being checked has of the fields of a type, which `is_of`
@@ -290,7 +329,7 @@ local fn seeing_module(
 local fn field_by_name(
     checker: &mut Checker,
     base: ExprId,
-    name: TokenId,
+    name: Symbol,
     asked: Asked,
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
@@ -304,7 +343,7 @@ local fn field_by_name(
 }
 
 /// The name of a field that the value written at `name` is, as the program is compiled.
-fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, Stopped> {
+fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<MemberName, Stopped> {
     let value = checker.expr(name, .Ty(checker.text_ref))?
     if checker.body.hir.tys[value] == checker.error {
         fail .Reported(checker.names.assert_reported())
@@ -312,7 +351,7 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result<FieldName, St
     let at = checker.names.at(name)
     match checker.body.hir.exprs[value] {
         .Literal(value) => match checker.names.program.types.values[value] {
-            .Text(symbol) => return FieldName(symbol:, at:, is_written: false),
+            .Text(symbol) => return MemberName(symbol:, at:, is_written: false),
             _ => { },
         },
         _ => { },

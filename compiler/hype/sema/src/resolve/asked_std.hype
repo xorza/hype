@@ -118,6 +118,12 @@ fn first_read(
                 read_by(resolver, brought, resolver.first_token(node), false),
             ),
             .Field(name:, ..) => first = before(first, read_by(resolver, brought, name, true)),
+            // It may be that of any function.
+            .MadeField(..) => for one in brought {
+                if one.of_trait is Some(_) {
+                    first = before(first, Some(one.token))
+                }
+            },
             _ => { },
         }
         children.clear()

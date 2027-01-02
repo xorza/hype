@@ -4,6 +4,7 @@
 use check.comptime_value.comptime_of
 use program.Program
 use program.adt.{field_count, field_ty_in, is_enum, variant_field_ty_in, variant_fields}
+use program.builtin.Builtin
 use program.def.DefId
 use program.error.comptime_error.Reflecting
 use program.impl_block.OwnerRef
@@ -15,7 +16,7 @@ use resolve.Resolver
 use resolve.adts.{enum_variants, struct_fields}
 use resolve.types.not_a_type
 use syntax.node.NodeId
-use syntax.token.TokenId
+use syntax.token.{TokenId, TokenKind}
 use types.fill.fill
 use types.ownership.is_copy
 use types.shape.{is_derived, shape}
@@ -116,6 +117,44 @@ local fn reflected_ty(
         },
         Err(reported) => Err(reported),
     })
+}
+
+/// The name that is put together at `node`, a `MadeName`: of a field or a function, so no word of the
+/// language.
+pub fn made_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stopped> {
+    let .MadeName(pieces) = resolver.node(node) else { panic("it is put together") }
+    mut name = String.new(resolver.program.heap)
+    for nth in 0..pieces.len() {
+        let piece = resolver.nth(pieces, nth)
+        if resolver.node(piece) == .NameText {
+            name.append(resolver.token_text(resolver.first_token(piece)))?
+        } else {
+            let symbol = piece_name(resolver, piece)?
+            name.append(&resolver.program.symbols[symbol])?
+        }
+    }
+    let symbol = resolver.program.symbols.intern(&name)?
+    if TokenKind.of_word(&name) != .Ident || Builtin.from_name(&name) is Some(_) {
+        let at = resolver.at(node)
+        fail .Reported(resolver.error(.Comptime(.MadeNameReserved(name: symbol, at:)))?)
+    }
+    return symbol
+}
+
+/// The `name` of a field or a variant that stands at `node`, in the `${ }` of a name.
+pub fn piece_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stopped> {
+    match resolver.node(node) {
+        .Field(base:, name:) if resolver.token_text(name) == "name" =>
+            match reflected(resolver, base)? {
+                Some(Ok(of)) if of is .Field(..) | .Variant(..) =>
+                    if read_of(resolver, of, name)? is .Text(text) { return text },
+                Some(Err(reported)) => fail .Reported(reported),
+                _ => { },
+            },
+        _ => { },
+    }
+    let at = resolver.at(node)
+    fail .Reported(resolver.error(.Comptime(.NoPieceOfName(at)))?)
 }
 
 /// What is read at `name` of `of`.

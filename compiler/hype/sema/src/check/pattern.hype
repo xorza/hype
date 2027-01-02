@@ -7,7 +7,7 @@ use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_form, fields_len, fields_read,
     has_fields, is_one, may_use, positional_arg, positional_field, struct_fields,
 }
-use check.expect.{FieldName, FieldsOf, Reach, StatedArgs, WrittenArgs}
+use check.expect.{FieldsOf, MemberName, Reach, StatedArgs, WrittenArgs}
 use check.fallible.{PRESENT, fallible}
 use check.fit.{allowed, fits, is_open_assoc, is_same, known, not_known}
 use check.generic_args.{forget_args, forget_ty, item_args}
@@ -427,6 +427,7 @@ fn pattern_constructor(
     match checker.kind(ty) {
         .Error => fail .Reported(checker.names.assert_reported()),
         .Adt(def:, ..) => if checker.names.program.defs[def].kind == .Enum {
+            let name = checker.member_name(name)?
             let variant = variant_named(checker, def, name)?
             return .Variant(def:, variant:, written: .Unstated)
         },
@@ -542,6 +543,7 @@ local fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructo
                 let at = checker.names.at(written.node)
                 fail .Reported(checker.names.error(.Resolve(.NotGeneric(at)))?)
             }
+            let name = checker.member_name(name)?
             let variant = variant_named(checker, def, name)?
             return .Variant(def:, variant:, written: owner_written)
         },
@@ -571,21 +573,26 @@ local fn constructor(checker: &mut Checker, callee: NodeId) -> Result<Constructo
 }
 
 /// The position of the variant of the enum `def` that is named at `name`.
-local fn variant_named(checker: &mut Checker, def: DefId, name: TokenId) -> Result<usize, Stopped> {
+local fn variant_named(
+    checker: &mut Checker,
+    def: DefId,
+    name: MemberName,
+) -> Result<usize, Stopped> {
     enum_variants(&mut checker.names, def)?.drop()
-    let symbol = checker.names.symbol(name)?
-    let at = checker.names.at_token(name)
+    let MemberName(symbol:, at:, ..) = name
     let found = checker.names.program.adts.variant_indices
         .get(&MemberKey(def:, name: symbol))
         .map(|found| *found)
     if found is Some(variant) {
-        checker.names.used_variant(def, variant, at)?
+        if name.is_written {
+            checker.names.used_variant(def, variant, name.at)?
+        }
         return variant
     }
-    if checker.names.is_cursor(name)? {
+    if checker.names.program.asked_name() == Some(symbol) {
         checker.names.program.offer(.Variant(def)).drop()
     }
-    fail .Reported(checker.names.error(.Pattern(.NoVariant(def:, at:)))?)
+    fail .Reported(checker.names.error(.Pattern(.NoVariant(def:, name: symbol, at:)))?)
 }
 
 /// A number literal pattern, written at `written` with `-` before it where
@@ -768,7 +775,7 @@ fn fields_pattern(
                 continue
             },
         }
-        let name = checker.field_name(name)?
+        let name = checker.member_name(name)?
         let position = or_reported(field_position(checker, of, name))? catch _ {
             pattern(checker, inner, Part(ty: checker.error, lent:))?.drop()
             is_whole = false
@@ -816,7 +823,7 @@ fn fields_pattern(
             }
             // A must-close value is taken apart in its module alone, so `..` stands for no
             // field that the module may not name.
-            let name = FieldName(symbol:, at: checker.names.at(rest), is_written: false)
+            let name = MemberName(symbol:, at: checker.names.at(rest), is_written: false)
             let ty = or_reported(field_visible_ty(checker, of, position, name))? catch _ {
                 is_whole = false
                 break
@@ -902,7 +909,7 @@ fn payload_pattern(
     let mark = checker.walk.pat_stack.len()
     for nth in 0..count {
         let symbol = field_symbol(checker, fields, nth)
-        let name = FieldName(symbol:, at: checker.names.at(node), is_written: false)
+        let name = MemberName(symbol:, at: checker.names.at(node), is_written: false)
         if is_whole && or_reported(field_visible_ty(checker, fields, nth, name))? is Err(_) {
             is_whole = false
         }

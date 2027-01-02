@@ -95,6 +95,7 @@ fn constant_after(
     name: TokenId,
 ) -> Result<DefId, Stopped> {
     let at = resolver.at_token(name)
+    let symbol = resolver.symbol(name)?
     let (of:, target:) = if is_effect {
         let effect_def = effect_named(resolver, base, .Module)?
         (
@@ -108,13 +109,12 @@ fn constant_after(
         }
         let of = FieldsOwner.of_ty(resolver.program, ty)
         let target = OwnerRef.of(ty, &mut resolver.program.types)? else {
-            fail .Reported(resolver.error(.Check(.NoConstant(of:, at:)))?)
+            fail .Reported(resolver.error(.Check(.NoConstant(of:, name: symbol, at:)))?)
         }
         (of:, target:)
     }
-    let symbol = resolver.symbol(name)?
     let def = resolver.program.members.constant(&resolver.program.defs, target.owner, symbol) else {
-        fail .Reported(resolver.error(.Check(.NoConstant(of:, at:)))?)
+        fail .Reported(resolver.error(.Check(.NoConstant(of:, name: symbol, at:)))?)
     }
     let Def(module:, visibility:, ..) = resolver.program.defs[def]
     if !sees(resolver.program, resolver.scope.module, module, visibility) {

@@ -405,8 +405,8 @@ export enum Node {
         generics: NodeList,
         members: NodeList,
     ),
-    /// `pub name: String = "x"`, in a struct or a variant. `name` is an expression, a plain name
-    /// outside a `comptime for`.
+    /// `pub name: String = "x"`, in a struct or a variant. `name` is a name, one that is put together, or
+    /// another expression.
     FieldDecl(
         docs: NodeList,
         attributes: NodeList,
@@ -544,7 +544,7 @@ export enum Node {
     /// The braces of a `comptime if` or `comptime for` in the value of a struct or a variant, and
     /// the fields inside.
     Fields(fields: NodeList),
-    /// `f.name: 0`, a field in such braces. `name` is an expression, or a plain name.
+    /// `f.name: 0`, a field in such braces. `name` is as a `FieldDecl`'s.
     FieldValue(name: NodeId, value: NodeId),
     /// The braces of a `comptime if` or `comptime for` among the arms of a `match`, and the arms
     /// inside.
@@ -606,6 +606,13 @@ export enum Node {
     Generic(base: NodeId, args: NodeList),
     /// `a.b`: a field, a method, a variant or a module's member. `name` is a name or `move`.
     Field(base: NodeId, name: TokenId),
+    /// `a.${f.name}`: a field or a method, whose name, a `MadeName`, is put together.
+    MadeField(base: NodeId, name: NodeId),
+    /// `with_${f.name}`: a name that is put together of pieces that touch, each a `NameText` or what stands
+    /// in `${ }`.
+    MadeName(pieces: NodeList),
+    /// The letters between the `${ }` of a name.
+    NameText,
     /// `fn{dyn Out}(&T) -> bool + Sync`, the type of a closure, and `async fn(A) -> R`.
     /// `marks` are the names after each `+` at its end.
     FnType(

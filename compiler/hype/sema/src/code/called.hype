@@ -150,7 +150,7 @@ fn written(code: &Code, node: NodeId, count: usize) -> Result<Option<Vec<NodeId>
     mut written = Vec<NodeId>.new(code.program.heap)
     if args.len() < count {
         match ast.node(callee) {
-            .Field(base:, ..) => written.push(base)?,
+            .Field(base:, ..) | .MadeField(base:, ..) => written.push(base)?,
             _ => return None,
         }
     }

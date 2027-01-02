@@ -5,7 +5,7 @@ use check.closure.closure
 use check.comptime_value.{comptime_if, comptime_match}
 use check.construct.{array_value, placed_variant, tuple_value, unit_variant}
 use check.effects.with_
-use check.expect.{Expect, FieldName}
+use check.expect.{Expect, MemberName}
 use check.fallible.{catch_, else_, fail_, result_expr, try_}
 use check.fit.given_to
 use check.flow.Flow
@@ -15,7 +15,7 @@ use check.name.{generic_value, name}
 use check.operator.{binary, unary}
 use check.pending.settled
 use check.place.{field, index}
-use check.reflection.{comptime_for, holds_items}
+use check.reflection.{comptime_for, holds_items, made_field}
 use check.resolved.resolved
 use check.statement.{
     block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_, unsafe_block,
@@ -27,6 +27,7 @@ use collections.list_pool.IdList
 use drive.check
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Init}
 use program.Program
+use program.def.DefId
 use program.error.resolve_error.Expected
 use program.local.Local
 use program.module.ModuleId
@@ -344,6 +345,7 @@ impl Checker {
             },
             .Await(value) => await_(self, value, node, expect)?,
             .Field(base:, name:) => field(self, base, name, node, expect)?,
+            .MadeField(base:, name:) => made_field(self, base, name, node)?,
             .Tuple(fields) => tuple_value(self, fields, node, expect)?,
             .ArrayLiteral(items) => array_value(self, items, node, expect)?,
             .Index(base:, index: at) => index(self, base, at, node)?,
@@ -373,13 +375,23 @@ impl Checker {
         self.names.expected(what, node)?.drop()
     }
 
-    /// The field's name written at `token`.
-    pub fn field_name(self: &mut Self, token: TokenId) -> Result<FieldName, OutOfMemory> {
-        return FieldName(
+    /// The name written at `token`.
+    pub fn member_name(self: &mut Self, token: TokenId) -> Result<MemberName, OutOfMemory> {
+        return MemberName(
             symbol: self.names.symbol(token)?,
             at: self.names.at_token(token),
             is_written: true,
         )
+    }
+
+    /// Tells that the item `def` is named by `name`. One that is put together is told where it may not be
+    /// there, and not where it is deprecated: a loop over every field asked for none by its name.
+    pub fn used(self: &mut Self, def: DefId, name: MemberName) -> Result<(), OutOfMemory> {
+        if name.is_written {
+            self.names.used(def, name.at)?
+        } else {
+            self.names.holds_there(def, name.at)?
+        }
     }
 }
 

@@ -4,7 +4,7 @@ use check.Checker
 use check.call.arguments_alone
 use check.comptime_value.{comptime_of, comptime_value}
 use check.construct.struct_value
-use check.expect.MethodName
+use check.expect.WrittenArgs
 use check.fallible.option_value
 use check.pattern.constructor
 use check.reflection.Asked
@@ -21,6 +21,7 @@ use program.ty.TyId
 use resolve.reflection.reflected
 use resolve.types
 use syntax.node.{NO_NODES, NodeId, NodeList}
+use syntax.token.TokenId
 use value.symbol.Symbol
 
 /// The value of a marker, written at `value`: a struct's, and one with no fields by its name
@@ -88,11 +89,11 @@ local fn markers(checker: &mut Checker, part: Part) -> Result<(), OutOfMemory> {
 local fn marker_read(
     checker: &mut Checker,
     base: NodeId,
-    method: MethodName,
+    name: TokenId,
+    written: Option<WrittenArgs>,
     args: NodeList,
     node: NodeId,
 ) -> Result<Option<ExprId>, OutOfMemory> {
-    let MethodName(at: name, written:) = method
     if checker.names.token_text(name) != "attr" {
         return None
     }
@@ -100,9 +101,9 @@ local fn marker_read(
     let of = (reflected(&mut checker.names, base)? else { return None }) catch _ {
         return Some(checker.error_expr(node)?)
     }
+    let name = checker.names.symbol(name)?
     let ty = match of {
         .Ty(ty) => {
-            let name = checker.names.symbol(name)?
             if has_bound_method(checker, ty, name)? || has_own_function(checker, ty, name) {
                 return None
             }

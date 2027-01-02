@@ -749,7 +749,6 @@ static Expr *effect_call(Checker *c, const Node *n, const Item *of, const Token 
 static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect expect) {
     const Node *base = required(callee, R_BASE);
     const Token *at = token_of(callee, R_NAME);
-    const Text name = spelling(c->syntax, at);
     Expr *value = check_as(c, base, expects(unknown_type(), PLACE));
     Type type = receiver_type(value->type);
     if (type.kind == INFER_TYPE) {
@@ -758,7 +757,8 @@ static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect ex
     }
     // Before what the type has of the name: a function that reflects is written for types that it
     // does not know.
-    if (type.kind != UNKNOWN && equals(name, "field") && required(n, R_CALLEE)->kind == N_GENERIC) {
+    if (type.kind != UNKNOWN && asks(c, callee, "field") &&
+        required(n, R_CALLEE)->kind == N_GENERIC) {
         Expr *part = field_by_name(c, n, callee, value);
         if (part) {
             return part;
@@ -784,7 +784,7 @@ static Expr *value_call(Checker *c, const Node *n, const Node *callee, Expect ex
         value = got;
         type = receiver_type(value->type);
     }
-    if (type.kind != UNKNOWN && equals(name, "field")) {
+    if (type.kind != UNKNOWN && asks(c, callee, "field")) {
         Expr *part = field_by_name(c, n, callee, value);
         if (part) {
             return part;

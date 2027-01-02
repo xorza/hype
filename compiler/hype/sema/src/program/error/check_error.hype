@@ -20,19 +20,19 @@ pub enum CheckError {
     /// A format with a part a value of `ty` does not have. `at` is the format.
     FormatOf(part: FormatPart, ty: TyId, at: Location),
     /// A name after a type and a dot, where a value is, that is none of a constant of the type.
-    NoConstant(of: FieldsOwner, at: Location),
+    NoConstant(of: FieldsOwner, name: Symbol, at: Location),
     /// `at` is the method's name.
-    NoMethod(of: FieldsOwner, at: Location),
+    NoMethod(of: FieldsOwner, name: Symbol, at: Location),
     /// A method that `traits` alone give, which the file does not name. `at` is its name.
-    MethodOfUnnamed(of: FieldsOwner, at: Location, traits: Brought),
+    MethodOfUnnamed(of: FieldsOwner, name: Symbol, at: Location, traits: Brought),
     /// A name that a pattern binds, at `at`, which starts with a capital, as those of types and
     /// variants do.
     BoundAsType(at: Location),
     /// A field that holds a `fn`, called as a method is, of which the type has none. `at` is its
     /// name.
-    FieldCalled(at: Location),
+    FieldCalled(name: Symbol, at: Location),
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
-    NoReceiver(at: Location, declared: Location),
+    NoReceiver(name: Symbol, at: Location, declared: Location),
     /// A function or a constant of an `impl` for other arguments of the type than those of `ty`: for
     /// `header`. `at` is its name.
     MethodOfOther(header: TyId, ty: TyId, at: Location, declared: Location),
@@ -201,23 +201,23 @@ impl CheckError {
                     location: at,
                 )
             },
-            .NoConstant(of:, at:) => (
+            .NoConstant(of:, name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "${of.phrase(program)?} has no `comptime` value `${text_at(program, at)}`",
+                    "${of.phrase(program)?} has no `comptime` value `${program.symbols[name]}`",
                 )?,
                 location: at,
             ),
-            .MethodOfUnnamed(of:, at:, traits:) => {
+            .MethodOfUnnamed(of:, name:, at:, traits:) => {
                 let from = program.sources.module_of(at.file) else {
                     panic("a manifest calls no method")
                 }
                 if traits.note(program, from)? is Some(brought) {
                     notes.push(brought.move())?
                 }
-                (message: no_method(program, of, at)?, location: at)
+                (message: no_method(program, of, name)?, location: at)
             },
-            .NoMethod(of:, at:) => (message: no_method(program, of, at)?, location: at),
+            .NoMethod(of:, name:, at:) => (message: no_method(program, of, name)?, location: at),
             .BoundAsType(at) => {
                 let name = text_at(program, at)
                 (
@@ -228,8 +228,8 @@ impl CheckError {
                     location: at,
                 )
             },
-            .FieldCalled(at) => {
-                let name = text_at(program, at)
+            .FieldCalled(name:, at:) => {
+                let name = &program.symbols[name]
                 (
                     message: String.from(
                         program.heap,
@@ -238,11 +238,11 @@ impl CheckError {
                     location: at,
                 )
             },
-            .NoReceiver(at:, declared:) => {
+            .NoReceiver(name:, at:, declared:) => {
                 notes = note(program, "declared here", declared)?
                 let message = String.from(
                     program.heap,
-                    "`${text_at(program, at)}` takes no `self`: it is called on the type, and on no value",
+                    "`${program.symbols[name]}` takes no `self`: it is called on the type, and on no value",
                 )?
                 (message: message.move(), location: at)
             },
@@ -940,9 +940,9 @@ fn await_callee(program: &Program, callee: AwaitCallee) -> Result<String, OutOfM
     }
 }
 
-fn no_method(program: &Program, of: FieldsOwner, at: Location) -> Result<String, OutOfMemory> {
+fn no_method(program: &Program, of: FieldsOwner, name: Symbol) -> Result<String, OutOfMemory> {
     return String.from(
         program.heap,
-        "${of.phrase(program)?} has no method `${text_at(program, at)}`",
+        "${of.phrase(program)?} has no method `${program.symbols[name]}`",
     )?
 }

@@ -57,7 +57,8 @@ const Turn *turn_named(const Checker *c, const Node *n) {
 }
 
 bool asks(Checker *c, const Node *n, const char *name) {
-    return n->kind == N_FIELD && equals(spelling(c->syntax, token_of(n, R_NAME)), name);
+    const Token *at = n->kind == N_FIELD ? token_of(n, R_NAME) : NULL;
+    return at && at->kind != T_MADE && equals(spelling(c->syntax, at), name);
 }
 
 static Reflected reflected_base(Checker *c, const Node *n) {
@@ -327,6 +328,43 @@ Turns turns(Checker *c, const Node *loop) {
 const char *reflected_name(Checker *c, const Node *n) {
     const Reflected value = read_reflected(c, n);
     return value.kind == REFLECT_TEXT ? value.part.text : NULL;
+}
+
+const char *piece_name(Checker *c, const Node *n) {
+    if (asks(c, n, "name")) {
+        const Reflected of = read_reflected(c, required(n, R_BASE));
+        if (of.kind == INVALID_REFLECTION) {
+            return NULL;
+        }
+        if (of.kind == REFLECT_FIELD || of.kind == REFLECT_VARIANT) {
+            return reflected_name(c, n);
+        }
+    }
+    check_error(c, n,
+                "the `${ }` of a name holds the `name` of a type's field or variant, as "
+                "`${f.name}`");
+    return NULL;
+}
+
+const char *made_name(Checker *c, const Node *n) {
+    Buffer name = {.arena = c->arena};
+    for (const Node *piece = child(n, R_PIECES); piece; piece = piece->next) {
+        const char *text =
+            piece->kind == N_NAME_TEXT ? token_text(c->syntax, piece->first) : piece_name(c, piece);
+        if (!text) {
+            return NULL;
+        }
+        write_string(&name, text);
+    }
+    const Text whole = {.data = name.data, .length = name.length};
+    const char *text = copy_text(c->arena, whole);
+    if (keyword(whole) != T_IDENT || reserved_name(text)) {
+        check_error(c, n,
+                    COMBINE(c->arena, "the name put together here is `", text,
+                            "`, which is the language's, and no field or function has it"));
+        return NULL;
+    }
+    return text;
 }
 
 Expr *reflected_literal(Checker *c, const Node *n, Reflected of) {

@@ -1,0 +1,28 @@
+// The pieces of a name touch, and only a field and what follows a dot have one.
+struct Spaced<T> {
+    comptime for f in T.fields {
+        ${f.name} _x: bool,
+        was_ ${f.name}: bool,
+        ${f.name} ${f.name}: bool,
+        ${}: bool,
+        ${f.name f.name}: bool,
+        ${f.name} : bool,
+    }
+}
+
+fn reached() {
+    of.${f.name} _x
+    of.was_ ${f.name}
+    of.${}
+    of.${f.name f.name}_x
+    of. ${f.name}
+    of.${f.name}"a"
+    ${f.name} = 1
+    let ${f.name} = 1
+    ${f.name}()
+    Tracked(${f.name}: 1)
+}
+
+fn ${f.name}() { }
+
+fn after() { }

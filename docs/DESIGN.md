@@ -2201,6 +2201,28 @@ trait Clone {
   - Refused: a private field read and no more, by which a loan of what a `Mutex` guards is had with no lock; an error at `T.fields`, by which a library's `Columns<Player>` takes only a type whose fields are all `pub`; private fields left out, which changes an equality without a word.
   - Cost: a generic function shows no private field of another module, whose type implements `Show` itself.
 
+**A name that is put together**
+
+```
+struct Tracked<T> {
+    comptime for f in T.fields {
+        ${f.name}: f.type,
+        ${f.name}_changed: bool,     // hp: i32 becomes hp: i32, hp_changed: bool
+    }
+}
+
+fn mark<T>(of: &mut Tracked<T>) {
+    comptime for f in T.fields { of.${f.name}_changed = true }
+}
+```
+
+- **It has `${ }` in it, and no quotes.** In the braces stands the `name` of a field or a variant and nothing else, around them the letters of a name, and the pieces touch. So every name can be written, and a plain one has one spelling. One that comes out as a word of the language is an error. Rust's unstable [`${concat(…)}`](https://github.com/rust-lang/rust/blob/main/src/doc/unstable-book/src/language-features/macro-metavar-expr-concat.md) is close.
+  - Refused: a text in quotes, which looks as if any text were a name; `(a.name + b.name)`, which needs a sum of texts; backticks, as [Nim's](https://github.com/nim-lang/Nim/blob/devel/doc/manual.md#identifier-construction), which elsewhere allow any name.
+  - Cost: a search for a name does not find where it is put together.
+- **It stands where the name of a field is declared or given a value, and after a dot**: `x.${f.name}` is what `x.hp` is, for who may see it, for what it lends and moves, and for a call, `x.${f.name}()` being a method's. As [C++26's](https://isocpp.org/files/papers/P2996R13.html) `x.[:member:]`.
+  - After the name of a module it is an error, as what a file takes of another is told before a loop runs.
+- **No type gets its name so**, as what a `use` names has to be there before a loop runs. A type is built by a generic struct and named by a [binding](#names-for-types), `comptime TrackedPlayer = Tracked<Player>`.
+
 **Choosing and unrolling**
 
 - **`comptime for` goes through the `fields` or the `variants` of a type alone.** It is unrolled per type, and each iteration is checked with its own field type. No `break` or `continue` leaves it: which turns there are is settled before the program runs. The loops of one body take at most 10 000 turns, those of a loop inside another counted each time.
@@ -2369,7 +2391,7 @@ struct Tower { level: u8, pos: Vec2 }
   - Refused: the compiler finding library items by their path, as Zig finds `std.builtin`, which ties it to the library's files.
 - **An `@intrinsic` function is the compiler's in any package that declares it**, and the compiler checks what the declaration says.
 - **`@deprecated` stands on whatever has a name of its own**: a function, a type, a trait, an effect, a `comptime` binding of a module or of an `impl` block, a field, a variant. A function in an impl of a trait has the trait's name, and is deprecated there. Its text is a literal with no `${}` and not empty, so a reader is told what to use.
-- **Each use of what is deprecated is a warning, in the package being built**, ``warning: `append` is deprecated: use `push` `` in an error's form, and the command goes on and ends as it would. No use in a dependency is told, as Cargo caps the lints of what [is not its own](https://rust-lang.github.io/rfcs/1193-cap-lints.html); nor one inside what is deprecated itself, an `impl` block of a deprecated type among it; nor the path of a `use`, which each use after it repeats; nor a field that reflection reaches, which no one names.
+- **Each use of what is deprecated is a warning, in the package being built**, ``warning: `append` is deprecated: use `push` `` in an error's form, and the command goes on and ends as it would. No use in a dependency is told, as Cargo caps the lints of what [is not its own](https://rust-lang.github.io/rfcs/1193-cap-lints.html); nor one inside what is deprecated itself, an `impl` block of a deprecated type among it; nor the path of a `use`, which each use after it repeats; nor what a [name that is put together](#reflection) reaches, as a loop over every field asks for none by its name.
 
 ### Tests and benches
 

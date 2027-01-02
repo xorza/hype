@@ -1,0 +1,183 @@
+//- package.hon
+Package(
+    name: "corpus.made_names",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// A name that is put together is a field's where one is declared, given a value and reached, and a
+// method's.
+use counted.{Counted, Steps}
+use std.out.Out
+
+struct Player { hp: i32, name: String }
+
+struct Tracked<T> { comptime for f in T.fields {
+    ${f.name}: f.type,
+    ${f.name}_changed: bool,
+    was_${f.name}2: i32,
+} }
+
+fn tracked<T>(of: T) -> Tracked<T> {
+    Tracked(comptime for f in T.fields {
+        ${f.name}: of.${f.name}.move(),
+        ${f.name}_changed: true,
+        was_${f.name}2: 5,
+    })
+}
+
+impl<T> Tracked<T> {
+    fn settle(self: &mut Self) {
+        comptime for f in T.fields {
+            self.${f.name}_changed = false
+            self.was_${f.name}2 += 1
+        }
+    }
+}
+
+// Two pieces that touch, and a name of every kind of letter.
+struct Pairs { xy: i32, yx: i32, xx: i32, yy: i32, if_x: i32, x2: i32 }
+struct Point { x: i32, y: i32 }
+
+fn pairs<P>(of: &Pairs) -> i32 {
+    mut sum = 0_i32
+    comptime for a in P.fields {
+        comptime for b in P.fields {
+            sum = sum * 10 + of.${a.name}${b.name}
+        }
+    }
+    sum
+}
+
+enum Shape { Dot, Line(from: i32, to: i32), Named(text: String) }
+
+fn lengths<E>{Out}(of: &E) {
+    match of {
+        comptime for v in E.variants {
+            v(held) => comptime for f in v.fields {
+                Out.print("${v.name}.${f.name}: ${held.${f.name}.size()}")
+            },
+        }
+    }
+}
+trait Sized {
+    fn size(self: &Self) -> usize
+}
+impl Sized for i32 {
+    fn size(self: &Self) -> usize {
+        4
+    }
+}
+impl Sized for String {
+    fn size(self: &Self) -> usize {
+        self.len()
+    }
+}
+
+fn steps<P, T: Steps>(of: &mut T) -> i32 {
+    mut sum = 0_i32
+    comptime for f in P.fields {
+        of.step_${f.name}()
+        T.reset_${f.name}(of, 2)
+        sum += of.${f.name}_by<i32>(3)
+        sum += Steps.twice_${f.name}(of)
+    }
+    sum
+}
+
+fn letters<P>{Out}(of: &Pairs) {
+    comptime for f in P.fields {
+        comptime if f.name == "x" {
+            Out.print("${of.if_${f.name}} ${of.${f.name}2}")
+        }
+    }
+}
+
+// Lent, set and moved.
+fn reached<T>{Out}(mut of: Tracked<T>) {
+    of.settle()
+    comptime for f in T.fields {
+        Out.print("${f.name}: ${of.${f.name}_changed} ${of.was_${f.name}2}")
+        let lent = &mut of.was_${f.name}2
+        *lent = 9
+    }
+    comptime for f in T.fields {
+        Out.print("${of.was_${f.name}2} of ${f.name.len()}")
+        comptime if f.name == "name" {
+            let moved: f.type = of.${f.name}.move()
+            Out.print(moved.size())
+        } else {
+            of.${f.name} += 1
+            Out.print(of.${f.name})
+        }
+    }
+}
+
+fn through<T>{Out}(of: &Box<T>) {
+    comptime for f in T.fields {
+        Out.print(of.${f.name})
+    }
+}
+
+fn main{Out}(heap: Heap) -> Result<(), OutOfMemory> {
+    let player = tracked(Player(hp: 3, name: String.from(heap, "ann")?))
+    Out.print("${player.hp} ${player.hp_changed} ${player.was_hp2} ${player.name_changed}")
+    reached(player.move())
+    let some = Pairs(xy: 2, yx: 3, xx: 1, yy: 4, if_x: 5, x2: 6)
+    Out.print(pairs<Point>(&some))
+    letters<Point>(&some)
+    lengths(&Shape.Dot)
+    lengths(&Shape.Line(from: 1, to: 2))
+    lengths(&Shape.Named(String.from(heap, "four")?))
+    mut counted = Counted.new()
+    Out.print("${steps<Point, Counted>(&mut counted)} ${counted}")
+    through(&Box.new(heap, Point(x: 7, y: 8))?)
+}
+//- src/counted.hype
+use core.number.Number
+
+@derive(Show)
+pub struct Counted { x: i32, y: i32 }
+
+pub trait Steps {
+    fn step_x(self: &mut Self)
+    fn step_y(self: &mut Self)
+    fn reset_x(self: &mut Self, to: i32)
+    fn reset_y(self: &mut Self, to: i32)
+    fn x_by<N: Number>(self: &Self, by: N) -> N
+    fn y_by<N: Number>(self: &Self, by: N) -> N
+    fn twice_x(self: &Self) -> i32
+    fn twice_y(self: &Self) -> i32
+}
+
+impl Counted {
+    pub fn new() -> Self {
+        Counted(x: 0, y: 0)
+    }
+}
+
+impl Steps for Counted {
+    fn step_x(self: &mut Self) {
+        self.x += 1
+    }
+    fn step_y(self: &mut Self) {
+        self.y += 10
+    }
+    fn reset_x(self: &mut Self, to: i32) {
+        self.x += to
+    }
+    fn reset_y(self: &mut Self, to: i32) {
+        self.y += to
+    }
+    fn x_by<N: Number>(self: &Self, by: N) -> N {
+        by
+    }
+    fn y_by<N: Number>(self: &Self, by: N) -> N {
+        by + by
+    }
+    fn twice_x(self: &Self) -> i32 {
+        self.x * 2
+    }
+    fn twice_y(self: &Self) -> i32 {
+        self.y * 2
+    }
+}

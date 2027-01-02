@@ -4,7 +4,7 @@
 use check.{Checker, generic_args}
 use check.call.{arguments_alone, call_function}
 use check.captures.capture
-use check.expect.{Expect, MethodName, WrittenArgs}
+use check.expect.{Expect, MemberName, MethodName, WrittenArgs}
 use check.fit.{is_same, known_or_assoc}
 use check.generic_args.{declared, forget_ty, push_args}
 use check.named_effects.{ask, function_called}
@@ -205,17 +205,17 @@ local fn reference_to_effect(
 
 /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, to be of one
 /// the module being checked sees.
-fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result<(), Stopped> {
+fn sees_operation(checker: &mut Checker, def: DefId, name: MemberName) -> Result<(), Stopped> {
     let program = &*checker.names.program
     let module = program.defs[def].module
     let visibility = operation_visibility(program, def)
     if sees(program, checker.names.scope.module, module, visibility) {
         return
     }
-    let at = checker.names.at_token(name)
+    let MemberName(symbol: name, at:, ..) = name
     let declared = program.def_location(def)
     let seen = audience(program, module, visibility)
-    fail .Reported(checker.names.error(.Resolve(.Unseen(at:, declared:, seen:)))?)
+    fail .Reported(checker.names.error(.Resolve(.Unseen(name:, at:, declared:, seen:)))?)
 }
 
 /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
@@ -224,7 +224,7 @@ local fn operation_on_reference(
     checker: &mut Checker,
     def: DefId,
     effect_def: DefId,
-    name: TokenId,
+    name: MemberName,
     node: NodeId,
 ) -> Result<(), Stopped> {
     sees_operation(checker, def, name)?
@@ -315,19 +315,18 @@ fn operation_receiver(
     method: MethodName,
     node: NodeId,
 ) -> Result<(def: DefId, args: ArgsId, value: ExprId), Stopped> {
-    let MethodName(at: name, written: own) = method
+    let MethodName(name:, written: own) = method
     if written is Some(_) {
         let at = checker.names.at(node)
         fail .Reported(checker.names.error(.Resolve(.NotGeneric(at)))?)
     }
-    let symbol = checker.names.symbol(name)?
-    let at = checker.names.at_token(name)
+    let MemberName(symbol:, at:, ..) = name
     let def = checker.names.program.members.item(effect_def, symbol) else {
         let of = FieldsOwner.Def(effect_def)
-        fail .Reported(checker.names.error(.Check(.NoMethod(of:, at:)))?)
+        fail .Reported(checker.names.error(.Check(.NoMethod(of:, name: symbol, at:)))?)
     }
     sees_operation(checker, def, name)?
-    checker.names.used(def, at)?
+    checker.used(def, name)?
     let end = checker.names.program.defs.generics[def].end()
     push_args(checker, def, Run.new(end, end), own, node)?.drop()
     let signature = signature(&mut checker.names, def)?

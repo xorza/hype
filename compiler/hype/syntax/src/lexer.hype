@@ -17,11 +17,22 @@ pub struct Lexer {
     text: &Str,
     pos: usize,
     mode: Mode,
+    name: NameMode = .Apart,
     /// A text was cut off at its line's end, which closes the statement it is in, whatever its last
     /// token, so the next line is read as a new one.
     is_cut: bool,
     /// `None` where a token is lexed again: what is wrong with it was reported the first time.
     whole: Option<Whole>,
+}
+
+/// Where `pos` stands about a name that is put together, as `with_${f.name}`.
+@derive(Copy, Eq)
+enum NameMode {
+    Apart,
+    /// Between a `${` and its `}`, where no other brace is.
+    InBraces,
+    /// Right after a `}` where the offset is this one's. Letters and digits there are the name's.
+    After(offset: usize),
 }
 
 /// What a run over a whole text keeps.
@@ -162,6 +173,8 @@ impl Lexer {
                 return start + 1,
             .SubstOpen => return start + 2,
             .BlockLine => return if scan.is_at(text, start, '\r') { start + 2 } else { start + 1 },
+            // It may be a part of a name, which starts with a digit or is a keyword by itself.
+            .Ident => return scan.end_while(text, start, scan.is_word),
             .StrText => Mode.Text(.Line(0)),
             .FmtSpec => .Subst(Subst(of: .Line(0), open: 0)),
             .Invalid => {
@@ -465,6 +478,8 @@ impl Lexer {
             Some('"') => return self.quote_in_subst(within),
             Some('(' | '[') => now.group_count += 1,
             Some('{') => now.brace_count += 1,
+            // Of a name, which a `}` closes too.
+            Some('$') if self.is_at_subst() => now.brace_count += 1,
             Some('}') => {
                 if within.brace_count == 0 {
                     self.pos += 1
@@ -513,7 +528,8 @@ impl Lexer {
     fn code(self: &mut Self) -> TokenKind {
         let start = self.pos
         let byte = self.byte() else { panic("a token starts before the end") }
-        if byte.is_ascii_digit() {
+        let is_of_name = self.name == .After(start)
+        if byte.is_ascii_digit() && !is_of_name {
             let number = Number.scan(self.text, start)
             if number.error is Some(error) {
                 self.error(error.kind, error.at.start(), error.at.end())
@@ -523,6 +539,9 @@ impl Lexer {
         }
         if scan.is_word(byte) {
             self.pos = scan.end_while(self.text, start, scan.is_word)
+            if is_of_name || self.is_at_subst() {
+                return .Ident
+            }
             return TokenKind.of_word(&self.text[start..self.pos])
         }
         if byte == '\'' {
@@ -532,8 +551,16 @@ impl Lexer {
             self.pos = self.line_end(start)
             return kind
         }
+        if self.is_at_subst() {
+            self.pos += 2
+            self.name = .InBraces
+            return .NameOpen
+        }
         if Mark.at(self.text, start) is Some(mark) {
             self.pos += mark.len
+            if mark.kind == .RBrace && self.name == .InBraces {
+                self.name = .After(self.pos)
+            }
             return mark.kind
         }
         self.pos = scan.end_while(self.text, start, |byte| !starts_token_or_blank(byte))

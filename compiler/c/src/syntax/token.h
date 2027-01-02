@@ -8,6 +8,8 @@ typedef enum {
     T_EOF,
     T_INVALID,
     T_IDENT,
+    // The name that the pieces of one give, which stands nowhere in the source.
+    T_MADE,
     T_INT,
     T_FLOAT,
     T_CHAR,
@@ -21,6 +23,8 @@ typedef enum {
     T_BLOCK_TEXT,
     T_BLOCK_LINE,
     T_BLOCK_END,
+    // The `${` of a name, which a `}` closes.
+    T_NAME_OPEN,
     T_DOC,
     T_MODULE_DOC,
     T_NL,
@@ -113,6 +117,12 @@ typedef struct {
     uint8_t character[3];
     Span span;
 } Token;
+
+// A `T_MADE`, whose span is that of its pieces.
+typedef struct {
+    Token token;
+    const char *text;
+} MadeToken;
 
 static inline uint32_t token_character(const Token *token) {
     return token->character[0] | (uint32_t)token->character[1] << 8U |

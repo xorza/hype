@@ -237,7 +237,7 @@ impl Ast {
             .Labeled(name:, ..) |
             .TypeParam(name:, ..) |
             .ValueParam(name:, ..) => name,
-            .FieldDecl(name:, ..) => self.first_token(name),
+            .FieldDecl(name:, ..) if !(self.node(name) is .MadeName(_)) => self.first_token(name),
             _ => return None,
         })
     }

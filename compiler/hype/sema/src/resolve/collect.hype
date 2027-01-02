@@ -554,7 +554,8 @@ impl Collector {
             let member = self.nth(module, members, nth)
             let ast = self.program.sources.ast(file)
             let name = match ast.node(member) {
-                .FieldDecl(name:, default: Some(_), ..) => ast.first_token(name),
+                .FieldDecl(name:, default: Some(_), ..) if ast.node(name) == .Name =>
+                    ast.first_token(name),
                 _ => continue,
             }
             let text = self.program.sources.files()[file].text()

@@ -88,6 +88,9 @@ pub fn docs_of(node: Node) -> NodeList {
         .Index(..) |
         .Generic(..) |
         .Field(..) |
+        .MadeField(..) |
+        .MadeName(_) |
+        .NameText |
         .FnType(..) |
         .ExternFnType(..) |
         .MutBind(_) |

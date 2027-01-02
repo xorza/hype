@@ -93,6 +93,11 @@ Text span_text(const Syntax *s, Span span) {
     return (Text){.data = s->file.text.data + span.start, .length = span.end - span.start};
 }
 Text spelling(const Syntax *s, const Token *token) {
+    if (token->kind == T_MADE) {
+        const void *const made = token;
+        const char *const text = ((const MadeToken *)made)->text;
+        return (Text){.data = text, .length = strlen(text)};
+    }
     return span_text(s, token->span);
 }
 const char *token_text(const Syntax *s, const Token *token) {

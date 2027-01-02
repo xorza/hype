@@ -76,7 +76,7 @@ impl TypeLists {
                 },
                 // The effects of a function's type.
                 .LBrace if before == .KwFn => self.open.push(.Group)?,
-                .LParen | .LBracket | .StrStart | .BlockStart | .SubstOpen =>
+                .LParen | .LBracket | .NameOpen | .StrStart | .BlockStart | .SubstOpen =>
                     self.open.push(.Group)?,
                 .LBrace => {
                     self.drop_types()

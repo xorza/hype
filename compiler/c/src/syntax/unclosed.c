@@ -83,16 +83,25 @@ static void close_brace(Scan *scan, size_t column) {
     }
 }
 
+// Whether what follows a token of `kind` is in the braces of a name that is put together, which are
+// on one line and none that a body has.
+static bool stays_in_name(bool in_name, Kind kind) {
+    return kind == T_NAME_OPEN || (in_name && kind != T_RC && kind != T_NL);
+}
+
 void find_unclosed(Parser *p) {
     const Syntax *s = p->s;
     size_t opens = 0, closes = 0;
+    bool in_name = false;
     for (size_t i = 0; i < s->count; i++) {
-        if (s->tokens[i].kind == T_LC) {
+        const Kind k = (Kind)s->tokens[i].kind;
+        if (k == T_LC) {
             opens++;
         }
-        if (s->tokens[i].kind == T_RC) {
+        if (k == T_RC && !in_name) {
             closes++;
         }
+        in_name = stays_in_name(in_name, k);
     }
     if (opens <= closes) {
         return;
@@ -104,6 +113,7 @@ void find_unclosed(Parser *p) {
     Scan scan = {.parser = p, .items = NEW(s->arena, Open, s->count)};
     size_t read = 0, line = 0, column = 0;
     const Token *doc = NULL;
+    in_name = false;
     for (; p->at < p->limit; p->at++) {
         const size_t start = p->at->span.start;
         bool first = p->at == s->tokens;
@@ -140,9 +150,10 @@ void find_unclosed(Parser *p) {
                 last->end = NULL;
             }
             scan.braces[scan.depth++] = (Brace){.at = p->at, .column = indent};
-        } else if (k == T_RC && scan.depth) {
+        } else if (k == T_RC && !in_name && scan.depth) {
             close_brace(&scan, first ? column : SIZE_MAX);
         }
+        in_name = stays_in_name(in_name, k);
     }
     while (scan.count) {
         end_item(&scan, p->limit);

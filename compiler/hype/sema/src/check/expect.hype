@@ -7,7 +7,6 @@ use program.impl_block.Owner
 use program.ty.{ArgsId, FnTy, TyId}
 use source.location.Location
 use syntax.node.{NodeId, NodeList}
-use syntax.token.TokenId
 use value.symbol.Symbol
 
 /// Whether anything reads the names that an `is` binds.
@@ -107,12 +106,12 @@ pub enum FieldsOf {
     Tuple(ty: TyId),
 }
 
-/// A field's name, and where it is written, or what gives it.
+/// The name of a field or of what else stands after a dot, and where it is written, or what gives it.
 @derive(Copy)
-pub struct FieldName {
+pub struct MemberName {
     pub symbol: Symbol,
     pub at: Location,
-    /// Whether the name itself is written there, and no expression that gives it.
+    /// Whether the name itself is written there, and nothing that gives it.
     pub is_written: bool,
 }
 
@@ -179,7 +178,7 @@ impl StatedArgs {
 /// The name of a function after a dot, where it is called, and the generic arguments written after it:
 /// `pair<u8>` of `x.pair<u8>(1)`.
 @derive(Copy)
-pub struct MethodName { pub at: TokenId, pub written: Option<WrittenArgs> }
+pub struct MethodName { pub name: MemberName, pub written: Option<WrittenArgs> }
 
 /// Whether generic arguments of something named are left to infer.
 @derive(Copy, Eq)

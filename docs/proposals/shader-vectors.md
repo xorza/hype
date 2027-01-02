@@ -99,6 +99,9 @@ impl<T> Tracked<T> {
 - **No type gets its name so.** What a `use` names has to be there before a loop runs. A type is built by a generic struct and named by a [binding](../DESIGN.md#names-for-types), as today: `comptime TrackedPlayer = Tracked<Player>`.
   - Refused: `comptime Point = struct { … }`, as Zig has it, a second way to declare a struct.
 
+- **A loop's word is what an editor finds of a made name**, and no field that it reaches: one place in the text names several.
+- **A name that comes out as a word of the language is an error**, as such a field could not be read by its plain name.
+
 **The loop**
 
 - **`comptime for` and `comptime if` stand in an `impl` of a type and in a `trait`, and hold functions alone.** An impl of a trait takes neither, as what it declares is the trait's to say and the trait's default bodies are enough, and an effect none.
@@ -135,13 +138,16 @@ By the functions written out in a library, 481 for each side, and an empty progr
 
 ## Plan
 
-1. **`${ }` in the name of a field, and after a dot**, beside the old forms, in both compilers, the formatter, the grammar of the editors and the language server. Cases: a prefix, two pieces, a piece that does not touch, a made field lent, set and moved, a private one, a variant's, and one in a `gpu fn`.
-2. **The old forms go.** A script rewrites `f.name:` in 138 lines and `.field<…>()` in 189 places, and those of `DESIGN.md`. The first is then an error that shows the new form, and the second the error of any method that is not there.
-3. **Loops in an `impl` and a `trait`**, with the step that makes the names, and a loop in a body through a named type. Cases: a loop in a loop, an enum's variants, a generic type, an `impl` that names its type by a binding, a trait for both kinds of function, a struct of another package, a program built twice, and each error above. The time of a check is measured with 481 functions made and written out, and the loop is no slower.
-4. **The vectors on both sides.** The `xy`, `xyz` written by hand go, and the examples use what is new.
+1. **The old forms go.** A script rewrites `f.name:` in 138 lines and `.field<…>()` in 189 places, and those of `DESIGN.md`. The first is then an error that shows the new form, and the second the error of any method that is not there.
+2. **Loops in an `impl` and a `trait`**, with the step that makes the names, and a loop in a body through a named type. Cases: a loop in a loop, an enum's variants, a generic type, an `impl` that names its type by a binding, a trait for both kinds of function, a struct of another package, a program built twice, and each error above. The time of a check is measured with 481 functions made and written out, and the loop is no slower.
+3. **The vectors on both sides.** The `xy`, `xyz` written by hand go, and the examples use what is new.
 
-The rules of 1 to 3 go into `DESIGN.md` as they land, and those of the vectors into the `AGENTS.md` of both libraries.
+The rules of 1 and 2 go into `DESIGN.md` as they land, and those of the vectors into the `AGENTS.md` of both libraries.
 
 ## Changed
 
 - **The functions** are there but for what gives two values, as `IAddCarry`, or a matrix, and for `ImageRead`, as the images that a shader writes to are another type in Metal. `packing` names `core.float` for what it has the names of, and the slopes are in a module of their own, `gpu_slope`.
+
+## Found
+
+- **One call of a field that holds a closure is three errors in `bootstrap-c`** where `hype` has one: `t.x(1)` of a `t: &Mixed` with `x: fn(i32) -> i32` is "`x` is a field, which is called as `(value.x)()`", and then also "this is behind a reference" and "this value is not used".

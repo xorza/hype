@@ -462,6 +462,43 @@ static Node *call_arg(Parser *p) {
     return peek(p) == T_COMPTIME ? comptime(p, FIELDS) : argument(p);
 }
 
+static bool name_open_beside(const Parser *p, size_t n) {
+    return nth(p, n + 1) == T_NAME_OPEN && touches_next(p, n);
+}
+static bool at_made_name(const Parser *p) {
+    return peek(p) == T_NAME_OPEN || (peek(p) == T_IDENT && name_open_beside(p, 0));
+}
+// The name that is put together here: letters and `${ }` with nothing between them.
+static Node *made_name(Parser *p) {
+    const Token *start = p->at;
+    List pieces = {0};
+    bool goes_on = true;
+    while (goes_on) {
+        const Token *at = p->at;
+        if (eat(p, T_IDENT)) {
+            add(&pieces, leaf(p, at, N_NAME_TEXT));
+        } else {
+            bump(p);
+            const Reads around = p->reads;
+            p->reads = READS_VALUE;
+            add(&pieces, expression(p));
+            p->reads = around;
+            if (!expect(p, T_RC)) {
+                recover(p, SKIP_BRACE, T_COLON);
+                eat(p, T_RC);
+            }
+        }
+        const Token *last = p->at - 1;
+        goes_on =
+            last->span.end == p->at->span.start && (peek(p) == T_IDENT || peek(p) == T_NAME_OPEN);
+    }
+    return MAKE(p, start, MADE_NAME, LIST_OF(PIECES, pieces.head));
+}
+
+Node *member_name(Parser *p) {
+    return at_made_name(p) ? made_name(p) : postfix(p);
+}
+
 Node *postfix(Parser *p) {
     const Token *start = p->at;
     Node *node = primary(p);
@@ -494,7 +531,8 @@ Node *postfix(Parser *p) {
             expect(p, T_RB);
             node = MAKE(p, start, INDEX, CHILD_OF(BASE, node), CHILD_OF(INDEX, index));
         } else if ((peek(p) == T_LT || peek(p) == T_LB) &&
-                   (node->kind == N_NAME || node->kind == N_FIELD) && at_type_list(p)) {
+                   (node->kind == N_NAME || node->kind == N_FIELD || node->kind == N_MADE_FIELD) &&
+                   at_type_list(p)) {
             const Naming around = p->naming;
             p->naming = PLAIN_PATTERN;
             Node *args = type_list(p, type_argument);
@@ -511,6 +549,9 @@ Node *postfix(Parser *p) {
                     expect(p, T_RP);
                 }
                 node = MAKE(p, start, AWAIT, CHILD_OF(VALUE, node));
+            } else if (at_made_name(p)) {
+                Node *made = made_name(p);
+                node = MAKE(p, start, MADE_FIELD, CHILD_OF(BASE, node), CHILD_OF(NAME, made));
             } else if (peek(p) == T_IDENT || peek(p) == T_MOVE || peek(p) == T_DROP) {
                 const Token *field = bump(p);
                 node = MAKE(p, start, FIELD, CHILD_OF(BASE, node), TOKEN_OF(NAME, field));
@@ -609,7 +650,7 @@ static Node *field_value(Parser *p) {
         return comptime(p, FIELDS);
     }
     const Token *start = p->at;
-    Node *field = postfix(p);
+    Node *field = member_name(p);
     const Kind next = nth(p, 1);
     Node *value = NULL;
     if (field->kind == N_NAME && peek(p) == T_COLON && (next == T_COMMA || next == T_RC)) {

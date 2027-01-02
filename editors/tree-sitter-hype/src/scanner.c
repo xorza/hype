@@ -31,6 +31,8 @@ enum TokenType {
     TYPES_OPEN,
     LESS,
     EFFECTS_OPEN,
+    NAME_START,
+    NAME_REST,
 };
 
 typedef struct {
@@ -73,6 +75,20 @@ static bool is_blank(int32_t c) {
 
 static bool is_word_part(int32_t c) {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+// A word that a `${` touches: a part of a name that is put together.
+static bool scan_name_start(TSLexer *lexer) {
+    while (is_word_part(lexer->lookahead)) {
+        lexer->advance(lexer, false);
+    }
+    lexer->mark_end(lexer);
+    lexer->result_symbol = NAME_START;
+    if (lexer->lookahead != '$') {
+        return false;
+    }
+    lexer->advance(lexer, false);
+    return lexer->lookahead == '{';
 }
 
 // Passes blanks, line ends and comments. False where it stops after a lone `/`, which it has
@@ -382,6 +398,8 @@ static Kind scan_kind(Look *look) {
         return GROUP;
     case '{':
         return BLOCK;
+    case '$':
+        return take(lexer, '{') ? GROUP : OTHER;
     case ',':
         return IN_TYPES;
     case '.':
@@ -506,6 +524,15 @@ bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const
     if (valid_symbols[BLOCK_TEXT] && !is_lost && scanner->is_in_block) {
         return scan_block(scanner, lexer);
     }
+    // The letters of a name right behind a `}` of it.
+    if (valid_symbols[NAME_REST] && !is_lost && is_word_part(lexer->lookahead)) {
+        do {
+            lexer->advance(lexer, false);
+        } while (is_word_part(lexer->lookahead));
+        lexer->mark_end(lexer);
+        lexer->result_symbol = NAME_REST;
+        return true;
+    }
     while (is_blank(lexer->lookahead)) {
         lexer->advance(lexer, true);
     }
@@ -542,5 +569,6 @@ bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const
         return scan_effects(lexer);
     }
 
-    return false;
+    int32_t c = lexer->lookahead;
+    return valid_symbols[NAME_START] && is_word_part(c) && !(c >= '0' && c <= '9') && scan_name_start(lexer);
 }

@@ -1,0 +1,106 @@
+//- package.hon
+Package(
+    name: "corpus.made_names_of_items",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+use std.out.Out
+
+// What a made name reaches after the dot of a type, a trait, an effect and a value, and in what stands.
+struct Point { x: i32, y: i32 }
+struct Limits { }
+impl Limits {
+    comptime MAX_x = 7_i32
+    comptime MAX_y = 9_i32
+    fn of_x() -> i32 {
+        1
+    }
+    fn of_y() -> i32 {
+        2
+    }
+}
+struct Held<T> { it: T }
+impl<T> Held<T> {
+    fn make_x(it: T) -> Held<T> {
+        Held(it: it.move())
+    }
+    fn make_y(it: T) -> Held<T> {
+        Held(it: it.move())
+    }
+}
+enum Kind { A, B, Other }
+enum Few { A, B }
+effect Log {
+    fn add_x(self: &Self, n: i32)
+    fn add_y(self: &Self, n: i32)
+}
+struct Printed { }
+impl Log for Printed {
+    fn add_x(self: &Self, n: i32) { }
+    fn add_y(self: &Self, n: i32) { }
+}
+struct Old { x: i32, y: i32 }
+impl Old {
+    fn run_x(self: &Self) { }
+    fn run_y(self: &Self) { }
+    async fn wait_x(self: &Self) -> i32 {
+        self.x
+    }
+    async fn wait_y(self: &Self) -> i32 {
+        self.y
+    }
+}
+comptime fn summed<T>(of: T) -> i32 {
+    mut sum = 0_i32
+    comptime for f in T.fields {
+        sum += of.${f.name}
+    }
+    sum
+}
+comptime SUM = summed(Point(x: 4, y: 5))
+
+fn all<T, E>{Log, Out}(t: &mut T) {
+    comptime for f in T.fields {
+        Out.print(Limits.MAX_${f.name})
+        Out.print(Limits.of_${f.name}())
+        Out.print(Held<u8>.make_${f.name}(3).it)
+        Out.print(Held.make_${f.name}(4_u8).it)
+        Log.add_${f.name}(1)
+        let read = || t.${f.name} + 1
+        Out.print(read())
+        mut change = || t.${f.name} += 2
+        change()
+        Out.print(t.${f.name})
+        let old = Old(x: 1, y: 2)
+        old.run_${f.name}()
+        Out.print(old.${f.name})
+    }
+    comptime for v in E.variants {
+        let one = Kind.${v.name}
+        let is_it = match one {
+            .A => 1_u8,
+            .B => 2,
+            _ => 3,
+        }
+        Out.print(is_it)
+    }
+}
+fn tuple<T>{Out}(t: T) {
+    comptime for f in T.fields {
+        Out.print(t.${f.name})
+    }
+}
+async fn waits<T>{Out}(old: &Old) {
+    comptime for f in T.fields {
+        Out.print(old.wait_${f.name}().await())
+    }
+}
+async fn main{Out}() {
+    mut point = Point(x: 1, y: 2)
+    with Log = Printed() {
+        all<Point, Few>(&mut point)
+    }
+    tuple((a: 1_u8, b: true))
+    Out.print(SUM)
+    waits<Point>(&Old(x: 5, y: 6)).await()
+}

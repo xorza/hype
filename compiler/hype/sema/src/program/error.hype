@@ -47,12 +47,7 @@ impl SemaError {
             .Resolve(.UnresolvedPath(at)) |
             .Trait(.ImplItemNotInTrait(at:, ..)) |
             .Trait(.NoAssocType(at:, ..)) |
-            .Check(.NoConstant(at:, ..)) |
-            .Check(.NoMethod(at:, ..)) |
-            .Check(.MethodOfUnnamed(at:, ..)) |
-            .Check(.BoundAsType(at)) |
-            .Check(.FieldCalled(at)) |
-            .Pattern(.NoVariant(at:, ..)) => {
+            .Check(.BoundAsType(at)) => {
                 let path = text_at(program, at)
                 Some(match path.rfind('.') {
                     Some(dot) => &path[dot + 1..],
@@ -60,7 +55,12 @@ impl SemaError {
                 })
             },
             .Instance(.ExecutableOfNothing(_)) => Some("main"),
-            .Check(.NoField(name:, ..)) => Some(&program.symbols[name]),
+            .Check(.NoField(name:, ..)) |
+            .Check(.NoConstant(name:, ..)) |
+            .Check(.NoMethod(name:, ..)) |
+            .Check(.MethodOfUnnamed(name:, ..)) |
+            .Check(.FieldCalled(name:, ..)) |
+            .Pattern(.NoVariant(name:, ..)) => Some(&program.symbols[name]),
             .Trait(.ImplItemMissing(declared:, ..)) =>
                 Some(&program.symbols[program.defs[declared].name]),
             _ => None,

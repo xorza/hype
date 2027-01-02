@@ -24,10 +24,10 @@ comptime UNMET_CHAIN_TOLD: usize = 8
 pub enum TraitError {
     /// A method two traits give a type, `first` and `second`, neither its own. `at` is its
     /// name.
-    MethodAmbiguous(at: Location, first: Location, second: Location),
+    MethodAmbiguous(name: Symbol, at: Location, first: Location, second: Location),
     /// A call that a method of the type itself, declared at `own`, fits as a trait's does, the
     /// trait `given_by`'s.
-    MethodOwnAndTrait(at: Location, of: FieldsOwner, own: Location, given_by: DefId),
+    MethodOwnAndTrait(name: Symbol, at: Location, of: FieldsOwner, own: Location, given_by: DefId),
     /// An associated type of an impl of a trait that states no type. `at` is its name.
     AssocTypeUnset(at: Location),
     /// An associated type of an impl, at `at`, with a bound or a marker, which are the trait's to
@@ -168,7 +168,7 @@ impl TraitError {
     local fn diagnostic(self: &Self, program: &Program) -> Result<Diagnostic, OutOfMemory> {
         mut notes = Vec<Note>.new(program.heap)
         let (message:, location:) = match *self {
-            .MethodAmbiguous(at:, first:, second:) => {
+            .MethodAmbiguous(name:, at:, first:, second:) => {
                 notes = Vec.from(
                     program.heap,
                     [
@@ -182,13 +182,14 @@ impl TraitError {
                         ),
                     ],
                 )?
+                let name = &program.symbols[name]
                 let message = String.from(
                     program.heap,
-                    "two traits give `${text_at(program, at)}`: name the one called, `Trait.${text_at(program, at)}(value)`",
+                    "two traits give `${name}`: name the one called, `Trait.${name}(value)`",
                 )?
                 (message: message.move(), location: at)
             },
-            .MethodOwnAndTrait(at:, of:, own:, given_by:) => {
+            .MethodOwnAndTrait(name:, at:, of:, own:, given_by:) => {
                 let declared = program.def_location(given_by)
                 notes = Vec.from(
                     program.heap,
@@ -203,7 +204,7 @@ impl TraitError {
                         ),
                     ],
                 )?
-                let name = text_at(program, at)
+                let name = &program.symbols[name]
                 let of_trait = program.name(given_by)
                 // The type of a slice, an array or a pointer has no name before a dot.
                 let own_name = match of {

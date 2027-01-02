@@ -96,9 +96,11 @@ fn add_brackets(
     for id in tokens.ids() {
         let token = tokens.get(id)
         let opening = match token.kind {
-            .LParen | .LBrace | .LBracket => {
+            .LParen | .LBrace | .LBracket | .NameOpen => {
                 let line = file.line_of(token.start)
-                open.push(Open(kind: token.kind, line:, inner: None))?
+                // The `${` of a name is closed as a brace is.
+                let kind = if token.kind == .NameOpen { TokenKind.LBrace } else { token.kind }
+                open.push(Open(kind:, line:, inner: None))?
                 continue
             },
             .RParen => TokenKind.LParen,
@@ -222,6 +224,8 @@ test "a line starts one fold" fn(heap: Heap) {
             text: "f({\n[\n1\n2\n]\n}, 1\n)\n",
             folds: Vec.from(heap, [brackets(0, 5), brackets(1, 3)])?,
         ),
+        // The `${` of a name closes as a brace does.
+        (text: "f({\na.b_\${c.name}\n2\n})\n", folds: Vec.from(heap, [brackets(0, 2)])?),
         // One that is left open between the two, which opens on the line of both or below.
         (text: "([{\n1\n2\n}\n)\n", folds: Vec.from(heap, [brackets(0, 3)])?),
         (text: "(\n[{\n1\n2\n}\n)\n", folds: Vec.from(heap, [brackets(0, 4), brackets(1, 3)])?),

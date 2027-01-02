@@ -1,0 +1,234 @@
+src/main.hype:28:20: error: `Player` has no field `hp_old`
+        let a = of.${f.name}_old
+                   ^^^^^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:20: error: `Player` has no field `mp_old`
+        let a = of.${f.name}_old
+                   ^^^^^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:29:12: error: `Player` has no method `hp_go`
+        of.${f.name}_go()
+           ^^^^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:29:12: error: `Player` has no method `mp_go`
+        of.${f.name}_go()
+           ^^^^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:30:12: error: `Player` has no method `hp`
+        of.${f.name}()
+           ^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:30:12: error: `Player` has no method `mp`
+        of.${f.name}()
+           ^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:31:21: error: a name that is put together is a field's or a method's, and a module has neither
+        let a = mem.${f.name}
+                    ^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:32:12: error: `run_hp` is there only where `test` holds, which is not known here
+        of.run_${f.name}()
+           ^^^^^^^^^^^^^
+src/main.hype:16:8: note: declared here
+    fn run_hp(self: &Self) { }
+       ^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:33:12: error: `Player` has no method `of_mp`
+        of.of_${f.name}()
+           ^^^^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:33:12: error: two traits give `of_hp`: name the one called, `Trait.of_hp(value)`
+        of.of_${f.name}()
+           ^^^^^^^^^^^^
+src/main.hype:21:7: note: one trait that gives it
+trait One { fn of_hp(self: &Self) }
+      ^^^
+src/main.hype:22:7: note: another
+trait Two { fn of_hp(self: &Self) }
+      ^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:34:9: error: this value is not used: `.drop()` discards it
+        Player.make_${f.name}()
+        ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:34:16: error: `Player` has no method `make_mp`
+        Player.make_${f.name}()
+               ^^^^^^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:35:12: error: `Player` has no method `make_mp`
+        of.make_${f.name}()
+           ^^^^^^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:35:12: error: `make_hp` takes no `self`: it is called on the type, and on no value
+        of.make_${f.name}()
+           ^^^^^^^^^^^^^^
+src/main.hype:11:8: note: declared here
+    fn make_hp() -> i32 { 1 }
+       ^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:36:23: error: `Shape` has no variant `hp`
+        let a = Shape.${f.name}
+                      ^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:36:23: error: `Shape` has no variant `mp`
+        let a = Shape.${f.name}
+                      ^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:24: error: `Player` has no `comptime` value `hp`
+        let a = Player.${f.name}
+                       ^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:24: error: `Player` has no `comptime` value `mp`
+        let a = Player.${f.name}
+                       ^^^^^^^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:38:17: error: expected a value
+        let a = T.${f.name}
+                ^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:39:32: error: the `${ }` of a name holds the `name` of a type's field or variant, as `${f.name}`
+        let a = of.${f.name}.${"a"}
+                               ^^^
+src/main.hype:83:5: note: found in the instance `missing<Player>`
+    missing(&Player(hp: 1, mp: 2))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:48:27: error: `Shape.Circle` has no field `rx`
+                let c = a.${f.name}x
+                          ^^^^^^^^^^
+src/main.hype:84:5: note: found in the instance `shapes<Shape>`
+    shapes(Shape.Circle(1))
+    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:49:17: error: `a` is no value: it stands for all that a variant holds, read by `a.field<name>()`
+                a.${f.name}()
+                ^
+src/main.hype:84:5: note: found in the instance `shapes<Shape>`
+    shapes(Shape.Circle(1))
+    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:54:17: error: `Shape.Circle` has fields, which a value of it sets, as a struct's
+        let w = Shape.${v.name}
+                ^^^^^^^^^^^^^^^
+src/main.hype:84:5: note: found in the instance `shapes<Shape>`
+    shapes(Shape.Circle(1))
+    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:60:20: error: the field `own` is private to its module
+        let a = of.${f.name}
+                   ^^^^^^^^^
+src/kept.hype:1:19: note: declared here
+pub struct Kept { own: i32, pub seen: i32 }
+                  ^^^
+src/main.hype:85:5: note: found in the instance `hidden<Kept>`
+    hidden(&Kept.new())
+    ^^^^^^^^^^^^^^^^^^^
+src/main.hype:61:12: error: `own_of` is private to its module
+        of.${f.name}_of()
+           ^^^^^^^^^^^^
+src/kept.hype:7:8: note: declared here
+    fn own_of(self: &Self) { }
+       ^^^^^^
+src/main.hype:85:5: note: found in the instance `hidden<Kept>`
+    hidden(&Kept.new())
+    ^^^^^^^^^^^^^^^^^^^
+src/main.hype:72:13: error: `Secret<Player>` has no field `hp_y`
+            ${g.name}_y: 3,
+            ^^^^^^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:72:13: error: `Secret<Player>` has no field `mp_y`
+            ${g.name}_y: 3,
+            ^^^^^^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:73:13: error: the field `hp_x` is written twice
+            hp_x: 3,
+            ^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:74:13: error: the field `hp_x` is written twice
+            ${g.name}_x: 2,
+            ^^^^^^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:74:13: error: the field `mp_x` is written twice
+            ${g.name}_x: 2,
+            ^^^^^^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:75:15: error: the `${ }` of a name holds the `name` of a type's field or variant, as `${f.name}`
+            ${g}: 2,
+              ^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:76:15: error: the `${ }` of a name holds the `name` of a type's field or variant, as `${f.name}`
+            ${g.type}a: 3,
+              ^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:79:13: error: the field `hp_x` is missing
+    let b = Secret<Player>(a: 1, comptime for g in O.fields { ${g.name}_x: 2 })
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:79:13: error: the field `mp_x` is missing
+    let b = Secret<Player>(a: 1, comptime for g in O.fields { ${g.name}_x: 2 })
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:79:63: error: `Secret<Player>` has no field `f_x`
+    let b = Secret<Player>(a: 1, comptime for g in O.fields { ${g.name}_x: 2 })
+                                                              ^^^^^^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:79:63: error: `Secret<Player>` has no field `s_x`
+    let b = Secret<Player>(a: 1, comptime for g in O.fields { ${g.name}_x: 2 })
+                                                              ^^^^^^^^^^^
+src/main.hype:86:5: note: found in the instance `give<Player, Tiny>`
+    give<Player, Tiny>()
+    ^^^^^^^^^^^^^^^^^^^^

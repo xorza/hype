@@ -3,7 +3,7 @@
 use check.{Checker, generic_args}
 use check.call.arguments_alone
 use check.comptime_value.named_constant
-use check.expect.{Expect, FieldName, FieldsOf, StatedArgs}
+use check.expect.{Expect, FieldsOf, MemberName, StatedArgs}
 use check.fallible.{ABSENT, refuse_err}
 use check.fit.{could_be, is_same, never_where_unstated}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
@@ -50,7 +50,7 @@ local fn variant_without_fields(
     checker: &mut Checker,
     def: DefId,
     written: StatedArgs,
-    name: TokenId,
+    name: MemberName,
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     let variant = or_reported(variant_named(checker, def, name))? catch _ {
@@ -74,6 +74,7 @@ local fn placed_variant(
     let ty = match stated.map(|ty| checker.kind(ty)) {
         Some(.Error) => fail .Reported(checker.names.assert_reported()),
         Some(.Adt(def:, ..)) if checker.names.program.defs[def].kind == .Enum => {
+            let name = checker.member_name(name)?
             let variant = variant_named(checker, def, name)?
             return (def:, variant:)
         },
@@ -393,7 +394,7 @@ local fn field_symbol(checker: &Checker, of: FieldsOf, field: usize) -> Symbol {
 local fn field_position(
     checker: &mut Checker,
     of: FieldsOf,
-    name: FieldName,
+    name: MemberName,
 ) -> Result<usize, Stopped> {
     let position = field_found(checker, of, name)?
     if !name.is_written {
@@ -421,8 +422,8 @@ local fn field_position(
     return position
 }
 
-fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result<usize, Stopped> {
-    let FieldName(symbol:, at:, ..) = name
+fn field_found(checker: &mut Checker, of: FieldsOf, name: MemberName) -> Result<usize, Stopped> {
+    let MemberName(symbol:, at:, ..) = name
     let (found:, owner:) = match of {
         .Struct(def:, ..) => return field_index(checker, def, name)?,
         .Variant(ty:, variant:) => {
@@ -458,7 +459,7 @@ local fn field_visible_ty(
     checker: &mut Checker,
     of: FieldsOf,
     field: usize,
-    name: FieldName,
+    name: MemberName,
 ) -> Result<TyId, Stopped> {
     return match of {
         .Struct(def:, args:) => field_ty(checker, def, args, field, name)?,
@@ -472,9 +473,9 @@ local fn field_visible_ty(
 }
 
 /// The position in a struct of the field named at `name`.
-fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result<usize, Stopped> {
+fn field_index(checker: &mut Checker, owner: DefId, name: MemberName) -> Result<usize, Stopped> {
     adts.struct_fields(&mut checker.names, owner)?.drop()
-    let FieldName(symbol:, at:, ..) = name
+    let MemberName(symbol:, at:, ..) = name
     if checker.names.program.adts.field_indices.get(&MemberKey(def: owner, name: symbol)) is
             Some(field) {
         return *field
@@ -490,7 +491,7 @@ local fn field_ty(
     owner: DefId,
     args: ArgsId,
     field: usize,
-    name: FieldName,
+    name: MemberName,
 ) -> Result<TyId, Stopped> {
     let fields = adts.struct_fields(&mut checker.names, owner)?
     let field = adt.fields(checker.names.program, fields)[field]
@@ -499,11 +500,11 @@ local fn field_ty(
         let module = program.defs[owner].module
         let seen = audience(program, module, field.visibility)
         let declared = program.field_location(owner, &field)
-        let FieldName(symbol: name, at:, is_written:) = name
+        let MemberName(symbol: name, at:, is_written:) = name
         fail .Reported(
             checker.names.error(
                 if is_written {
-                    SemaError.Resolve(.Unseen(at:, declared:, seen:))
+                    SemaError.Resolve(.Unseen(name:, at:, declared:, seen:))
                 } else {
                     SemaError.Resolve(.UnseenField(name:, at:, declared:, seen:))
                 },
@@ -801,7 +802,7 @@ fn missing_fields(
                 declared(checker, ty, args)?
             },
             .Variant(..) | .Tuple(..) => {
-                let name = FieldName(symbol: name, at:, is_written: false)
+                let name = MemberName(symbol: name, at:, is_written: false)
                 or_reported(field_visible_ty(checker, of, *field, name))? catch _ { return None }
             },
         }
@@ -844,7 +845,7 @@ fn takes_default(
         checker.names.error(.Check(.MissingField(name: symbol, at:)))?.drop()
         return false
     })
-    let name = FieldName(symbol:, at:, is_written: false)
+    let name = MemberName(symbol:, at:, is_written: false)
     if or_reported(field_visible_ty(checker, of, field, name))? is Err(_) {
         return true
     }
@@ -913,13 +914,13 @@ fn among_block(checker: &mut Checker, of: FieldsOf, node: NodeId) -> Result<(), 
 /// field it is.
 fn init(checker: &mut Checker, of: FieldsOf, set_mark: usize, node: NodeId) -> Result<(), Stopped> {
     let (name:, value:) = match checker.names.node(node) {
-        .Labeled(name:, value:) => (name: checker.field_name(name)?, value:),
+        .Labeled(name:, value:) => (name: checker.member_name(name)?, value:),
         .FieldValue(name:, value:) => {
             let at = checker.names.at(name)
             let is_written = checker.names.node(name) == .Name
             match or_reported(written_name(&mut checker.names, name))? {
                 Ok(symbol) => {
-                    let name = FieldName(symbol:, at:, is_written:)
+                    let name = MemberName(symbol:, at:, is_written:)
                     (name:, value:)
                 },
                 Err(reported) => {
@@ -942,7 +943,7 @@ fn init(checker: &mut Checker, of: FieldsOf, set_mark: usize, node: NodeId) -> R
     }
     let is_set = &mut checker.walk.set_fields[set_mark + field]
     if replace(is_set, true) {
-        let FieldName(symbol: name, at:, ..) = name
+        let MemberName(symbol: name, at:, ..) = name
         checker.names.error(.Check(.SetTwice(name:, at:)))?.drop()
         return
     }

@@ -3,7 +3,7 @@
 
 use check.Checker
 use check.before_dot.may_call
-use check.expect.{Inference, MethodName, WrittenArgs}
+use check.expect.{Inference, MemberName, MethodName, WrittenArgs}
 use check.fit.{could_be, is_same, unify}
 use check.generic_args.{forget_args, push_args, take_args}
 use check.pending.Obligation
@@ -26,7 +26,6 @@ use program.types.NO_ITEMS
 use program.used_effect.{is_effect, written_generic_count}
 use resolve.traits.conformance
 use syntax.node.NodeId
-use syntax.token.TokenId
 use types.bounds.{assoc_bounds, with_supertraits}
 use types.impls.{header_of, is_given, is_shut_out}
 use types.solve.{may_hold, solve}
@@ -51,8 +50,8 @@ local fn trait_method(
     method: MethodName,
     node: NodeId,
 ) -> Result<Option<Result<(def: DefId, args: ArgsId), Reported>>, OutOfMemory> {
-    let MethodName(at: name, written:) = method
-    let symbol = checker.names.symbol(name)?
+    let MethodName(name:, written:) = method
+    let MemberName(symbol:, at:, ..) = name
     mut found = traits_of(checker, ty, .Method(symbol))?
     if found.len() > 1 {
         // An impl for every type gives a method to one that lacks its bound too, which is told of the bound.
@@ -63,16 +62,16 @@ local fn trait_method(
     }
     let first = *(found.first() else { return None })
     if found.as_slice().get(1) is Some(second) {
-        let at = checker.names.at_token(name)
         let first = checker.names.program.def_location(first.def)
         let second = checker.names.program.def_location(second.def)
-        return Some(Err(checker.names.error(.Trait(.MethodAmbiguous(at:, first:, second:)))?))
+        return Some(
+            Err(checker.names.error(.Trait(.MethodAmbiguous(name: symbol, at:, first:, second:)))?),
+        )
     }
     let def = checker.names.program.members.item(first.def, symbol) else {
         panic("a candidate has the method")
     }
-    let at = checker.names.at_token(name)
-    checker.names.used(def, at)?
+    checker.used(def, name)?
     let trait_params = checker.names.program.defs.generics[first.def]
     let mark = checker.walk.arg_stack.len()
     let inference = if first.args is Some(args) {
@@ -98,10 +97,9 @@ local fn no_method(
     checker: &mut Checker,
     ty: TyId,
     of: FieldsOwner,
-    name: TokenId,
+    name: MemberName,
 ) -> Result<Reported, OutOfMemory> {
-    let at = checker.names.at_token(name)
-    let symbol = checker.names.symbol(name)?
+    let MemberName(symbol:, at:, ..) = name
     let from = checker.names.scope.module
     let given = traits_held(checker, ty, .All)?
     mut traits = Brought.new()
@@ -113,9 +111,9 @@ local fn no_method(
     return checker.names.error(
         .Check(
             if traits.is_empty() {
-                CheckError.NoMethod(of:, at:)
+                CheckError.NoMethod(of:, name: symbol, at:)
             } else {
-                CheckError.MethodOfUnnamed(of:, at:, traits:)
+                CheckError.MethodOfUnnamed(of:, name: symbol, at:, traits:)
             },
         ),
     )?
@@ -338,7 +336,7 @@ local fn trait_method_of_type(
     if trait_method(checker, ty, method, node)? is Some(found) {
         return Some(found)
     }
-    let symbol = checker.names.symbol(method.at)?
+    let symbol = method.name.symbol
     let fitting = fitting_impls(checker, ty, symbol)?
     let own = *(fitting.first() else { return None })
     if fitting.len() > 1 {
@@ -602,17 +600,16 @@ local fn trait_call(
     method: MethodName,
     node: NodeId,
 ) -> Result<(def: DefId, args: ArgsId), Stopped> {
-    let MethodName(at: name, written: own) = method
-    let symbol = checker.names.symbol(name)?
-    let at = checker.names.at_token(name)
+    let MethodName(name:, written: own) = method
+    let MemberName(symbol:, at:, ..) = name
     let def = (match checker.names.program.members.item(trait_def, symbol) {
         Some(def) => (checker.names.program.defs[def].kind == .Fn).then(|| def),
         None => None,
     }) else {
         let of = FieldsOwner.Def(trait_def)
-        fail .Reported(checker.names.error(.Check(.NoMethod(of:, at:)))?)
+        fail .Reported(checker.names.error(.Check(.NoMethod(of:, name: symbol, at:)))?)
     }
-    checker.names.used(def, at)?
+    checker.used(def, name)?
     let params = checker.names.program.defs.generics[trait_def]
     let mark = checker.walk.arg_stack.len()
     let first = Run.new(params.start(), params.start() + 1)

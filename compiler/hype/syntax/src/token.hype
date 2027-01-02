@@ -28,6 +28,8 @@ export enum TokenKind {
     SubstClose,
     /// The `"` that closes a string.
     StrEnd,
+    /// The `${` in a name that is put together, as `with_${f.name}`, which a `}` closes.
+    NameOpen,
     /// The `"` that opens a block, a text of several lines: the last on its line.
     BlockStart,
     /// A run of a line of a block, its escapes as written, with no white space its lines share.
@@ -136,7 +138,7 @@ export enum TokenKind {
 
 impl TokenKind {
     /// The kind of a word: its keyword, `_`, or a name.
-    pub fn of_word(word: &Str) -> Self {
+    export fn of_word(word: &Str) -> Self {
         match word {
             "_" => .Underscore,
             "async" => .KwAsync,
@@ -205,6 +207,7 @@ impl TokenKind {
             .FmtSpec => "a format",
             .SubstClose => "`}` of a substitution",
             .StrEnd => "the end of a string",
+            .NameOpen => "`\${` of a name",
             .BlockStart => "a block of text",
             .BlockText | .BlockLine => "a block's text",
             .BlockEnd => "the end of a block of text",

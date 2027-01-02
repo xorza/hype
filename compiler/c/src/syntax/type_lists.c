@@ -159,6 +159,7 @@ static void look(TypeLists *l, const Parser *p) {
         case T_STR_START:
         case T_BLOCK_START:
         case T_OPEN:
+        case T_NAME_OPEN:
             push(l, GROUP);
             break;
         case T_LC:

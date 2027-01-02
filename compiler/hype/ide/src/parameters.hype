@@ -142,7 +142,7 @@ fn written_around(ast: &Ast, offset: usize) -> Option<Written> {
         at -= 1
         match tokens.kind_at(at) {
             .RParen | .RBracket | .RBrace | .SubstClose => depth += 1,
-            .LParen | .LBracket | .LBrace | .SubstOpen if depth > 0 => depth -= 1,
+            .LParen | .LBracket | .LBrace | .NameOpen | .SubstOpen if depth > 0 => depth -= 1,
             .Gt if types_before(ast, at) is Some(start) => at = start,
             .Pipe if depth == 0 => if opens_closure(tokens, at) {
                 // Of the parameters of a closure.
@@ -156,7 +156,7 @@ fn written_around(ast: &Ast, offset: usize) -> Option<Written> {
                 comma_count = 0
                 part = at
             },
-            .LBrace | .SubstOpen => return None,
+            .LBrace | .NameOpen | .SubstOpen => return None,
             .LParen => {
                 let name = name_before(ast, at)
                 if name is Some(name) {

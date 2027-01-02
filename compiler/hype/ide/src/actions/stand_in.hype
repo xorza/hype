@@ -109,7 +109,8 @@ impl StandIn {
         if parents.of(name) is Some(above) {
             match ast.node(above) {
                 .Unary(op: .Deref, ..) => return Met(place: above, node: lent, meant: .AsWritten),
-                .Field(..) => return Met(place: name, node: lent, meant: .AsWritten),
+                .Field(..) | .MadeField(..) =>
+                    return Met(place: name, node: lent, meant: .AsWritten),
                 .Index(base:, ..) if base == name =>
                     return Met(place: name, node: lent, meant: .AsWritten),
                 _ => { },

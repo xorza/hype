@@ -87,9 +87,14 @@ impl Unclosed {
         mut found = Unclosed.new(heap)
         mut open = 0_usize
         mut stray_count = 0_usize
+        // The braces of a name that is put together are on one line, and none of these.
+        mut is_in_name = false
         for at in 0..count {
             parser.seek(at)
             match parser.kind() {
+                .NameOpen => is_in_name = true,
+                .Newline => is_in_name = false,
+                .RBrace if is_in_name => is_in_name = false,
                 .LBrace => open += 1,
                 .RBrace if open == 0 => stray_count += 1,
                 .RBrace => open -= 1,
@@ -106,6 +111,7 @@ impl Unclosed {
         mut line_column = 0_usize
         mut read = 0_usize
         mut docs: Option<usize> = None
+        is_in_name = false
         for at in 0..count - 1 {
             parser.seek(at)
             let kind = parser.kind()
@@ -124,10 +130,12 @@ impl Unclosed {
             }
             match kind {
                 .Doc => docs = Some(docs else at),
-                .Newline => { },
+                .Newline => is_in_name = false,
                 _ => docs = None,
             }
             match kind {
+                .NameOpen => is_in_name = true,
+                .RBrace if is_in_name => is_in_name = false,
                 .LBrace if scan.braces.len() == DEPTH_MAX => {
                     parser.seek(0)
                     mut found = Unclosed.new(heap)

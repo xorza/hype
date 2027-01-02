@@ -448,6 +448,8 @@ EXPECTATIONS = r"""
 (escape) @p00.constant.character.escape
 (fmt_spec) @p01.constant.other.placeholder
 (subst "${" @p01.punctuation.section.interpolation "}" @p01.punctuation.section.interpolation)
+(made_name "${" @p01.punctuation.section.interpolation "}" @p01.punctuation.section.interpolation)
+(name_text) @p05.variable.other.property
 (subst value: (_) @all.meta.embedded.line)
 (str_text) @p02.string.quoted
 (str "\"" @p02.punctuation.definition.string)

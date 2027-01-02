@@ -1,0 +1,17 @@
+struct Tracked<T> { comptime for f in T.fields {
+    ${f.name}: f.type,
+    pub ${f.name}_changed: bool,
+    was_${f.name}2: i32,
+} }
+fn f() {
+    let a = of.${f.name} + of.with_${f.name}${g.name}x(1)
+    of.${f.name}.${f.name}<u8>(1)?.x().await()
+    "${of.${f.name}} ${of.x_${f.name}:>8}"
+    Tracked(comptime for f in T.fields { ${f.name}: 1, ${f.name}_x: of.${f.name} })
+    let long = of
+        .first_${f.name}(one, two, three)
+        .second_${f.name}(four, five, six)
+        .third_${f.name}(seven, eight)
+    very_long_name_of_a_value.a_member_${f.name}_of_it =
+        another_long_name_of_a_value.a_member_${f.name}
+}

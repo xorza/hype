@@ -16,10 +16,12 @@
 #include "sema/resolve/loop_frame.h"
 #include "sema/resolve/marker.h"
 #include "sema/resolve/names.h"
+#include "sema/resolve/path.h"
 #include "sema/resolve/reflection.h"
 #include "sema/resolve/type_read.h"
 #include "sema/types/instance.h"
 #include "sema/types/type.h"
+#include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
 #include "syntax/node.h"
@@ -173,7 +175,96 @@ static Expr *counted(Checker *c, const Node *n, size_t count) {
     return e;
 }
 
+static const char *variant_name(Arena *arena, Type owner, const Variant *variant) {
+    return variant ? COMBINE(arena, owner.name, ".", variant->name) : owner.name;
+}
+
+static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const char *name,
+                           Span at) {
+    const Variant *variant = payload->value.variant;
+    for (const Expr *part = payload->first; part; part = part->next) {
+        if (!strcmp(part->label->name, name)) {
+            Binding *binding = part->value.binding;
+            Expr *e = make_expr(c, n, BINDING, binding->type, NULL);
+            e->value.binding = binding;
+            return binds_loan(part) ? deref(c, n, e) : e;
+        }
+    }
+    diagnose(c->syntax, (Problem){.span = at,
+                                  .text = COMBINE(c->arena, "`",
+                                                  variant_name(c->arena, payload->type, variant),
+                                                  "` has no field `", name, "`")});
+    return wrong_expr(c, n, NULL);
+}
+// All that a variant holds, which the name at `base` stands for. NULL where it stands for no such.
+static const Expr *payload_named(Checker *c, const Node *base) {
+    const Binding *binding =
+        base->kind == N_NAME ? local_binding(c, token_text(c->syntax, base->first)) : NULL;
+    return !binding || (c->function->constant && binding->function != c->function)
+               ? NULL
+               : binding->payload;
+}
+
+static Role role_before(NodeKind kind) {
+    return kind == N_AWAIT ? R_VALUE : kind == N_CALL ? R_CALLEE : R_BASE;
+}
+// A copy of `n` whose member before its `( )`, its `< >` or its `.await` has the name `name`.
+static Node *renamed(Arena *arena, const Node *n, const Token *name) {
+    const size_t size = sizeof(Node) + n->count * sizeof(Field);
+    Node *copy = arena_take(arena, 1, size);
+    memcpy(copy, n, size);
+    const bool is_member = n->kind == N_MADE_FIELD;
+    if (is_member) {
+        copy->kind = N_FIELD;
+    }
+    const Role role = is_member ? R_NAME : role_before(n->kind);
+    for (size_t i = 0; i < copy->count; ++i) {
+        Field *field = &copy->fields[i];
+        if (field->role == role && is_member) {
+            *field = (Field){.role = R_NAME, .kind = TOKEN, .value.token = name};
+        } else if (field->role == role) {
+            field->value.node = renamed(arena, field->value.node, name);
+        }
+    }
+    return copy;
+}
+const Node *with_made_name(Checker *c, const Node *n) {
+    const Node *member = n;
+    if (member->kind == N_AWAIT) {
+        member = required(member, R_VALUE);
+    }
+    if (member->kind == N_CALL) {
+        member = required(member, R_CALLEE);
+    }
+    if (member->kind == N_GENERIC) {
+        member = required(member, R_BASE);
+    }
+    if (member->kind != N_MADE_FIELD) {
+        return n;
+    }
+    const Node *pieces = required(member, R_NAME);
+    if (read_path(c, required(member, R_BASE)).kind == PATH_MODULE) {
+        check_error(c, pieces,
+                    "a name that is put together is a field's or a method's, and a module has "
+                    "neither");
+        return NULL;
+    }
+    const char *text = made_name(c, pieces);
+    if (!text) {
+        return NULL;
+    }
+    MadeToken *name = NEW(c->arena, MadeToken, 1);
+    *name = (MadeToken){.token = {.kind = T_MADE, .span = span_of(pieces)}, .text = text};
+    return renamed(c->arena, n, &name->token);
+}
+
 Expr *reflected_value(Checker *c, const Node *n) {
+    const Token *name = token_of(n, R_NAME);
+    if (name->kind == T_MADE) {
+        const Expr *payload = payload_named(c, required(n, R_BASE));
+        return payload ? payload_field(c, n, payload, token_text(c->syntax, name), name->span)
+                       : NULL;
+    }
     const Reflected value = read_reflected(c, n);
     switch (value.kind) {
     case NOT_REFLECTED:
@@ -241,26 +332,6 @@ static bool known_right(Checker *c, const Node *n, const Node *callee) {
     return false;
 }
 
-static const char *variant_name(Arena *arena, Type owner, const Variant *variant) {
-    return variant ? COMBINE(arena, owner.name, ".", variant->name) : owner.name;
-}
-
-static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const char *name) {
-    const Variant *variant = payload->value.variant;
-    for (const Expr *part = payload->first; part; part = part->next) {
-        if (!strcmp(part->label->name, name)) {
-            Binding *binding = part->value.binding;
-            Expr *e = make_expr(c, n, BINDING, binding->type, NULL);
-            e->value.binding = binding;
-            return binds_loan(part) ? deref(c, n, e) : e;
-        }
-    }
-    check_error(c, asked_for(n),
-                COMBINE(c->arena, "`", variant_name(c->arena, payload->type, variant),
-                        "` has no field `", name, "`"));
-    return wrong_expr(c, n, NULL);
-}
-
 static Expr *projection(Checker *c, const Node *n, Expr *value, const Member *field, Span at) {
     if (field->declaration && !check_field_visibility(c, value->type, field, at, IMPLICIT_FIELD)) {
         return wrong_expr(c, n, NULL);
@@ -314,6 +385,9 @@ static Expr *marker_call(Checker *c, const Node *n, const Node *callee, const No
 }
 
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
+    if (token_of(callee, R_NAME)->kind == T_MADE) {
+        return NULL;
+    }
     const Node *base = required(callee, R_BASE);
     const bool plain = required(n, R_CALLEE)->kind != N_GENERIC;
     if (plain && !child(n, R_ARGS) && asks(c, callee, "len")) {
@@ -333,14 +407,13 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     if (asks(c, callee, "attr")) {
         return marker_call(c, n, callee, arg);
     }
-    if (!asks(c, callee, "field") || base->kind != N_NAME) {
+    if (!asks(c, callee, "field")) {
         return NULL;
     }
-    const Binding *binding = local_binding(c, token_text(c->syntax, base->first));
-    if (!binding || !binding->payload ||
-        (c->function->constant && binding->function != c->function)) {
+    const Expr *payload = payload_named(c, base);
+    if (!payload) {
         return NULL;
     }
     const char *name = known_right(c, n, callee) ? field_argument(c, arg) : NULL;
-    return name ? payload_field(c, n, binding->payload, name) : wrong_expr(c, n, NULL);
+    return name ? payload_field(c, n, payload, name, span_of(arg)) : wrong_expr(c, n, NULL);
 }

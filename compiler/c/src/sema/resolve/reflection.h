@@ -28,6 +28,12 @@ Expr *reflected_literal(Checker *c, const Node *n, Reflected of);
 // Tells that `of`, which is no value, stands at `n` where one does.
 void no_reflected_value(Checker *c, const Node *n, Reflected of);
 const char *reflected_name(Checker *c, const Node *n);
+// The `name` of a field or a variant that stands at `n`, in the `${ }` of a name. NULL where it is
+// none, which is told.
+const char *piece_name(Checker *c, const Node *n);
+// The name that is put together at `n`, a `N_MADE_NAME`: of a field or a function, so no word of
+// the language. NULL where it is none, which is told.
+const char *made_name(Checker *c, const Node *n);
 
 // Whether the place is in a turn of a `comptime for`. A name for a type is no turn.
 bool in_turn(const Checker *c);

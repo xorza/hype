@@ -1,0 +1,100 @@
+//- package.hon
+Package(name: "corpus.err_made_names")
+//- src/main.hype
+use core.build
+use core.mem
+use kept.Kept
+
+@derive(Copy)
+struct Player { hp: i32, mp: i32 }
+
+enum Shape { Circle(r: i32), Empty }
+
+impl Player {
+    fn make_hp() -> i32 { 1 }
+}
+
+impl Player {
+    @when(build.test)
+    fn run_hp(self: &Self) { }
+    @deprecated("a loop over every field asked for none by its name")
+    fn run_mp(self: &Self) { }
+}
+
+trait One { fn of_hp(self: &Self) }
+trait Two { fn of_hp(self: &Self) }
+impl One for Player { fn of_hp(self: &Self) { } }
+impl Two for Player { fn of_hp(self: &Self) { } }
+
+fn missing<T>(of: &T) {
+    comptime for f in T.fields {
+        let a = of.${f.name}_old
+        of.${f.name}_go()
+        of.${f.name}()
+        let a = mem.${f.name}
+        of.run_${f.name}()
+        of.of_${f.name}()
+        Player.make_${f.name}()
+        of.make_${f.name}()
+        let a = Shape.${f.name}
+        let a = Player.${f.name}
+        let a = T.${f.name}
+        let a = of.${f.name}.${"a"}
+    }
+}
+
+fn shapes<T>(x: T) {
+    match x {
+        comptime for v in T.variants {
+            v(a) => comptime for f in v.fields {
+                let b = a.${f.name}
+                let c = a.${f.name}x
+                a.${f.name}()
+            },
+        }
+    }
+    comptime for v in T.variants {
+        let w = Shape.${v.name}
+    }
+}
+
+fn hidden<T>(of: &T) {
+    comptime for f in T.fields {
+        let a = of.${f.name}
+        of.${f.name}_of()
+    }
+}
+
+struct Tiny { f: i32, s: i32 }
+struct Secret<T> { a: i32, comptime for f in T.fields { ${f.name}_x: f.type } }
+fn give<P, O>() {
+    let a = Secret<Player>(
+        a: 1,
+        comptime for g in P.fields {
+            ${g.name}_x: 2,
+            ${g.name}_y: 3,
+            hp_x: 3,
+            ${g.name}_x: 2,
+            ${g}: 2,
+            ${g.type}a: 3,
+        },
+    )
+    let b = Secret<Player>(a: 1, comptime for g in O.fields { ${g.name}_x: 2 })
+}
+
+fn main() {
+    missing(&Player(hp: 1, mp: 2))
+    shapes(Shape.Circle(1))
+    hidden(&Kept.new())
+    give<Player, Tiny>()
+}
+//- src/kept.hype
+pub struct Kept { own: i32, pub seen: i32 }
+
+impl Kept {
+    pub fn new() -> Self {
+        Kept(own: 1, seen: 2)
+    }
+    fn own_of(self: &Self) { }
+    pub fn seen_of(self: &Self) { }
+}

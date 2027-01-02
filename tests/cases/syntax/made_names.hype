@@ -1,0 +1,27 @@
+// A name that is put together: letters and `${ }` that touch.
+struct Tracked<T> {
+    comptime for f in T.fields {
+        ${f.name}: f.type,
+        pub ${f.name}_changed: bool,
+        was_${f.name}2: bool = false,
+        ${a.name}${b.name}: i32,
+        if${f.name}for: i32,
+        ${ f.name }: i32,
+    }
+}
+
+fn reached() {
+    of.${f.name}
+    of.with_${f.name}(1).${a.name}${b.name}
+    of.${f.name}<u8>(1)
+    of.${f.name}?.x
+    of.${f.name}2().await()
+    of.x()
+        .${f.name}()
+        .x
+    of.${f.name} = of.${f.name}0[1]
+    "a ${of.${f.name}} b ${of.a${f.name}:>8} ${{ of.${f.name}1 }}"
+    Tracked(comptime for f in T.fields { ${f.name}: 1, ${f.name}_x: of.${f.name} })
+    of.${of.${f.name}2}_3
+    a<b.${f.name}>(c)
+}

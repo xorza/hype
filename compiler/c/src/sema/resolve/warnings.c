@@ -192,7 +192,8 @@ static void warn(Module *m, Span at, Text text) {
 }
 void note_use(Module *from, const Token *at, const Module *owner, const Token *declared,
               const char *name) {
-    const Deprecation *d = lookup(owner, declared);
+    // A loop over every field asked for none by its name.
+    const Deprecation *d = at->kind == T_MADE ? NULL : lookup(owner, declared);
     if (d) {
         Buffer text = {.arena = from->syntax->arena};
         write_string(&text, "`");
@@ -271,15 +272,19 @@ bool is_read_by(const Syntax *s, const Item *item, const Node *n) {
     if (n->kind == N_NAME) {
         return equals(spelling(s, n->first), item->name);
     }
-    return n->kind == N_FIELD && item->node->kind == N_TRAIT &&
-           has_item(item, token_text(s, token_of(n, R_NAME)));
+    if (item->node->kind != N_TRAIT) {
+        return false;
+    }
+    // A name that is put together may be that of any function.
+    return n->kind == N_MADE_FIELD ||
+           (n->kind == N_FIELD && has_item(item, token_text(s, token_of(n, R_NAME))));
 }
 // What a condition leaves out reads a name too, as another target has it.
 static void take_read(Unread *unread, Syntax *s, const Node *n) {
     if (n->kind == N_USE || !unread->count) {
         return;
     }
-    if (n->kind == N_NAME || n->kind == N_FIELD) {
+    if (n->kind == N_NAME || n->kind == N_FIELD || n->kind == N_MADE_FIELD) {
         size_t kept = 0;
         for (size_t i = 0; i < unread->count; ++i) {
             const Item *item = unread->items[i];

@@ -515,7 +515,7 @@ Node *member(Parser *p) {
     }
     Node *attrs = attributes_only(p);
     const Tag visible = visibility(p);
-    Node *field = postfix(p);
+    Node *field = member_name(p);
     expect(p, T_COLON);
     Node *type = ty(p);
     Node *def = eat(p, T_EQ) ? expression(p) : NULL;

@@ -181,8 +181,14 @@ local fn expression(
             f.word(if name is Some(_) { TokenKind.Ident } else { TokenKind.Underscore })?
             return Some(block(f, handler, .Value)?)
         },
-        .Try(..) | .Await(..) | .Call(..) | .Index(..) | .Generic(..) | .Field(..) =>
-            postfix(f, id)?,
+        .Try(..) |
+        .Await(..) |
+        .Call(..) |
+        .Index(..) |
+        .Generic(..) |
+        .Field(..) |
+        .MadeField(..) => postfix(f, id)?,
+        .MadeName(pieces) => made_name(f, pieces)?,
         .FnType(params:, ret:, from:, used_effects:, marks:, ..) => {
             f.eat_word(.KwAsync)?
             f.take(.KwFn)?
@@ -587,7 +593,7 @@ fn postfix(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
         let inner = match f.node(base) {
             .Call(callee: inner, ..) => inner,
             .Index(base: inner, ..) | .Generic(base: inner, ..) => inner,
-            .Field(base: inner, ..) => inner,
+            .Field(base: inner, ..) | .MadeField(base: inner, ..) => inner,
             .Try(inner) | .Await(inner) => inner,
             _ => break,
         }
@@ -619,12 +625,15 @@ fn postfix(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
                 comma_list(f, .Lt, args, .Tight, .Argument)?.drop()
                 tail = None
             },
-            .Field(..) => {
+            .Field(..) | .MadeField(..) => {
                 if first_dot is Some(dot) && dot <= at {
                     f.line(false)?
                 }
                 f.take(.Dot)?
-                f.take_any()?
+                match f.node(f.links[at]) {
+                    .MadeField(name:, ..) => value(f, name)?,
+                    _ => f.take_any()?,
+                }
                 tail = None
             },
             .Try(..) => f.take(.Question)?,
@@ -642,6 +651,19 @@ fn postfix(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
         f.close(mark, tail)?
     }
     f.links.truncate(start)
+}
+
+/// `with_${f.name}`, whose pieces touch.
+fn made_name(f: &mut Formatter, pieces: NodeList) -> Result<(), OutOfMemory> {
+    for piece in f.ast.list(pieces) {
+        if f.node(*piece) == .NameText {
+            f.take(.Ident)?
+        } else {
+            f.take(.NameOpen)?
+            value(f, *piece)?
+            f.take(.RBrace)?
+        }
+    }
 }
 
 /// The first of the links from `start` on whose dot starts a line, or may: one after a comment, or the first
@@ -704,6 +726,7 @@ fn first_call_dot(f: &Formatter, start: usize, base: NodeId) -> Option<usize> {
 fn dot_name(f: &Formatter, at: usize) -> Option<TokenId> {
     return match f.node(*f.links.as_slice().get(at)?) {
         .Field(name:, ..) => Some(name),
+        .MadeField(name:, ..) => Some(f.ast.first_token(name)),
         _ => None,
     }
 }
@@ -712,6 +735,7 @@ fn dot_name(f: &Formatter, at: usize) -> Option<TokenId> {
 fn dot(f: &Formatter, at: usize) -> Option<TokenId> {
     let word = match f.node(f.links[at]) {
         .Field(name:, ..) => name,
+        .MadeField(name:, ..) => f.ast.first_token(name),
         // `.await()`
         .Await(_) => TokenId.new(f.ast.last_token(f.links[at]).index() - 2),
         _ => return None,

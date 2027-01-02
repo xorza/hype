@@ -4,7 +4,7 @@ use check.{Checker, call, generic_args}
 use check.before_dot.constant_of
 use check.captures.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
-use check.expect.{Change, Expect, FieldName, Reach}
+use check.expect.{Change, Expect, MemberName, Reach}
 use check.fit.{held_to, known, known_for}
 use check.function_value.function_value
 use check.name.{module_before_dot, named_before_dot, named_value}
@@ -37,6 +37,7 @@ use syntax.token.TokenId
 use types.shape.is_derived
 use types.subst.is_concrete
 use value.int.value
+use value.symbol.Symbol
 
 /// Checks an expression that stays where it is, for what is written around it to read,
 /// change, lend or take: an operand, what stands before a dot, what is assigned to.
@@ -246,8 +247,7 @@ fn value_of_box(checker: &mut Checker, expr: ExprId) -> Result<Option<ExprId>, O
 }
 
 /// Whether `ty`, a struct or a tuple, has a field `name`.
-local fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> Result<bool, OutOfMemory> {
-    let name = checker.names.symbol(name)?
+local fn has_field(checker: &mut Checker, ty: TyId, name: Symbol) -> Result<bool, OutOfMemory> {
     let program = &*checker.names.program
     return match checker.kind(ty) {
         .Adt(def:, ..) => program.adts.field_indices.contains(&MemberKey(def:, name:)),
@@ -261,7 +261,7 @@ local fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> Result<boo
 local fn fn_field(
     checker: &mut Checker,
     base: ExprId,
-    name: TokenId,
+    name: MemberName,
 ) -> Result<Option<ExprId>, OutOfMemory> {
     let ty = checker.ty(base)?
     let ty = behind_references(checker, ty)
@@ -275,7 +275,6 @@ local fn fn_field(
         return None
     }
     let .Struct(def:, args:) = of else { panic("a struct's fields are a struct's") }
-    let name = checker.field_name(name)?
     let field = *(checker.names.program.adts.field_indices.get(
         &MemberKey(def:, name: name.symbol),
     ) else { return None })
@@ -416,7 +415,8 @@ fn changeable_from(
 fn is_comptime(checker: &Checker, expr: ExprId) -> bool {
     match checker.body.hir.exprs[expr] {
         .Global(..) | .Constant(..) => true,
-        .Literal(..) => checker.names.node(checker.node(expr)) is .Name | .Field(..),
+        .Literal(..) =>
+            checker.names.node(checker.node(expr)) is .Name | .Field(..) | .MadeField(..),
         _ => false,
     }
 }
@@ -448,6 +448,17 @@ local fn field(
         checker.names.error(.Place(.EndUncalled(word:, at:)))?.drop()
         return checker.error_expr(node)?
     }
+    let name = checker.member_name(name)?
+    return member(checker, base, name, node)?
+}
+
+/// The value of `base.name`, where no module stands before the dot.
+local fn member(
+    checker: &mut Checker,
+    base: NodeId,
+    name: MemberName,
+    node: NodeId,
+) -> Result<ExprId, OutOfMemory> {
     // `Shape.Empty`, a variant with no fields.
     if named_before_dot(checker, base)? is Some((named:, stated: written)) {
         if named is Ok(named) &&
@@ -458,9 +469,9 @@ local fn field(
             Ok(.Def(def)) => match checker.names.program.defs[def].kind {
                 .Enum => variant_without_fields(checker, def, written, name, node)?,
                 .Struct => {
-                    let at = checker.names.at_token(name)
+                    let MemberName(symbol: name, at:, ..) = name
                     let of = FieldsOwner.Def(def)
-                    checker.names.error(.Check(.NoConstant(of:, at:)))?.drop()
+                    checker.names.error(.Check(.NoConstant(of:, name:, at:)))?.drop()
                     checker.error_expr(node)?
                 },
                 // An operation is called, and is no value, where the effect alone is one.
@@ -475,7 +486,6 @@ local fn field(
                     } else {
                         named_value(checker, .Def(def), base, .Anything)?
                     }
-                    let name = checker.field_name(name)?
                     field_of(checker, base, name, node)?
                 },
             },
@@ -487,7 +497,6 @@ local fn field(
         }
     }
     let base = place(checker, base, .Anything)?
-    let name = checker.field_name(name)?
     return field_of(checker, base, name, node)?
 }
 
@@ -496,7 +505,7 @@ local fn field(
 local fn field_of(
     checker: &mut Checker,
     mut base: ExprId,
-    name: FieldName,
+    name: MemberName,
     node: NodeId,
 ) -> Result<ExprId, OutOfMemory> {
     loop {
@@ -513,7 +522,7 @@ local fn field_of(
         .Error => return checker.error_expr(node)?,
         _ => {
             let of = FieldsOwner.of_ty(checker.names.program, ty)
-            let FieldName(symbol:, at:, ..) = name
+            let MemberName(symbol:, at:, ..) = name
             checker.names.error(.Check(.NoField(of:, name: symbol, at:)))?.drop()
             return checker.error_expr(node)?
         },

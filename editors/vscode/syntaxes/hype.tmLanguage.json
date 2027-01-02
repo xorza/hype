@@ -32,6 +32,9 @@
           "include": "#attribute"
         },
         {
+          "include": "#made-name"
+        },
+        {
           "include": "#declaration"
         },
         {
@@ -417,6 +420,32 @@
               "name": "variable.other.constant.hype"
             }
           }
+        }
+      ]
+    },
+    "made-name": {
+      "comment": "A name that is put together: a word right before a `${`, which may be a keyword by itself, and what touches its `}`.",
+      "begin": "([A-Za-z_][A-Za-z0-9_]*)?(\\$\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.property.hype"
+        },
+        "2": {
+          "name": "punctuation.section.interpolation.begin.hype"
+        }
+      },
+      "end": "(\\})([A-Za-z0-9_]+)?|$",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.section.interpolation.end.hype"
+        },
+        "2": {
+          "name": "variable.other.property.hype"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#code"
         }
       ]
     },

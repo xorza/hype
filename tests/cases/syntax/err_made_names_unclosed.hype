@@ -1,0 +1,22 @@
+// The braces of a name are on its line, and none that a body has.
+fn reached() {
+    of.${f.name
+    of.${f.name.x(1, 2)
+    "${of.${f.name}"
+    "${of.${f.name"
+    of.${f.${g.name}
+}
+
+struct Cut<T> {
+    comptime for f in T.fields {
+        ${f.name: bool,
+        ${f.name}_x: bool,
+    }
+}
+
+fn after() {
+    if a {
+        of.${f.name}}
+}
+
+fn last() { }

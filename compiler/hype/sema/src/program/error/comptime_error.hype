@@ -37,6 +37,12 @@ pub enum ComptimeError {
     NoReflectedValue(what: Reflecting, at: Location),
     /// `x.field<name>()` with a name known only as the program runs.
     FieldNameUnknown(at: Location),
+    /// What stands in the `${ }` of a name, and is no `name` of a field or a variant.
+    NoPieceOfName(at: Location),
+    /// A name that is put together, at `at`, and is `name`, a word of the language.
+    MadeNameReserved(name: Symbol, at: Location),
+    /// A name that is put together after that of a module.
+    MadeNameInModule(at: Location),
     /// `name(of)` of a function that the compiler answers, whose argument is known as the program is
     /// compiled.
     KnownInParentheses(name: Symbol, of: Location, at: Location),
@@ -202,6 +208,27 @@ impl ComptimeError {
                 message: String.from(
                     program.heap,
                     "`field` takes a name in `< >` that is known as the program is compiled, as a field's `name`",
+                )?,
+                location: at,
+            ),
+            .NoPieceOfName(at) => (
+                message: String.from(
+                    program.heap,
+                    "the `\${ }` of a name holds the `name` of a type's field or variant, as `\${f.name}`",
+                )?,
+                location: at,
+            ),
+            .MadeNameReserved(name:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the name put together here is `${program.symbols[name]}`, which is the language's, and no field or function has it",
+                )?,
+                location: at,
+            ),
+            .MadeNameInModule(at) => (
+                message: String.from(
+                    program.heap,
+                    "a name that is put together is a field's or a method's, and a module has neither",
                 )?,
                 location: at,
             ),

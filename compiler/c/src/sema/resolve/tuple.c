@@ -26,6 +26,9 @@ const char *field_name(Checker *c, const Node *n) {
         if (id->kind == N_NAME) {
             return token_text(c->syntax, id->first);
         }
+        if (id->kind == N_MADE_NAME) {
+            return made_name(c, id);
+        }
         const Reflected info = read_reflected(c, id);
         if (info.kind == REFLECT_TEXT) {
             return info.part.text;

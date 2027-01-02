@@ -1,0 +1,141 @@
+err_made_names.hype:4:19: error: expected `:`, found a name
+        ${f.name} _x: bool,
+                  ^^
+err_made_names.hype:4:21: error: expected `,` or `}`, found `:`
+        ${f.name} _x: bool,
+                    ^
+err_made_names.hype:5:14: error: expected `:`, found `${` of a name
+        was_ ${f.name}: bool,
+             ^^
+err_made_names.hype:6:19: error: expected `:`, found `${` of a name
+        ${f.name} ${f.name}: bool,
+                  ^^
+err_made_names.hype:7:11: error: expected an expression, found `}`
+        ${}: bool,
+          ^
+err_made_names.hype:8:18: error: expected `}`, found a name
+        ${f.name f.name}: bool,
+                 ^
+err_made_names.hype:14:18: error: expected the end of the line, found a name
+    of.${f.name} _x
+                 ^^
+err_made_names.hype:15:13: error: expected the end of the line, found `${` of a name
+    of.was_ ${f.name}
+            ^^
+err_made_names.hype:16:10: error: expected an expression, found `}`
+    of.${}
+         ^
+err_made_names.hype:17:17: error: expected `}`, found a name
+    of.${f.name f.name}_x
+                ^
+err_made_names.hype:19:17: error: expected the end of the line, found a string
+    of.${f.name}"a"
+                ^
+err_made_names.hype:20:5: error: expected an expression, found `${` of a name
+    ${f.name} = 1
+    ^^
+err_made_names.hype:21:9: error: expected an expression, found `${` of a name
+    let ${f.name} = 1
+        ^^
+err_made_names.hype:22:5: error: expected an expression, found `${` of a name
+    ${f.name}()
+    ^^
+err_made_names.hype:23:13: error: expected an expression, found `${` of a name
+    Tracked(${f.name}: 1)
+            ^^
+err_made_names.hype:26:4: error: expected a name, found `${` of a name
+fn ${f.name}() { }
+   ^^
+
+File
+  items:
+    Struct visibility=Private name=Spaced
+      generics:
+        TypeParam name=T
+      members:
+        Comptime
+          inner: For
+            pattern: Name f
+            iterable: Field name=fields
+              base: Name T
+            body: Members
+              members:
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                  ty: Name _x
+                FieldDecl visibility=Private
+                  name: Name was_
+                  ty: Error ${
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                  ty: Error ${
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Error }
+                  ty: Name bool
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                  ty: Name bool
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                  ty: Name bool
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=reached
+      body: Block
+        statements:
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                Field name=name
+                  base: Name f
+          Field name=was_
+            base: Name of
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                Error }
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                Field name=name
+                  base: Name f
+                NameText _x
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                Field name=name
+                  base: Name f
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                Field name=name
+                  base: Name f
+          Error ${
+          Let
+            pattern: Error ${
+            value: Error ${
+          Error ${
+          Call
+            callee: Name Tracked
+            args:
+              Error ${
+    Error
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=after
+      body: Block

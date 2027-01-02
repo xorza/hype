@@ -441,6 +441,14 @@ static Expr *check_inner(Checker *c, const Node *n, Expect expect) {
             return made;
         }
     }
+    if (n->kind == N_MADE_FIELD || n->kind == N_CALL || n->kind == N_GENERIC ||
+        n->kind == N_AWAIT) {
+        const Node *named = with_made_name(c, n);
+        if (!named) {
+            return failed_call(c, n->kind == N_AWAIT ? required(n, R_VALUE) : n);
+        }
+        n = named;
+    }
     if (n->kind == N_FIELD) {
         Expr *property = reflected_value(c, n);
         if (property) {

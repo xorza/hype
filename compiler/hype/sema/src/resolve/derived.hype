@@ -16,7 +16,7 @@ use program.ty.TyId
 use resolve.{Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.conditions.known_where
-use resolve.reflection.{Turns, field_type, holds, reflected, turns}
+use resolve.reflection.{Turns, field_type, holds, made_name, piece_name, reflected, turns}
 use resolve.scope.Scope
 use syntax.node.{NodeId, NodeList}
 use types.assoc_regions.through
@@ -54,10 +54,16 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
                 let at = resolver.at(default)
                 fail .Reported(resolver.error(.Resolve(.DefaultInDerived(at)))?)
             }
-            let first = resolver.first_token(name)
+            let symbol = resolver.node_symbol(name)?
             match resolver.node(name) {
-                .Name => resolver.declarable(first)?,
+                .Name => resolver.declarable(resolver.first_token(name))?,
                 .Field(..) => { },
+                .MadeName(pieces) => for nth in 0..pieces.len() {
+                    let piece = resolver.nth(pieces, nth)
+                    if resolver.node(piece) != .NameText {
+                        piece_name(resolver, piece)?.drop()
+                    }
+                },
                 _ => {
                     let at = resolver.at(name)
                     fail .Reported(resolver.error(.Trait(.DerivedName(at)))?)
@@ -65,8 +71,7 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
             }
             let seen = resolver.member_audience(def, visibility)
             let ty = stored_ty(resolver, ty, seen)?
-            let name = resolver.symbol(first)?
-            resolver.fields.push(Field(name:, ty:, visibility:, node: member))?
+            resolver.fields.push(Field(name: symbol, ty:, visibility:, node: member))?
         },
         .Members(members) => declared_members(resolver, def, members)?,
         .Comptime(inner) => declared_member(resolver, def, inner)?,
@@ -249,11 +254,14 @@ fn derived_field(
     reading.regions.of_field.push(end)?
 }
 
-/// The name written at `node` in a `comptime` block of fields: a plain one, or the `name` of
-/// what a loop goes through.
+/// The name written at `node` in a `comptime` block of fields: a plain one, one that is put together, or
+/// the `name` of what a loop goes through.
 pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stopped> {
     if resolver.node(node) == .Name {
         return resolver.symbol(resolver.first_token(node))?
+    }
+    if resolver.node(node) is .MadeName(_) {
+        return made_name(resolver, node)?
     }
     return match reflected(resolver, node)? {
         Some(Ok(.Text(text))) => text,

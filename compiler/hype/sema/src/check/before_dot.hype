@@ -3,7 +3,7 @@
 use check.Checker
 use check.call.{method_named, type_named}
 use check.comptime_value.named_constant
-use check.expect.{BeforeDot, MethodName, StatedArgs}
+use check.expect.{BeforeDot, MemberName, MethodName, StatedArgs}
 use check.generic_args.{forget_args, item_args, method_args}
 use check.name.named_before_dot
 use check.pending.Inferred
@@ -20,7 +20,6 @@ use resolve.{MarkedArg, Named, types}
 use resolve.types.{array_ty, param_before_dot}
 use syntax.node.NodeId
 use syntax.number_type.NumberType
-use syntax.token.TokenId
 use value.symbol.Symbol
 
 /// The struct or enum that stands at `base`, before the dot of a callee, where a type
@@ -57,12 +56,11 @@ local fn function_of_type(
     method: MethodName,
     node: NodeId,
 ) -> Result<(def: DefId, args: ArgsId), Stopped> {
-    let name = method.at
+    let name = method.name
     let owner_args = args_before_dot(checker, owner, written, name, base)?
     let ty = OwnerRef(owner:, args: owner_args).ty(&mut checker.names.program.types)?
     let of = FieldsOwner.of_ty(checker.names.program, ty)
-    let symbol = checker.names.symbol(name)?
-    let found = if has_own_method(checker, owner, ty, symbol)? {
+    let found = if has_own_method(checker, owner, ty, name.symbol)? {
         or_reported(own_method(checker, owner, of, owner_args, method, node))?
     } else {
         trait_method_of_type(checker, ty, base, method, node)? else Err(
@@ -80,7 +78,7 @@ fn args_before_dot(
     checker: &mut Checker,
     owner: Owner,
     written: StatedArgs,
-    name: TokenId,
+    name: MemberName,
     base: NodeId,
 ) -> Result<ArgsId, Stopped> {
     return match owner {
@@ -108,22 +106,21 @@ local fn constant_of(
     named: Named,
     written: StatedArgs,
     base: NodeId,
-    name: TokenId,
+    name: MemberName,
     node: NodeId,
 ) -> Result<Option<ExprId>, OutOfMemory> {
     let owner = owner_named(checker, named)? else { return None }
-    let symbol = checker.names.symbol(name)?
+    let MemberName(symbol:, at:, ..) = name
     let def = checker.names.program.members.constant(
         &checker.names.program.defs,
         owner,
         symbol,
     ) else { return None }
-    let at = checker.names.at_token(name)
     if !may_call(checker, def) {
         checker.names.unseen(def, at)?.drop()
         return Some(checker.error_expr(node)?)
     }
-    checker.names.used(def, at)?
+    checker.used(def, name)?
     let written = match named {
         .Builtin(.Number(number)) => number_args(checker, number)?,
         _ => written,
@@ -171,12 +168,10 @@ local fn owner_named(checker: &mut Checker, named: Named) -> Result<Option<Owner
 fn array_args(
     checker: &mut Checker,
     written: StatedArgs,
-    name: TokenId,
+    name: MemberName,
     base: NodeId,
 ) -> Result<ArgsId, Stopped> {
-    let symbol = checker.names.symbol(name)?
-    let program = &*checker.names.program
-    let own = program.members.of_type(.ArrayTy, symbol)
+    let own = checker.names.program.members.of_type(.ArrayTy, name.symbol)
     let ty = match written, own {
         .Own(args), _ => return args,
         .Unstated, Some(def) => {
@@ -212,7 +207,7 @@ local fn function_of_effect(
     node: NodeId,
 ) -> Result<Option<Result<(def: DefId, args: ArgsId), Reported>>, OutOfMemory> {
     let owner = Owner.Effect(effect_def)
-    let symbol = checker.names.symbol(method.at)?
+    let symbol = method.name.symbol
     if checker.names.program.members.method(&checker.names.program.defs, owner, symbol) is None {
         return None
     }
@@ -260,8 +255,7 @@ local fn own_method(
     method: MethodName,
     node: NodeId,
 ) -> Result<(def: DefId, args: ArgsId), Stopped> {
-    let MethodName(at: name, written:) = method
+    let MethodName(name:, written:) = method
     let def = method_named(checker, owner, of, name)?
-    let at = checker.names.at_token(name)
-    return (def:, args: method_args(checker, def, owner, owner_args, written, at, node)?)
+    return (def:, args: method_args(checker, def, owner, owner_args, written, name.at, node)?)
 }

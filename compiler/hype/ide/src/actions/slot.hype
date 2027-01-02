@@ -98,7 +98,7 @@ impl Slot {
             .Unary(op:, ..) => .Prefixed(op),
             .Call(callee: of, ..) if of == place => .Callee,
             .Index(base: of, ..) if of == place => .Postfix,
-            .Field(..) | .Try(_) | .Await(_) => .Postfix,
+            .Field(..) | .MadeField(..) | .Try(_) | .Await(_) => .Postfix,
             _ => .Free,
         }
     }
@@ -138,7 +138,7 @@ impl Slot {
                 .Unary(op: inner, ..) => op == inner && op is .Neg | .Not,
                 _ => false,
             },
-            .Callee => value is .Field(..) || Slot.Postfix.is_apart(value),
+            .Callee => value is .Field(..) | .MadeField(..) || Slot.Postfix.is_apart(value),
             .Postfix =>
                 is_open || value is .Binary(..) | .Range(..) | .Is(..) | .Unary(..) | .Dyn(..),
         }

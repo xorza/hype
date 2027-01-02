@@ -138,8 +138,10 @@ module.exports = grammar({
 
   // `src/scanner.c`: the line end that closes a statement. Then the tokens of a block, a
   // text of several lines, and every other line end, as a block ends by how far in the line
-  // stands that opens it. Then a `<` that opens a list of types, one that is "less than", and a `{` before
-  // the effects of a call.
+  // stands that opens it. Then a `<` that opens a list of types, one that is "less than", a `{` before
+  // the effects of a call, and the letters of a name that is put together: a word that a `${` touches, which
+  // may be a keyword by itself, and what touches a `}`. A token of the grammar for the last has the parser
+  // half as large again.
   externals: ($) => [
     $._newline,
     $._block_start,
@@ -152,6 +154,8 @@ module.exports = grammar({
     $._types_open,
     $._less,
     $._effects_open,
+    $._name_start,
+    $._name_rest,
   ],
 
   extras: ($) => [/[ \t\r]/, $._line_break, $.comment],
@@ -380,7 +384,7 @@ module.exports = grammar({
       seq(
         optional($._above),
         visibility(),
-        field("name", $._postfix),
+        field("name", choice($._postfix, $.made_name)),
         ":",
         field("ty", $._type),
         optional(seq("=", field("default", $._expression))),
@@ -561,7 +565,7 @@ module.exports = grammar({
 
     _prefixed: ($) => choice($.unary, $.dyn, $._postfix, $.closure, $.return, $.fail),
 
-    _postfix: ($) => choice($._primary, $.call, $.index, $.generic, $.field, $.await, $.try),
+    _postfix: ($) => choice($._primary, $.call, $.index, $.generic, $.field, $.made_field, $.await, $.try),
 
     _primary: ($) =>
       choice(
@@ -691,7 +695,7 @@ module.exports = grammar({
       prec(
         POWER.POSTFIX,
         seq(
-          field("base", choice($.name, $.field)),
+          field("base", choice($.name, $.field, $.made_field)),
           alias($._types_open, "<"),
           commaList(field("args", choice($._type, $.stated_type))),
           ">",
@@ -703,6 +707,21 @@ module.exports = grammar({
         POWER.POSTFIX,
         seq(field("base", $._postfix), ".", field("name", choice($.name, alias(choice("move", "drop"), $.name)))),
       ),
+
+    made_field: ($) =>
+      prec(POWER.POSTFIX, seq(field("base", $._postfix), ".", field("name", $.made_name))),
+
+    // Letters and `${ }` with nothing between them.
+    made_name: ($) =>
+      seq(
+        choice(
+          seq(field("pieces", alias($._name_start, $.name_text)), $._name_piece),
+          seq("${", field("pieces", $._expression), "}"),
+        ),
+        repeat(choice($._name_piece, field("pieces", alias($._name_rest, $.name_text)))),
+      ),
+
+    _name_piece: ($) => seq(token.immediate("${"), field("pieces", $._expression), "}"),
 
     await: ($) =>
       prec(POWER.POSTFIX, seq(field("value", $._postfix), ".", "await", "(", ")")),
@@ -730,7 +749,7 @@ module.exports = grammar({
       prec(1, braceList("fields", $.field_value, alias($._field_comptime, $.comptime))),
 
     field_value: ($) =>
-      seq(field("name", $._postfix), ":", optional(field("value", $._expression))),
+      seq(field("name", choice($._postfix, $.made_name)), ":", optional(field("value", $._expression))),
 
     _field_comptime: ($) =>
       prec(

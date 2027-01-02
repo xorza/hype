@@ -104,7 +104,7 @@ bool touches_next(const Parser *p, size_t n) {
 
 static bool is_postfix(NodeKind kind) {
     return kind == N_CALL || kind == N_INDEX || kind == N_GENERIC || kind == N_FIELD ||
-           kind == N_TRY || kind == N_AWAIT;
+           kind == N_MADE_FIELD || kind == N_TRY || kind == N_AWAIT;
 }
 
 // Whether a node of `kind` goes on from the child `of` as the next link of a chain: what stands to
@@ -235,7 +235,7 @@ void recover(Parser *p, Recovery mode, Kind close) {
             skip_string(p);
             continue;
         }
-        if (k == T_LP || k == T_LB || k == T_LC) {
+        if (k == T_LP || k == T_LB || k == T_LC || k == T_NAME_OPEN) {
             ++depth;
         }
         if (k == T_RP || k == T_RB || k == T_RC) {

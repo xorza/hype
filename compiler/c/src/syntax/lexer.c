@@ -30,6 +30,10 @@ typedef struct {
     size_t pos;
     Quote *quote;
     uint32_t character;
+    // Between the `${` of a name and its `}`, where no other brace is.
+    bool in_name;
+    // Behind the last such `}`: letters and digits there are the name's.
+    size_t name_end;
 } Lexer;
 
 static char byte(const Lexer *l, size_t at) {
@@ -398,22 +402,35 @@ static bool continues(const Lexer *l) {
 
 static Kind code(Lexer *l) {
     const size_t start = l->pos;
-    if (digit(current(l))) {
+    const bool of_name = start == l->name_end;
+    if (digit(current(l)) && !of_name) {
         return number(l);
     }
     if (word(current(l))) {
         while (word(current(l))) {
             ++l->pos;
         }
+        if (of_name || pair(l, '$', '{')) {
+            return T_IDENT;
+        }
         return keyword((Text){.data = l->text.data + start, .length = l->pos - start});
     }
     if (current(l) == '\'') {
         return character(l);
     }
+    if (pair(l, '$', '{')) {
+        l->pos += 2;
+        l->in_name = true;
+        return T_NAME_OPEN;
+    }
     size_t n = 0;
     const Kind k =
         punctuation((Text){.data = l->text.data + start, .length = l->text.length - start}, &n);
     l->pos += n;
+    if (k == T_RC && l->in_name) {
+        l->in_name = false;
+        l->name_end = l->pos;
+    }
     if (k == T_INVALID) {
         while (l->pos < l->text.length && !word(current(l)) &&
                (!current(l) || !strchr(" \t\r\n'\"()[]{},:@?.=!<>+-*/%&|^", current(l)))) {
@@ -442,7 +459,7 @@ static void substitution(Lexer *l) {
         emit(l, T_FORMAT, start, l->pos);
     } else {
         const Kind k = code(l);
-        if (k == T_LC) {
+        if (k == T_LC || k == T_NAME_OPEN) {
             ++q->braces;
         } else if (k == T_RC) {
             --q->braces;
@@ -456,7 +473,10 @@ static void substitution(Lexer *l) {
 }
 
 void lex(Syntax *s) {
-    Lexer lexer = {.syntax = s, .text = s->file.text, .scratch = {.memory = s->arena->memory}};
+    Lexer lexer = {.syntax = s,
+                   .text = s->file.text,
+                   .scratch = {.memory = s->arena->memory},
+                   .name_end = SIZE_MAX};
     Lexer *const l = &lexer;
     const size_t length = l->text.length;
     for (size_t i = 0; i < length;) {

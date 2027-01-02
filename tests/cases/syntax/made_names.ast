@@ -1,0 +1,221 @@
+File
+  items:
+    Struct visibility=Private name=Tracked
+      generics:
+        TypeParam name=T
+      members:
+        Comptime
+          inner: For
+            pattern: Name f
+            iterable: Field name=fields
+              base: Name T
+            body: Members
+              members:
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                  ty: Field name=type
+                    base: Name f
+                FieldDecl visibility=Package
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                      NameText _changed
+                  ty: Name bool
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      NameText was_
+                      Field name=name
+                        base: Name f
+                      NameText 2
+                  ty: Name bool
+                  default: False false
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name a
+                      Field name=name
+                        base: Name b
+                  ty: Name i32
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      NameText if
+                      Field name=name
+                        base: Name f
+                      NameText for
+                  ty: Name i32
+                FieldDecl visibility=Private
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                  ty: Name i32
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=reached
+      body: Block
+        statements:
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                Field name=name
+                  base: Name f
+          MadeField
+            base: Call
+              callee: MadeField
+                base: Name of
+                name: MadeName
+                  pieces:
+                    NameText with_
+                    Field name=name
+                      base: Name f
+              args:
+                Int 1
+            name: MadeName
+              pieces:
+                Field name=name
+                  base: Name a
+                Field name=name
+                  base: Name b
+          Call
+            callee: Generic
+              base: MadeField
+                base: Name of
+                name: MadeName
+                  pieces:
+                    Field name=name
+                      base: Name f
+              args:
+                Name u8
+            args:
+              Int 1
+          Field name=x
+            base: Try
+              value: MadeField
+                base: Name of
+                name: MadeName
+                  pieces:
+                    Field name=name
+                      base: Name f
+          Await
+            value: Call
+              callee: MadeField
+                base: Name of
+                name: MadeName
+                  pieces:
+                    Field name=name
+                      base: Name f
+                    NameText 2
+          Field name=x
+            base: Call
+              callee: MadeField
+                base: Call
+                  callee: Field name=x
+                    base: Name of
+                name: MadeName
+                  pieces:
+                    Field name=name
+                      base: Name f
+          Binary op=Assign
+            lhs: MadeField
+              base: Name of
+              name: MadeName
+                pieces:
+                  Field name=name
+                    base: Name f
+            rhs: Index
+              base: MadeField
+                base: Name of
+                name: MadeName
+                  pieces:
+                    Field name=name
+                      base: Name f
+                    NameText 0
+              index: Int 1
+          Str
+            pieces:
+              StrText a 
+              Subst
+                value: MadeField
+                  base: Name of
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+              StrText  b 
+              Subst spec=:>8
+                value: MadeField
+                  base: Name of
+                  name: MadeName
+                    pieces:
+                      NameText a
+                      Field name=name
+                        base: Name f
+              StrText  
+              Subst
+                value: Block
+                  statements:
+                    MadeField
+                      base: Name of
+                      name: MadeName
+                        pieces:
+                          Field name=name
+                            base: Name f
+                          NameText 1
+          Call
+            callee: Name Tracked
+            args:
+              Comptime
+                inner: For
+                  pattern: Name f
+                  iterable: Field name=fields
+                    base: Name T
+                  body: Fields
+                    fields:
+                      FieldValue
+                        name: MadeName
+                          pieces:
+                            Field name=name
+                              base: Name f
+                        value: Int 1
+                      FieldValue
+                        name: MadeName
+                          pieces:
+                            Field name=name
+                              base: Name f
+                            NameText _x
+                        value: MadeField
+                          base: Name of
+                          name: MadeName
+                            pieces:
+                              Field name=name
+                                base: Name f
+          MadeField
+            base: Name of
+            name: MadeName
+              pieces:
+                MadeField
+                  base: Name of
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+                      NameText 2
+                NameText _3
+          Call
+            callee: Generic
+              base: Name a
+              args:
+                MadeField
+                  base: Name b
+                  name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name f
+            args:
+              Name c

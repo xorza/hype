@@ -35,7 +35,7 @@ pub enum PatternError {
     /// without `()`, or a variant with none with `()`. `at` is what is written.
     FieldsForm(of: FieldsOwner, at: Location),
     /// `at` is the variant's name.
-    NoVariant(def: DefId, at: Location),
+    NoVariant(def: DefId, name: Symbol, at: Location),
     /// A part of a place that a pattern binds, of a type that is not copied: the place stays
     /// where it is, and is given to the pattern with `.move()`. `at` is the binding.
     MoveInPattern(ty: TyId, at: Location),
@@ -140,10 +140,10 @@ impl PatternError {
                     location: at,
                 )
             },
-            .NoVariant(def:, at:) => (
+            .NoVariant(def:, name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "`${item_name(program, def)}` has no variant `${text_at(program, at)}`",
+                    "`${item_name(program, def)}` has no variant `${program.symbols[name]}`",
                 )?,
                 location: at,
             ),

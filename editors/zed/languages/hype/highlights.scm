@@ -11,12 +11,19 @@
 (field_decl
   name: (name) @property)
 
+(name_text) @property
+
 (call
   callee: (name) @function)
 
 (call
   callee: (field
     name: (name) @function.method))
+
+(call
+  callee: (made_field
+    name: (made_name
+      (name_text) @function.method)))
 
 ; A type is written as an expression, so its name is told from a value's by its spelling alone.
 ((name) @type

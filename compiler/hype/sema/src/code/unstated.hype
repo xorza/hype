@@ -85,7 +85,7 @@ impl Open {
             ) => self.alike(&[lhs, rhs])?,
             // A comparison is a `bool`, and an assignment has no value.
             .Binary(..) | .Is(..) | .Closure(ret: Some(_), ..) => .Type,
-            .Field(base:, ..) => match self.name(node)? {
+            .Field(base:, ..) | .MadeField(base:, ..) => match self.name(node)? {
                 .Type => self.said(base)?,
                 said => said,
             },
@@ -146,6 +146,8 @@ impl Open {
             .EffectSet(..) |
             .Impl(..) |
             .Use(..) |
+            .MadeName(_) |
+            .NameText |
             .StrText |
             .LineEnd |
             .Subst(..) |
@@ -281,7 +283,7 @@ impl Open {
     fn is_stated(self: &Self, callee: NodeId) -> bool {
         match self.code.ast().node(callee) {
             .Generic(..) => true,
-            .Field(base:, ..) => self.is_stated(base),
+            .Field(base:, ..) | .MadeField(base:, ..) => self.is_stated(base),
             _ => false,
         }
     }

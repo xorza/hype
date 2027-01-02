@@ -10,7 +10,7 @@ use check.captures.{out_of_capture, push_move}
 use check.construct.{placed_variant, reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
 use check.embedded.check_embedded
-use check.expect.{BeforeDot, Expect, MethodName, Reach, StatedArgs, WrittenArgs}
+use check.expect.{BeforeDot, Expect, MemberName, MethodName, Reach, StatedArgs, WrittenArgs}
 use check.fallible.fallible
 use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, offered, stays}
 use check.generic_args.{declared, forget_args, forget_ty, item_args}
@@ -23,7 +23,8 @@ use check.place.{
     through_references,
 }
 use check.reflection.{
-    Asked, field_by_name, holds_items, is_reflected, payload_field, reflected_len, variant_of_name,
+    Asked, field_by_name, holds_items, is_reflected, made_name, payload_field, reflected_len,
+    variant_of_name,
 }
 use check.resolved.{behind_references, resolved}
 use check.started.{StageMark, stage_mark}
@@ -55,7 +56,6 @@ use resolve.signatures.signature
 use resolve.traits.assoc
 use resolve.type_names.member_with_args
 use syntax.node.{NodeId, NodeList}
-use syntax.token.TokenId
 use types.layouts.is_c_pointer
 use types.ownership.is_destructor
 
@@ -122,8 +122,7 @@ fn call_of(
                 arguments_alone(checker, args)?
                 return after_dot(checker, base, name, node)?
             }
-            let method = MethodName(at: name, written:)
-            if marker_read(checker, base, method, args, node)? is Some(read) {
+            if marker_read(checker, base, name, written, args, node)? is Some(read) {
                 return read
             }
             if written is None && reflected_len(checker, base, name, args, node)? is Some(len) {
@@ -137,7 +136,7 @@ fn call_of(
             } else {
                 let word = checker.names.token_kind(name)
                 if word is .KwDrop | .KwMove {
-                    if takes_none(checker, method, args, node)? is Some(error) {
+                    if takes_none(checker, written, args, node)? is Some(error) {
                         return error
                     }
                     return if word == .KwDrop {
@@ -146,12 +145,16 @@ fn call_of(
                         move_(checker, base, args, node)?
                     }
                 }
-                return if type_before_dot(checker, base)? is Some(owner) {
-                    call_on_type(checker, owner, base, method, args, node, expect)?
-                } else {
-                    method_call(checker, base, method, args, node, expect)?
-                }
+                let method = MethodName(name: checker.member_name(name)?, written:)
+                return member_call(checker, base, method, args, node, expect)?
             }
+        },
+        .MadeField(base:, name:) => {
+            let name = made_name(checker, base, name)? else {
+                arguments_alone(checker, args)?
+                return checker.error_expr(node)?
+            }
+            return member_call(checker, base, MethodName(name:, written:), args, node, expect)?
         },
         .VariantName(name) => match or_reported(placed_variant(checker, name, callee, expect))? {
             Ok((def:, variant:)) => Ok((named: .Variant(def:, variant:), stated: .Unstated)),
@@ -207,6 +210,22 @@ fn call_of(
     return checker.error_expr(node)?
 }
 
+/// `base.name(args)`, where no module stands before the dot.
+fn member_call(
+    checker: &mut Checker,
+    base: NodeId,
+    method: MethodName,
+    args: NodeList,
+    node: NodeId,
+    expect: Expect,
+) -> Result<ExprId, OutOfMemory> {
+    return if type_before_dot(checker, base)? is Some(owner) {
+        call_on_type(checker, owner, base, method, args, node, expect)?
+    } else {
+        method_call(checker, base, method, args, node, expect)?
+    }
+}
+
 /// Whether `callee` is `Some<T>`, a variant of the language's by its name alone with generic arguments
 /// after it, which its enum takes and it does not.
 fn lang_variant_with_args(names: &Resolver, callee: NodeId) -> bool {
@@ -223,24 +242,30 @@ fn method_named_at(
     callee: NodeId,
 ) -> Result<(callee: NodeId, written: Option<WrittenArgs>), OutOfMemory> {
     match checker.names.node(callee) {
-        .Generic(base: dotted, args:) => if checker.names.node(dotted) is .Field(base:, ..) &&
-                module_before_dot(checker, base)? is None {
-            return (callee: dotted, written: Some(WrittenArgs(args:, node: callee)))
+        .Generic(base: dotted, args:) => {
+            let is_member = match checker.names.node(dotted) {
+                .Field(base:, ..) => module_before_dot(checker, base)? is None,
+                .MadeField(..) => true,
+                _ => false,
+            }
+            if is_member {
+                return (callee: dotted, written: Some(WrittenArgs(args:, node: callee)))
+            }
         },
         _ => { },
     }
     return (callee:, written: None)
 }
 
-/// The error where generic arguments are written after `method`, a name that the language calls and
-/// that takes none.
+/// The error where generic arguments are `written` after a name that the language calls and that takes
+/// none.
 fn takes_none(
     checker: &mut Checker,
-    method: MethodName,
+    written: Option<WrittenArgs>,
     args: NodeList,
     node: NodeId,
 ) -> Result<Option<ExprId>, OutOfMemory> {
-    let WrittenArgs(node: written, ..) = (method.written else { return None })
+    let WrittenArgs(node: written, ..) = (written else { return None })
     let at = checker.names.at(written)
     checker.names.error(.Resolve(.NotGeneric(at)))?.drop()
     arguments_alone(checker, args)?
@@ -258,7 +283,7 @@ fn call_on_type(
     node: NodeId,
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
-    let name = method.at
+    let name = method.name
     let owner = match before {
         Ok((before: .Trait(def), stated: written)) => {
             if or_reported(trait_call(checker, def, written.first(), method, node))? is
@@ -280,7 +305,7 @@ fn call_on_type(
         },
         Ok((before: .Param(ty), ..)) => {
             let given = checker.names.in_instance(ty)?
-            let symbol = checker.names.symbol(name)?
+            let symbol = name.symbol
             // In the body of one instance it has what the type it stands for has, after what its bounds give.
             let of_given = if given == ty || has_bound_method(checker, given, symbol)? {
                 None
@@ -313,17 +338,17 @@ fn call_on_type(
         Ok((owner: .Adt(owner), stated: written)) => if checker.names.program.defs[owner].kind ==
             .Enum &&
                 or_reported(enum_variants(&mut checker.names, owner))? is Ok(_) {
-            let symbol = checker.names.symbol(name)?
             let variant = match checker.names.program.adts.variant_indices.get(
-                &MemberKey(def: owner, name: symbol),
+                &MemberKey(def: owner, name: name.symbol),
             ) {
                 Some(found) => Some(*found),
                 None => None,
             }
             if variant is Some(variant) {
-                let at = checker.names.at_token(name)
-                checker.names.used_variant(owner, variant, at)?
-                if takes_none(checker, method, args, node)? is Some(error) {
+                if name.is_written {
+                    checker.names.used_variant(owner, variant, name.at)?
+                }
+                if takes_none(checker, method.written, args, node)? is Some(error) {
                     return error
                 }
                 return variant_value(checker, owner, written, variant, args, node, expect)?
@@ -439,19 +464,18 @@ local fn method_named(
     checker: &mut Checker,
     owner: Owner,
     of: FieldsOwner,
-    name: TokenId,
+    name: MemberName,
 ) -> Result<DefId, Stopped> {
-    let symbol = checker.names.symbol(name)?
-    let at = checker.names.at_token(name)
+    let MemberName(symbol:, at:, ..) = name
     let def = checker.names.program.members.method(
         &checker.names.program.defs,
         owner,
         symbol,
-    ) else { fail .Reported(checker.names.error(.Check(.NoMethod(of:, at:)))?) }
+    ) else { fail .Reported(checker.names.error(.Check(.NoMethod(of:, name: symbol, at:)))?) }
     if !may_call(checker, def) {
         fail .Reported(checker.names.unseen(def, at)?)
     }
-    checker.names.used(def, at)?
+    checker.used(def, name)?
     return def
 }
 
@@ -465,16 +489,18 @@ fn method_call(
     node: NodeId,
     expect: Expect,
 ) -> Result<ExprId, OutOfMemory> {
-    let MethodName(at: name, written:) = method
-    if payload_field(checker, base, method, args, node)? is Some(read) {
+    let MethodName(name:, written:) = method
+    let MemberName(symbol:, at:, ..) = name
+    let is_field_query = &checker.names.program.symbols[symbol] == "field"
+    if is_field_query && payload_field(checker, base, method, args, node)? is Some(read) {
         return read
     }
     mut receiver = place(checker, base, .Anything)?
     // Before what the type has of the name: a function that reflects is written for types that it does not know.
     if written is Some(_) &&
-            checker.names.token_text(name) == "field" &&
+            is_field_query &&
             Asked.of(&checker.names, written, args) is Some(asked) {
-        return field_by_name(checker, receiver, name, asked, node)?
+        return field_by_name(checker, receiver, symbol, asked, node)?
     }
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
     mut found: Option<(def: DefId, args: ArgsId)> = None
@@ -496,24 +522,21 @@ fn method_call(
             receiver = value
             continue
         }
-        if written is Some(written) && has_field(checker, ty, name)? {
+        if written is Some(written) && has_field(checker, ty, symbol)? {
             let at = checker.names.at(written.node)
             checker.names.error(.Resolve(.TypesOfValue(at)))?.drop()
             break
         }
         if fn_field(checker, receiver, name)? is Some(callee) {
-            let at = checker.names.at_token(name)
-            checker.names.error(.Check(.FieldCalled(at)))?.drop()
+            checker.names.error(.Check(.FieldCalled(name: symbol, at:)))?.drop()
             return call_fn(checker, callee, base, args, node)?
         }
-        if checker.names.token_text(name) == "field" &&
-                Asked.of(&checker.names, written, args) is Some(asked) {
-            return field_by_name(checker, receiver, name, asked, node)?
+        if is_field_query && Asked.of(&checker.names, written, args) is Some(asked) {
+            return field_by_name(checker, receiver, symbol, asked, node)?
         }
         if assoc.has_unread_bound(&mut checker.names, ty)? {
             break
         }
-        let symbol = checker.names.symbol(name)?
         if is_open_assoc(checker, ty) || may_have_method(checker, ty, symbol)? {
             not_known(checker, ty, base)?.drop()
             break
@@ -572,7 +595,7 @@ fn method_call(
 fn given_receiver(
     checker: &mut Checker,
     value: ExprId,
-    name: TokenId,
+    name: MemberName,
 ) -> Result<ExprId, OutOfMemory> {
     let (given:, refused:) = offered(checker, value, .Anything, .Mutable)?
     let reach = match refused {
@@ -580,21 +603,20 @@ fn given_receiver(
         _ => return given,
     }
     let ty = checker.ty(given)?
-    let method = checker.names.symbol(name)?
-    return stays(checker, given, ty, .Called(method:, reach:))?
+    return stays(checker, given, ty, .Called(method: name.symbol, reach:))?
 }
 
 /// The signature of `def`, a function named at `name` that is called on a value.
 fn signature_with_receiver(
     checker: &mut Checker,
     def: DefId,
-    name: TokenId,
+    name: MemberName,
 ) -> Result<Signature, Stopped> {
     let signature = signature(&mut checker.names, def)?
     if !signature.has_receiver {
-        let at = checker.names.at_token(name)
+        let MemberName(symbol: name, at:, ..) = name
         let declared = checker.names.program.def_location(def)
-        fail .Reported(checker.names.error(.Check(.NoReceiver(at:, declared:)))?)
+        fail .Reported(checker.names.error(.Check(.NoReceiver(name:, at:, declared:)))?)
     }
     return signature
 }
@@ -607,7 +629,7 @@ fn method_of(
     method: MethodName,
     node: NodeId,
 ) -> Result<Option<Result<(def: DefId, args: ArgsId), Reported>>, OutOfMemory> {
-    let name = method.at
+    let MemberName(symbol:, at:, ..) = method.name
     let ty = resolved(checker, ty)?
     let OwnerRef(owner:, args:) = (OwnerRef.of(ty, &mut checker.names.program.types)? else {
         if trait_method(checker, ty, method, node)? is Some(found) {
@@ -616,7 +638,6 @@ fn method_of(
         return number_function(checker, ty, method, node)?
     })
     let of = FieldsOwner.of_ty(checker.names.program, ty)
-    let symbol = checker.names.symbol(name)?
     if has_bound_method(checker, ty, symbol)? || !has_own_method(checker, owner, ty, symbol)? {
         return trait_method(checker, ty, method, node)?
     }
@@ -628,9 +649,8 @@ fn method_of(
     if may_call(checker, own) {
         if trait_candidates(checker, ty, symbol)?.first() is Some(given) {
             let given_by = given.def
-            let at = checker.names.at_token(name)
             let own = checker.names.program.def_location(own)
-            let error = SemaError.Trait(.MethodOwnAndTrait(at:, of:, own:, given_by:))
+            let error = SemaError.Trait(.MethodOwnAndTrait(name: symbol, at:, of:, own:, given_by:))
             return Some(Err(checker.names.error(error)?))
         }
     }
@@ -645,7 +665,7 @@ fn number_function(
     node: NodeId,
 ) -> Result<Option<Result<(def: DefId, args: ArgsId), Reported>>, OutOfMemory> {
     let OwnerRef(owner:, args:) = (number_owner(checker, ty)? else { return None })
-    let symbol = checker.names.symbol(method.at)?
+    let symbol = method.name.symbol
     if checker.names.program.members.method(&checker.names.program.defs, owner, symbol) is None {
         return None
     }

@@ -411,9 +411,16 @@ impl Parser {
             .Index(base: of, ..) |
             .Generic(base: of, ..) |
             .Field(base: of, ..) |
+            .MadeField(base: of, ..) |
             .Try(of) |
             .Await(of) => if self.node(of) is
-                    .Call(..) | .Index(..) | .Generic(..) | .Field(..) | .Try(..) | .Await(..) {
+                    .Call(..) |
+                        .Index(..) |
+                        .Generic(..) |
+                        .Field(..) |
+                        .MadeField(..) |
+                        .Try(..) |
+                        .Await(..) {
                 Some(of)
             } else {
                 None
@@ -589,7 +596,7 @@ impl Parser {
                     self.skip_string()
                     continue
                 },
-                .LParen | .LBracket | .LBrace => depth += 1,
+                .LParen | .LBracket | .LBrace | .NameOpen => depth += 1,
                 .RParen | .RBracket | .RBrace => {
                     if depth == 0 {
                         return
@@ -1578,7 +1585,7 @@ impl Parser {
         }
         let attributes = self.attributes()?
         let visibility = self.visibility()?
-        let name = expression.postfix(self)?
+        let name = self.member_name()?
         self.expect(.Colon)?.drop()
         let ty = expression.ty(self)?
         let default = if self.eat(.Eq) { Some(expression.expression(self)?) } else { None }
@@ -1586,6 +1593,52 @@ impl Parser {
             start,
             .FieldDecl(docs:, attributes:, visibility:, name:, ty:, default:),
         )?
+    }
+
+    /// The name of a field, where it is declared or given a value.
+    fn member_name(self: &mut Self) -> Result<NodeId, OutOfMemory> {
+        return self.made_name()? else expression.postfix(self)?
+    }
+
+    /// The name that is put together here: letters and `${ }` with nothing between them. `None` where a
+    /// plain one or none stands.
+    pub fn made_name(self: &mut Self) -> Result<Option<NodeId>, OutOfMemory> {
+        if !self.at(.NameOpen) && !(self.at(.Ident) && self.is_name_open_beside(self.pos)) {
+            return None
+        }
+        let start = self.pos
+        let mark = self.list_start()
+        loop {
+            let piece = if self.at(.Ident) {
+                expression.word(self, .NameText)?
+            } else {
+                self.skip()
+                let named = self.reading(.Value, expression.expression)?
+                if !self.expect(.RBrace)? {
+                    self.skip_until(|kind| kind is .Colon | .Comma)
+                    self.eat(.RBrace).drop()
+                }
+                named
+            }
+            self.keep(piece)?
+            let is_word_beside = self.at(.Ident) && self.is_beside(self.pos - 1)
+            if !is_word_beside && !self.is_name_open_beside(self.pos - 1) {
+                break
+            }
+        }
+        let pieces = self.list_finish(mark)?
+        return Some(self.finish(start, .MadeName(pieces))?)
+    }
+
+    /// Whether the token after the one at `before` is the `${` of a name and touches it.
+    fn is_name_open_beside(self: &Self, before: usize) -> bool {
+        self.ast.tokens().kind_at(before + 1) == .NameOpen && self.is_beside(before)
+    }
+
+    /// Whether nothing stands between the token at `before` and the next.
+    fn is_beside(self: &Self, before: usize) -> bool {
+        let tokens = self.ast.tokens()
+        tokens.span(self.text, TokenId.new(before)).end() == tokens.start_at(before + 1)
     }
 
     pub fn members_block(self: &mut Self) -> Result<NodeId, OutOfMemory> {
@@ -1604,7 +1657,7 @@ impl Parser {
         if self.at(.KwComptime) {
             return expression.comptime_block(self, .Fields)?
         }
-        let name = expression.postfix(self)?
+        let name = self.member_name()?
         let is_short = self.node(name) == .Name &&
             self.at(.Colon) &&
             self.nth(1) is .Comma | .RBrace

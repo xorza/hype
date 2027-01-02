@@ -700,12 +700,18 @@ impl Resolver {
     pub fn used(self: &mut Self, def: DefId, at: Location) -> Result<(), OutOfMemory> {
         let Def(node:, name:, ..) = self.program.defs[def]
         note_use(self.program, def, node, name, at)?
+        self.holds_there(def, at)?
+    }
+
+    /// Holds the item `def`, named at `at`, to be there wherever that is.
+    pub fn holds_there(self: &mut Self, def: DefId, at: Location) -> Result<(), OutOfMemory> {
         let needed = condition_of(self.program, def)?
         if self.scope.gathered is Some(gathered) {
             self.scope.gathered = Some(self.program.conditions.both(gathered, needed)?)
         } else if !self.program.conditions.implies(self.scope.known, needed)? {
+            let name = self.program.defs[def].name
             let declared = self.program.def_location(def)
-            self.error(.Resolve(.NotKnownThere(at:, declared:, needed:)))?.drop()
+            self.error(.Resolve(.NotKnownThere(name:, at:, declared:, needed:)))?.drop()
         }
     }
 
@@ -928,9 +934,10 @@ impl Resolver {
 
     /// Reports that `def`, named at `at`, is not seen there.
     pub fn unseen(self: &mut Self, def: DefId, at: Location) -> Result<Reported, OutOfMemory> {
+        let name = self.program.defs[def].name
         let declared = self.program.def_location(def)
         let seen = audience_of(self.program, def)
-        return self.error(.Resolve(.Unseen(at:, declared:, seen:)))?
+        return self.error(.Resolve(.Unseen(name:, at:, declared:, seen:)))?
     }
 
     /// Who sees a field of `owner` declared with `visibility`: who sees the struct too.

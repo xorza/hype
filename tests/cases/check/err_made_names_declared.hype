@@ -1,0 +1,43 @@
+//- package.hon
+Package(name: "corpus.err_made_names_declared")
+//- src/main.hype
+struct Player { hp: i32, mp: i32 }
+struct Tiny { f: i32, s: i32 }
+
+// What stands in the braces, where a field is declared.
+struct Typed<T> {
+    comptime for f in T.fields {
+        ${T.name}: bool,
+        ${f.type}: bool,
+        ${f.nam}_x: bool,
+        ${"x"}y: bool,
+        ${(f.name)}y: bool,
+        ${(f).name}y: bool,
+    }
+}
+// Each letter of a name counts, and what comes out is no word of the language.
+struct Keyword<T> {
+    comptime for f in T.fields {
+        i${f.name}: bool,
+        u3${f.name}2: bool,
+    }
+}
+struct Number<T> { comptime for v in T.variants { ${v.name}8: bool, So${v.name}: bool } }
+enum Few { i, me }
+struct Twice<T> {
+    comptime for f in T.fields {
+        ${f.name}: bool,
+        hp: bool,
+    }
+}
+struct Plain { ${Player.name}: i32 }
+enum Held { A(${Player.name}: i32, b: i32) }
+fn types<T>(x: T.${f.name}) {
+    let y: T.${f.name} = 1
+}
+
+fn main() {
+    let k: Keyword<Tiny> = loop { }
+    let n: Number<Few> = loop { }
+    let t: Twice<Player> = loop { }
+}

@@ -526,7 +526,7 @@ local fn postfix(parser: &mut Parser) -> Result<NodeId, OutOfMemory> {
                 parser.expect(.RBracket)?.drop()
                 Node.Index(base: node, index:)
             },
-            .Lt | .LBracket if parser.node(node) is .Name | .Field(..) &&
+            .Lt | .LBracket if parser.node(node) is .Name | .Field(..) | .MadeField(..) &&
                     parser.at_type_list()? => {
                 let args = naming_by(parser, .Pattern, |parser| parser.types(type_argument))?
                 refuse_stated_first(parser, args)?
@@ -536,6 +536,10 @@ local fn postfix(parser: &mut Parser) -> Result<NodeId, OutOfMemory> {
                 parser.skip()
                 if parser.at(.KwAwait) {
                     node = awaited(parser, start, node)?
+                    continue
+                }
+                if parser.made_name()? is Some(name) {
+                    node = parser.finish(start, .MadeField(base: node, name:))?
                     continue
                 }
                 // Two keywords are the names of operations after a dot.
@@ -709,7 +713,7 @@ fn primary(parser: &mut Parser) -> Result<NodeId, OutOfMemory> {
 }
 
 /// `node`, which is its one token alone.
-fn word(parser: &mut Parser, node: Node) -> Result<NodeId, OutOfMemory> {
+local fn word(parser: &mut Parser, node: Node) -> Result<NodeId, OutOfMemory> {
     let start = parser.pos()
     parser.skip()
     return parser.finish(start, node)?
