@@ -12,6 +12,7 @@ use crate::asked::{Compiler, NOWHERE};
 use crate::host::TARGETS;
 use crate::program::Program;
 use crate::run::{End, Run, fed, whole_transcript};
+use crate::slots;
 
 /// Where a check has the files that it is run on.
 #[derive(Debug)]
@@ -190,6 +191,9 @@ impl Check {
                 (&*NOWHERE, given.text.as_bytes())
             }
         };
+        // The workspace of the repository.
+        let is_large = matches!(files, Files::On(_)) && package == ".";
+        let _large = is_large.then(slots::take_large);
         let run = |asked: Compiler| fed(asked.command().args(&args), folder, input);
         Runs {
             given: run(Compiler::InHype),

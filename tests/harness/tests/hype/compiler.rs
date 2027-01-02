@@ -14,6 +14,7 @@ use crate::beside::repository_beside;
 use crate::bootstrap::PEER;
 use crate::host::{HOST, TARGETS, debug_file, executable_name};
 use crate::run::{Run, WELL, ended, ended_first, printed, transcript, write_program};
+use crate::slots;
 
 type Digest = [u8; sha256::DIGEST_LEN];
 
@@ -159,6 +160,7 @@ pub(crate) fn built_for(target: &str) -> &'static Path {
         let args = [
             "build", "--verify", "--target", target, "--output", output, PACKAGE,
         ];
+        let _large = slots::take_large();
         assert_eq!(hype(&SOURCES.root, &args), printed(""), "{target}");
         path
     })

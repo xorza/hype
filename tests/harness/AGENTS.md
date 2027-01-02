@@ -13,6 +13,7 @@ Decisions:
 - **A test of the language is one function that is given a compiler**, and `of_both!` has it be two tests.
 - **What a command line gives is a test of `commands.rs`, and no suite of cases.**
 - **As many programs run at a time as the machine has cores**, by the slots of `slots.rs`, whatever the tests ask for, so that none is slowed by a crowd and reaches a limit of time. The builds that start at the bootstrap take none, as what they prove may end the run.
+  - Of those that have gigabytes, as a compiler that builds itself, two run at a time. Four of them beside the tests of the workspace had more than the [gate is given](#verification), and take as long two by two, as each uses every core.
 - **A folder is taken away by `remove_folder`, which on Windows tries again for up to 2 s**, as [Go's `testing`](https://github.com/golang/go/blob/master/src/testing/testing.go) does, and a lint refuses the standard library's own. Windows lets go of an executable [some 5 ms after its process ended](../../docs/research/2026-12-29-removing-an-executable.md), while no process has it, and tells nobody once it has. The user's choice.
 - **What is done side by side goes on where one item panics**, and the test tells of all that did.
 - **The `hype` processes that a run starts share one compiler cache, which is empty as it starts**, so a person's own is never read, and `std` is found right once for all the cases. `kept.rs` holds what is built and told by it to what a cache of nothing gives. Each case that is run is built with the checked bodies that are kept, and by `--verify` without them, and is the same program.
@@ -32,7 +33,7 @@ cargo fmt --all && cargo gate-lint && cargo gate-doc && cargo gate-all
 
 A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own test shape.
 
-- **On Linux what cargo starts has 60% of the machine's memory and no swap**, with all that it starts, by a scope of systemd that the `runner` of `.cargo/config.toml` asks for, so nobody has to think of it. Past that the kernel kills the program that has the most, as a compiler that loops, and its test fails. The gate has 5.7 GB at the most on 16 processors, of which one `bootstrap-c check` of the whole workspace has 4.
+- **On Linux what cargo starts has 60% of the machine's memory and no swap**, with all that it starts, by a scope of systemd that the `runner` of `.cargo/config.toml` asks for, so nobody has to think of it. Past that the kernel kills the program that has the most, as a compiler that loops, and its test fails. The gate has 6.3 GB at the most on 16 processors, of which one `bootstrap-c check` of the whole workspace has 4.
   - Refused: a limit for each program, by which 16 of them have 16 times as much.
   - It has no program that breaks down kept as a file either: that took 3 s where many did at once, which a test with a limit of time took for a program that does not end.
   - Cost: none on macOS and Windows, in CI, or where systemd has no session, and none on what cargo builds.

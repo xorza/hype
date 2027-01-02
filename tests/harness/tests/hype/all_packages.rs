@@ -9,6 +9,7 @@ use harness::{hype_files, repository};
 use crate::beside::{copy_tree, repository_beside};
 use crate::compiler::hype;
 use crate::run::End;
+use crate::slots;
 
 /// Those of the library, of the compiler in Hype and of the examples.
 #[test]
@@ -17,7 +18,9 @@ fn the_packages_of_the_repository_pass_their_tests() {
     let above = repository_beside("self-tests");
     let cases = Path::new("tests/hon");
     copy_tree(&repository().join(cases), &above.join(cases), 0);
+    let large = slots::take_large();
     let run = hype(&above, &["test"]);
+    drop(large);
     assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);
     assert!(!run.stderr.contains(": warning: "), "{}", run.stderr);
     // A test that no longer runs is no failure of its own.

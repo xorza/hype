@@ -9,6 +9,10 @@ static SLOTS: LazyLock<Slots> = LazyLock::new(|| {
     Slots::new(count)
 });
 
+/// A program with gigabytes: each has some 2, and `bootstrap-c` over the whole workspace 4. As many of them as there are
+/// processors have more than a machine.
+static LARGE: Slots = Slots::new(2);
+
 struct Slots {
     free: Mutex<usize>,
     given_back: Condvar,
@@ -45,6 +49,12 @@ impl Drop for Slot {
 /// Waits for one. Who has one waits for no program that another test starts.
 pub(crate) fn take() -> Slot {
     SLOTS.take()
+}
+
+/// Waits for the right to have a program at work that reads a whole compiler or the whole workspace. It is taken before the
+/// [slot](take) of the program.
+pub(crate) fn take_large() -> Slot {
+    LARGE.take()
 }
 
 #[test]
