@@ -137,6 +137,7 @@ impl Open {
             .Struct(..) |
             .FieldDecl(..) |
             .Members(_) |
+            .Items(_) |
             .Enum(..) |
             .Variant(..) |
             .ExternLet(..) |

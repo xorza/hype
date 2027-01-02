@@ -67,7 +67,7 @@ src/main.hype:39:35: error: `x` is no comptime value: it is known only as the pr
 src/main.hype:40:45: error: `missing` is not declared
     comptime if false { } else { if x > 0 { missing() } }
                                             ^^^^^^^
-src/main.hype:41:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:41:23: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
     comptime for i in 0..2 { }
                       ^^^^
 src/main.hype:47:33: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it

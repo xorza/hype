@@ -32,6 +32,7 @@
 #include "sema/resolve/effects.h"
 #include "sema/resolve/generics.h"
 #include "sema/resolve/lang_shape.h"
+#include "sema/resolve/made_functions.h"
 #include "sema/resolve/marker.h"
 #include "sema/resolve/named_values.h"
 #include "sema/resolve/on_demand.h"
@@ -334,7 +335,9 @@ void check_body(Checked *checked, Function *f) {
     signature(checked, f);
     const Node *body = child_if_any(f->node, R_BODY);
     if (f->missing_body) {
+        const size_t first = c->syntax->problems.count;
         missing_body(c->syntax, f->node);
+        note_made(f, first);
         f->invalid = true;
         return;
     }
@@ -358,6 +361,7 @@ void check_body(Checked *checked, Function *f) {
     c->generics = f->generics;
     c->syntax = f->module->syntax;
     c->module = f->module;
+    c->turn = made_turns(c, f);
     // Of what a parameter with a refused name refers to nothing is told.
     for (size_t i = 0; i < f->arity; ++i) {
         f->invalid = f->invalid || f->params[i].invalid_name;

@@ -141,7 +141,7 @@ fn constant_after(
 
 /// Whether a type that may have an `impl` block stands at `node`: a name for one, or `Self` in a
 /// block of one, and no type parameter.
-fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> Result<bool, OutOfMemory> {
+pub fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> Result<bool, OutOfMemory> {
     let named = match resolver.node(node) {
         .Generic(base:, ..) => base,
         _ => node,
@@ -157,7 +157,7 @@ fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> Result<bool, O
         }
         if Builtin.from_name(resolver.token_text(token)) is None {
             let def = resolver.item_known(name) else { return false }
-            if resolver.program.defs[def].kind == .Trait {
+            if resolver.program.defs[def].kind is .Trait | .Effect {
                 return false
             }
         }

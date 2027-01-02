@@ -2218,13 +2218,36 @@ fn mark<T>(of: &mut Tracked<T>) {
 - **It has `${ }` in it, and no quotes.** In the braces stands the `name` of a field or a variant and nothing else, around them the letters of a name, and the pieces touch. So every name can be written, and a plain one has one spelling. One that comes out as a keyword is an error. Rust's unstable [`${concat(…)}`](https://github.com/rust-lang/rust/blob/main/src/doc/unstable-book/src/language-features/macro-metavar-expr-concat.md) is close.
   - Refused: a text in quotes, which looks as if any text were a name; `(a.name + b.name)`, which needs a sum of texts; backticks, as [Nim's](https://github.com/nim-lang/Nim/blob/devel/doc/manual.md#identifier-construction), which elsewhere allow any name.
   - Cost: a search for a name does not find where it is put together.
-- **It stands where the name of a field is declared or given a value, and after a dot**: `x.${f.name}` is what `x.hp` is, of a value of any type that has the field, for who may see it, for what it lends and moves, and for a call, `x.${f.name}()` being a method's. As [C++26's](https://isocpp.org/files/papers/P2996R13.html) `x.[:member:]`.
+- **It stands where the name of a field is declared or given a value, where a [loop names a function](#reflection), and after a dot**: `x.${f.name}` is what `x.hp` is, of a value of any type that has the field, for who may see it, for what it lends and moves, and for a call, `x.${f.name}()` being a method's. As [C++26's](https://isocpp.org/files/papers/P2996R13.html) `x.[:member:]`.
   - After the name of a module it is an error, as what a file takes of another is told before a loop runs.
 - **No type gets its name so**, as what a `use` names has to be there before a loop runs. A type is built by a generic struct and named by a [binding](#names-for-types), `comptime TrackedPlayer = Tracked<Player>`.
 
+**Functions made by a loop**
+
+```
+impl<T: Copy> Vec4<T> {
+    comptime for a in Self.fields {
+        comptime for b in Self.fields {
+            fn ${a.name}${b.name}(self: Self) -> Vec2<T> { Vec2(x: self.${a.name}, y: self.${b.name}) }
+
+            comptime if a.name != b.name {
+                fn with_${a.name}${b.name}(self: Self, by: Vec2<T>) -> Self { ... }
+            }
+        }
+    }
+}
+```
+
+- **`comptime for` and `comptime if` stand in an `impl` of a type and in a `trait`, and hold functions alone.** A function made so is as any other: checked, called and stored as if it were written, and an error in it says which turns made it. One of a trait is checked for each type that takes it, as `self.${a.name}` asks what `Self` holds.
+  - An `impl` of a trait takes neither, as what it declares is the trait's to say, and an effect none.
+- **Which functions there are is known before any is looked up, and hangs on no argument of a type.** So a loop goes through the fields of a struct that writes them out or the variants of an enum: `Self.fields`, or those of a type it names, `Vec4.fields`. A bound names no `f.type`, as it is read before the fields are.
+  - Refused: names made when one is first asked for, by which what an editor lists and which two clash would hang on what was asked before; the text written out and read again, as by [Crystal's macros](https://crystal-lang.org/reference/latest/syntax_and_semantics/macros/index.html), whose errors are at lines that nobody wrote.
+- **A condition there compares the `name`s that the loops give**, by `==` and `!=`, with `&&` and `||` between, as nothing is computed yet. What hangs on the build is [`@when`](#code-under-a-condition) before the function.
+- **Two of one name are an error**, and so is one that is also written. The loops of one block take at most 10 000 turns, as those of a body.
+
 **Choosing and unrolling**
 
-- **`comptime for` goes through the `fields` or the `variants` of a type alone.** It is unrolled per type, and each iteration is checked with its own field type. No `break` or `continue` leaves it: which turns there are is settled before the program runs. The loops of one body take at most 10 000 turns, those of a loop inside another counted each time.
+- **`comptime for` in a body goes through the `fields` or the `variants` of a type alone**, of a parameter or of one that is named, `Vec4.fields`. In a struct it goes through those of its parameters. It is unrolled per type, and each iteration is checked with its own field type. No `break` or `continue` leaves it: which turns there are is settled before the program runs. The loops of one body take at most 10 000 turns, those of a loop inside another counted each time.
 - **Every branch of a `comptime if` is checked, its moves and its borrows among it, and the chosen one alone is compiled**, as C++ does [outside templates](https://en.cppreference.com/w/cpp/language/if#Constexpr_if). So the code for each system is checked on every machine, and the branches give one type, as an `if`'s do. In a body that reflects and in a turn of a `comptime for` the chosen one alone is checked, as another may hold for no type but its own.
   - Refused: checking the chosen one alone everywhere, as Zig, where what is wrong for one system is found on it.
 - **What `is` binds in the condition of a `comptime if` is a `comptime` value in the branch it guards**, so it stands in `< >` too. Where the condition does not hold, the names stand for nothing and that branch is not checked, as no value could be put in their place. They hold in no member of a struct, which is read as it is declared, before any condition has a value.

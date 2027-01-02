@@ -1,0 +1,58 @@
+//- package.hon
+Package(name: "corpus.err_made_functions")
+//- src/main.hype
+// Which functions a loop may make, and what is told of one that is wrong.
+struct Two { x: i32, y: i32 }
+struct Words { fn_: i32, hp: i32 }
+struct Kw { f: i32 }
+enum Case { If, Else }
+struct Wide<T> { comptime for f in T.fields { ${f.name}: f.type } }
+trait Any { }
+
+impl<T> Wide<T> {
+    comptime for f in T.fields { fn a_${f.name}() { } }
+    comptime for f in Self.fields { fn b_${f.name}() { } }
+}
+impl Any for Two { comptime for f in Two.fields { fn c_${f.name}() { } } }
+effect Clock { comptime for f in Two.fields { fn d_${f.name}() { } } }
+trait OfSelf { comptime for f in Self.fields { fn e_${f.name}() { } } }
+
+impl Two {
+    fn x1(self: &Self) { }
+    fn sx() { }
+    comptime for a in Self.fields {
+        fn ${a.name}1() { }
+        fn same() { }
+        fn s${a.name}() { let z: bool = 1_i32 }
+        comptime if a.index == 1 { fn g() { } }
+        comptime if a.name == "x" { fn h() { } }
+        comptime for b in a.fields { fn ${b.name}() { } }
+        comptime C = 1
+        test "nothing" fn() { }
+        fn ${Self.name}() { }
+        fn ${zz.name}() { }
+        fn Some() { }
+        fn ty_${a.name}(self: a.type, other: Missing) { }
+    }
+    comptime for a in 0..3 { fn ${a.name}() { } }
+    comptime for (a, b) in Two.fields { fn ${a.name}() { } }
+    comptime for a in Two.variants { fn ${a.name}() { } }
+    comptime for a in Gone.fields { fn ${a.name}() { } }
+    comptime if test { fn i() { } }
+}
+impl Case {
+    comptime for v in Self.variants { fn ${v.name}() { } }
+    comptime for v in Two.fields { @when(test) fn w_${v.name}() { } }
+}
+trait Traited {
+    fn bx(self: Self)
+    comptime for a in Two.fields { fn b${a.name}(self: Self)
+        fn c${a.name}(self: Self) { self.q_${a.name} } }
+    comptime for a in Two.fields { fn b${a.name}(self: Self) }
+}
+struct Q { q_x: i32 }
+impl Traited for Q { fn bx(self: Self) { } }
+fn main() {
+    Two.sx()
+    Two.gone()
+}

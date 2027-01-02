@@ -22,6 +22,7 @@ use program.body_state.BodyState
 use program.def.{Def, DefId, DefKind}
 use program.effect_packages.note_effect_use
 use program.entry.Entry
+use program.instance.FoundIn
 use program.marker.MarkerKind
 use program.member_key.TraitItem
 use program.progress.Part
@@ -171,11 +172,16 @@ fn function(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
     checker.body.function = Some(def)
     let Def(kind:, node:, ..) = checker.names.program.defs[def]
     checker.names.scope = Scope.of_def(checker.names.program, def)?
-    let told = checker.names.program.told.errors().len()
+    mut told = checker.names.program.told.errors().len()
     let asked = checker.names.program.type_ids.asked()
     let use_count = checker.names.program.told.effect_use_count
     if kind != .Comptime {
         hold_started(checker.names.program, def)?
+        if checker.names.program.is_made(def) {
+            // What starts it is as it is written, and no turn's.
+            checker.names.program.told.keep_errors(.Declaration, told)?
+            told = checker.names.program.told.errors().len()
+        }
     }
     // What is reported from here on is wrong with this function: a comptime value it
     // names, which fails, fails it too.
@@ -200,7 +206,11 @@ fn function(checker: &mut Checker, def: DefId) -> Result<(), OutOfMemory> {
     }
     let program = &mut *checker.names.program
     if program.is_declared(def) {
-        program.told.in_declaration(told)?
+        let is_made = program.is_made(def)
+        program.told.keep_errors(
+            if is_made { FoundIn.Made(def) } else { FoundIn.Declaration },
+            told,
+        )?
     }
     // The proof of a package has the effects that its functions use, and one that has the body of an instance may be of
     // another package than its function.
@@ -232,7 +242,7 @@ pub fn body(
     // The body of one that asks what its parameters are is each instance's own. What it may use counts for its
     // package without one, so the answer does not hang on who calls it.
     if reflects(checker.names.program, def)? {
-        let at = checker.names.at_token(written.name)
+        let at = checker.names.program.def_location(def)
         for nth in 0..checker.names.program.types.effects[signature.effects].len() {
             let used = checker.names.program.types.effects[signature.effects][nth]
             note_effect_use(checker.names.program, def, used.def, at)?
@@ -287,7 +297,7 @@ fn body_head(
     kind: DefKind,
     written: &Function,
 ) -> Result<Signature, Stopped> {
-    let Function(name:, body:, ..) = *written
+    let Function(body:, ..) = *written
     let is_required = checker.names.program.defs[def].parent is .Trait(..)
     // Read first: it finds whether the compiler supplies the function.
     let signature = or_reported(signature(&mut checker.names, def))?
@@ -297,7 +307,7 @@ fn body_head(
         // A trait's function with no body is one each impl writes, and the compiler
         // supplies an intrinsic's.
         .Fn, None => if is_required || is_intrinsic || is_marked_bodiless(checker, def) { } else {
-            let at = checker.names.at_token(name)
+            let at = checker.names.program.def_location(def)
             checker.names.error(.Resolve(.MissingBody(at)))?.drop()
         },
         .Fn, Some(body) => if is_intrinsic {

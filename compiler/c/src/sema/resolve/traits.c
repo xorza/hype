@@ -3,6 +3,7 @@
 #include "checker.h"
 #include "context.h"
 #include "generics.h"
+#include "made_functions.h"
 #include "marker_kind.h"
 #include "on_demand.h"
 #include "path.h"
@@ -486,7 +487,9 @@ void nested_test(Checker *c, const Node *n) {
 }
 const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node *node) {
     const Text name = spelling(syntax, token_of(node, R_NAME));
-    for (const Node *old = child(parent, R_ITEMS); old != node; old = old->next) {
+    const Token *found = NULL;
+    const Node *old = child(parent, R_ITEMS);
+    for (; old && old != node && !found; old = old->next) {
         const bool declares = old->kind == N_FN
                                   ? !extern_function(old)
                                   : old->kind == N_ASSOC_TYPE && parent->kind != N_EFFECT;
@@ -495,10 +498,10 @@ const Token *earlier_member(const Syntax *syntax, const Node *parent, const Node
         }
         const Token *other = token_of(old, R_NAME);
         if (same_text(name, spelling(syntax, other))) {
-            return other;
+            found = other;
         }
     }
-    return NULL;
+    return found;
 }
 bool repeated_member(Checker *c, const Node *parent, const Node *node) {
     const Token *at = token_of(node, R_NAME);
@@ -517,10 +520,16 @@ void trait_items(Checker *c, Trait *trait) {
     Checker header = item_context(c->checked, item->module, g,
                                   (Reading){.exposure = tag_of(item->node, R_VISIBILITY)});
     read_bounds(&header, g, 1);
+    if (!is_effect(trait)) {
+        make_functions(&header, item->node, (Type){0});
+    }
     Function **tail = &trait->methods;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
         if (n->kind == N_TEST) {
             nested_test(c, n);
+            continue;
+        }
+        if (!is_effect(trait) && n->kind == N_COMPTIME) {
             continue;
         }
         if (is_effect(trait) && n->kind != N_FN) {

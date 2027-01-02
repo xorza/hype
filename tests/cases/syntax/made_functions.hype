@@ -1,0 +1,18 @@
+impl Vec2 {
+    comptime for a in Self.fields {
+        /// Documented.
+        @when(test)
+        pub fn ${a.name}${b.name}(self: Self) -> i32 { 1 }
+        comptime if a.name != b.name {
+            async fn with_${a.name}<T>() { }
+        } else if c {
+            gpu fn ${a.name}_() { }
+        } else { }
+    }
+    fn plain() { }
+}
+trait Named {
+    comptime for a in Vec2.fields { fn a${a.name}2() }
+    comptime fn b() { }
+    comptime C = 1
+}

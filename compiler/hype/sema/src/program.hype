@@ -1,4 +1,4 @@
-use collections.id.Run
+use collections.id.{Run, items_of}
 use collections.interner.{SliceInterner, StrInterner}
 use core.cmp.max
 use hir.Hir
@@ -16,6 +16,7 @@ use program.comptimes.{Circular, Comptimes, Waited}
 use program.condition.{ConditionId, Conditions}
 use program.cursor.{Cursor, CursorSlot}
 use program.data.Data
+use program.declared.NONE_DECLARED
 use program.def.{Def, DefId, DefKind, Parent}
 use program.defs.{Defs, Made}
 use program.editor.Editor
@@ -272,7 +273,7 @@ impl Program {
                 place:,
                 entry: None,
                 tests: None,
-                declared: Run.new(0, 0),
+                declared: NONE_DECLARED,
                 options: None,
                 bodies: .Unknown,
             ),
@@ -425,8 +426,19 @@ impl Program {
 
     /// Whether a file declares `def`, which the compiler did not make.
     pub fn is_declared(self: &Self, def: DefId) -> bool {
-        let declared = self.sources.packages[self.package_of(def)].declared
-        declared.start() <= def.index() && def.index() < declared.end()
+        self.sources.packages[self.package_of(def)].declared.place(def) is Some(_)
+    }
+
+    /// Whether a loop makes `def`.
+    export fn is_made(self: &Self, def: DefId) -> bool {
+        !self.defs.made_run(def).is_empty()
+    }
+
+    /// Whether `name` is that of a loop that makes `def`.
+    export fn is_of_loop(self: &Self, def: DefId, name: &Str) -> bool {
+        items_of(&self.defs.made_turns, self.defs.made_run(def))
+            .iter()
+            .any(|turn| &self.symbols[turn.name] == name)
     }
 
     /// The package that declares `def`.
@@ -731,7 +743,12 @@ impl Program {
         if ast.node(def.node) is .Comptime(..) | .If(..) | .Attribute(..) | .When(..) {
             return
         }
-        let start = ast.tokens().get(def.name_token(ast)).start
+        // Of several tokens, the first stands for it.
+        let name = match ast.made_name(def.node) {
+            Some(made) => ast.first_token(made),
+            None => def.name_token(ast),
+        }
+        let start = ast.tokens().get(name).start
         self.note(file, start, .Declared(NodeKey(file:, node: def.node)))?
     }
 
@@ -1095,7 +1112,11 @@ impl Program {
     /// Where a definition's name is written.
     export fn def_location(self: &Self, def: DefId) -> Location {
         let file = self.def_file(def)
-        let token = self.found.name_of(def) else self.defs[def].name_token(self.sources.ast(file))
+        let ast = self.sources.ast(file)
+        if ast.made_name(self.defs[def].node) is Some(name) {
+            return self.node_location(file, name)
+        }
+        let token = self.found.name_of(def) else self.defs[def].name_token(ast)
         self.token_location(file, token)
     }
 

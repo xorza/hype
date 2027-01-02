@@ -281,6 +281,14 @@ test "what else is missing is written" fn(heap: Heap) {
         pub trait Sent { fn sent{Both}(self: &Self) }
         pub async fn waited() -> u8 { 1 }
         pub trait Lit { gpu fn light(self: &Self) -> f32 }
+        pub trait Typed {
+            comptime for a in Dot.fields { fn put_\${a.name}(self: &Self, n: a.type) }
+        }
+        pub trait Mixed {
+            comptime for a in Dot.fields {
+                comptime if a.name != a.name { } else { fn \${a.name}_of(self: &Self, n: Wide) -> u8 }
+            }
+        }
     "
     let cases = [
         // A trait that is not brought in: of a value, through a reference, and of a type.
@@ -307,6 +315,19 @@ test "what else is missing is written" fn(heap: Heap) {
             title: "Write the functions that are left out",
             written:
                 "use core.panic.not_implemented\nuse shapes.Out\nstruct S { }\nimpl Out for S {\n    fn put(self: &Self, n: u8) {\n        not_implemented()\n    }\n}\n",
+        ),
+        // Those that a loop makes have names of their own.
+        (
+            text: "use shapes.Mixed\nstruct S { }\nimpl ‹Mixed for S { }\n",
+            title: "Write the functions that are left out",
+            written:
+                "use core.panic.not_implemented\nuse other.far.Wide\nuse shapes.Mixed\nstruct S { }\nimpl Mixed for S {\n    fn x_of(self: &Self, n: Wide) -> u8 {\n        not_implemented()\n    }\n\n    fn name_of(self: &Self, n: Wide) -> u8 {\n        not_implemented()\n    }\n\n    fn y_of(self: &Self, n: Wide) -> u8 {\n        not_implemented()\n    }\n}\n",
+        ),
+        (
+            text: "use shapes.Typed\nstruct S { }\nimpl ‹Typed for S { }\n",
+            title: "Write the functions that are left out",
+            written:
+                "what `a` stands for in `put_x` is the loop's that makes it, so its types are written by hand",
         ),
         // A set of effects is named in its package, and each of its effects in another.
         (

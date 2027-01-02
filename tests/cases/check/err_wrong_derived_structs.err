@@ -1,7 +1,7 @@
 src/main.hype:2:19: error: `Missing` is not declared
 struct Wrong { x: Missing }
                   ^^^^^^^
-src/main.hype:5:49: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:5:49: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
 struct Loop<T> { dirty: bool, comptime for f in Missing.fields { ${f.name}: f.type } }
                                                 ^^^^^^^^^^^^^^
 src/main.hype:6:48: error: `Missing` is not declared

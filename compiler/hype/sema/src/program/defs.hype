@@ -10,6 +10,7 @@ use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
 use program.lazy.Lazy
+use program.made_for.MadeFor
 use program.module.ModuleId
 use program.running_type.RunningTy
 use program.signature.Signature
@@ -57,6 +58,10 @@ export struct Defs {
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
     pub trait_fns: Map<DefId, Instance>,
+    /// What the names of the loops around each function that one makes stand for, those of a function a run.
+    pub made_turns: Vec<MadeFor>,
+    /// The run of each such function.
+    pub made_runs: Map<DefId, Run>,
     /// What each `comptime` binding and condition computes, when first named.
     pub comptimes: SideTable<Def, Lazy<Comptime>>,
 }
@@ -97,6 +102,8 @@ impl Defs {
             impl_bounds: SideTable.new(heap),
             specialized: Map.new(heap),
             trait_fns: Map.new(heap),
+            made_turns: Vec.new(heap),
+            made_runs: Map.new(heap),
             comptimes: SideTable.new(heap),
         )
     }
@@ -183,6 +190,14 @@ impl Defs {
         let start = self.predicates.len()
         self.predicates.push_all(bounds)?
         return Run.new(start, self.predicates.len())
+    }
+
+    /// The run of `made_turns` of `def`: none of one that no loop makes.
+    pub fn made_run(self: &Self, def: DefId) -> Run {
+        match self.made_runs.get(&def) {
+            Some(run) => *run,
+            None => NO_RUN,
+        }
     }
 
     /// The bounds `def` states of its parameters.

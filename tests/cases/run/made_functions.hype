@@ -1,0 +1,138 @@
+//- package.hon
+Package(
+    name: "corpus.made_functions",
+    dependencies: (std: Compiler),
+)
+//- src/main.hype
+// A loop of an `impl` or a trait makes a function for each turn: of the fields of a struct and the variants of an
+// enum, and of a type that is not the block's own.
+use std.out.Out
+
+fn say{Out}(text: &Fmt) {
+    Out.print(text)
+}
+
+struct Vec2<T = i32> { x: T, y: T }
+struct Vec3<T> { x: T, y: T, z: T }
+enum Shape { Dot, Line, Box }
+
+impl<T: Copy> Vec3<T> {
+    fn sum(self: Self) -> T {
+        self.x
+    }
+
+    comptime for a in Self.fields {
+        comptime for b in Self.fields {
+            /// The two.
+            fn ${a.name}${b.name}(self: Self) -> Vec2<T> {
+                Vec2(x: self.${a.name}, y: self.${b.name})
+            }
+
+            comptime if a.name != b.name {
+                fn with_${a.name}${b.name}(self: Self, by: Vec2<T>) -> Self {
+                    mut made = self
+                    made.${a.name} = by.x
+                    made.${b.name} = by.y
+                    made
+                }
+            }
+        }
+        fn name_of_${a.name}(self: &Self) -> &Str {
+            a.name
+        }
+        fn put_${a.name}(self: &mut Self, by: a.type) {
+            self.${a.name} = by
+        }
+    }
+}
+
+impl<T: Copy> Copy for Vec2<T> { }
+impl<T: Copy> Copy for Vec3<T> { }
+
+impl Shape {
+    comptime for v in Self.variants {
+        fn nth_${v.name}() -> usize {
+            v.index
+        }
+    }
+}
+
+trait Swizzle {
+    comptime for a in Vec2.fields {
+        comptime for b in Vec2.fields {
+            fn ${b.name}${a.name}(self: Self) -> Vec2<i32> {
+                Vec2(x: self.${b.name}, y: self.${a.name})
+            }
+        }
+    }
+    fn plain(self: Self) -> i32 {
+        7
+    }
+}
+struct Pair { y: i32, other: i32, x: i32 }
+impl Copy for Pair { }
+impl Swizzle for Pair { }
+
+struct Mixed { a: u8, b: i64 }
+trait Into<T> {
+    fn into_it(self: &Self) -> T
+}
+impl Into<u8> for bool {
+    fn into_it(self: &Self) -> u8 {
+        1
+    }
+}
+impl Into<i64> for bool {
+    fn into_it(self: &Self) -> i64 {
+        64
+    }
+}
+
+impl Mixed {
+    comptime for f in Self.fields {
+        fn put_${f.name}(self: &mut Self, by: bool) {
+            self.${f.name} = by.into_it()
+        }
+        async fn later_${f.name}(self: &Self) -> f.type {
+            self.${f.name}
+        }
+    }
+}
+trait Shown {
+    comptime for f in Mixed.fields {
+        fn show_${f.name}(self: &Self, by: f.type) -> f.type
+        fn both_${f.name}(self: &Self, by: f.type) -> f.type {
+            self.show_${f.name}(self.show_${f.name}(by))
+        }
+    }
+}
+impl Shown for Mixed {
+    fn show_a(self: &Self, by: u8) -> u8 {
+        self.a + by
+    }
+    fn show_b(self: &Self, by: i64) -> i64 {
+        self.b + by
+    }
+}
+fn by_dyn(of: &dyn Shown) -> i64 {
+    of.both_b(1) + i64.from(of.show_a(2))
+}
+
+async fn main{Out}() {
+    let v = Vec3<i32>(x: 1, y: 2, z: 3)
+    let back = v.zy()
+    say(&"${back.x} ${back.y}")
+    mut w = v.with_zx(Vec2(x: 30, y: 10))
+    w.put_y(20)
+    say(&"${w.x} ${w.y} ${w.z} ${w.name_of_z()}")
+    let n = Shape.nth_Box()
+    say(&"${n} boxes")
+    let p = Pair(y: 5, other: 6, x: 4)
+    say(&"${p.xy().x} ${p.xy().y} ${p.yx().x} ${p.plain()}")
+    mut m = Mixed(a: 0, b: 0)
+    m.put_a(true)
+    m.put_b(true)
+    say(&"${m.a} ${m.b} ${by_dyn(&m)}")
+    say(&"${m.both_a(7)}")
+    Out.print(&"${m.later_b().await()}")
+}

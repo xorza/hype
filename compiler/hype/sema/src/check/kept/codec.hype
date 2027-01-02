@@ -453,14 +453,14 @@ impl Kept for DefId {
                 to.number(nth)?
                 return
             }
-            if !program.is_declared(id) {
+            let package = program.package_of(id)
+            let place = program.sources.packages[package].declared.place(id) else {
                 to.is_shared = false
                 return
             }
-            let package = program.package_of(id)
             to.number(1)?
             package.write(to)?
-            to.number(id.index() - program.sources.packages[package].declared.start())?
+            to.number(place)?
         })?
     }
 
@@ -473,8 +473,7 @@ impl Kept for DefId {
                 return from.closures[nth]
             }
             let package = PackageId.read(from)?
-            let first = from.program.sources.packages[package].declared.start()
-            let def = DefId.new(first + from.number())
+            let def = from.program.sources.packages[package].declared.at(from.number())
             if from.program.defs[def].kind is .Fn | .ExternFn | .ExternLet {
                 from.met.signed.push(def)?
             }

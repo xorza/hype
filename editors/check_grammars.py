@@ -160,6 +160,10 @@ class Dumper:
                 if name in children:
                     (token,) = children[name]
                     line += f" {name}={self.slice(token)}"
+                elif name == "name" and "made_name" in children:
+                    # Of a name that is put together the compiler has the first token.
+                    (made,) = children["made_name"]
+                    line += f" {name}={re.match(r'[$][{]|[A-Za-z0-9_]+', self.slice(made)).group()}"
                 else:
                     assert ty.startswith("Option"), f"{kind}.{name} is missing"
             elif ty == "Visibility":
@@ -467,6 +471,7 @@ EXPECTATIONS = r"""
 (when "when" @p03.entity.other.attribute-name)
 (file "module" @p03.keyword.other)
 (fn name: (name) @p03.entity.name.function)
+(fn made_name: (made_name (name_text) @p03.entity.name.function))
 (struct name: (name) @p03.entity.name.type)
 (enum name: (name) @p03.entity.name.type)
 (trait name: (name) @p03.entity.name.type)

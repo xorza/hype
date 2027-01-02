@@ -19,7 +19,7 @@ use program.reflected.{FieldsIn, Reflected, default_of}
 use program.reported.{Stopped, or_reported}
 use program.ty.TyId
 use resolve.{Resolver, reflection}
-use resolve.reflection.{Turns, field_type, reflected, turns}
+use resolve.reflection.{Turns, field_type, reflected, reflected_list, turns}
 use syntax.node.{NodeId, NodeList}
 use syntax.number_type.U64
 use syntax.token.TokenId
@@ -122,8 +122,9 @@ local fn each_turn(
     iterable: NodeId,
     mut turn: &mut fn(&mut Checker) -> Result<(), OutOfMemory>,
 ) -> Result<(), Stopped> {
+    let of = reflected_list(&mut checker.names, iterable)?
     let turns = or_reported(
-        turns(&mut checker.names, pattern, iterable, &mut checker.body.turn_count),
+        turns(&mut checker.names, pattern, iterable, of, &mut checker.body.turn_count),
     )?
     let Turns(name:, first:, count:) = turns?
     for nth in 0..count {
@@ -286,7 +287,7 @@ local fn made_name(
         checker.names.error(.Comptime(.MadeNameInModule(at)))?.drop()
         return None
     }
-    return match or_reported(reflection.made_name(&mut checker.names, name))? {
+    return match or_reported(reflection.made_name(&mut checker.names, name, &[]))? {
         Ok(symbol) => Some(MemberName(symbol:, at:, is_written: false)),
         Err(_) => None,
     }

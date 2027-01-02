@@ -133,15 +133,29 @@ By the functions written out in a library, 481 for each side, and an empty progr
 | without them | 62 ms | 62 ms |
 | with them | 62 ms | 75 ms |
 
-`hype` had the library's check kept from the run before, and the C compiler keeps none. What the loop costs in place of reading the functions is not measured.
+`hype` had the library's check kept from the run before, and the C compiler keeps none.
+
+A loop that makes 484 functions is no slower than the same written out. By the check of a program whose text is new each time, the median of 31:
+
+| | `hype check` | C compiler |
+|---|---:|---:|
+| without them | 23.0 ms | 23.3 ms |
+| made by a loop | 25.7 ms | 27.5 ms |
+| written out | 27.1 ms | 28.9 ms |
 
 ## Plan
 
-1. **Loops in an `impl` and a `trait`**, with the step that makes the names, and a loop in a body through a named type. Cases: a loop in a loop, an enum's variants, a generic type, an `impl` that names its type by a binding, a trait for both kinds of function, a struct of another package, a program built twice, and each error above. The time of a check is measured with 481 functions made and written out, and the loop is no slower.
-2. **The vectors on both sides.** The `xy`, `xyz` written by hand go, and the examples use what is new.
+1. **The vectors on both sides.** The `xy`, `xyz` written by hand go, and the examples use what is new.
 
-The rules of 1 go into `DESIGN.md` as it lands, and those of the vectors into the `AGENTS.md` of both libraries.
+The rules of the vectors go into the `AGENTS.md` of both libraries.
 
 ## Changed
 
 - **The functions** are there but for what gives two values, as `IAddCarry`, or a matrix, and for `ImageRead`, as the images that a shader writes to are another type in Metal. `packing` names `core.float` for what it has the names of, and the slopes are in a module of their own, `gpu_slope`.
+
+- **The loops that make functions** take less than a body's: a bound of a function so made names no `f.type`, as it is read before the fields are, a condition compares names alone, and a marker on the function is one for all that the loop makes and knows none of its names.
+
+## Found
+
+- **The compiler in Hype holds a bound and an effect of a function to who sees the function alone**, where the types of its signature, and the C compiler, go by who sees it and its owner. A `pub fn` of a private struct that names a private trait in a bound is refused by one compiler and taken by the other (`audience_of` in `resolve/traits/bounds.hype`).
+- **The C compiler does not know the arguments of a trait above**: in a default of `trait Above: Of<i32>`, `self.more(1)` of `fn more(self: &Self, by: T)` asks for the type of the number, and the compiler in Hype takes it.

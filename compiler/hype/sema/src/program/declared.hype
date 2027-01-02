@@ -1,0 +1,83 @@
+use collections.id.{NO_RUN, Run}
+use program.def.DefId
+
+/// The definitions of the files of a package, each with a place among them that is the same in every program:
+/// those that are written, and then those that the loops of its `impl` and `trait` blocks make.
+@derive(Copy, Eq)
+pub struct Declared { written: Run, made: Run }
+
+pub comptime NONE_DECLARED = Declared(written: NO_RUN, made: NO_RUN)
+
+impl Declared {
+    pub fn len(self: Self) -> usize {
+        self.written.len() + self.made.len()
+    }
+
+    /// The number of the first, by which packages are in an order.
+    pub fn start(self: Self) -> usize {
+        self.written.start()
+    }
+
+    /// The place of `def`, or `None` of one that is of no file of the package.
+    pub fn place(self: Self, def: DefId) -> Option<usize> {
+        let index = def.index()
+        return if self.written.contains(index) {
+            Some(index - self.written.start())
+        } else if self.made.contains(index) {
+            Some(self.written.len() + index - self.made.start())
+        } else {
+            None
+        }
+    }
+
+    /// The one at `place`.
+    pub fn at(self: Self, place: usize) -> DefId {
+        assert(place < self.len())
+        let written = self.written.len()
+        DefId.new(
+            if place < written {
+                self.written.start() + place
+            } else {
+                self.made.start() + place - written
+            },
+        )
+    }
+
+    /// Adds those of a module, from `start` to `end`, which are written.
+    pub fn add_written(self: &mut Self, start: usize, end: usize) {
+        self.written = joined(self.written, start, end)
+    }
+
+    /// Adds the one numbered `index`, which a loop made.
+    pub fn add_made(self: &mut Self, index: usize) {
+        self.made = joined(self.made, index, index + 1)
+    }
+}
+
+/// `run` with those from `start` to `end`, which come right after: so a place hangs on no other package.
+fn joined(run: Run, start: usize, end: usize) -> Run {
+    if run.is_empty() {
+        return Run.new(start, end)
+    }
+    assert(run.end() == start)
+    Run.new(run.start(), end)
+}
+
+test "a definition is found by its place and has it" fn() {
+    mut declared = NONE_DECLARED
+    declared.add_written(3, 5)
+    declared.add_written(5, 6)
+    declared.add_made(9)
+    declared.add_made(10)
+    // 3, 4 and 5 are written, 9 and 10 made.
+    let numbers = [3_usize, 4, 5, 9, 10]
+    assert(declared.len() == 5)
+    for place in 0..numbers.len() {
+        let def = DefId.new(numbers[place])
+        assert(declared.at(place) == def)
+        assert(declared.place(def) == Some(place))
+    }
+    for other in &[2_usize, 6, 8, 11] {
+        assert(declared.place(DefId.new(*other)) is None)
+    }
+}

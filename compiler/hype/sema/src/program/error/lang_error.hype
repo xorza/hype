@@ -7,6 +7,7 @@ use program.lang.LangItem
 use program.lang_shapes.text.LangShape
 use source.diagnostic.{Diagnostic, Note}
 use source.location.Location
+use value.symbol.Symbol
 
 /// What is wrong with a declaration of `core` that the language names.
 @derive(Copy, Eq)
@@ -40,7 +41,7 @@ pub enum LangError {
     /// order, or for one that has no functions. `at` is the type.
     LangImplForm(at: Location),
     /// `@intrinsic` on a function the compiler does not supply. `at` is its name.
-    UnknownIntrinsic(at: Location),
+    UnknownIntrinsic(name: Symbol, at: Location),
     /// `@intrinsic` on a function the compiler supplies, of another shape than the one it
     /// takes. `at` is its name.
     IntrinsicShape(intrinsic: Intrinsic, at: Location),
@@ -176,10 +177,10 @@ impl LangError {
                 )?,
                 location: at,
             ),
-            .UnknownIntrinsic(at) => (
+            .UnknownIntrinsic(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the compiler supplies no function `${text_at(program, at)}` here: `@intrinsic` marks one it does",
+                    "the compiler supplies no function `${program.symbols[name]}` here: `@intrinsic` marks one it does",
                 )?,
                 location: at,
             ),

@@ -32,6 +32,9 @@
           "include": "#attribute"
         },
         {
+          "include": "#made-function"
+        },
+        {
           "include": "#made-name"
         },
         {
@@ -420,6 +423,41 @@
               "name": "variable.other.constant.hype"
             }
           }
+        }
+      ]
+    },
+    "made-function": {
+      "comment": "The name of a function that a loop makes, which is put together.",
+      "begin": "\\b(fn)\\s+(?=[A-Za-z0-9_]*\\$\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.hype"
+        }
+      },
+      "end": "(?![A-Za-z0-9_]|\\$\\{)",
+      "patterns": [
+        {
+          "match": "[A-Za-z0-9_]+",
+          "name": "entity.name.function.hype"
+        },
+        {
+          "begin": "\\$\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.begin.hype"
+            }
+          },
+          "end": "\\}|$",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.interpolation.end.hype"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#code"
+            }
+          ]
         }
       ]
     },

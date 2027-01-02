@@ -115,6 +115,7 @@ local fn item(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
             from:,
             used_effects:,
             body:,
+            made_name:,
             ..,
         ) => {
             write_docs(f, docs)?
@@ -123,7 +124,10 @@ local fn item(f: &mut Formatter, id: NodeId) -> Result<(), OutOfMemory> {
             write_visibility(f, visibility)?
             write_words(f)?
             f.word(.KwFn)?
-            f.take(.Ident)?
+            match made_name {
+                Some(name) => value(f, name)?,
+                None => f.take(.Ident)?,
+            }
             write_generics(f, generics)?
             effects_and_params(f, used_effects, params, variadic is Some(_))?
             returned(f, ret, from)?
@@ -308,6 +312,11 @@ local fn annotation(f: &mut Formatter, ty: Option<NodeId>) -> Result<(), OutOfMe
 /// The items of an `impl`, a `trait` or an `effect` in their braces, a line each at least.
 fn item_body(f: &mut Formatter, items: NodeList) -> Result<(), OutOfMemory> {
     f.space()?
+    item_block(f, items)?
+}
+
+/// Items in their braces.
+local fn item_block(f: &mut Formatter, items: NodeList) -> Result<(), OutOfMemory> {
     f.take(.LBrace)?
     if f.ast.list(items).is_empty() {
         empty(f, .Lines)?

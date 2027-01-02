@@ -1,0 +1,367 @@
+//! The functions that a `comptime for` or a `comptime if` of an `impl` or a `trait` makes: a definition for each
+//! turn, with a name of its own.
+//!
+//! Their names are read of the text alone, as they are there before what any function or field states is read.
+
+use collections.id.Run
+use program.Program
+use program.condition.ConditionId
+use program.def.{Def, DefId, Parent}
+use program.error.SemaError
+use program.made_for.{MadeFor, part_of}
+use program.module.ModuleId
+use program.reported.{Reported, Stopped, or_reported}
+use program.ty.TyId
+use resolve.{Resolver, types}
+use resolve.conditions.item_condition
+use resolve.generics.def_generics
+use resolve.reflection.made_name
+use resolve.scope.{Scope, block_self}
+use source.location.Location
+use syntax.node.NodeId
+use value.symbol.Symbol
+
+/// A `comptime` block among the items of `parent`, an `impl` block of a type or a trait.
+@derive(Copy)
+pub struct ItemsLoop { pub module: ModuleId, pub node: NodeId, pub parent: Parent }
+
+/// What the loops of one block are read by.
+struct Reading {
+    of: ItemsLoop,
+    /// What the names of the loops around the place stand for, the innermost last.
+    turns: Vec<MadeFor>,
+    turn_count: usize,
+    /// The condition of each function that has one of its own, once, whatever the loops make of it.
+    conditions: Map<NodeId, ConditionId>,
+}
+
+/// Declares the functions that `loops` make. The headers of the `impl` blocks are read, and no function is
+/// looked up.
+pub fn made_functions(resolver: &mut Resolver, loops: &[ItemsLoop]) -> Result<(), OutOfMemory> {
+    mut of_traits = Vec<(of: DefId, item: DefId)>.new(resolver.program.heap)
+    for of in loops {
+        let heap = resolver.program.heap
+        mut reading = Reading(
+            of: *of,
+            turns: Vec.new(heap),
+            turn_count: 0,
+            conditions: Map.new(heap),
+        )
+        resolver.scope = Scope.of_module(resolver.program, of.module)
+        conditions_in(resolver, &mut reading, of.node)?
+        enter(resolver, &reading)
+        // What is wrong with a loop is told.
+        let _ = or_reported(read(resolver, &mut reading, of.node, &mut of_traits))?
+    }
+    let program = &mut *resolver.program
+    program.members.add_made(program.heap, &program.defs, &of_traits)?
+}
+
+/// Goes to where the loops of `reading` are written.
+fn enter(resolver: &mut Resolver, reading: &Reading) {
+    let ItemsLoop(module:, parent:, ..) = reading.of
+    resolver.scope = match parent {
+        .Impl(block) => {
+            mut scope = Scope.of_impl(resolver.program, block)
+            scope.self_of = block_self(resolver.program, block)
+            scope.move()
+        },
+        .Trait(def) => {
+            mut scope = Scope.of_module(resolver.program, module)
+            scope.self_of = Some(Ok(.Trait))
+            scope.generic_scope = resolver.program.defs.generics[def]
+            scope.move()
+        },
+        .Module | .Struct(..) | .Body(..) => panic("the loops are those of a block"),
+    }
+    resolver.scope.in_header = true
+}
+
+/// Reads the conditions of the functions written in `node`, a `comptime` block or a part of one.
+fn conditions_in(
+    resolver: &mut Resolver,
+    reading: &mut Reading,
+    node: NodeId,
+) -> Result<(), OutOfMemory> {
+    match resolver.node(node) {
+        .Comptime(inner) => conditions_in(resolver, reading, inner)?,
+        .For(body:, ..) => conditions_in(resolver, reading, body)?,
+        .If(then:, otherwise:, ..) => {
+            conditions_in(resolver, reading, then)?
+            if otherwise is Some(otherwise) {
+                conditions_in(resolver, reading, otherwise)?
+            }
+        },
+        .Items(items) => for nth in 0..items.len() {
+            let item = resolver.nth(items, nth)
+            conditions_in(resolver, reading, item)?
+        },
+        .Fn(..) =>
+            if item_condition(resolver, node, reading.of.parent, .Looped)? is Some(condition) {
+                reading.conditions.insert(node, condition)?.drop()
+            },
+        // Told as the block was collected.
+        _ => { },
+    }
+}
+
+/// Declares the functions of `node`, a `comptime` block or a part of one.
+fn read(
+    resolver: &mut Resolver,
+    reading: &mut Reading,
+    node: NodeId,
+    of_traits: &mut Vec<(of: DefId, item: DefId)>,
+) -> Result<(), Stopped> {
+    match resolver.node(node) {
+        .Comptime(inner) => read(resolver, reading, inner, of_traits)?,
+        .Items(items) => for nth in 0..items.len() {
+            let item = resolver.nth(items, nth)
+            match resolver.node(item) {
+                // What is wrong with one is told, and the others are there.
+                .Comptime(_) => {
+                    let _ = or_reported(read(resolver, reading, item, of_traits))?
+                },
+                .Fn(linkage: .Own, ..) => {
+                    let _ = or_reported(declare(resolver, reading, item, of_traits))?
+                },
+                // Told as the block was collected.
+                _ => { },
+            }
+        },
+        .If(condition:, then:, otherwise:) => if holds(resolver, reading, condition)? {
+            read(resolver, reading, then, of_traits)?
+        } else if otherwise is Some(otherwise) {
+            read(resolver, reading, otherwise, of_traits)?
+        },
+        .For(pattern:, iterable:, body:) => {
+            let Listed(ty:, names:) = listed(resolver, reading, iterable)?
+            if resolver.node(pattern) != .Name {
+                fail .Reported(resolver.expected(.Name, pattern)?)
+            }
+            let token = resolver.first_token(pattern)
+            resolver.declarable(token)?
+            let name = resolver.symbol(token)?
+            reading.turn_count += names.len()
+            let max = resolver.program.limits.turn_count_max
+            if reading.turn_count > max {
+                let at = resolver.at(iterable)
+                fail .Reported(resolver.error(.Comptime(.TooManyTurns(max:, at:)))?)
+            }
+            for nth in 0..names.len() {
+                reading.turns.push(MadeFor(name:, ty:, nth:, part: names[nth]))?
+                read(resolver, reading, body, of_traits)?
+                reading.turns.pop().drop()
+            }
+        },
+        _ => panic("a `comptime` block of items holds no other"),
+    }
+}
+
+/// Declares the function at `node` for the turns that its loops are in. Of two with one name the first is found
+/// by it: a second of a trait is told here and not declared, and one of a type where it is to find its place.
+fn declare(
+    resolver: &mut Resolver,
+    reading: &Reading,
+    node: NodeId,
+    of_traits: &mut Vec<(of: DefId, item: DefId)>,
+) -> Result<(), Stopped> {
+    let ItemsLoop(module:, parent:, ..) = reading.of
+    let .Fn(name: written, made_name: made, visibility:, ..) = resolver.node(node) else {
+        panic("a loop makes functions alone")
+    }
+    let name = match made {
+        Some(made) => made_name(resolver, made, &reading.turns)?,
+        None => {
+            resolver.declarable(written)?
+            resolver.symbol(written)?
+        },
+    }
+    let program = &mut *resolver.program
+    let start = program.defs.made_turns.len()
+    program.defs.made_turns.push_all(&reading.turns)?
+    let turns = Run.new(start, program.defs.made_turns.len())
+    let visibility = match parent {
+        .Trait(of) => {
+            if program.members.item(of, name) is Some(first) {
+                let first = DeclaredAt.of(program, first)
+                let at = match made {
+                    Some(made) => resolver.at(made),
+                    None => resolver.at_token(written),
+                }
+                fail .Reported(twice(resolver, name, DeclaredAt(at:, turns:), first)?)
+            }
+            program.defs[of].visibility
+        },
+        _ => visibility,
+    }
+    let def = program.push_def(Def(kind: .Fn, name:, module:, node:, visibility:, parent:))?
+    program.defs.made_runs.insert(def, turns)?
+    let package = program.sources.modules[module].package
+    program.sources.packages[package].declared.add_made(def.index())
+    if parent is .Trait(of) {
+        program.members.name_item(of, name, def)?
+        of_traits.push((of:, item: def))?
+    }
+    def_generics(resolver, def)?
+    if reading.conditions.get(&node) is Some(condition) {
+        resolver.program.conditions.set_def(def, *condition)?
+    }
+    enter(resolver, reading)
+}
+
+/// The fields or the variants that a loop goes through: their names, and the type they are of.
+struct Listed { ty: TyId, names: Vec<Symbol> }
+
+/// What the loop over `iterable` goes through: the fields of a struct that writes them or the variants of an enum.
+fn listed(resolver: &mut Resolver, reading: &Reading, iterable: NodeId) -> Result<Listed, Stopped> {
+    if resolver.node(iterable) is .Field(base:, name:) {
+        if type_before(resolver, reading, base)? is Some(ty) {
+            if resolver.program.types[ty] == .Error {
+                fail .Reported(resolver.assert_reported())
+            }
+            mut names = match resolver.token_text(name), resolver.program.types[ty] {
+                "fields", .Adt(def:, ..) if resolver.program.defs[def].kind == .Struct =>
+                    written_fields(resolver, def)?,
+                "variants", .Adt(def:, ..) if resolver.program.defs[def].kind == .Enum =>
+                    Some(written_variants(resolver, def)?),
+                _, _ => None,
+            }
+            if names.move() is Some(names) {
+                return Listed(ty:, names: names.move())
+            }
+        }
+    }
+    let at = resolver.at(iterable)
+    fail .Reported(resolver.error(.Comptime(.LoopOfItems(at)))?)
+}
+
+/// The type at `node`, whose fields or variants are asked. `None` for the `Self` of a trait, which is any, and
+/// for what the name of a loop stands for, whose fields nothing has read.
+fn type_before(
+    resolver: &mut Resolver,
+    reading: &Reading,
+    node: NodeId,
+) -> Result<Option<TyId>, OutOfMemory> {
+    let first = resolver.first_token(node)
+    let name = resolver.symbol(first)?
+    if reading.turns.iter().any(|turn| turn.name == name) {
+        return None
+    }
+    if resolver.node(node) != .Name || !resolver.is_self_name(first) {
+        return Some(types.ty(resolver, node, .Module)?)
+    }
+    return match resolver.scope.self_of {
+        Some(Ok(.Trait)) | None => None,
+        Some(Ok(of)) => Some(resolver.self_of_ty(of)?),
+        Some(Err(_)) => Some(resolver.intern(.Error)?),
+    }
+}
+
+/// Whether `condition`, of names alone, holds: nothing else is known yet.
+fn holds(resolver: &mut Resolver, reading: &Reading, condition: NodeId) -> Result<bool, Stopped> {
+    match resolver.node(condition) {
+        .Paren(inner) => return holds(resolver, reading, inner)?,
+        .Binary(op:, lhs:, rhs:) if op is .And | .Or => {
+            let (lhs:, rhs:) = (
+                lhs: holds(resolver, reading, lhs)?,
+                rhs: holds(resolver, reading, rhs)?,
+            )
+            return if op == .And { lhs && rhs } else { lhs || rhs }
+        },
+        .Binary(op:, lhs:, rhs:) if op is .Eq | .Ne => {
+            let (lhs:, rhs:) = (
+                lhs: name_read(resolver, reading, lhs)?,
+                rhs: name_read(resolver, reading, rhs)?,
+            )
+            if lhs is Some(lhs) && rhs is Some(rhs) {
+                return (lhs == rhs) == (op == .Eq)
+            }
+        },
+        _ => { },
+    }
+    let at = resolver.at(condition)
+    fail .Reported(resolver.error(.Comptime(.ConditionOfItems(at)))?)
+}
+
+/// The `name` that `node` reads of what the name of a loop stands for, where it does.
+fn name_read(
+    resolver: &mut Resolver,
+    reading: &Reading,
+    node: NodeId,
+) -> Result<Option<Symbol>, OutOfMemory> {
+    let .Field(base:, name:) = resolver.node(node) else { return None }
+    if resolver.node(base) != .Name || resolver.token_text(name) != "name" {
+        return None
+    }
+    let turn = resolver.symbol(resolver.first_token(base))?
+    return part_of(&reading.turns, turn)
+}
+
+/// The names of the fields of the struct `def`, or `None` where a `comptime` block writes some.
+fn written_fields(resolver: &mut Resolver, def: DefId) -> Result<Option<Vec<Symbol>>, OutOfMemory> {
+    return resolver.away(
+        Scope.of_module(resolver.program, resolver.program.defs[def].module),
+        |resolver| {
+            let .Struct(members:, ..) = resolver.node(resolver.program.defs[def].node) else {
+                panic("a struct's node is its declaration")
+            }
+            mut names = Vec<Symbol>.new(resolver.program.heap)
+            for nth in 0..members.len() {
+                let .FieldDecl(name:, ..) = resolver.node(resolver.nth(members, nth)) else {
+                    return None
+                }
+                // One that is put together is told where the struct is read.
+                names.push(resolver.symbol(resolver.first_token(name))?)?
+            }
+            return Some(names.move())
+        },
+    )?
+}
+
+/// The names of the variants of the enum `def`.
+fn written_variants(resolver: &mut Resolver, def: DefId) -> Result<Vec<Symbol>, OutOfMemory> {
+    return resolver.away(
+        Scope.of_module(resolver.program, resolver.program.defs[def].module),
+        |resolver| {
+            let .Enum(variants:, ..) = resolver.node(resolver.program.defs[def].node) else {
+                panic("an enum's node is its declaration")
+            }
+            mut names = Vec<Symbol>.new(resolver.program.heap)
+            for nth in 0..variants.len() {
+                let .Variant(name:, ..) = resolver.node(resolver.nth(variants, nth)) else {
+                    panic("an enum's variants are variants")
+                }
+                names.push(resolver.symbol(name)?)?
+            }
+            return names.move()
+        },
+    )?
+}
+
+/// Where something is declared, and which turns of the loops around it declare it there.
+@derive(Copy)
+pub struct DeclaredAt { pub at: Location, pub turns: Run }
+
+impl DeclaredAt {
+    pub fn of(program: &Program, def: DefId) -> DeclaredAt {
+        DeclaredAt(at: program.def_location(def), turns: program.defs.made_run(def))
+    }
+}
+
+/// Reports the second declaration of `name`.
+pub fn twice(
+    resolver: &mut Resolver,
+    name: Symbol,
+    second: DeclaredAt,
+    first: DeclaredAt,
+) -> Result<Reported, OutOfMemory> {
+    let DeclaredAt(at:, turns:) = second
+    let DeclaredAt(at: first, turns: first_turns) = first
+    return resolver.error(
+        if turns.is_empty() && first_turns.is_empty() {
+            SemaError.Resolve(.Redeclared(at:, first:))
+        } else {
+            SemaError.Comptime(.MadeTwice(name:, at:, turns:, first:, first_turns:))
+        },
+    )?
+}

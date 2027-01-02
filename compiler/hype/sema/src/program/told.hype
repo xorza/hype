@@ -1,11 +1,12 @@
 //! What a program is told to be wrong, and what is told beside it.
 
 use collections.id.{Run, items_of}
+use program.def.DefId
 use program.effect_packages.EffectUse
 use program.error.SemaError
 use program.error.instance_error.RingStep
 use program.goal.Step
-use program.instance.{ErrorsOf, InstanceId}
+use program.instance.{ErrorsOf, FoundIn, InstanceId}
 use program.reported.Reported
 use program.warning.Warning
 use source.location.Location
@@ -113,27 +114,23 @@ impl Told {
         items_of(&self.ring_steps, ring)
     }
 
-    /// Keeps the errors told since there were `start` of them as those of `instance`.
-    pub fn in_instance(
+    /// Keeps the errors told since there were `start` of them as found in `found_in`.
+    pub fn keep_errors(
         self: &mut Self,
-        instance: InstanceId,
-        start: usize,
-    ) -> Result<(), OutOfMemory> {
-        self.keep_errors(Some(instance), start)?
-    }
-
-    /// Keeps the errors told since there were `start` of them as those of a declaration.
-    pub fn in_declaration(self: &mut Self, start: usize) -> Result<(), OutOfMemory> {
-        self.keep_errors(None, start)?
-    }
-
-    fn keep_errors(
-        self: &mut Self,
-        instance: Option<InstanceId>,
+        found_in: FoundIn,
         start: usize,
     ) -> Result<(), OutOfMemory> {
         if self.errors.len() > start {
-            self.errors_of.push(ErrorsOf(errors: Run.new(start, self.errors.len()), instance:))?
+            self.errors_of.push(ErrorsOf(errors: Run.new(start, self.errors.len()), found_in:))?
+        }
+    }
+
+    /// The function a loop makes that the error `nth` is of alone.
+    pub fn made_of(self: &Self, nth: usize) -> Option<DefId> {
+        let of = self.errors_of.iter().find(|of| of.errors.contains(nth))?
+        return match of.found_in {
+            .Made(def) => Some(def),
+            .Instance(_) | .Declaration => None,
         }
     }
 
@@ -146,7 +143,10 @@ impl Told {
         mut instances = Vec<InstanceId>.new(heap)
         for of in &self.errors_of {
             if of.errors.contains(nth) {
-                instances.push(of.instance else { break })?
+                match of.found_in {
+                    .Instance(instance) => instances.push(instance)?,
+                    .Declaration | .Made(_) => break,
+                }
             }
         }
         return instances.move()

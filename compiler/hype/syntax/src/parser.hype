@@ -51,6 +51,9 @@ pub struct Parser {
     limit: Limit,
     pub naming: Naming,
     pub reads: Reads,
+    /// Whether the functions being read stand in a `comptime if` or a `comptime for`, by whose words their
+    /// names may be put together.
+    names_functions: bool,
     type_lists: TypeLists,
     /// Where the last item with a `{` that nothing closes was left.
     cut_at: Option<usize>,
@@ -126,6 +129,16 @@ pub enum Body {
     Fields,
     /// The arms of a `match`, under `comptime`.
     Arms,
+    /// The functions of an `impl` or a `trait`, under `comptime`.
+    Items,
+}
+
+/// What a run of items is of.
+@derive(Copy, Eq)
+enum ItemsOf {
+    File,
+    /// An `impl`, a `trait` or an `effect`, or a `comptime` in one.
+    Block,
 }
 
 impl Parser {
@@ -155,6 +168,7 @@ impl Parser {
             limit:,
             naming: .Pattern,
             reads: .Value,
+            names_functions: false,
             type_lists: TypeLists.new(heap),
             cut_at: None,
         )
@@ -167,7 +181,7 @@ impl Parser {
         let when = self.module_when()?
         let mark = self.scratch.len()
         loop {
-            self.item_run()?
+            self.item_run(.File)?
             if self.at(.Eof) {
                 break
             }
@@ -671,12 +685,18 @@ impl Parser {
     }
 
     /// Adds items to the list being built, up to a `}` or `Eof`, which it does not take.
-    fn item_run(self: &mut Self) -> Result<(), OutOfMemory> {
+    fn item_run(self: &mut Self, of: ItemsOf) -> Result<(), OutOfMemory> {
         while self.at_entry()? {
             let before = self.pos
             let error_count = self.ast.errors().len()
             let claimed_count = self.claimed_count
-            let item = self.item()?
+            let item = if of == .Block && self.at_loop_of_items() {
+                let docs = self.docs(.Doc)?
+                self.stray_docs(docs)?
+                expression.comptime_block(self, .Items)?
+            } else {
+                self.item()?
+            }
             self.scratch.push(item)?
             self.end_line()?
             self.ensure_progress(before)?
@@ -903,7 +923,7 @@ impl Parser {
             }
             n += 1
         }
-        self.nth(n) == .KwFn && (is_unsafe || self.nth(n + 1) == .Ident)
+        self.nth(n) == .KwFn && (is_unsafe || self.nth(n + 1) is .Ident | .NameOpen)
     }
 
     /// The words before a function's `fn`, after `visibility`, which is read as any item's.
@@ -1169,7 +1189,10 @@ impl Parser {
         words: FnWords,
     ) -> Result<NodeId, OutOfMemory> {
         self.skip()
-        let name = self.name()? else { return self.error_line(start)? }
+        let first = TokenId.new(self.pos)
+        let made_name = if self.names_functions { self.made_name()? } else { None }
+        let name = if made_name is Some(_) { Some(first) } else { self.name()? }
+        let name = name else { return self.error_line(start)? }
         let generics = self.generics()?
         let effects = self.effects()?
         mut variadic: Option<TokenId> = None
@@ -1207,6 +1230,7 @@ impl Parser {
                 linkage: words.linkage,
                 library: words.library,
                 name:,
+                made_name:,
                 generics:,
                 params:,
                 variadic:,
@@ -1541,9 +1565,31 @@ impl Parser {
             return NO_NODES
         }
         let mark = self.scratch.len()
-        self.item_run()?
+        self.item_run(.Block)?
         self.expect(.RBrace)?.drop()
         return self.list_finish(mark)?
+    }
+
+    /// Whether a `comptime if` or a `comptime for` is next, with documentation above it or not.
+    fn at_loop_of_items(self: &Self) -> bool {
+        mut ahead = 0_usize
+        while self.nth(ahead) == .Doc {
+            ahead += 1
+        }
+        self.nth(ahead) == .KwComptime && self.nth(ahead + 1) is .KwIf | .KwFor
+    }
+
+    /// The functions in a `comptime if` or a `comptime for`, whose names may be put together.
+    pub fn items_block(self: &mut Self) -> Result<NodeId, OutOfMemory> {
+        return self.nested(|parser| parser.items_unguarded())?
+    }
+
+    fn items_unguarded(self: &mut Self) -> Result<NodeId, OutOfMemory> {
+        let start = self.pos
+        let around = replace(&mut self.names_functions, true)
+        let items = self.item_body()?
+        self.names_functions = around
+        return self.finish(start, .Items(items))?
     }
 
     fn implementation(

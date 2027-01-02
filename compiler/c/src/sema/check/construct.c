@@ -124,7 +124,7 @@ Expr *tuple_value(Checker *c, const Node *n, Expect expect) {
         const char *name = field_name(c, field);
         if (!name) {
             is_right = false;
-            if (field->kind == N_COMPTIME) {
+            if (holds_fields(field)) {
                 (void)expand_list(c, field, R_FIELDS);
             } else if (field->kind != N_REST) {
                 check_aside(c, field, wrong_place(PLACE));

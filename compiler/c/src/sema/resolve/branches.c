@@ -140,6 +140,14 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
     }
 }
 
+bool holds_fields(const Node *n) {
+    const Node *inner = n->kind == N_COMPTIME ? required(n, R_INNER) : NULL;
+    if (!inner || (inner->kind != N_IF && inner->kind != N_FOR)) {
+        return false;
+    }
+    return required(inner, inner->kind == N_IF ? R_THEN : R_BODY)->kind == N_FIELDS;
+}
+
 UnrolledList expand_list(Checker *c, const Node *list, Role role) {
     for (const Node *n = list; n; n = n->next) {
         if (n->kind == N_COMPTIME) {

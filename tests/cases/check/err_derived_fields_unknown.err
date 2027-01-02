@@ -19,7 +19,7 @@ struct F<T> { comptime for f in T.fields { ${f.name}: Missing } }
 src/main.hype:9:46: error: the `${ }` of a name holds the `name` of a type's field or variant, as `${f.name}`
 struct G<T> { comptime for f in T.fields { ${f.what}: i32 } }
                                              ^^^^^^
-src/main.hype:12:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:12:33: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
 struct J<T> { comptime for f in x { a: i32 } }
                                 ^
 src/main.hype:18:30: error: which fields `F<T>` has is known once each of its arguments is

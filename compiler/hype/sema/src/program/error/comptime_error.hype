@@ -1,7 +1,9 @@
+use collections.id.Run
 use program.Program
 use program.def.DefId
 use program.error.{note, text_at, told}
 use program.limits.{COMPTIME_CALLS_MAX, STACK_BYTES_MAX}
+use program.made_for.turns_text
 use program.names.{item_name, ty_name, ty_phrase}
 use program.ty.TyId
 use source.diagnostic.{Diagnostic, Note}
@@ -39,6 +41,12 @@ pub enum ComptimeError {
     NoPieceOfName(at: Location),
     /// A name that is put together, at `at`, and is `name`, a word of the language.
     MadeNameReserved(name: Symbol, at: Location),
+    /// A `comptime for` of functions over something else than the fields that a struct writes or the variants of an enum.
+    LoopOfItems(at: Location),
+    /// The condition of a `comptime if` of functions that compares no names.
+    ConditionOfItems(at: Location),
+    /// `name` declared a second time, where one of the two is made by loops: at `turns` of them.
+    MadeTwice(name: Symbol, at: Location, turns: Run, first: Location, first_turns: Run),
     /// A name that is put together after that of a module.
     MadeNameInModule(at: Location),
     /// `name(of)` of a function that the compiler answers, whose argument is known as the program is
@@ -145,7 +153,7 @@ impl ComptimeError {
             .ComptimeFor(at) => (
                 message: String.from(
                     program.heap,
-                    "a `comptime for` goes through the `fields` or the `variants` of a type",
+                    "a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters",
                 )?,
                 location: at,
             ),
@@ -216,6 +224,34 @@ impl ComptimeError {
                 )?,
                 location: at,
             ),
+            .LoopOfItems(at) => (
+                message: String.from(
+                    program.heap,
+                    "a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is",
+                )?,
+                location: at,
+            ),
+            .ConditionOfItems(at) => (
+                message: String.from(
+                    program.heap,
+                    "a `comptime if` of functions compares the `name`s that its loops give, as `a.name != b.name`, with `&&` and `||` between: nothing else is known before the functions are",
+                )?,
+                location: at,
+            ),
+            .MadeTwice(name:, at:, turns:, first:, first_turns:) => {
+                let comma = if first_turns.is_empty() { "" } else { ", " }
+                let of_first = turns_text(program, first_turns)?
+                let first_text = String.from(program.heap, "the first is here${comma}${of_first}")?
+                notes = note(program, &first_text, first)?
+                let of_second = turns_text(program, turns)?
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${program.symbols[name]}`, which a loop makes ${of_second}, is already declared",
+                    )?,
+                    location: at,
+                )
+            },
             .MadeNameInModule(at) => (
                 message: String.from(
                     program.heap,

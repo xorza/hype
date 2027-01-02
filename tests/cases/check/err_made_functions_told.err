@@ -1,0 +1,126 @@
+src/main.hype:8:23: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+    comptime for a in Self.fields { fn bt_${a.name}{Clock}() -> i32 { 1 } }
+                      ^^^^^^^^^^^
+src/main.hype:21:10: error: two markers of the type `Note`
+        @Note(text: "b")
+         ^^^^
+src/main.hype:20:10: note: the first is here
+        @Note(text: "a")
+         ^^^^
+src/main.hype:25:15: error: `nothing` is not declared
+        @when(nothing)
+              ^^^^^^^
+src/main.hype:31:12: error: this function has no body
+        fn bodiless_${a.name}()
+           ^^^^^^^^^^^^^^^^^^
+src/main.hype:31:12: note: found in `Two.bodiless_x`, which a loop makes where `a` is `x`
+        fn bodiless_${a.name}()
+           ^^^^^^^^^^^^^^^^^^
+src/main.hype:33:12: error: the compiler supplies no function `intr_x` here: `@intrinsic` marks one it does
+        fn intr_${a.name}()
+           ^^^^^^^^^^^^^^
+src/main.hype:33:12: note: found in `Two.intr_x`, which a loop makes where `a` is `x`
+        fn intr_${a.name}()
+           ^^^^^^^^^^^^^^
+src/main.hype:33:12: error: the compiler supplies no function `intr_y` here: `@intrinsic` marks one it does
+        fn intr_${a.name}()
+           ^^^^^^^^^^^^^^
+src/main.hype:33:12: note: found in `Two.intr_y`, which a loop makes where `a` is `y`
+        fn intr_${a.name}()
+           ^^^^^^^^^^^^^^
+src/main.hype:34:21: error: `a` is not declared
+        @Note(text: a.name)
+                    ^
+src/main.hype:36:22: error: a `gpu fn` is no `async` one, as a thread of a GPU runs to its end
+        gpu async fn bad_${a.name}() { }
+                     ^^^^
+src/main.hype:38:23: error: `Generic` takes 1 to 2 generic arguments, and 0 are written
+    comptime for g in Generic.fields { fn ${g.name}() { } }
+                      ^^^^^^^
+src/main.hype:41:23: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+    comptime for g in u32.fields { fn u_${g.name}() { } }
+                      ^^^^^^^^^^
+src/main.hype:43:17: error: a `comptime if` of functions compares the `name`s that its loops give, as `a.name != b.name`, with `&&` and `||` between: nothing else is known before the functions are
+    comptime if "a" == "a" { fn z() { } } else { fn zz() { } }
+                ^^^^^^^^^^
+src/main.hype:48:21: error: `String<Heap>` is not copyable: `.move()` gives it away
+            let v = self.${a.name}
+                    ^^^^^^^^^^^^^^
+src/main.hype:47:12: note: found in `Owner.twice_name`, which a loop makes where `a` is `name`
+        fn twice_${a.name}(self: Self) -> String { 
+           ^^^^^^^^^^^^^^^
+src/main.hype:52:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+            let s = 1
+                    ^
+src/main.hype:51:12: note: found in `Owner.borrowed_name`, which a loop makes where `a` is `name`
+        fn borrowed_${a.name}(self: &Self) -> &String { 
+           ^^^^^^^^^^^^^^^^^^
+src/main.hype:57:6: error: `Missing` is not declared
+impl Missing {
+     ^^^^^^^
+src/main.hype:59:54: error: `Gone` is not declared
+    comptime for a in Two.fields { fn w_${a.name}<T: Gone>(self: &Self) { let b: bool = 1 } }
+                                                     ^^^^
+src/main.hype:60:23: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+    comptime for a in Two.variants { fn w_${a.name}() { } }
+                      ^^^^^^^^^^^^
+src/main.hype:65:51: error: expected `T`, found `u8`
+        fn bad_${a.name}(self: &Self) -> a.type { 1_u8 }
+                                                  ^^^^
+src/main.hype:65:12: note: found in `Generic.bad_first`, which a loop makes where `a` is `first`
+        fn bad_${a.name}(self: &Self) -> a.type { 1_u8 }
+           ^^^^^^^^^^^^^
+src/main.hype:65:51: error: expected `i32`, found `u8`
+        fn bad_${a.name}(self: &Self) -> a.type { 1_u8 }
+                                                  ^^^^
+src/main.hype:65:12: note: found in `Generic.bad_second`, which a loop makes where `a` is `second`
+        fn bad_${a.name}(self: &Self) -> a.type { 1_u8 }
+           ^^^^^^^^^^^^^
+src/main.hype:76:36: error: a bound names no `type` of a field, as it is read before the fields of any type are
+        fn put_${f.name}<U: Into<f.type>>(self: &mut Self, by: U) { self.${f.name} = by.into_it() }
+                                   ^^^^
+src/main.hype:84:32: error: expected `bool`, found `i32`
+            comptime N: bool = 1_i32
+                               ^^^^^
+src/main.hype:83:12: note: found in `Two.f_x`, which a loop makes where `a` is `x`
+        fn f_${a.name}() {
+           ^^^^^^^^^^^
+src/main.hype:86:60: error: expected `bool`, found `u8`
+            comptime if a.name == "x" { comptime P: bool = 1_u8 }
+                                                           ^^^^
+src/main.hype:83:12: note: found in `Two.f_x`, which a loop makes where `a` is `x`
+        fn f_${a.name}() {
+           ^^^^^^^^^^^
+src/main.hype:87:40: error: expected `bool`, found `i64`
+            let c = || { let b: bool = 1_i64 }
+                                       ^^^^^
+src/main.hype:83:12: note: found in `Two.f_x`, which a loop makes where `a` is `x`
+        fn f_${a.name}() {
+           ^^^^^^^^^^^
+src/main.hype:90:48: error: expected `bool`, found `i8`
+        async fn g_${a.name}() { let b: bool = 1_i8 }
+                                               ^^^^
+src/main.hype:90:18: note: found in `Two.g_x`, which a loop makes where `a` is `x`
+        async fn g_${a.name}() { let b: bool = 1_i8 }
+                 ^^^^^^^^^^^
+src/main.hype:95:7: warning: `old_x` is deprecated: use `x`
+    t.old_x().drop()
+      ^^^^^
+src/main.hype:96:9: error: `linux_x` is there only where `target.os == Os.Linux` holds, which is not known here
+    Two.linux_x()
+        ^^^^^^^
+src/main.hype:24:12: note: declared here
+        fn linux_${a.name}() { }
+           ^^^^^^^^^^^^^^^
+src/main.hype:97:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    for f in 0..1 { }
+             ^
+src/main.hype:100:23: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
+    comptime for f in Gone.fields { }
+                      ^^^^^^^^^^^
+src/main.hype:101:23: error: `Generic` takes 1 to 2 generic arguments, and 0 are written
+    comptime for f in Generic.fields { }
+                      ^^^^^^^
+src/main.hype:102:23: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
+    comptime for f in Clock.fields { }
+                      ^^^^^^^^^^^^

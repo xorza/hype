@@ -1,0 +1,41 @@
+use collections.id.{Run, items_of}
+use core.iter.DoubleEndedIterator
+use program.Program
+use program.reflected.{FieldsIn, Reflected}
+use program.ty.TyId
+use value.symbol.Symbol
+
+/// What the name of a `comptime for` around a function that it makes stands for in that function.
+@derive(Copy, Eq)
+pub struct MadeFor {
+    pub name: Symbol,
+    /// The struct or the enum that the loop goes through, and the place of the field or the variant in it.
+    pub ty: TyId,
+    pub nth: usize,
+    /// The name of that.
+    pub part: Symbol,
+}
+
+/// The name of what the loop's `name` stands for in `turns`, where one of them has it: the innermost.
+pub fn part_of(turns: &[MadeFor], name: Symbol) -> Option<Symbol> {
+    return turns.iter().rev().find(|turn| turn.name == name).map(|turn| turn.part)
+}
+
+/// The field or the variant at the place `nth` of `ty`.
+pub fn part(program: &Program, ty: TyId, nth: usize) -> Reflected {
+    match FieldsIn.first_variant(program, ty) {
+        .Ty(_) => .Field(of: .Ty(ty), nth:),
+        .Variant(of:, ..) => .Variant(.Variant(of:, nth:)),
+    }
+}
+
+/// Which `turns` of its loops made a function, as a message says it: "where `a` is `x` and `b` is `y`". Empty
+/// where none did.
+pub fn turns_text(program: &Program, turns: Run) -> Result<String, OutOfMemory> {
+    mut text = String.new(program.heap)
+    for (at: nth, item: turn) in items_of(&program.defs.made_turns, turns).iter().enumerate() {
+        text.append(if nth == 0 { "where" } else { " and" })?
+        text.append(" `${program.symbols[turn.name]}` is `${program.symbols[turn.part]}`")?
+    }
+    return text.move()
+}

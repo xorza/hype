@@ -1,6 +1,6 @@
 //! What each `impl` block is for, and the place of its functions under that.
 
-use collections.id.Run
+use collections.id.{NO_RUN, Run}
 use program.def.{Def, DefId}
 use program.impl_block.{ImplBlock, ImplMark, Owner, OwnerRef}
 use program.member_key.OwnedName
@@ -10,6 +10,7 @@ use program.ty.{Arg, TyId}
 use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.effect_uses.effect_named
+use resolve.made_functions.{DeclaredAt, ItemsLoop, made_functions, twice}
 use resolve.scope.Scope
 use resolve.traits.assoc.names_each_param
 use resolve.traits.trait_header
@@ -19,8 +20,9 @@ use syntax.node.NodeId
 use types.named_values.names_value
 
 /// Reads the type of every `impl` block, and the header of every impl of a trait with
-/// what it gives the trait's associated types, and [finds](place_items) their functions a place.
-pub fn impl_targets(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
+/// what it gives the trait's associated types, declares the functions that `loops` make, and
+/// [finds](place_items) those of each type a place.
+pub fn impl_targets(resolver: &mut Resolver, loops: &[ItemsLoop]) -> Result<(), OutOfMemory> {
     for block in resolver.program.defs.impls.ids() {
         let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
         let .Ty(mark:, ..) = of else {
@@ -95,6 +97,8 @@ pub fn impl_targets(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         }
         resolver.program.defs.impls[block].of = .Ty(mark:, target: .Done(target))
     }
+    made_functions(resolver, loops)?
+    resolver.program.members.list_functions(&resolver.program.defs)?
     place_items(resolver)?
 }
 
@@ -124,14 +128,14 @@ fn place_items(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             _ => None,
         }
         let first = match before {
-            Some(_) => before,
+            Some(location) => Some(DeclaredAt(at: location, turns: NO_RUN)),
             None => resolver.program.members
                 .declare(named, def)?
-                .map(|first| resolver.program.def_location(first)),
+                .map(|first| DeclaredAt.of(resolver.program, first)),
         }
         if first is Some(first) {
-            let at = resolver.program.def_location(def)
-            resolver.error(.Resolve(.Redeclared(at:, first:)))?.drop()
+            let at = DeclaredAt.of(resolver.program, def)
+            twice(resolver, name, at, first)?.drop()
         }
     }
 }

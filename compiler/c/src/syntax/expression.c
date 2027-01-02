@@ -465,11 +465,11 @@ static Node *call_arg(Parser *p) {
 static bool name_open_beside(const Parser *p, size_t n) {
     return nth(p, n + 1) == T_NAME_OPEN && touches_next(p, n);
 }
-static bool at_made_name(const Parser *p) {
+bool at_made_name(const Parser *p) {
     return peek(p) == T_NAME_OPEN || (peek(p) == T_IDENT && name_open_beside(p, 0));
 }
 // The name that is put together here: letters and `${ }` with nothing between them.
-static Node *made_name(Parser *p) {
+Node *pieced_name(Parser *p) {
     const Token *start = p->at;
     List pieces = {0};
     bool goes_on = true;
@@ -497,7 +497,7 @@ static Node *made_name(Parser *p) {
 
 Node *member_name(Parser *p) {
     if (at_made_name(p)) {
-        return made_name(p);
+        return pieced_name(p);
     }
     const Token *start = p->at;
     if (peek(p) != T_IDENT) {
@@ -563,7 +563,7 @@ Node *postfix(Parser *p) {
                 }
                 node = MAKE(p, start, AWAIT, CHILD_OF(VALUE, node));
             } else if (at_made_name(p)) {
-                Node *made = made_name(p);
+                Node *made = pieced_name(p);
                 node = MAKE(p, start, MADE_FIELD, CHILD_OF(BASE, node), CHILD_OF(NAME, made));
             } else if (peek(p) == T_IDENT || peek(p) == T_MOVE || peek(p) == T_DROP) {
                 const Token *field = bump(p);
@@ -710,6 +710,12 @@ static Node *body_of(Parser *p, Body body) {
     } else if (body == FIELDS) {
         Node *fields = braces(p, field_value);
         node = MAKE(p, start, FIELDS, LIST_OF(FIELDS, fields));
+    } else if (body == ITEMS) {
+        const bool names_functions = p->names_functions;
+        p->names_functions = true;
+        Node *items = item_body(p);
+        p->names_functions = names_functions;
+        node = MAKE(p, start, ITEMS, LIST_OF(ITEMS, items));
     } else {
         Node *arms = braces(p, arm);
         node = MAKE(p, start, ARMS, LIST_OF(ARMS, arms));

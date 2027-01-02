@@ -13,6 +13,7 @@
 #include "sema/resolve/checker.h"
 #include "sema/resolve/constant.h"
 #include "sema/resolve/loop_frame.h"
+#include "sema/resolve/made_functions.h"
 #include "sema/resolve/marker.h"
 #include "sema/resolve/names.h"
 #include "sema/resolve/path.h"
@@ -92,6 +93,15 @@ static bool parameter_field(const Checker *c, const Node *node) {
     return base->kind == N_NAME && parameter_word(c, spelling(c->syntax, base->first));
 }
 bool reflects(Checker *c, const Node *node) {
+    // What a loop's name says of `Self` is not known in a trait, and in an `impl` its `name` alone
+    // is known whatever the parameters are.
+    if (!c->function->trait && asks(c, node, "name") &&
+        names_made_turn(c, c->function, required(node, R_BASE))) {
+        return false;
+    }
+    if (names_made_turn(c, c->function, node)) {
+        return true;
+    }
     if (node->kind == N_FIELD && parameter_field(c, node) &&
         type_property(spelling(c->syntax, token_of(node, R_NAME)))) {
         return true;
@@ -248,7 +258,7 @@ const Node *with_made_name(Checker *c, const Node *n) {
                     "neither");
         return NULL;
     }
-    const char *text = made_name(c, pieces);
+    const char *text = made_name(c, pieces, NULL);
     if (!text) {
         return NULL;
     }

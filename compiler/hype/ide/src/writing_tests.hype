@@ -190,6 +190,7 @@ fn listed(heap: Heap, completion: &Completion) -> Result<String, OutOfMemory> {
         let mark = match item.rank {
             .Near => "",
             .Module => "'",
+            .Made => "*",
             .Language => continue,
             .Away => "<",
         }
@@ -212,6 +213,12 @@ test "what may be written is offered" fn(heap: Heap) {
     let cases = [
         // Of a value, through a reference: nothing that is private to its module, and `area` with its trait.
         (text: "use shapes.Point\nfn f(p: &Point) {\n    p.|\n}\n", items: of_point),
+        // What a loop makes is after all else of the type.
+        (
+            text:
+                "struct V { x: u8, y: u8 }\nimpl V {\n    comptime for a in V.fields { fn of_\${a.name}(self: &Self) { } }\n    fn sum(self: &Self) { }\n}\nfn f(v: &V) {\n    v.|\n}\n",
+            items: "x y 'sum() *of_x() *of_y()",
+        ),
         // The parentheses are written, and the trait is brought in.
         (
             text: "use shapes.{Area, Point}\nfn f(p: &Point) {\n    let a = p.s|u(1)\n    a\n}\n",

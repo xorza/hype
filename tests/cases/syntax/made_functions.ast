@@ -1,0 +1,82 @@
+File
+  items:
+    Impl safety=Safe
+      ty: Name Vec2
+      items:
+        Comptime
+          inner: For
+            pattern: Name a
+            iterable: Field name=fields
+              base: Name Self
+            body: Items
+              items:
+                Fn visibility=Package stage=Any asyncness=Plain safety=Safe linkage=Own name=${
+                  docs:
+                    Doc /// Documented.
+                  when: When
+                    condition: Name test
+                  made_name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name a
+                      Field name=name
+                        base: Name b
+                  params:
+                    Param mutability=Shared name=self
+                      ty: Name Self
+                  ret: Name i32
+                  body: Block
+                    statements:
+                      Int 1
+                Comptime
+                  inner: If
+                    condition: Binary op=Ne
+                      lhs: Field name=name
+                        base: Name a
+                      rhs: Field name=name
+                        base: Name b
+                    then: Items
+                      items:
+                        Fn visibility=Private stage=Any asyncness=Async safety=Safe linkage=Own name=with_
+                          made_name: MadeName
+                            pieces:
+                              NameText with_
+                              Field name=name
+                                base: Name a
+                          generics:
+                            TypeParam name=T
+                          body: Block
+                    otherwise: If
+                      condition: Name c
+                      then: Items
+                        items:
+                          Fn visibility=Private stage=Gpu asyncness=Plain safety=Safe linkage=Own name=${
+                            made_name: MadeName
+                              pieces:
+                                Field name=name
+                                  base: Name a
+                                NameText _
+                            body: Block
+                      otherwise: Items
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=plain
+          body: Block
+    Trait visibility=Private safety=Safe name=Named
+      items:
+        Comptime
+          inner: For
+            pattern: Name a
+            iterable: Field name=fields
+              base: Name Vec2
+            body: Items
+              items:
+                Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=a
+                  made_name: MadeName
+                    pieces:
+                      NameText a
+                      Field name=name
+                        base: Name a
+                      NameText 2
+        Fn visibility=Private stage=Comptime asyncness=Plain safety=Safe linkage=Own name=b
+          body: Block
+        ComptimeLet visibility=Private name=C
+          value: Int 1

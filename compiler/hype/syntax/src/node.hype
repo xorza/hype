@@ -358,7 +358,10 @@ export enum Node {
         linkage: Linkage,
         /// The text between the quotes after `extern`: the library that holds the function.
         library: Option<TokenId>,
+        /// The first token of it, where it is put together.
         name: TokenId,
+        /// `${a.name}${b.name}`, a `MadeName`: of a function in `Items`.
+        made_name: Option<NodeId>,
         generics: NodeList,
         params: NodeList,
         /// The `...` after the last parameter, which takes more arguments.
@@ -416,6 +419,8 @@ export enum Node {
     ),
     /// The braces of a `comptime if` or `comptime for` in a struct, and the members inside.
     Members(members: NodeList),
+    /// `{ fn a() { } … }`: the functions in a `comptime if` or a `comptime for` of an `impl` or a `trait`.
+    Items(items: NodeList),
     Enum(
         docs: NodeList,
         attributes: NodeList,

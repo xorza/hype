@@ -265,7 +265,11 @@ impl Resolver {
     ) -> Result<T, E> {
         let scope = Scope.of_def(self.program, def)?
         let start = self.program.told.count_here()
+        let told = self.program.told.errors().len()
         let result = self.away(scope.move(), read.move())
+        if self.program.is_made(def) {
+            self.program.told.keep_errors(.Made(def), told)?
+        }
         if self.program.told.count_here() > start {
             self.program.defs.misstated.insert(def)?.drop()
             self.program.told.leave_elsewhere(start)

@@ -21,7 +21,7 @@ void rest_outside_pattern(Checker *c, const Node *n) {
 const char *field_name(Checker *c, const Node *n) {
     if (n->kind == N_FIELD_VALUE) {
         const Node *id = required(n, R_NAME);
-        return id->kind == N_MADE_NAME ? made_name(c, id) : token_text(c->syntax, id->first);
+        return id->kind == N_MADE_NAME ? made_name(c, id, NULL) : token_text(c->syntax, id->first);
     }
     if (n->kind == N_REST) {
         rest_outside_pattern(c, n);
@@ -88,7 +88,7 @@ Type tuple_type_name(Checker *c, const Node *n) {
             ++length;
         } else {
             is_right = false;
-            if (field->kind == N_COMPTIME) {
+            if (holds_fields(field)) {
                 (void)expand_list(c, field, R_FIELDS);
             }
         }

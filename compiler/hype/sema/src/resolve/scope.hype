@@ -8,6 +8,7 @@ use program.goal.self_arg
 use program.impl_block.{ImplId, OwnerRef}
 use program.instance.{Instance, specialized}
 use program.local.Local
+use program.made_for.{MadeFor, part}
 use program.module.ModuleId
 use program.reported.Reported
 use program.trait_ref.BoundsOf
@@ -15,6 +16,7 @@ use program.ty.{ArgsId, TyId}
 use source.location.Location
 use source.source_file.FileId
 use syntax.node.NodeId
+use types.subst.subst
 use value.symbol.Symbol
 
 /// What a header or a bound may not name, as it is read before what says what that is.
@@ -145,6 +147,14 @@ impl Scope {
         scope.env = program.env_of(.Def(declared), program.defs.bounds[declared])
         scope.generic_scope = program.defs.generics[declared]
         scope.instance_args = instance_args
+        for nth in program.defs.made_run(declared) {
+            let MadeFor(name:, ty:, nth:, ..) = program.defs.made_turns[nth]
+            let ty = match instance_args {
+                Some(args) => subst(program, ty, args, .Open)?,
+                None => ty,
+            }
+            scope.declare_local(name, .Reflected(part(program, ty, nth)))?
+        }
         return scope.move()
     }
 
@@ -258,7 +268,7 @@ fn is_turn(local: Option<Local>) -> bool {
 
 /// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an
 /// effect.
-fn block_self(program: &Program, block: ImplId) -> Option<Result<SelfOf, Reported>> {
+pub fn block_self(program: &Program, block: ImplId) -> Option<Result<SelfOf, Reported>> {
     return match program.defs.impls[block].of {
         .Ty(target: .Done(target), ..) => match target {
             Ok(OwnerRef(owner: .Effect(..), ..)) => None,

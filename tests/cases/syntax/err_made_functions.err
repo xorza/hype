@@ -1,0 +1,102 @@
+err_made_functions.hype:2:1: error: expected an item, found `comptime`
+comptime for a in Two.fields { fn ${a.name}() { } }
+^^^^^^^^
+err_made_functions.hype:3:4: error: expected a name, found `${` of a name
+fn ${a.name}() { }
+   ^^
+err_made_functions.hype:4:5: error: expected `(`, found `${` of a name
+fn a${b.name}() { }
+    ^^
+err_made_functions.hype:6:8: error: expected a name, found `${` of a name
+    fn ${a.name}() { }
+       ^^
+err_made_functions.hype:7:9: error: expected `(`, found `${` of a name
+    fn b${a.name}() { }
+        ^^
+err_made_functions.hype:8:5: error: `///` stands right before an item, a field or a variant, above its attributes
+    /// Stray.
+    ^^^^^^^^^^
+err_made_functions.hype:10:5: error: expected an item, found `comptime`
+    comptime match a { _ => { } }
+    ^^^^^^^^
+err_made_functions.hype:12:22: error: expected `(`, found a name
+        fn ${a.name} b() { }
+                     ^
+err_made_functions.hype:13:14: error: expected an expression, found `}`
+        fn ${}() { }
+             ^
+err_made_functions.hype:14:23: error: expected `}`, found `{`
+        fn ${a.name() { }
+                      ^
+err_made_functions.hype:14:23: error: nothing closes this `{`
+        fn ${a.name() { }
+                      ^
+err_made_functions.hype:16:16: error: expected a name, found `${` of a name
+        struct ${a.name} { }
+               ^^
+err_made_functions.hype:18:9: error: expected an item, found a number
+        1 + 1
+        ^
+err_made_functions.hype:20:34: error: expected `{`, found the end of the line
+    comptime for a in Self.fields
+                                 ^
+err_made_functions.hype:21:23: error: expected `{`, found the end of the line
+    comptime if a.name
+                      ^
+
+File
+  items:
+    Error
+    Error
+    Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=a
+    Impl safety=Safe
+      ty: Name Two
+      items:
+        Error
+        Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=b
+        Comptime
+          inner: For
+            pattern: Name a
+            iterable: Field name=fields
+              base: Name Self
+            body: Items
+        Error
+        Comptime
+          inner: For
+            pattern: Name a
+            iterable: Field name=fields
+              base: Name Self
+            body: Items
+              items:
+                Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=${
+                  made_name: MadeName
+                    pieces:
+                      Field name=name
+                        base: Name a
+                Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=${
+                  made_name: MadeName
+                    pieces:
+                      Error }
+                  body: Block
+                Fn visibility=Private stage=Any asyncness=Plain safety=Safe linkage=Own name=${
+                  made_name: MadeName
+                    pieces:
+                      Call
+                        callee: Field name=name
+                          base: Name a
+                Error
+                Let
+                  pattern: Name x
+                  value: Int 1
+                Error
+        Comptime
+          inner: For
+            pattern: Name a
+            iterable: Field name=fields
+              base: Name Self
+            body: Items
+        Comptime
+          inner: If
+            condition: Field name=name
+              base: Name a
+            then: Items

@@ -28,13 +28,13 @@ src/main.hype:23:25: error: a type has no `nothing`: `name`, `fields`, `variants
 src/main.hype:129:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:24:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:24:23: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
     comptime for f in x { }
                       ^
 src/main.hype:129:5: note: found in the instance `forms<Vec2>`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:25:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:25:23: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
     comptime for f in T { }
                       ^
 src/main.hype:129:5: note: found in the instance `forms<Vec2>`
@@ -304,10 +304,7 @@ src/main.hype:113:14: note: declared here
 src/main.hype:142:5: note: found in the instance `circle<i32>`
     circle<i32>().drop()
     ^^^^^^^^^^^^^
-src/main.hype:119:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
-    comptime for f in Vec2.fields { }
-                      ^^^^^^^^^^^
-src/main.hype:120:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:120:23: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
     comptime for f in x.fields { }
                       ^^^^^^^^
 src/private.hype:5:36: error: the field `held` is private to its module

@@ -5,6 +5,8 @@
 bool at_item(const Parser *p);
 bool at_constant(const Parser *p);
 Node *item(Parser *p);
+// The braces of a block, and the items in them.
+Node *item_body(Parser *p);
 Node *parse_local_constant(Parser *p);
 Node *param(Parser *p);
 Node *member(Parser *p);

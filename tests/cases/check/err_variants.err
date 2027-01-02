@@ -196,7 +196,7 @@ src/main.hype:46:11: error: this `match` does not cover `0`
 src/main.hype:66:5: note: found in the instance `cover<Lone>`
     cover(Lone.Only(1), 1)
     ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:49:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:49:33: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
     match n { comptime for f in n { 1 => { } } }
                                 ^
 src/main.hype:67:5: note: found in the instance `other<Lone>`

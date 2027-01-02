@@ -92,11 +92,18 @@ static const char *const symbols[] = {
 Text span_text(const Syntax *s, Span span) {
     return (Text){.data = s->file.text.data + span.start, .length = span.end - span.start};
 }
+const MadeToken *made_token(const Token *token) {
+    const void *const made = token;
+    return token && token->kind == T_MADE ? made : NULL;
+}
+const Token *written_token(const Token *token) {
+    const MadeToken *made = made_token(token);
+    return made && made->written ? made->written : token;
+}
 Text spelling(const Syntax *s, const Token *token) {
-    if (token->kind == T_MADE) {
-        const void *const made = token;
-        const char *const text = ((const MadeToken *)made)->text;
-        return (Text){.data = text, .length = strlen(text)};
+    const MadeToken *made = made_token(token);
+    if (made) {
+        return (Text){.data = made->text, .length = strlen(made->text)};
     }
     return span_text(s, token->span);
 }

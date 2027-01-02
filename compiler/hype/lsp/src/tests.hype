@@ -607,7 +607,7 @@ test "what may be written is answered of another text" fn(heap: Heap) {
         let asked = ask_at(heap, "completion", "/w/src/a.hype", 1, 16, "")?
         let method = String.from(
             heap,
-            "{\"label\":\"go\",\"labelDetails\":{\"description\":\"b.Go\"},\"kind\":2,\"detail\":\"fn go(self: &Self, by: u8)\",\"sortText\":\"3go\",${*format}\"textEdit\":{\"range\":{\"start\":{\"line\":1,\"character\":15},\"end\":{\"line\":1,\"character\":16}},\"newText\":\"${*call}\"},${used}}",
+            "{\"label\":\"go\",\"labelDetails\":{\"description\":\"b.Go\"},\"kind\":2,\"detail\":\"fn go(self: &Self, by: u8)\",\"sortText\":\"4go\",${*format}\"textEdit\":{\"range\":{\"start\":{\"line\":1,\"character\":15},\"end\":{\"line\":1,\"character\":16}},\"newText\":\"${*call}\"},${used}}",
         )?
         let expected = String.from(
             heap,

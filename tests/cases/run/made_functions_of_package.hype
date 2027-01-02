@@ -1,0 +1,172 @@
+//- package.hon
+Package(
+    name: "corpus.made_functions_of_package",
+    dependencies: (std: Compiler, lib: Path("lib")),
+)
+//- lib/package.hon
+Package(
+    name: "corpus.lib",
+)
+//- lib/src/lib.hype
+export struct Color { export r: u8, export g: u8 }
+
+impl Color {
+    comptime for c in Color.fields {
+        export fn only_${c.name}(self: &Self) -> Color {
+            mut made = Color(r: 0, g: 0)
+            made.${c.name} = self.${c.name}
+            made
+        }
+    }
+}
+
+export trait Reads {
+    type Number
+
+    comptime for c in Color.fields {
+        fn read_${c.name}(self: &Self) -> Self.Number
+
+        fn twice_${c.name}(self: &Self) -> (a: Self.Number, b: Self.Number) {
+            (a: self.read_${c.name}(), b: self.read_${c.name}())
+        }
+    }
+}
+//- src/main.hype
+// What a loop makes of a generic type, of one named by a binding and of one of another package, and in a trait of
+// it: with bounds, conditions, closures and loops of their own.
+use core.build.test
+use lib.lib.{Color, Reads}
+use std.out.Out
+
+fn say{Out}(text: &Fmt) {
+    Out.print(text)
+}
+
+struct Mixed<T> { count: u8, held: T, text: bool }
+
+comptime MixedBytes = Mixed<u8>
+
+trait Wide {
+    fn bits(self: &Self) -> u32
+}
+impl Wide for u8 {
+    fn bits(self: &Self) -> u32 {
+        8
+    }
+}
+impl Wide for bool {
+    fn bits(self: &Self) -> u32 {
+        1
+    }
+}
+impl Wide for i64 {
+    fn bits(self: &Self) -> u32 {
+        64
+    }
+}
+
+impl<T: Wide + Copy> Mixed<T> {
+    comptime for f in Self.fields {
+        fn bits_of_${f.name}(self: &Self) -> u32 {
+            self.${f.name}.bits()
+        }
+
+        fn by_${f.name}<U: Wide>(self: &Self, by: U) -> u32 {
+            by.bits() + self.${f.name}.bits()
+        }
+
+        fn kind_of_${f.name}(self: &Self) -> &Str {
+            comptime if f.type.is_number { "number" } else { "other" }
+        }
+
+        fn all_but_${f.name}(self: &Self) -> u32 {
+            mut total = 0_u32
+            comptime for g in Self.fields {
+                comptime if g.name != f.name {
+                    total += self.${g.name}.bits()
+                }
+            }
+            total
+        }
+
+        fn lent_${f.name}(self: &Self) -> &f.type {
+            &self.${f.name}
+        }
+
+        fn through_${f.name}(self: &Self) -> u32 {
+            let read = || self.${f.name}.bits() + 1
+            comptime NAME = f.name
+            read() + u32.from(NAME.len())
+        }
+
+        @when(test)
+        fn tested_${f.name}() { }
+        @when(!test)
+        fn built_${f.name}() -> u32 {
+            9
+        }
+    }
+}
+
+impl MixedBytes {
+    comptime for f in MixedBytes.fields {
+        fn byte_${f.name}() { }
+    }
+}
+
+enum Shape { Dot, Line, Box }
+impl Shape {
+    comptime for v in Self.variants {
+        comptime for w in Self.variants {
+            comptime if v.name == w.name || v.name == v.name && (w.name != v.name) {
+                fn from_${v.name}_to_${w.name}() -> usize {
+                    w.index * 10 + v.index
+                }
+            }
+        }
+    }
+}
+
+struct Part { r: u8, g: u8 }
+impl Reads for Part {
+    type Number = u8
+    fn read_r(self: &Self) -> u8 {
+        self.r
+    }
+    fn read_g(self: &Self) -> u8 {
+        self.g
+    }
+    fn twice_g(self: &Self) -> (a: u8, b: u8) {
+        (a: 1, b: self.g)
+    }
+}
+fn through<R: Reads<Number = u8>>(r: &R) -> u8 {
+    r.twice_r().a + r.twice_g().a
+}
+
+fn sum_color(c: &Color) -> u32 {
+    mut total = 0_u32
+    comptime for f in Color.fields {
+        total += u32.from(c.${f.name})
+    }
+    comptime for v in Shape.variants {
+        total += 1
+    }
+    total
+}
+
+fn built() -> u32 {
+    comptime if test { 0 } else { Mixed<i64>.built_text() }
+}
+
+fn main{Out}() {
+    let m = Mixed<i64>(count: 3, held: 5, text: true)
+    say(&"${m.bits_of_count()} ${m.bits_of_held()} ${m.bits_of_text()}")
+    say(&"${m.by_count(true)} ${m.by_held(1_u8)}")
+    say(&"${m.kind_of_count()} ${m.kind_of_text()}")
+    say(&"${m.all_but_count()} ${m.all_but_held()}")
+    say(&"${m.lent_held()} ${m.through_text()} ${built()}")
+    say(&"${Shape.from_Line_to_Box()}")
+    let c = Color(r: 7, g: 9)
+    say(&"${c.only_g().g} ${c.only_g().r} ${through(&Part(r: 7, g: 9))} ${sum_color(&c)}")
+}

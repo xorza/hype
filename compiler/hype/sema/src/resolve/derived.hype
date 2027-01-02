@@ -60,7 +60,7 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
                 .MadeName(pieces) => for nth in 0..pieces.len() {
                     let piece = resolver.nth(pieces, nth)
                     if resolver.node(piece) != .NameText {
-                        piece_name(resolver, piece)?.drop()
+                        piece_name(resolver, piece, &[])?.drop()
                     }
                 },
                 _ => fail .Reported(resolver.expected(.Name, name)?),
@@ -88,7 +88,8 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
             }
         },
         .For(pattern:, iterable:, body:) => {
-            let Turns(name:, first:, ..) = turns(resolver, pattern, iterable, &mut 0)?
+            let of = reflected(resolver, iterable)?
+            let Turns(name:, first:, ..) = turns(resolver, pattern, iterable, of, &mut 0)?
             let scope = resolver.scope.locals_mark()
             resolver.scope.declare_local(name, .Reflected(first))?
             let read = or_reported(declared_member(resolver, def, body))?
@@ -148,7 +149,8 @@ fn read_member(
         // After an `else`.
         .If(..) => member_if(resolver, reading, member, member)?,
         .For(pattern:, iterable:, body:) => {
-            let turns = turns(resolver, pattern, iterable, &mut reading.turn_count)?
+            let of = reflected(resolver, iterable)?
+            let turns = turns(resolver, pattern, iterable, of, &mut reading.turn_count)?
             let Turns(name:, first:, count:) = turns
             mut result: Result<(), Reported> = Ok(())
             for turn in 0..count {
@@ -254,7 +256,7 @@ fn derived_field(
 pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stopped> {
     return match resolver.node(node) {
         .Name => resolver.symbol(resolver.first_token(node))?,
-        .MadeName(_) => made_name(resolver, node)?,
+        .MadeName(_) => made_name(resolver, node, &[])?,
         _ => fail .Reported(resolver.expected(.Name, node)?),
     }
 }

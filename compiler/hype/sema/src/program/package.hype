@@ -1,8 +1,9 @@
-use collections.id.{Id, Run}
+use collections.id.Id
 use manifest.choice.Chooser
 use manifest.package.Manifest
 use manifest.root_rules.RootRules
 use program.Program
+use program.declared.Declared
 use program.entry.Tests
 use program.instance.InstanceId
 use program.module.ModuleId
@@ -31,8 +32,7 @@ export struct Package {
     export entry: Option<InstanceId>,
     /// Its tests, where it is being built and has one, found by the check.
     pub tests: Option<Tests>,
-    /// The definitions that its files declare, one after another.
-    pub declared: Run,
+    pub declared: Declared,
     /// The module of its options, where its manifest declares any.
     pub options: Option<ModuleId>,
     pub bodies: BodiesKnown,

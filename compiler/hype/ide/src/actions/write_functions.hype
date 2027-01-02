@@ -63,6 +63,7 @@ pub fn write_functions(
         params:,
         names: FileNames.new(program, program.def_file(of))?,
         args: Vec.new(heap),
+        of: functions[0],
         text: String.new(heap),
     )
     for arg in args {
@@ -98,6 +99,8 @@ struct Signature {
     names: FileNames,
     /// What the header writes for them.
     args: Vec<&Str>,
+    /// The function that is being written.
+    of: DefId,
     text: String,
 }
 
@@ -112,6 +115,7 @@ impl Signature {
         while ast.tokens().kind_at(start - 1) is .KwAsync | .KwUnsafe {
             start -= 1
         }
+        self.of = def
         self.tokens(file, TokenId.new(start), ast.last_token(node))?
     }
 
@@ -121,9 +125,15 @@ impl Signature {
         let ast = program.sources.ast(file)
         let text = program.sources.files()[file].text()
         let tokens = ast.tokens()
+        let made_name = ast.made_name(program.defs[self.of].node)
         mut nth = first.index()
         while nth <= last.index() {
             let token = TokenId.new(nth)
+            if made_name is Some(made) && ast.first_token(made) == token {
+                self.text.append(program.name(self.of))?
+                nth = ast.last_token(made).index() + 1
+                continue
+            }
             let at = tokens.span(text, token)
             let is_member = nth > first.index() && tokens.kind_at(nth - 1) == .Dot
             let is_name = tokens.kind_at(nth) == .Ident && !is_member
@@ -160,6 +170,14 @@ impl Signature {
         let program = self.program
         let ast = program.sources.ast(file)
         let name = token_text(ast.tokens(), program.sources.files()[file].text(), token)
+        if meaning is None && program.is_of_loop(self.of, name) {
+            fail .Refused(
+                String.from(
+                    program.heap,
+                    "what `${name}` stands for in `${program.name(self.of)}` is the loop's that makes it, so its types are written by hand",
+                )?,
+            )
+        }
         if meaning is Some(.Declared(node)) && name != "Self" {
             for nth in 0..self.params.len() {
                 if node != NodeKey(file:, node: self.params[nth]) {

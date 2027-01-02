@@ -84,6 +84,8 @@ pub enum Under {
     /// An `impl` block.
     Block,
     Def(def: DefId),
+    /// A function in a loop of an `impl`, which is there as often as the loop makes it.
+    Looped,
 }
 
 @derive(Copy, Eq)

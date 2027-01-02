@@ -68,7 +68,7 @@ static void collect_function_markers(Checked *checked, Holder holder) {
         if (f->node->kind != N_FN || !child(f->node, R_ATTRIBUTES) || holder_of(f) != holder) {
             continue;
         }
-        const Token *owner = token_of(f->node, R_NAME);
+        const Token *owner = written_token(token_of(f->node, R_NAME));
         const char *dot = strrchr(f->name, '.');
         const Text block = {.data = f->name, .length = dot ? (size_t)(dot - f->name) + 1 : 0};
         for (const Marker *a = f->module->scope->markers; a; a = a->next) {
@@ -97,7 +97,8 @@ void marker_form(Checker *c, const Node *value) {
 }
 static Function *function_at(const Checked *checked, const Token *name) {
     Function *f = checked->functions;
-    while (f && (f->origin || f->node->kind != N_FN || token_of(f->node, R_NAME) != name)) {
+    while (f && (f->origin || f->node->kind != N_FN ||
+                 written_token(token_of(f->node, R_NAME)) != name)) {
         f = f->next;
     }
     return f;
@@ -108,7 +109,7 @@ typedef struct {
 } StageMarkers;
 
 static StageMarkers stage_markers(const Function *f) {
-    const Token *name = token_of(f->node, R_NAME);
+    const Token *name = written_token(token_of(f->node, R_NAME));
     StageMarkers found = {NULL, NULL};
     for (const Marker *b = f->module->scope->markers; b && !found.second; b = b->next) {
         if (b->owner != name) {
@@ -134,7 +135,7 @@ void hold_to_stage(Checker *c, Function *f, const Node *at) {
         return;
     }
     f->held_to_stage = true;
-    const Token *name = token_of(f->node, R_NAME);
+    const Token *name = written_token(token_of(f->node, R_NAME));
     for (const Marker *m = f->module->scope->markers; m; m = m->next) {
         if (m->owner == name) {
             compute_item(c, m->value->item, at);
@@ -223,7 +224,7 @@ ShaderStage started_by(Checker *c, const Function *f, const Node *at, bool *unre
         *unread = true;
         return NOT_STARTED;
     }
-    const Token *name = token_of(f->node, R_NAME);
+    const Token *name = written_token(token_of(f->node, R_NAME));
     for (const Marker *m = f->module->scope->markers; m; m = m->next) {
         if (m->owner == name) {
             compute_item(c, m->value->item, at);

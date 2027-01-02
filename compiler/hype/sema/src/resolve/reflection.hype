@@ -8,12 +8,14 @@ use program.def.DefId
 use program.error.comptime_error.Reflecting
 use program.impl_block.OwnerRef
 use program.local.Local
+use program.made_for.{MadeFor, part_of}
 use program.reflected.{FieldsIn, Reflected, is_of_type, name_symbol, reflected_symbol}
 use program.reported.{Reported, Stopped, or_reported}
 use program.ty.TyId
 use resolve.Resolver
 use resolve.adts.{enum_variants, struct_fields}
-use resolve.types.not_a_type
+use resolve.impl_constant.is_type_with_members
+use resolve.types.{not_a_type, ty}
 use syntax.node.NodeId
 use syntax.token.{TokenId, TokenKind}
 use types.fill.fill
@@ -119,8 +121,12 @@ local fn reflected_ty(
 }
 
 /// The name that is put together at `node`, a `MadeName`: of a field or a function, so no word of the
-/// language.
-pub fn made_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stopped> {
+/// language. Where it is one that a loop makes, `turns` say what the names of its loops stand for.
+pub fn made_name(
+    resolver: &mut Resolver,
+    node: NodeId,
+    turns: &[MadeFor],
+) -> Result<Symbol, Stopped> {
     let .MadeName(pieces) = resolver.node(node) else { panic("it is put together") }
     mut name = String.new(resolver.program.heap)
     for nth in 0..pieces.len() {
@@ -128,7 +134,7 @@ pub fn made_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stoppe
         if resolver.node(piece) == .NameText {
             name.append(resolver.token_text(resolver.first_token(piece)))?
         } else {
-            let symbol = piece_name(resolver, piece)?
+            let symbol = piece_name(resolver, piece, turns)?
             name.append(&resolver.program.symbols[symbol])?
         }
     }
@@ -141,8 +147,15 @@ pub fn made_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stoppe
 }
 
 /// The `name` of a field or a variant that stands at `node`, in the `${ }` of a name.
-pub fn piece_name(resolver: &mut Resolver, node: NodeId) -> Result<Symbol, Stopped> {
+pub fn piece_name(
+    resolver: &mut Resolver,
+    node: NodeId,
+    turns: &[MadeFor],
+) -> Result<Symbol, Stopped> {
     match resolver.node(node) {
+        .Field(base:, name:) if resolver.token_text(name) == "name" &&
+                resolver.node(base) == .Name &&
+                part_of(turns, resolver.node_symbol(base)?) is Some(part) => return part,
         .Field(base:, name:) if resolver.token_text(name) == "name" =>
             match reflected(resolver, base)? {
                 Some(Ok(of)) if of is .Field(..) | .Variant(..) =>
@@ -190,6 +203,8 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result<Refl
         .Field(of:, nth:) => {
             let found = match read {
                 "name" => Some(Reflected.Text(name_of_field(resolver.program, of, nth))),
+                "type" if resolver.scope.in_header =>
+                    fail .Reported(resolver.error(.Resolve(.FieldTypeInBound(at)))?),
                 "type" => Some(.Ty(field_type(resolver, of, nth)?)),
                 "default" if resolver.program.types[of.ty()] is .Param(..) => Some(.OfParam),
                 "default" => Some(.Default(of:, nth:)),
@@ -251,16 +266,38 @@ pub fn field_type(resolver: &mut Resolver, of: FieldsIn, nth: usize) -> Result<T
     }
 }
 
+/// What a `comptime for` of a body goes through at `iterable`: what is [`reflected`], and the `fields` or the
+/// `variants` of a type that is named, as `Vec4.fields`.
+pub fn reflected_list(
+    resolver: &mut Resolver,
+    iterable: NodeId,
+) -> Result<Option<Result<Reflected, Reported>>, OutOfMemory> {
+    if reflected(resolver, iterable)? is Some(read) {
+        return Some(read)
+    }
+    let .Field(base:, name:) = resolver.node(iterable) else { return None }
+    if !(resolver.token_text(name) is "fields" | "variants") {
+        return None
+    }
+    let first = resolver.symbol(resolver.first_token(base))?
+    if resolver.scope.local(first) is Some(_) || !is_type_with_members(resolver, base)? {
+        return None
+    }
+    let ty = ty(resolver, base, .Module)?
+    return Some(or_reported(read_of(resolver, .Ty(ty), name))?)
+}
+
 /// What the name at `pattern` stands for at the first turn of a `comptime for` over
-/// `iterable`, and how many turns it takes, which are added to `turn_count`, those of the
+/// `iterable`, which is read as `of`, and how many turns it takes, which are added to `turn_count`, those of the
 /// loops of the body so far.
 pub fn turns(
     resolver: &mut Resolver,
     pattern: NodeId,
     iterable: NodeId,
+    of: Option<Result<Reflected, Reported>>,
     turn_count: &mut usize,
 ) -> Result<Turns, Stopped> {
-    let (first:, count:) = match reflected(resolver, iterable)? {
+    let (first:, count:) = match of {
         Some(Ok(.Fields(of))) => {
             let count = reflected_field_count(resolver, of)?
             (first: Reflected.Field(of:, nth: 0), count:)

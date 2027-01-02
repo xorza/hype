@@ -138,6 +138,7 @@ add_library(compiler OBJECT
     src/sema/mir/ways_out.c
     src/sema/program/checked.c
     src/sema/program/lang.c
+    src/sema/program/made_for.c
     src/sema/program/notes.c
     src/sema/program/program.c
     src/sema/program/reflected.c
@@ -160,6 +161,7 @@ add_library(compiler OBJECT
     src/sema/resolve/lang.c
     src/sema/resolve/lang_shape.c
     src/sema/resolve/literal.c
+    src/sema/resolve/made_functions.c
     src/sema/resolve/marker.c
     src/sema/resolve/marker_kind.c
     src/sema/resolve/member_constant.c

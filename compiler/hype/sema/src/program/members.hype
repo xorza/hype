@@ -1,7 +1,8 @@
 //! What is found by a name in a type, a trait or an impl.
 
 use collections.id.{Run, items_of}
-use program.def.{Def, DefId}
+use core.mem.replace
+use program.def.{Def, DefId, Parent}
 use program.defs.Defs
 use program.impl_block.{ImplId, Owner}
 use program.member_key.{ImplItemKey, MemberKey, OwnedName}
@@ -53,9 +54,75 @@ impl Members {
         name: Symbol,
         item: DefId,
     ) -> Result<(), OutOfMemory> {
+        self.name_item(of, name, item)?
+        self.put(.Trait(of), item)?
+    }
+
+    /// Has `item` be found by `name` in the trait `of`, among whose items [`add_made`](Members.add_made) puts it.
+    pub fn name_item(
+        self: &mut Self,
+        of: DefId,
+        name: Symbol,
+        item: DefId,
+    ) -> Result<(), OutOfMemory> {
         self.trait_items.insert(MemberKey(def: of, name:), item)?
-        let run = grown(&mut self.items, self.trait_runs.get(&of), item)?
-        self.trait_runs.insert(of, run)?
+    }
+
+    /// Puts the items that the loops of traits make after those written there. Those of one trait are together.
+    pub fn add_made(
+        self: &mut Self,
+        heap: Heap,
+        defs: &Defs,
+        made: &[(of: DefId, item: DefId)],
+    ) -> Result<(), OutOfMemory> {
+        if made.is_empty() {
+            return
+        }
+        mut runs = Map<DefId, Run>.new(heap)
+        for (at: nth, item: each) in made.iter().enumerate() {
+            let start = match runs.get(&each.of) {
+                Some(run) => {
+                    assert(run.end() == nth)
+                    run.start()
+                },
+                None => nth,
+            }
+            runs.insert(each.of, Run.new(start, nth + 1))?
+        }
+        let written = replace(&mut self.items, Vec.new(heap))
+        self.trait_runs.clear()
+        self.impl_runs.clear()
+        for nth in 0..written.len() {
+            let parent = defs[written[nth]].parent
+            self.put(parent, written[nth])?
+            let is_last = nth + 1 == written.len() || defs[written[nth + 1]].parent != parent
+            if is_last && parent is .Trait(of) && runs.remove(&of) is Some(run) {
+                for each in items_of(made, run) {
+                    self.put(parent, each.item)?
+                }
+            }
+        }
+        // Those of the traits that have no other.
+        for each in made {
+            if runs.get(&each.of) is Some(_) {
+                self.put(.Trait(each.of), each.item)?
+            }
+        }
+    }
+
+    /// Adds `item` to what it is of, whose others were added just before.
+    fn put(self: &mut Self, of: Parent, item: DefId) -> Result<(), OutOfMemory> {
+        match of {
+            .Trait(of) => {
+                let run = grown(&mut self.items, self.trait_runs.get(&of), item)?
+                self.trait_runs.insert(of, run)?
+            },
+            .Impl(block) => {
+                let run = grown(&mut self.items, self.impl_runs.get(&block), item)?
+                self.impl_runs.insert(block, run)?
+            },
+            .Module | .Struct(..) | .Body(..) => panic("it is an item of a trait or of an impl"),
+        }
     }
 
     /// Adds `item`, named `name`, to the impl `block` of a trait, whose others were added just before.
@@ -66,8 +133,7 @@ impl Members {
         item: DefId,
     ) -> Result<(), OutOfMemory> {
         self.impl_items.insert(ImplItemKey(block:, name:), item)?
-        let run = grown(&mut self.items, self.impl_runs.get(&block), item)?
-        self.impl_runs.insert(block, run)?
+        self.put(.Impl(block), item)?
     }
 
     /// Adds what a type's block declares. Gives the one of the same name that is there, which stays: for

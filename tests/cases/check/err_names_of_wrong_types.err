@@ -28,7 +28,7 @@ struct Shut { a: i32, held: Held }
 src/main.hype:27:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     for f in 0..3 {
              ^
-src/main.hype:28:27: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:28:27: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
         comptime for g in f.type.fields { }
                           ^^^^^^^^^^^^^
 src/main.hype:29:16: error: `f` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter

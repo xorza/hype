@@ -23,10 +23,16 @@ pub struct Caller { pub instance: Option<InstanceId>, pub at: Location }
 
 /// The errors found in one thing that is checked: a run of the program's.
 @derive(Eq)
-pub struct ErrorsOf {
-    pub errors: Run,
-    /// `None` for a declaration, whose errors are its own, whatever instance is the first to need it.
-    pub instance: Option<InstanceId>,
+pub struct ErrorsOf { pub errors: Run, pub found_in: FoundIn }
+
+/// What errors are found in.
+@derive(Copy, Eq)
+pub enum FoundIn {
+    Instance(id: InstanceId),
+    /// A declaration, whose errors are its own, whatever instance is the first to need it.
+    Declaration,
+    /// A function that a loop makes, which are its own too.
+    Made(def: DefId),
 }
 
 /// The instance `def` is the body of, or a comptime value in it, where it is one of a

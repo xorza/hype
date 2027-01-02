@@ -113,10 +113,9 @@ local fn leave_body(
     let rows = left.get_or_make(package, || BodyRows.new(heap))?
     let declared = program.sources.packages[package].declared
     let instance = specialized(program, def)
-    let place = if instance is None {
-        def.index() - declared.start()
-    } else {
-        rows.instance_place(declared.len())
+    let place = match instance {
+        None => declared.place(def) else { panic("a file declares it") },
+        Some(_) => rows.instance_place(declared.len()),
     }
     if body_bytes(program, rows, place, instance, def, closures)? is Some(bytes) {
         rows.push_body(place, &bytes)?
@@ -204,7 +203,7 @@ local fn take_body(program: &mut Program, def: DefId) -> Result<bool, OutOfMemor
                 None => None,
             }
         },
-        None => kept.body(def.index() - declared.start()),
+        None => kept.body(declared.place(def) else { panic("a file declares it") }),
     }
     let bodies = match body {
         Some(body) => read_bodies(program, &mut kept, def, body, &mut met)?,
@@ -380,7 +379,7 @@ fn names_of(program: &Program, package: PackageId, are_left: bool) -> Result<Str
     let kept = program.bodies.taken.get(&package) else { return names.move() }
     let declared = program.sources.packages[package].declared
     for place in 0..declared.len() {
-        let def = DefId.new(declared.start() + place)
+        let def = declared.at(place)
         if program.defs[def].kind == .Fn && (kept.body(place) is Some(_)) == are_left {
             names.append("${&program.symbols[program.defs[def].name]} ")?
         }
@@ -510,8 +509,9 @@ test "a body that another program checked is as one that is checked" fn(heap: He
                 instances_left(&program, near)?.as_str() ==
                     "test.lib/lib.field_count<(a: u8, b: char)> test.lib/lib.field_count<test.lib/lib.Pair<i64>> test.lib/lib.reflects<char> test.lib/lib.reflects<i64> test.lib/lib.reflects<test.two/two.Coin> test.lib/lib.reflects<u8> test.one/one.is_choice<test.lib/lib.Shape> ",
             )
-            for index in program.sources.packages[near].declared {
-                let def = DefId.new(index)
+            let declared = program.sources.packages[near].declared
+            for place in 0..declared.len() {
+                let def = declared.at(place)
                 let instance = program.instances.find(&Instance(def:, args: NO_ARGS))
                 if program.defs[def].kind == .Comptime &&
                         program.defs.comptimes[def] is .Done(Ok(_)) &&
@@ -557,8 +557,9 @@ test "what a body from another program names has its signature" fn(heap: Heap) {
     }
     check(&mut program)?
     mut known = String.new(heap)
-    for index in program.sources.packages[near].declared {
-        let def = DefId.new(index)
+    let declared = program.sources.packages[near].declared
+    for place in 0..declared.len() {
+        let def = declared.at(place)
         if program.defs.signatures[def] is .Done(Ok(_)) {
             known.append("${program.name(def)} ")?
         }

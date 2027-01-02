@@ -1,0 +1,145 @@
+src/main.hype:10:23: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+    comptime for f in T.fields { fn a_${f.name}() { } }
+                      ^^^^^^^^
+src/main.hype:11:23: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+    comptime for f in Self.fields { fn b_${f.name}() { } }
+                      ^^^^^^^^^^^
+src/main.hype:13:20: error: an impl of a trait holds the functions and the associated types of the trait
+impl Any for Two { comptime for f in Two.fields { fn c_${f.name}() { } } }
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:14:16: error: an effect holds functions alone
+effect Clock { comptime for f in Two.fields { fn d_${f.name}() { } } }
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:34: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+trait OfSelf { comptime for f in Self.fields { fn e_${f.name}() { } } }
+                                 ^^^^^^^^^^^
+src/main.hype:21:12: error: `x1`, which a loop makes where `a` is `x`, is already declared
+        fn ${a.name}1() { }
+           ^^^^^^^^^^
+src/main.hype:18:8: note: the first is here
+    fn x1(self: &Self) { }
+       ^^
+src/main.hype:22:12: error: `same`, which a loop makes where `a` is `y`, is already declared
+        fn same() { }
+           ^^^^
+src/main.hype:22:12: note: the first is here, where `a` is `x`
+        fn same() { }
+           ^^^^
+src/main.hype:23:12: error: `sx`, which a loop makes where `a` is `x`, is already declared
+        fn s${a.name}() { let z: bool = 1_i32 }
+           ^^^^^^^^^^
+src/main.hype:19:8: note: the first is here
+    fn sx() { }
+       ^^
+src/main.hype:23:41: error: expected `bool`, found `i32`
+        fn s${a.name}() { let z: bool = 1_i32 }
+                                        ^^^^^
+src/main.hype:23:12: note: found in `Two.sx`, which a loop makes where `a` is `x`
+        fn s${a.name}() { let z: bool = 1_i32 }
+           ^^^^^^^^^^
+src/main.hype:24:21: error: a `comptime if` of functions compares the `name`s that its loops give, as `a.name != b.name`, with `&&` and `||` between: nothing else is known before the functions are
+        comptime if a.index == 1 { fn g() { } }
+                    ^^^^^^^^^^^^
+src/main.hype:25:21: error: a `comptime if` of functions compares the `name`s that its loops give, as `a.name != b.name`, with `&&` and `||` between: nothing else is known before the functions are
+        comptime if a.name == "x" { fn h() { } }
+                    ^^^^^^^^^^^^^
+src/main.hype:26:27: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+        comptime for b in a.fields { fn ${b.name}() { } }
+                          ^^^^^^^^
+src/main.hype:27:9: error: a `comptime for` or a `comptime if` of an `impl` or a `trait` holds functions alone
+        comptime C = 1
+        ^^^^^^^^^^^^^^
+src/main.hype:28:15: error: a test stands in a module, and in no other item
+        test "nothing" fn() { }
+              ^^^^^^^
+src/main.hype:29:14: error: the `${ }` of a name holds the `name` of a type's field or variant, as `${f.name}`
+        fn ${Self.name}() { }
+             ^^^^^^^^^
+src/main.hype:30:14: error: the `${ }` of a name holds the `name` of a type's field or variant, as `${f.name}`
+        fn ${zz.name}() { }
+             ^^^^^^^
+src/main.hype:31:12: error: `Some` is the language's name, and a program cannot declare it
+        fn Some() { }
+           ^^^^
+src/main.hype:32:31: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+        fn ty_${a.name}(self: a.type, other: Missing) { }
+                              ^^^^^^
+src/main.hype:32:12: note: found in `Two.ty_x`, which a loop makes where `a` is `x`
+        fn ty_${a.name}(self: a.type, other: Missing) { }
+           ^^^^^^^^^^^^
+src/main.hype:32:46: error: `Missing` is not declared
+        fn ty_${a.name}(self: a.type, other: Missing) { }
+                                             ^^^^^^^
+src/main.hype:32:12: note: found in `Two.ty_x`, which a loop makes where `a` is `x`
+        fn ty_${a.name}(self: a.type, other: Missing) { }
+           ^^^^^^^^^^^^
+src/main.hype:34:23: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+    comptime for a in 0..3 { fn ${a.name}() { } }
+                      ^^^^
+src/main.hype:35:18: error: expected a name
+    comptime for (a, b) in Two.fields { fn ${a.name}() { } }
+                 ^^^^^^
+src/main.hype:36:23: error: a `comptime for` of functions goes through the `fields` of a struct that writes them out or the `variants` of an enum, as which functions there are is known before any type is
+    comptime for a in Two.variants { fn ${a.name}() { } }
+                      ^^^^^^^^^^^^
+src/main.hype:37:23: error: `Gone` is not declared
+    comptime for a in Gone.fields { fn ${a.name}() { } }
+                      ^^^^
+src/main.hype:38:17: error: a `comptime if` of functions compares the `name`s that its loops give, as `a.name != b.name`, with `&&` and `||` between: nothing else is known before the functions are
+    comptime if test { fn i() { } }
+                ^^^^
+src/main.hype:41:42: error: `Else`, which a loop makes where `v` is `Else`, is already declared
+    comptime for v in Self.variants { fn ${v.name}() { } }
+                                         ^^^^^^^^^
+src/main.hype:5:17: note: the first is here
+enum Case { If, Else }
+                ^^^^
+src/main.hype:41:42: error: `If`, which a loop makes where `v` is `If`, is already declared
+    comptime for v in Self.variants { fn ${v.name}() { } }
+                                         ^^^^^^^^^
+src/main.hype:5:13: note: the first is here
+enum Case { If, Else }
+            ^^
+src/main.hype:42:42: error: `test` is not declared
+    comptime for v in Two.fields { @when(test) fn w_${v.name}() { } }
+                                         ^^^^
+note: `use core.build.test` brings it
+src/main.hype:46:39: error: `bx`, which a loop makes where `a` is `x`, is already declared
+    comptime for a in Two.fields { fn b${a.name}(self: Self)
+                                      ^^^^^^^^^^
+src/main.hype:45:8: note: the first is here
+    fn bx(self: Self)
+       ^^
+src/main.hype:47:37: error: this value is not used: `.drop()` discards it
+        fn c${a.name}(self: Self) { self.q_${a.name} } }
+                                    ^^^^^^^^^^^^^^^^
+src/main.hype:51:6: note: found in the instance `Traited.cx<Q>`
+impl Traited for Q { fn bx(self: Self) { } }
+     ^^^^^^^
+src/main.hype:47:42: error: `Q` has no field `q_y`
+        fn c${a.name}(self: Self) { self.q_${a.name} } }
+                                         ^^^^^^^^^^^
+src/main.hype:51:6: note: found in the instance `Traited.cy<Q>`
+impl Traited for Q { fn bx(self: Self) { } }
+     ^^^^^^^
+src/main.hype:48:39: error: `bx`, which a loop makes where `a` is `x`, is already declared
+    comptime for a in Two.fields { fn b${a.name}(self: Self) }
+                                      ^^^^^^^^^^
+src/main.hype:45:8: note: the first is here
+    fn bx(self: Self)
+       ^^
+src/main.hype:48:39: error: `by`, which a loop makes where `a` is `y`, is already declared
+    comptime for a in Two.fields { fn b${a.name}(self: Self) }
+                                      ^^^^^^^^^^
+src/main.hype:46:39: note: the first is here, where `a` is `y`
+    comptime for a in Two.fields { fn b${a.name}(self: Self)
+                                      ^^^^^^^^^^
+src/main.hype:51:6: error: the impl lacks `by`, which the trait declares with no default
+impl Traited for Q { fn bx(self: Self) { } }
+     ^^^^^^^
+src/main.hype:46:39: note: declared here
+    comptime for a in Two.fields { fn b${a.name}(self: Self)
+                                      ^^^^^^^^^^
+src/main.hype:54:9: error: `Two` has no method `gone`
+    Two.gone()
+        ^^^^

@@ -93,7 +93,7 @@ local fn is_supplied(program: &Program, called: Instance) -> Result<bool, OutOfM
 local fn check_own(program: &mut Program, instance: InstanceId, own: DefId) -> Result<(), Stopped> {
     let start = program.told.errors().len()
     check_body(program, own)?
-    program.told.in_instance(instance, start)?
+    program.told.keep_errors(.Instance(instance), start)?
     match program.defs.bodies[own] {
         .Done(Ok(_)) => { },
         .Done(Err(reported)) => fail .Reported(reported),

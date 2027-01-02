@@ -64,7 +64,7 @@ pub fn comptime_of(
         let start = program.told.errors().len()
         let done = or_reported(evaluate(program, def, scope))?
         if program.is_declared(def) {
-            program.told.in_declaration(start)?
+            program.told.keep_errors(.Declaration, start)?
         }
         return done?
     })?

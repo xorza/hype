@@ -31,10 +31,10 @@ struct Names<T> { comptime for f in T.fields { ${f}: i32, ${f.type}: i32, ${f.wh
 src/main.hype:17:91: error: `Some` is the language's name, and a program cannot declare it
 struct Names<T> { comptime for f in T.fields { ${f}: i32, ${f.type}: i32, ${f.what}: i32, Some: i32 } }
                                                                                           ^^^^
-src/main.hype:18:36: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:18:36: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
 struct Loop<T> { comptime for f in x { a: i32 } comptime for f in T { } }
                                    ^
-src/main.hype:18:67: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:18:67: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
 struct Loop<T> { comptime for f in x { a: i32 } comptime for f in T { } }
                                                                   ^
 src/main.hype:19:46: error: `Missing` is not declared
@@ -166,7 +166,7 @@ src/main.hype:100:45: error: `Vec2` has no field `z`
 src/main.hype:101:30: error: expected `bool`, found an integer
     let b = Vec2(comptime if 1 { x: 1.0 })
                              ^
-src/main.hype:102:36: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:102:36: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
     let c = Vec2(comptime for f in v { ${f.name}: 1.0 })
                                    ^
 src/main.hype:103:63: error: the field `a` is written twice
@@ -175,9 +175,9 @@ src/main.hype:103:63: error: the field `a` is written twice
 src/main.hype:104:24: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
     let e = (a: 1_i32, comptime for f in Vec2.fields { 1_i32 })
                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:104:42: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:104:56: error: this value is not used: `.drop()` discards it
     let e = (a: 1_i32, comptime for f in Vec2.fields { 1_i32 })
-                                         ^^^^^^^^^^^
+                                                       ^^^^^
 src/main.hype:105:13: error: `nothing` is not declared
     let f = nothing(comptime if true { a: 1 })
             ^^^^^^^
@@ -208,9 +208,21 @@ struct ByVariant<T> { comptime for v in T.variants { a: v.name, comptime for f i
 src/main.hype:123:44: error: a type has no `f`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
 struct OfNoMember<T> { comptime for f in T.f { ${f.name}: &f.type } }
                                            ^
-src/main.hype:125:38: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:125:38: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
 struct OfName<T> { comptime for f in T.name { ${f.name}: &f.type } }
                                      ^^^^^^
-src/main.hype:127:40: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:127:40: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
 struct OfAnswer<T> { comptime for f in T.is_number { ${f.name}: &f.type } }
                                        ^^^^^^^^^^^
+src/main.hype:128:44: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+fn in_tuple<T>(x: &T) { let a = (a: 1_i32, comptime for f in T.fields { 1_i32 }) }
+                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:129:18: note: found in the instance `in_tuple<Vec2>`
+fn in_tuples() { in_tuple(&Vec2(x: 1.0, y: 2.0)) }
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:128:73: error: this value is not used: `.drop()` discards it
+fn in_tuple<T>(x: &T) { let a = (a: 1_i32, comptime for f in T.fields { 1_i32 }) }
+                                                                        ^^^^^
+src/main.hype:129:18: note: found in the instance `in_tuple<Vec2>`
+fn in_tuples() { in_tuple(&Vec2(x: 1.0, y: 2.0)) }
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

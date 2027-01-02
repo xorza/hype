@@ -11,6 +11,7 @@
 #include "sema/resolve/effects.h"
 #include "sema/resolve/generics.h"
 #include "sema/resolve/lang.h"
+#include "sema/resolve/made_functions.h"
 #include "sema/resolve/marker_kind.h"
 #include "sema/resolve/member_constant.h"
 #include "sema/resolve/named_values.h"
@@ -179,6 +180,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     Function **head = effect   ? &effect->functions
                       : record ? &record->methods
                                : &c->checked->builtin_methods;
+    make_functions(c, block, owner);
     const char *owner_name = item ? item->name : owner.kind == ARRAY_TYPE ? "Array" : owner.name;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
         if (n->kind != N_FN && n->kind != N_COMPTIME_LET) {
@@ -283,6 +285,9 @@ static void impl_items(Checker *c, const Node *block) {
     }
     const bool resolved = methods(c, block, mark);
     c->impl_unread = !resolved;
+    if (!resolved && !of_trait) {
+        make_functions(c, block, unknown_type());
+    }
     for (const Node *item = child(block, R_ITEMS); item; item = item->next) {
         if (!resolved && of_trait && (item->kind == N_ASSOC_TYPE || item->kind == N_FN) &&
             repeated_member(c, block, item)) {
@@ -314,7 +319,7 @@ static void impl_items(Checker *c, const Node *block) {
             check_error(
                 c, item,
                 "an impl of a trait holds the functions and the associated types of the trait");
-        } else if (!of_trait && item->kind != N_COMPTIME_LET) {
+        } else if (!of_trait && item->kind != N_COMPTIME_LET && item->kind != N_COMPTIME) {
             check_error(c, item,
                         "an `impl` block of no trait holds functions and `comptime` values alone");
         }

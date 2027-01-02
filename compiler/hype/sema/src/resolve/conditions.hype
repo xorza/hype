@@ -5,7 +5,7 @@ use program.condition.{
     ALWAYS, ConditionId, ConditionSplit, Fact, Followed, StatedCondition, Under, condition_of,
     condition_of_impl,
 }
-use program.def.{Def, DefId}
+use program.def.{Def, DefId, Parent}
 use program.impl_block.ImplBlock
 use program.lang.LangItem
 use resolve.Resolver
@@ -68,9 +68,23 @@ pub fn conditions(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
     }
 }
 
+/// Reads that of `def`.
 fn def_condition(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
-    let Def(module:, node:, parent:, kind:, ..) = resolver.program.defs[def]
+    let Def(module:, node:, parent:, ..) = resolver.program.defs[def]
     resolver.scope = Scope.of_module(resolver.program, module)
+    if item_condition(resolver, node, parent, .Def(def))? is Some(condition) {
+        resolver.program.conditions.set_def(def, condition)?
+    }
+}
+
+/// The condition of `of`, the item at `node` in `parent`, which is in scope: `None` where it is that of what it
+/// stands in.
+pub fn item_condition(
+    resolver: &mut Resolver,
+    node: NodeId,
+    parent: Parent,
+    of: Under,
+) -> Result<Option<ConditionId>, OutOfMemory> {
     let when = match resolver.node(node) {
         .Fn(when:, ..) |
         .Test(when:, ..) |
@@ -98,18 +112,16 @@ fn def_condition(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory>
         if is_part {
             let at = resolver.at(when)
             resolver.error(.Resolve(.WhenOfPart(at)))?.drop()
-            return
+            return None
         }
-        let stated = stated(resolver, when, .Def(def))?
+        let stated = stated(resolver, when, of)?
         condition = resolver.program.conditions.both(condition, stated)?
     }
-    if kind == .Fn && resolver.node(node) is .Test(kind:, ..) {
+    if resolver.node(node) is .Test(kind:, ..) {
         let tested = resolver.program.conditions.fact(.Built(kind), true)?
         condition = resolver.program.conditions.both(condition, tested)?
     }
-    if condition != resolver.scope.known {
-        resolver.program.conditions.set_def(def, condition)?
-    }
+    return (condition != resolver.scope.known).then(|| condition)
 }
 
 /// Reports `def`, which every build has, where it stands under a condition.

@@ -48,7 +48,8 @@ local fn intrinsic(
         return
     }
     let intrinsic = found else {
-        let reported = resolver.error(.Lang(.UnknownIntrinsic(at)))?
+        let name = resolver.program.defs[def].name
+        let reported = resolver.error(.Lang(.UnknownIntrinsic(name:, at:)))?
         resolver.program.intrinsics.insert(def, Err(reported))?
         fail .Reported(reported)
     }

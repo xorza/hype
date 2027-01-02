@@ -21,6 +21,8 @@ typedef struct {
     bool has_else;
 } Branches;
 
+// Whether `n` is a `comptime` block of fields, and no value.
+bool holds_fields(const Node *n);
 UnrolledList expand_list(Checker *c, const Node *list, Role role);
 // Goes through the items of a list, those that its `comptime` blocks do not select among them.
 typedef struct {

@@ -216,11 +216,19 @@ module.exports = grammar({
     // `when` and `module` are no keywords: names wherever none of these starts.
     when: ($) => seq("@", "when", "(", field("condition", $._expression), ")"),
 
-    fn: ($) =>
+    fn: ($) => seq(optional($._above), $._fn_start, field("name", $.name), $._fn_rest),
+
+    // Of a loop in a block of items, by whose words its name may be put together.
+    _looped_fn: ($) =>
       seq(
         optional($._above),
         $._fn_start,
-        field("name", $.name),
+        choice(field("name", $.name), field("made_name", $.made_name)),
+        $._fn_rest,
+      ),
+
+    _fn_rest: ($) =>
+      seq(
         optional($._generics),
         optional($._effects),
         $._params,
@@ -495,7 +503,51 @@ module.exports = grammar({
         optional(seq("=", field("ty", $._type))),
       ),
 
-    _item_body: ($) => seq("{", optional(lines($, field("items", $._item))), "}"),
+    _item_body: ($) =>
+      seq(
+        "{",
+        optional(lines($, field("items", choice($._item, alias($._item_comptime, $.comptime))))),
+        "}",
+      ),
+
+    _item_comptime: ($) =>
+      seq("comptime", field("inner", choice(alias($._item_if, $.if), alias($._item_for, $.for)))),
+
+    // Above a block: a `comptime` that starts an item holds items, and is no value.
+    items: ($) =>
+      prec(
+        1,
+        seq(
+          "{",
+          optional(
+            lines(
+              $,
+              field(
+                "items",
+                choice(alias($._looped_fn, $.fn), alias($._item_comptime, $.comptime)),
+              ),
+            ),
+          ),
+          "}",
+        ),
+      ),
+
+    _item_if: ($) =>
+      seq(
+        "if",
+        field("condition", $._operand),
+        field("then", $.items),
+        optional(seq("else", field("otherwise", choice(alias($._item_if, $.if), $.items)))),
+      ),
+
+    _item_for: ($) =>
+      seq(
+        "for",
+        field("pattern", $._operand),
+        "in",
+        field("iterable", $._operand),
+        field("body", $.items),
+      ),
 
     // `Parser.use_path`
     use: ($) =>

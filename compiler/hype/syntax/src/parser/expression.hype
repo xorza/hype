@@ -875,6 +875,7 @@ fn body(parser: &mut Parser, of: Body) -> Result<NodeId, OutOfMemory> {
     return match of {
         .Statements => block(parser)?,
         .Members => parser.members_block()?,
+        .Items => parser.items_block()?,
         .Fields => parser.fields_block()?,
         .Arms => arms_block(parser)?,
     }

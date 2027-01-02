@@ -1,0 +1,22 @@
+// Only a function in a loop of a block has a name that is put together.
+comptime for a in Two.fields { fn ${a.name}() { } }
+fn ${a.name}() { }
+fn a${b.name}() { }
+impl Two {
+    fn ${a.name}() { }
+    fn b${a.name}() { }
+    /// Stray.
+    comptime for a in Self.fields { }
+    comptime match a { _ => { } }
+    comptime for a in Self.fields {
+        fn ${a.name} b() { }
+        fn ${}() { }
+        fn ${a.name() { }
+        fn 1${a.name}() { }
+        struct ${a.name} { }
+        let x = 1
+        1 + 1
+    }
+    comptime for a in Self.fields
+    comptime if a.name
+}

@@ -6,6 +6,7 @@ use program.audience.audience_of_member
 use program.def.{Def, DefId}
 use program.error.effect_error.OperationWhy
 use program.marker.MarkerKind
+use program.member_key.NodeKey
 use program.reported.{Reported, Stopped, or_reported}
 use program.result_source.{NO_SOURCES, result_of}
 use program.signature.{PanicsAt, Signature}
@@ -170,10 +171,13 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result<Signature, Stop
     let file = resolver.scope.file
     // What marks a test is read where its runs are.
     let count = if resolver.node(function.node) is .Test(..) { 0 } else { attributes.len() }
+    // A loop that makes several functions of one that is written has its markers once.
+    let has_own = !resolver.program.markers.of(NodeKey(file:, node: function.node)).is_empty()
     for nth in 0..count {
         let marker = resolver.nth(attributes, nth)
         match MarkerKind.of(resolver.program, file, marker) {
             .Intrinsic => is_intrinsic = function.kind == .Fn && linkage == .Own,
+            .Own if has_own => { },
             .Own => own_marker(resolver, def, function.node, marker)?,
             // One of an impl that has it itself is told where the block is read.
             .PanicsAtCaller if of_trait is None && linkage == .Own =>

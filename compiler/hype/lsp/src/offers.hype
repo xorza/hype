@@ -66,8 +66,9 @@ fn offer(
     let rank = match item.rank {
         .Near => 0_u8,
         .Module => 1,
-        .Language => 2,
-        .Away => 3,
+        .Made => 2,
+        .Language => 3,
+        .Away => 4,
     }
     let end = match item.form {
         .Nothing => "",

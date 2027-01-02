@@ -60,7 +60,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result<DefId, Stopped> {
         },
         Err(reported) => Err(reported),
     }
-    program.told.in_instance(instance, start)?
+    program.told.keep_errors(.Instance(instance), start)?
     program.defs.struct_fields[shape] = .Done(fields)
     return match fields {
         Ok(_) => shape,

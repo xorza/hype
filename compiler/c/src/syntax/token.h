@@ -122,7 +122,16 @@ typedef struct {
 typedef struct {
     Token token;
     const char *text;
+    // Of the name of a function that a loop makes, the first token of it as it is written, and what
+    // the names of its loops stand for.
+    const Token *written;
+    const struct MadeFor *turns;
 } MadeToken;
+typedef struct MadeFor MadeFor;
+// `token` as one, or NULL.
+const MadeToken *made_token(const Token *token);
+// What `token` is written as, by which the markers of what it names are known.
+const Token *written_token(const Token *token);
 
 static inline uint32_t token_character(const Token *token) {
     return token->character[0] | (uint32_t)token->character[1] << 8U |

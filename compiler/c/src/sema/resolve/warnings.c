@@ -2,6 +2,7 @@
 #include "base/arena.h"
 #include "checker.h"
 #include "lang.h"
+#include "made_functions.h"
 #include "marker.h"
 #include "marker_kind.h"
 #include "path.h"
@@ -35,7 +36,7 @@ static void remember(Module *m, const Node *n, const Token *name, Text message) 
 }
 static const Deprecation *lookup(const Module *m, const Token *name) {
     for (const Deprecation *d = m->scope->deprecated; d; d = d->next) {
-        if (name && name == d->name) {
+        if (name && written_token(name) == d->name) {
             return d;
         }
     }
@@ -85,6 +86,12 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
         return;
     }
     Syntax *s = m->syntax;
+    if (takes_loops(parent) && n->kind == N_COMPTIME) {
+        for (const Written *w = written_in_loops(s->arena, n); w; w = w->next) {
+            check_markers(m, parent, w->node);
+        }
+        return;
+    }
     const bool of_trait = parent->kind == N_TRAIT || parent->kind == N_EFFECT ||
                           (parent->kind == N_IMPL && child(parent, R_IMPLEMENTED));
     if (of_trait && (n->kind == N_FN || n->kind == N_ASSOC_TYPE) && earlier_member(s, parent, n)) {

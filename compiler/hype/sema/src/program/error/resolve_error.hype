@@ -151,6 +151,8 @@ pub enum ResolveError {
     DefaultInHeader(at: Location),
     /// A comptime value in the header of an impl or in a bound, which are read before any is computed.
     ValueInHeader(at: Location),
+    /// The type of a field that a loop goes through in a bound of a function it makes, as no field is read yet.
+    FieldTypeInBound(at: Location),
     /// An argument left out of the type of a field, whose default gives or takes a parameter through
     /// a `fn`: which regions the parameter brings there is not known while the fields are read.
     DefaultHoldsFn(at: Location),
@@ -670,6 +672,13 @@ impl ResolveError {
                 )?,
                 location: at,
             ),
+            .FieldTypeInBound(at) => (
+                message: String.from(
+                    program.heap,
+                    "a bound names no `type` of a field, as it is read before the fields of any type are",
+                )?,
+                location: at,
+            ),
             .DefaultHoldsFn(at) => (
                 message: String.from(
                     program.heap,
@@ -694,6 +703,8 @@ impl ResolveError {
                         "an impl of a trait holds the functions and the associated types of the trait",
                     .Trait => "a trait holds functions and associated types alone",
                     .Effect => "an effect holds functions alone",
+                    .Loop =>
+                        "a `comptime for` or a `comptime if` of an `impl` or a `trait` holds functions alone",
                     .Variant =>
                         "a variant's fields are written out: a struct's are what a `comptime if` or a `comptime for` gives",
                 }
@@ -732,7 +743,7 @@ pub enum Expected { Ty, Value, Function, Trait, Effect, TraitOrEffect, Name, Pat
 
 /// What an item is written in.
 @derive(Copy, Eq)
-pub enum Holder { Module, Impl, ImplOfTrait, Trait, Effect, Variant }
+pub enum Holder { Module, Impl, ImplOfTrait, Trait, Effect, Variant, Loop }
 
 /// What keeps something from where it is named, that `seen` sees.
 fn private_to(program: &Program, seen: Audience) -> Result<String, OutOfMemory> {

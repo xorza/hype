@@ -1,5 +1,4 @@
 use collections.bit_set.BitSet
-use collections.id.Run
 use program.Program
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
@@ -18,22 +17,38 @@ use program.numbers.Numbers
 use program.package.{Package, PackageId}
 use program.reflected.is_of_type
 use program.reported.{Reported, Stopped, or_reported}
+use resolve.made_functions.ItemsLoop
+use source.source_file.FileId
 use syntax.ast.Ast
-use syntax.node.{NodeId, NodeList}
+use syntax.node.{NodeId, NodeList, TestKind}
 use syntax.token.TokenId
 use syntax.tokens.token_text
 
 /// The first pass: every module's items become definitions, each under its name, and the
 /// functions of its `impl` blocks with them. A package comes after those it depends on, so of two
 /// of one lang item theirs is the first.
-pub struct Collector { pub program: &mut Program }
+pub struct Collector {
+    program: &mut Program,
+    /// The `comptime` blocks of functions, in the order met.
+    loops: Vec<ItemsLoop>,
+}
 
 /// A package to order, and whether what it depends on is.
 @derive(Copy)
 struct Open { package: PackageId, is_ready: bool }
 
 impl Collector {
-    pub fn run(self: &mut Self) -> Result<(), OutOfMemory> {
+    /// Collects the items of `program`, and gives the `comptime` blocks whose functions are yet to be
+    /// [declared](made_functions).
+    pub fn run(program: &mut Program) -> Result<Vec<ItemsLoop>, OutOfMemory> {
+        let loops = Vec<ItemsLoop>.new(program.heap)
+        mut collector = Collector(program:, loops: loops.move())
+        collector.modules()?
+        let Collector(loops:, ..) = collector.move()
+        return loops.move()
+    }
+
+    fn modules(self: &mut Self) -> Result<(), OutOfMemory> {
         for module in &self.modules_in_order()? {
             let module = *module
             let first = self.program.defs.len()
@@ -41,15 +56,8 @@ impl Collector {
             let package = &mut self.program.sources.packages[
                 self.program.sources.modules[module].package
             ]
-            if package.declared.is_empty() {
-                package.declared = Run.new(first, self.program.defs.len())
-            } else {
-                // So the place of a definition in it hangs on no other package.
-                assert(package.declared.end() == first)
-                package.declared = Run.new(package.declared.start(), self.program.defs.len())
-            }
+            package.declared.add_written(first, self.program.defs.len())
         }
-        self.program.members.list_functions(&self.program.defs)?
     }
 
     fn module(self: &mut Self, module: ModuleId) -> Result<(), OutOfMemory> {
@@ -202,11 +210,8 @@ impl Collector {
                         .Fn(..), _ => self.declare(module, member, .Impl(block))?,
                         .AssocType(..), .Trait(..) => self.declare(module, member, .Impl(block))?,
                         .ComptimeLet(..), .Ty(..) => self.declare(module, member, .Impl(block))?,
-                        .Test(kind:, name:, ..), _ => {
-                            let at = self.program.token_location(file, name)
-                            let wrong = MarkerError.TestPlace(kind:, at:)
-                            self.program.report(.Marker(wrong))?.drop()
-                        },
+                        .Comptime(_), .Ty(..) => self.items_loop(module, member, .Impl(block))?,
+                        .Test(kind:, name:, ..), _ => self.test_place(file, kind, name)?,
                         _, .Ty(..) => self.misplaced(.Impl, module, member)?,
                         _, .Trait(..) => self.misplaced(.ImplOfTrait, module, member)?,
                     }
@@ -292,66 +297,8 @@ impl Collector {
         let file = self.program.sources.modules[module].file
         let ast = self.program.sources.ast(file)
         let (kind:, name:, visibility:, attributes:) = match ast.node(item) {
-            .Fn(
-                attributes:,
-                visibility:,
-                stage:,
-                asyncness:,
-                safety:,
-                linkage:,
-                library:,
-                name:,
-                used_effects:,
-                body:,
-                ..,
-            ) => {
-                let is_elsewhere = linkage == .Extern && (body is None || library is Some(_))
-                let kind = if is_elsewhere { DefKind.ExternFn } else { DefKind.Fn }
-                let at = self.program.token_location(file, name)
-                if parent != .Module && linkage == .Extern {
-                    self.program.report(.Trait(.ExternInImpl(at)))?.drop()
-                    return
-                }
-                let is_of_trait = match parent {
-                    .Trait(_) => true,
-                    .Impl(block) => self.program.defs.impls[block].of is .Trait(..),
-                    _ => false,
-                }
-                let gpu_refused = if stage != .Gpu {
-                    None
-                } else if parent is .Trait(of) && self.program.defs[of].kind == .Effect {
-                    Some(GpuFnWhy.OfEffect)
-                } else if linkage == .Extern {
-                    Some(.Extern)
-                } else if asyncness == .Async {
-                    Some(.Async)
-                } else if safety == .Unsafe {
-                    Some(.Unsafe)
-                } else if !used_effects.is_empty() {
-                    Some(.HasEffects)
-                } else {
-                    None
-                }
-                let refused = if stage != .Comptime {
-                    None
-                } else if is_of_trait {
-                    Some(ComptimeFnWhy.OfTrait)
-                } else if linkage == .Extern {
-                    Some(.Extern)
-                } else if asyncness == .Async {
-                    Some(.Async)
-                } else if !used_effects.is_empty() {
-                    Some(.HasEffects)
-                } else {
-                    None
-                }
-                if refused is Some(why) {
-                    self.program.report(.Comptime(.ComptimeFnForm(why:, at:)))?.drop()
-                } else if gpu_refused is Some(why) {
-                    self.program.report(.Gpu(.FnForm(why:, at:)))?.drop()
-                } else if asyncness == .Async && linkage == .Extern {
-                    self.program.report(.Resolve(.ExternAsync(at)))?.drop()
-                }
+            .Fn(attributes:, visibility:, name:, ..) => {
+                let kind = self.function_kind(module, item, parent)? else { return }
                 (kind:, name:, visibility:, attributes: Some(attributes))
             },
             .Struct(attributes:, visibility:, name:, ..) =>
@@ -496,11 +443,8 @@ impl Collector {
                 match self.program.sources.ast(file).node(member), kind {
                     .Fn(..), _ => self.declare(module, member, .Trait(def))?,
                     .AssocType(..), .Trait => self.declare(module, member, .Trait(def))?,
-                    .Test(kind:, name:, ..), _ => {
-                        let at = self.program.token_location(file, name)
-                        let wrong = MarkerError.TestPlace(kind:, at:)
-                        self.program.report(.Marker(wrong))?.drop()
-                    },
+                    .Comptime(_), .Trait => self.items_loop(module, member, .Trait(def))?,
+                    .Test(kind:, name:, ..), _ => self.test_place(file, kind, name)?,
                     _, .Effect => self.misplaced(.Effect, module, member)?,
                     _, _ => self.misplaced(.Trait, module, member)?,
                 }
@@ -512,6 +456,123 @@ impl Collector {
             .Enum(attributes:, ..) => self.derives(module, def, attributes)?,
             _ => { },
         }
+    }
+
+    /// What the function at `item` is, whose words are held to what `parent` takes. `None` where it is not declared,
+    /// which is told.
+    fn function_kind(
+        self: &mut Self,
+        module: ModuleId,
+        item: NodeId,
+        parent: Parent,
+    ) -> Result<Option<DefKind>, OutOfMemory> {
+        let file = self.program.sources.modules[module].file
+        let .Fn(stage:, asyncness:, safety:, linkage:, library:, name:, used_effects:, body:, ..) =
+            self.program.sources.ast(file).node(item) else { panic("it is a function") }
+        let is_elsewhere = linkage == .Extern && (body is None || library is Some(_))
+        let kind = if is_elsewhere { DefKind.ExternFn } else { DefKind.Fn }
+        let at = self.program.token_location(file, name)
+        if parent != .Module && linkage == .Extern {
+            self.program.report(.Trait(.ExternInImpl(at)))?.drop()
+            return None
+        }
+        let is_of_trait = match parent {
+            .Trait(_) => true,
+            .Impl(block) => self.program.defs.impls[block].of is .Trait(..),
+            _ => false,
+        }
+        let gpu_refused = if stage != .Gpu {
+            None
+        } else if parent is .Trait(of) && self.program.defs[of].kind == .Effect {
+            Some(GpuFnWhy.OfEffect)
+        } else if linkage == .Extern {
+            Some(.Extern)
+        } else if asyncness == .Async {
+            Some(.Async)
+        } else if safety == .Unsafe {
+            Some(.Unsafe)
+        } else if !used_effects.is_empty() {
+            Some(.HasEffects)
+        } else {
+            None
+        }
+        let refused = if stage != .Comptime {
+            None
+        } else if is_of_trait {
+            Some(ComptimeFnWhy.OfTrait)
+        } else if linkage == .Extern {
+            Some(.Extern)
+        } else if asyncness == .Async {
+            Some(.Async)
+        } else if !used_effects.is_empty() {
+            Some(.HasEffects)
+        } else {
+            None
+        }
+        if refused is Some(why) {
+            self.program.report(.Comptime(.ComptimeFnForm(why:, at:)))?.drop()
+        } else if gpu_refused is Some(why) {
+            self.program.report(.Gpu(.FnForm(why:, at:)))?.drop()
+        } else if asyncness == .Async && linkage == .Extern {
+            self.program.report(.Resolve(.ExternAsync(at)))?.drop()
+        }
+        return Some(kind)
+    }
+
+    /// Keeps the `comptime` block at `node`, a member of `parent`, for when its functions are declared, and holds what
+    /// is written in it to what stands there.
+    fn items_loop(
+        self: &mut Self,
+        module: ModuleId,
+        node: NodeId,
+        parent: Parent,
+    ) -> Result<(), OutOfMemory> {
+        self.loops.push(ItemsLoop(module:, node:, parent:))?
+        let file = self.program.sources.modules[module].file
+        mut open = Vec.from(self.program.heap, [node])?
+        loop {
+            let node = open.pop() else { break }
+            match self.program.sources.ast(file).node(node) {
+                .Comptime(inner) => open.push(inner)?,
+                .For(body:, ..) => open.push(body)?,
+                .If(then:, otherwise:, ..) => {
+                    open.push(then)?
+                    if otherwise is Some(otherwise) {
+                        open.push(otherwise)?
+                    }
+                },
+                .Items(items) => for nth in 0..items.len() {
+                    open.push(self.nth(module, items, nth))?
+                },
+                .Fn(attributes:, stage:, linkage:, body:, ..) => {
+                    if self.function_kind(module, node, parent)? is None {
+                        continue
+                    }
+                    let of = if parent is .Trait(_) { MarkedPlace.Trait } else { MarkedPlace.Own }
+                    let has_body = body is Some(_)
+                    check_markers(
+                        self.program,
+                        file,
+                        attributes,
+                        .Fn(has_body:, stage:, linkage:, of:),
+                    )?
+                    read_deprecated(self.program, file, node, attributes)?
+                },
+                .Test(kind:, name:, ..) => self.test_place(file, kind, name)?,
+                _ => self.misplaced(.Loop, module, node)?,
+            }
+        }
+    }
+
+    /// Reports the test or the bench `name`, which stands in a block.
+    fn test_place(
+        self: &mut Self,
+        file: FileId,
+        kind: TestKind,
+        name: TokenId,
+    ) -> Result<(), OutOfMemory> {
+        let at = self.program.token_location(file, name)
+        self.program.report(.Marker(.TestPlace(kind:, at:)))?.drop()
     }
 
     /// Has every file see `def`, an item of a module, where a marker of `attributes` says so.

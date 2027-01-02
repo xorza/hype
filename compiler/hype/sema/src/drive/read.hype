@@ -22,6 +22,7 @@ use resolve.generics.generics
 use resolve.impl_targets.impl_targets
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
+use resolve.made_functions.ItemsLoop
 use resolve.stated_types.hold_stated_bounds
 use resolve.traits.assoc.assoc_values
 use resolve.traits.bounds.bounds
@@ -53,10 +54,10 @@ export fn read_program(program: &mut Program, limits: Limits) -> Result<(), OutO
         program.progress = .Done(Checking.new(program, 0, Vec.new(program.heap))?)
         return
     }
-    Collector(program:).run()?
+    let loops = Collector.run(program)?
     set_options(program)?
     program.progress = .Reading(.Names)
-    let nested = read_declarations(program, first)?
+    let nested = read_declarations(program, first, &loops)?
     // Before any value is computed, so each knows every name for a type that brings it.
     type_names(&mut Resolver.new(program, first))?
     hold_named(program, &[])?
@@ -119,14 +120,18 @@ fn depends_on(program: &Program, package: PackageId, other: PackageId) -> bool {
 
 /// Reads what every module declares, and says which structs hold others, each after those it
 /// holds.
-fn read_declarations(program: &mut Program, first: ModuleId) -> Result<Vec<DefId>, OutOfMemory> {
+fn read_declarations(
+    program: &mut Program,
+    first: ModuleId,
+    loops: &[ItemsLoop],
+) -> Result<Vec<DefId>, OutOfMemory> {
     mut resolver = Resolver.new(program, first)
     resolver.declarations = Some(Declarations.new(resolver.program.heap))
     generics(&mut resolver)?
     imports(&mut resolver)?
     conditions(&mut resolver)?
     find_type_names(&mut resolver)?
-    impl_targets(&mut resolver)?
+    impl_targets(&mut resolver, loops)?
     resolver.program.progress = .Reading(.Members)
     bounds(&mut resolver)?
     assoc_values(&mut resolver)?

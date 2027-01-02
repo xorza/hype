@@ -37,66 +37,7 @@ pub fn generics(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
         )
     }
     for def in resolver.program.defs.ids() {
-        let Def(module:, node:, parent:, ..) = resolver.program.defs[def]
-        if parent is .Struct(owner) {
-            let of_owner = resolver.program.defs.generics[owner]
-            resolver.program.defs.generics[def] = of_owner
-            continue
-        }
-        resolver.scope = Scope.of_module(resolver.program, module)
-        let start = resolver.program.defs.generic_params.len()
-        let before = match parent {
-            .Module => Run.new(0, 0),
-            .Impl(block) => resolver.program.defs.impl_generics[block],
-            .Trait(owner) => resolver.program.defs.generics[owner],
-            .Struct(..) => panic("a default has its struct's own"),
-            .Body(..) => panic("a closure has the parameters of its body"),
-        }
-        for at in before.start()..before.end() {
-            resolver.program.defs.generic_params.push(resolver.program.defs.generic_params[at])?
-        }
-        let (list:, of:) = match resolver.node(node) {
-            .Fn(generics:, ..) => (list: generics, of: ParamsOf.Fn),
-            .Struct(generics:, ..) | .Enum(generics:, ..) => (list: generics, of: .Adt),
-            .Trait(attributes:, generics:, ..) => {
-                let name = resolver.program.symbols.intern("Self")?
-                let marks = trait_markers(resolver, def, attributes)?
-                resolver.program.defs.generic_params.push(
-                    GenericParam(
-                        name:,
-                        kind: .Ty(default: None, marks:),
-                        node:,
-                        origin: .Written,
-                        held: NOT_HELD,
-                    ),
-                )?
-                (list: generics, of: .Other)
-            },
-            // The first of an effect is its `Self`, as a trait's.
-            .Effect(..) => {
-                let name = resolver.program.symbols.intern("Self")?
-                resolver.program.defs.generic_params.push(
-                    GenericParam(
-                        name:,
-                        kind: .Ty(default: None, marks: NO_MARKS),
-                        node:,
-                        origin: .Written,
-                        held: NOT_HELD,
-                    ),
-                )?
-                (list: NO_NODES, of: .Other)
-            },
-            .AssocType(attributes:, ..) if parent is .Trait(_) => {
-                assoc_markers(resolver, def, attributes)?
-                (list: NO_NODES, of: .Other)
-            },
-            _ => (list: NO_NODES, of: .Other),
-        }
-        generic_list(resolver, list, start, of, .Def(def))?
-        resolver.program.defs.generics[def] = Run.new(
-            start,
-            resolver.program.defs.generic_params.len(),
-        )
+        def_generics(resolver, def)?
     }
     for block in resolver.program.defs.impls.ids() {
         match resolver.program.defs.impls[block].of {
@@ -116,6 +57,67 @@ pub fn generics(resolver: &mut Resolver) -> Result<(), OutOfMemory> {
             _ => { },
         }
     }
+}
+
+/// Reads those of `def`, after those of what it is in.
+pub fn def_generics(resolver: &mut Resolver, def: DefId) -> Result<(), OutOfMemory> {
+    let Def(module:, node:, parent:, ..) = resolver.program.defs[def]
+    if parent is .Struct(owner) {
+        let of_owner = resolver.program.defs.generics[owner]
+        resolver.program.defs.generics[def] = of_owner
+        return
+    }
+    resolver.scope = Scope.of_module(resolver.program, module)
+    let start = resolver.program.defs.generic_params.len()
+    let before = match parent {
+        .Module => Run.new(0, 0),
+        .Impl(block) => resolver.program.defs.impl_generics[block],
+        .Trait(owner) => resolver.program.defs.generics[owner],
+        .Struct(..) => panic("a default has its struct's own"),
+        .Body(..) => panic("a closure has the parameters of its body"),
+    }
+    for at in before.start()..before.end() {
+        resolver.program.defs.generic_params.push(resolver.program.defs.generic_params[at])?
+    }
+    let (list:, of:) = match resolver.node(node) {
+        .Fn(generics:, ..) => (list: generics, of: ParamsOf.Fn),
+        .Struct(generics:, ..) | .Enum(generics:, ..) => (list: generics, of: .Adt),
+        .Trait(attributes:, generics:, ..) => {
+            let name = resolver.program.symbols.intern("Self")?
+            let marks = trait_markers(resolver, def, attributes)?
+            resolver.program.defs.generic_params.push(
+                GenericParam(
+                    name:,
+                    kind: .Ty(default: None, marks:),
+                    node:,
+                    origin: .Written,
+                    held: NOT_HELD,
+                ),
+            )?
+            (list: generics, of: .Other)
+        },
+        // The first of an effect is its `Self`, as a trait's.
+        .Effect(..) => {
+            let name = resolver.program.symbols.intern("Self")?
+            resolver.program.defs.generic_params.push(
+                GenericParam(
+                    name:,
+                    kind: .Ty(default: None, marks: NO_MARKS),
+                    node:,
+                    origin: .Written,
+                    held: NOT_HELD,
+                ),
+            )?
+            (list: NO_NODES, of: .Other)
+        },
+        .AssocType(attributes:, ..) if parent is .Trait(_) => {
+            assoc_markers(resolver, def, attributes)?
+            (list: NO_NODES, of: .Other)
+        },
+        _ => (list: NO_NODES, of: .Other),
+    }
+    generic_list(resolver, list, start, of, .Def(def))?
+    resolver.program.defs.generics[def] = Run.new(start, resolver.program.defs.generic_params.len())
 }
 
 /// Reads a list of generic parameters, the next of the run that starts at `start`, each

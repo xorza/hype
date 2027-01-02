@@ -63,7 +63,7 @@ export fn renamable(
         if ast.node(node.node) is .Fn(linkage: .Extern, ..) | .ExternLet(..) {
             fail .Refused(String.from(heap, "`${name}` is a name of another language")?)
         }
-        if ast.node(node.node) is .FieldDecl(name: own, ..) && ast.node(own) is .MadeName(_) {
+        if ast.made_name(node.node) is Some(own) {
             let place = program.node_location(node.file, own)
             let written = program.sources.files()[node.file].slice(place.span)
             fail .Refused(

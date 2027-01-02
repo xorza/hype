@@ -1,12 +1,14 @@
 #include "scope.h"
 #include "base/arena.h"
 #include "lang.h"
+#include "made_functions.h"
 #include "manifest/manifest.h"
 #include "marker_kind.h"
 #include "options.h"
 #include "reflection.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
+#include "sema/program/made_for.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/types/type.h"
@@ -26,6 +28,20 @@ static void named(Syntax *s, const Token *at, const char *name, const char *reas
 }
 void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
                    const Token *previous) {
+    const MadeFor *turns = made_for(at), *first = made_for(previous);
+    if (turns) {
+        // What a loop makes is after all that is written, so it is never the first alone.
+        const char *note =
+            first ? COMBINE(s->arena, "the first is here, ", turns_text(s->arena, first))
+                  : "the first is here";
+        diagnose(s, with_note(s->arena,
+                              (Problem){.span = at->span,
+                                        .text = COMBINE(
+                                            s->arena, "`", name, "`, which a loop makes ",
+                                            turns_text(s->arena, turns), ", is already declared")},
+                              note_at(other, previous->span, note)));
+        return;
+    }
     diagnose(s, with_note(s->arena,
                           (Problem){.span = at->span,
                                     .text = COMBINE(s->arena, "`", name, "` is already declared")},
@@ -61,7 +77,9 @@ bool check_name(Syntax *s, const Token *at, const char *name) {
 }
 bool refused_member(Syntax *s, const Node *n) {
     const Token *token = token_of(n, R_NAME);
-    return extern_function(n) || reserved_name(token_text(s, token)) ||
+    // A name that is put together is no keyword, and that is all it may not be.
+    const bool is_made = child_if_any(n, R_MADE_NAME) != NULL;
+    return extern_function(n) || (!is_made && reserved_name(token_text(s, token))) ||
            (n->kind == N_COMPTIME_LET && type_property(spelling(s, token)));
 }
 bool check_member(Syntax *s, const Node *n, const char *name) {
@@ -432,6 +450,12 @@ static void check_member_stages(Syntax *s, const Node *parent) {
     for (const Node *n = child(parent, R_ITEMS); n; n = n->next) {
         if (n->kind == N_FN && tag_of(n, R_LINKAGE) != V_EXTERN) {
             check_stage(s, n, parent);
+        }
+        const Written *looped = takes_loops(parent) ? written_in_loops(s->arena, n) : NULL;
+        for (const Written *w = looped; w; w = w->next) {
+            if (w->node->kind == N_FN && !extern_function(w->node)) {
+                check_stage(s, w->node, parent);
+            }
         }
     }
 }

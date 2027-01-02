@@ -6,6 +6,7 @@
 #include "generics.h"
 #include "intrinsic.h"
 #include "lang.h"
+#include "made_functions.h"
 #include "manifest/manifest.h"
 #include "marker_kind.h"
 #include "names.h"
@@ -14,6 +15,7 @@
 #include "scope.h"
 #include "sema/program/checked.h"
 #include "sema/program/lang.h"
+#include "sema/program/notes.h"
 #include "sema/program/program.h"
 #include "sema/program/ty.h"
 #include "sema/types/callable.h"
@@ -57,12 +59,14 @@ bool external_type(Checker *c, const Node *at, Type type) {
     return false;
 }
 Checker signature_context(Checked *checked, Function *f) {
-    return (Checker){.checked = checked,
-                     .arena = checked->program->arena,
-                     .module = f->module,
-                     .syntax = f->module->syntax,
-                     .generics = f->generics,
-                     .function = f};
+    Checker c = {.checked = checked,
+                 .arena = checked->program->arena,
+                 .module = f->module,
+                 .syntax = f->module->syntax,
+                 .generics = f->generics,
+                 .function = f};
+    c.turn = made_turns(&c, f);
+    return c;
 }
 void function_bounds(Checker *c, Function *f) {
     const Node *n = f->node;
@@ -103,6 +107,7 @@ void read_signature(Checked *checked, Function *f) {
     }
     Checker c = signature_context(checked, f);
     const size_t before = c.syntax->problems.error_count;
+    const size_t first = c.syntax->problems.count;
     if (record_if_any(f->owner) && named_record(f->owner)->item) {
         const Item *item = named_record(f->owner)->item;
         (void)declared_type(&c, item);
@@ -115,6 +120,7 @@ void read_signature(Checked *checked, Function *f) {
     for (size_t i = 0; i < named; ++i) {
         check_binding_name(c.syntax, &f->params[i]);
     }
+    note_made(f, first);
 }
 
 static bool main_function(const Function *f) {

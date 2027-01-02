@@ -133,7 +133,8 @@ static bool at_function(const Parser *p) {
             break;
         }
     }
-    return nth(p, n) == T_FN && (unsafe || nth(p, n + 1) == T_IDENT);
+    return nth(p, n) == T_FN &&
+           (unsafe || nth(p, n + 1) == T_IDENT || nth(p, n + 1) == T_NAME_OPEN);
 }
 static bool unsafe_type(const Parser *p) {
     return peek(p) == T_UNSAFE && (nth(p, 1) == T_IMPL || nth(p, 1) == T_TRAIT);
@@ -434,7 +435,8 @@ static Words words(Parser *p, Tag visible) {
 }
 static Node *function(Parser *p, const Token *start, Marks m, Words w) {
     bump(p);
-    const Token *id = name(p);
+    Node *made = p->names_functions && at_made_name(p) ? pieced_name(p) : NULL;
+    const Token *id = made ? made->first : name(p);
     if (!id) {
         return error_line(p, start);
     }
@@ -451,9 +453,9 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
     return MAKE(p, start, FN, MARKS(m), TAG_OF(VISIBILITY, w.visibility), TAG_OF(STAGE, w.stage),
                 TAG_OF(ASYNCNESS, w.asyncness), TAG_OF(SAFETY, w.safety),
                 TAG_OF(LINKAGE, w.linkage), TOKEN_OF(LIBRARY, w.library), TOKEN_OF(NAME, id),
-                LIST_OF(GENERICS, types), LIST_OF(PARAMS, params), TOKEN_OF(VARIADIC, variadic),
-                CHILD_OF(RET, ret), LIST_OF(FROM, from), LIST_OF(EFFECTS, named),
-                CHILD_OF(BODY, body));
+                CHILD_OF(MADE_NAME, made), LIST_OF(GENERICS, types), LIST_OF(PARAMS, params),
+                TOKEN_OF(VARIADIC, variadic), CHILD_OF(RET, ret), LIST_OF(FROM, from),
+                LIST_OF(EFFECTS, named), CHILD_OF(BODY, body));
 }
 static Node *extern_let(Parser *p, const Token *start, Marks m, Words w) {
     const Tag mutability = bump(p)->kind == T_MUT ? V_MUTABLE : V_SHARED;
@@ -546,14 +548,29 @@ static Node *variant(Parser *p) {
                 TOKEN_OF(NAME, id), LIST_OF(FIELDS, fields));
 }
 
-static Node *item_body(Parser *p) {
+// Whether a `comptime if` or a `comptime for` is next, with documentation above it or not.
+static bool at_loop_of_items(const Parser *p) {
+    size_t ahead = 0;
+    while (nth(p, ahead) == T_DOC) {
+        ++ahead;
+    }
+    return nth(p, ahead) == T_COMPTIME && (nth(p, ahead + 1) == T_IF || nth(p, ahead + 1) == T_FOR);
+}
+static Node *block_item(Parser *p) {
+    if (!at_loop_of_items(p)) {
+        return item(p);
+    }
+    stray(p, docs(p, T_DOC));
+    return comptime(p, ITEMS);
+}
+Node *item_body(Parser *p) {
     if (!expect(p, T_LC)) {
         return NULL;
     }
     List items = {0};
     while (at_entry(p)) {
         const Token *before = p->at;
-        add(&items, item(p));
+        add(&items, block_item(p));
         end_line(p, before);
     }
     expect(p, T_RC);

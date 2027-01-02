@@ -102,7 +102,7 @@ fn walk(program: &mut Program, def: DefId) -> Result<(), OutOfMemory> {
         program.report(.Gpu(*error))?.drop()
     }
     if !errors.is_empty() && copied_for(program, def) is Some(instance) {
-        program.told.in_instance(instance, start)?
+        program.told.keep_errors(.Instance(instance), start)?
     }
 }
 

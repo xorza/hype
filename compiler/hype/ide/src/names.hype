@@ -109,8 +109,7 @@ pub fn declared_at(program: &Program, meaning: Meaning) -> Option<Location> {
     return Some(match meaning {
         .Declared(node) => {
             let ast = program.sources.ast(node.file)
-            // A field's may be put together, of several tokens.
-            if ast.node(node.node) is .FieldDecl(name:, ..) {
+            if ast.made_name(node.node) is Some(name) {
                 return Some(program.node_location(node.file, name))
             }
             let name = ast.declared_name(node.node) else { panic("what is meant has a name") }

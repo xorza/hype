@@ -300,6 +300,35 @@ test "a field whose name is put together is declared where that is" fn(heap: Hea
     }
 }
 
+test "a function that a loop makes is declared where its name is put together" fn(heap: Heap) {
+    let main = "
+        struct Vec2 { x: f32, y: f32 }
+        impl Vec2 {
+            comptime for a in Self.fields {
+                /// One of it.
+                fn of_\${a.name}(self: &Self) -> f32 { self.\${a.name} }
+            }
+        }
+        fn main() {
+            let it = Vec2(x: 1.0, y: 2.0)
+            it.of_x().drop()
+            it.of_y().drop()
+        }
+    "
+    let program = TestProgram(main:).checked(heap)?
+    for name in &["of_x", "of_y"] {
+        let at = offset_of(main, *name, 0)
+        let places = definitions(&program, MAIN, at)?
+        assert(places.len() == 1)
+        assert(&main[places[0].span.start()..places[0].span.end()] == "of_\${a.name}")
+        let hover = hover(&program, MAIN, at)? else { panic("it is a name") }
+        assert(
+            hover.text.as_str() ==
+                "```hype\nfn of_\${a.name}(self: &Self) -> f32\n```\n\nOne of it.",
+        )
+    }
+}
+
 test "a hover takes only spaces and tabs for the depth of a line" fn(heap: Heap) {
     // The parameter stands after two spaces of three bytes each.
     let wide = "impl u8 {\n    fn go(\n\u{3000}\u{3000}self: u8,\n    ) { }\n}\n"

@@ -43,7 +43,7 @@ src/main.hype:26:12: warning: `d` is deprecated: no
 src/main.hype:27:12: warning: `c` is deprecated: no
  let n = b.c
            ^
-src/turns.hype:2:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/turns.hype:2:33: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
 struct E<x> { comptime for f in T.fields { @missing
                                 ^^^^^^^^
 src/turns.hype:4:44: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
@@ -52,7 +52,7 @@ struct F<T> { comptime for f in T.fields { @missing
 src/turns.hype:6:35: error: a type has no `a`: `name`, `fields`, `variants`, `is_copy`, `is_enum`, `is_number` and `id` are read of one
 struct G<T> { comptime for f in T.a { @missing
                                   ^
-src/turns.hype:8:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/turns.hype:8:33: error: a `comptime for` goes through the `fields` or the `variants` of a type, and in a struct through those of its parameters
 struct H<T> { comptime for f in nope { @missing
                                 ^^^^
 src/turns.hype:10:15: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital

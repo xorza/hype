@@ -242,6 +242,15 @@ impl Ast {
         })
     }
 
+    /// The name that `node` declares, where that is put together: of several tokens.
+    export fn made_name(self: &Self, node: NodeId) -> Option<NodeId> {
+        return match self.node(node) {
+            .Fn(made_name:, ..) => made_name,
+            .FieldDecl(name:, ..) if self.node(name) is .MadeName(_) => Some(name),
+            _ => None,
+        }
+    }
+
     /// The word that shows `node` to the module above and to all under that one, in `text`, which this tree was
     /// parsed from. `None` of a node that another word or none does.
     export fn local_word(self: &Self, text: &Str, node: NodeId) -> Option<TokenId> {

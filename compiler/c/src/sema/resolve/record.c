@@ -95,7 +95,7 @@ static bool declared_field(Checker *c, DerivedFields *fields, const Node *of, co
     assert(id->kind == N_NAME || id->kind == N_MADE_NAME);
     const Node *pieces = id->kind == N_MADE_NAME ? child(id, R_PIECES) : NULL;
     for (const Node *piece = pieces; piece; piece = piece->next) {
-        if (piece->kind != N_NAME_TEXT && !piece_name(c, piece)) {
+        if (piece->kind != N_NAME_TEXT && !piece_name(c, piece, NULL)) {
             return false;
         }
     }
@@ -169,7 +169,8 @@ static bool read_field(Declaration *declaration, Variant *variant, Expansion it,
         check_error(c, id, "expected a name");
         return false;
     }
-    const char *name = id->kind == N_MADE_NAME ? made_name(c, id) : token_text(c->syntax, token);
+    const char *name =
+        id->kind == N_MADE_NAME ? made_name(c, id, NULL) : token_text(c->syntax, token);
     if (!name) {
         return false;
     }

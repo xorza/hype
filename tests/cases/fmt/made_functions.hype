@@ -1,0 +1,17 @@
+struct Vec2<T> { x: T, y: T }
+impl<T> Vec2<T> {
+    fn a(self: &Self) -> i32 { 1 }
+    comptime for a in Self.fields {
+        comptime for b in Self.fields {
+            /// The two.
+            export fn ${a.name}${b.name}(self: Self) -> Vec2<T> { Vec2(x: self.${a.name}, y: self.${b.name}) }
+
+
+            comptime if a.name != b.name {
+                fn with_${a.name}${b.name}(self: Self, by: Vec2<T>) -> Self { by }
+            } else if a.name == b.name && a.name != b.name { fn c() { } } else { }
+        }
+    }
+}
+trait T { comptime for a in Vec2.fields { gpu fn ${a.name}() -> i32
+  fn plain() } }

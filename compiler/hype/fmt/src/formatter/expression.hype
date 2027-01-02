@@ -1,5 +1,5 @@
 use formatter.{Formatter, Place}
-use formatter.item.{annotation, assigned, assigned_value, effects, item, returned}
+use formatter.item.{annotation, assigned, assigned_value, effects, item, item_block, returned}
 use formatter.list.{
     Brackets, Items, comma_items, comma_list, empty, end_list, index_value, start_list,
 }
@@ -411,6 +411,7 @@ fn write_body(f: &mut Formatter, body: NodeId, place: Place) -> Result<(), OutOf
         .Fields(fields) => (items: fields, brackets: .Braces, of: .FieldValue),
         .Arms(arms) => (items: arms, brackets: .Lines, of: .Arm),
         .Block(statements) => return write_statements(f, statements, place)?,
+        .Items(items) => return item_block(f, items)?,
         _ => panic("a body is a block or a list in braces"),
     }
     f.take(.LBrace)?

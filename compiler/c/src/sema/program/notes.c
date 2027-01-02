@@ -1,6 +1,7 @@
 #include "notes.h"
 #include "base/arena.h"
 #include "checked.h"
+#include "made_for.h"
 #include "source/diagnostic.h"
 #include "source/source.h"
 #include "source/text.h"
@@ -40,7 +41,25 @@ Note *call_chain(Arena *arena, const Function *f, size_t first, size_t *count) {
     return chain;
 }
 
+void note_made(const Function *f, size_t first) {
+    Syntax *s = f->module->syntax;
+    const Token *at = !f->origin && f->node->kind == N_FN ? token_of(f->node, R_NAME) : NULL;
+    const MadeFor *turns = at ? made_for(at) : NULL;
+    for (size_t i = first; turns && i < s->problems.count; ++i) {
+        Problem *issue = &s->problems.items[i];
+        if (!issue->warning && !issue->of_declaration) {
+            *issue =
+                with_note(s->arena, *issue,
+                          note_at(s, at->span,
+                                  COMBINE(s->arena, "found in `", f->name, "`, which a loop makes ",
+                                          turns_text(s->arena, turns))));
+            issue->of_declaration = true;
+        }
+    }
+}
+
 void note_declaration(const Function *f, size_t first) {
+    note_made(f, first);
     const Syntax *s = f->module->syntax;
     for (size_t i = first; !f->origin && i < s->problems.count; ++i) {
         s->problems.items[i].of_declaration = true;

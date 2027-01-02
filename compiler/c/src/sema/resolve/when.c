@@ -3,6 +3,7 @@
 #include "checker.h"
 #include "condition.h"
 #include "constant.h"
+#include "made_functions.h"
 #include "marker_kind.h"
 #include "path.h"
 #include "sema/drive/compute.h"
@@ -166,7 +167,16 @@ static void derived(Module *m, const Node *n) {
         }
     }
 }
+static void member(Module *m, const Node *of, const Node *n) {
+    const Node *when = child_if_any(n, R_WHEN);
+    if (when && (of->kind != N_IMPL || child(of, R_IMPLEMENTED))) {
+        forbidden(m, when);
+    } else {
+        annotated(m, n);
+    }
+}
 void read_conditions(Checked *checked) {
+    Arena *arena = checked->program->arena;
     for (Package *p = checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             annotated(m, m->root);
@@ -185,11 +195,10 @@ void read_conditions(Checked *checked) {
                 }
                 derived(m, n);
                 for (const Node *method = child_if_any(n, R_ITEMS); method; method = method->next) {
-                    const Node *when = child_if_any(method, R_WHEN);
-                    if (when && (n->kind != N_IMPL || child(n, R_IMPLEMENTED))) {
-                        forbidden(m, when);
-                    } else {
-                        annotated(m, method);
+                    member(m, n, method);
+                    const Written *w = takes_loops(n) ? written_in_loops(arena, method) : NULL;
+                    for (; w; w = w->next) {
+                        member(m, n, w->node);
                     }
                 }
             }
@@ -261,7 +270,26 @@ void compute_conditions(Checker *c) {
                     compute(c, n);
                 } else if (!child(n, R_IMPLEMENTED)) {
                     for (const Node *method = child(n, R_ITEMS); method; method = method->next) {
-                        compute(c, method);
+                        if (!is_made(method)) {
+                            compute(c, method);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Those of what a loop makes are once each, whatever it makes of them.
+    for (Package *p = c->checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            c->module = m;
+            c->syntax = m->syntax;
+            for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
+                if (n->kind == N_IMPL && takes_loops(n)) {
+                    for (const Node *loop = child(n, R_ITEMS); loop; loop = loop->next) {
+                        const Written *w = written_in_loops(c->arena, loop);
+                        for (; w; w = w->next) {
+                            compute(c, w->node);
+                        }
                     }
                 }
             }

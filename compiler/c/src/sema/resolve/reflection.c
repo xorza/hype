@@ -2,10 +2,12 @@
 #include "base/arena.h"
 #include "checker.h"
 #include "names.h"
+#include "path.h"
 #include "refusals.h"
 #include "scope.h"
 #include "sema/hir/hir.h"
 #include "sema/program/checked.h"
+#include "sema/program/made_for.h"
 #include "sema/program/reflected.h"
 #include "sema/program/ty.h"
 #include "sema/types/instance.h"
@@ -14,11 +16,10 @@
 #include "source/text.h"
 #include "syntax/node.h"
 #include "syntax/token.h"
+#include "type_name.h"
+#include "type_read.h"
 #include <assert.h>
 #include <string.h>
-
-// The most turns that the `comptime for` loops of a body take together.
-enum { TURNS_MAX = 10000 };
 
 static bool ident(const Checker *c, const Node *n, const char *name) {
     return n->kind == N_NAME && equals(spelling(c->syntax, n->first), name);
@@ -138,6 +139,8 @@ static size_t type_id(Checker *c, Type type) {
     return id;
 }
 
+static Reflected read_of(Checker *c, const Node *n, Reflected of);
+
 Reflected read_reflected(Checker *c, const Node *n) {
     while (n->kind == N_PAREN) {
         n = required(n, R_INNER);
@@ -148,8 +151,12 @@ Reflected read_reflected(Checker *c, const Node *n) {
     if (n->kind != N_FIELD) {
         return (Reflected){0};
     }
+    return read_of(c, n, read_reflected(c, required(n, R_BASE)));
+}
+
+// What `n`, a name after a dot, reads `of` what stands before it.
+static Reflected read_of(Checker *c, const Node *n, Reflected of) {
     const Node *base = required(n, R_BASE);
-    const Reflected of = read_reflected(c, base);
     const Type type = of.owner;
     switch (of.kind) {
     case NOT_REFLECTED:
@@ -206,6 +213,13 @@ Reflected read_reflected(Checker *c, const Node *n) {
         if (asks(c, n, "name")) {
             return (Reflected){.kind = REFLECT_TEXT, .part.text = of.part.field->name};
         }
+        if (asks(c, n, "type") && c->reading_header) {
+            diagnose(c->syntax,
+                     (Problem){.span = token_of(n, R_NAME)->span,
+                               .text = "a bound names no `type` of a field, as it is read before "
+                                       "the fields of any type are"});
+            return (Reflected){.kind = INVALID_REFLECTION};
+        }
         if (asks(c, n, "type")) {
             return (Reflected){.kind = REFLECT_TYPE, .owner = of.part.field->type};
         }
@@ -253,16 +267,47 @@ size_t list_count(Reflected list) {
     return list.part.variant ? list.part.variant->count : record->count;
 }
 
+void too_many_turns(Checker *c, const Node *iterable) {
+    check_error(c, iterable,
+                COMBINE(c->arena, "the `comptime for` loops of one body take more than ",
+                        numeral(c->arena, TURNS_MAX), " turns"));
+}
+
+// What a `comptime for` of a body goes through: also the `fields` or the `variants` of a type that
+// is named, as `Vec4.fields`.
+static Reflected looped_list(Checker *c, const Node *iterable) {
+    const Reflected list = read_reflected(c, iterable);
+    if (list.kind != NOT_REFLECTED || c->layout ||
+        !(asks(c, iterable, "fields") || asks(c, iterable, "variants"))) {
+        return list;
+    }
+    const Node *base = required(iterable, R_BASE);
+    const Node *head = base->kind == N_GENERIC ? required(base, R_BASE) : base;
+    const ItemPath path = read_path(c, head);
+    const bool is_type = path.kind == PATH_ITEM
+                             ? path.item->node->kind == N_STRUCT ||
+                                   path.item->node->kind == N_ENUM || type_name(path.item)
+                             : head->kind == N_NAME && path.kind != PATH_BODY &&
+                                   primitive(token_text(c->syntax, head->first)).kind != UNKNOWN;
+    if (!is_type) {
+        return list;
+    }
+    return read_of(c, iterable,
+                   (Reflected){.kind = REFLECT_TYPE, .owner = type_expression(c, base)});
+}
+
 Turns turns(Checker *c, const Node *loop) {
     const Node *iterable = required(loop, R_ITERABLE);
     const Node *pat = required(loop, R_PATTERN);
-    const Reflected list = read_reflected(c, iterable);
+    const Reflected list = looped_list(c, iterable);
     if (list.kind == INVALID_REFLECTION) {
         return (Turns){0};
     }
     if (list.kind != REFLECT_FIELDS && list.kind != REFLECT_VARIANTS) {
-        check_error(c, iterable,
-                    "a `comptime for` goes through the `fields` or the `variants` of a type");
+        check_error(
+            c, iterable,
+            "a `comptime for` goes through the `fields` or the `variants` of a type, and in "
+            "a struct through those of its parameters");
         return (Turns){0};
     }
     if (pat->kind != N_NAME) {
@@ -297,9 +342,7 @@ Turns turns(Checker *c, const Node *loop) {
     }
     const size_t count = list_count(list);
     if (count > TURNS_MAX - c->body->turn_count) {
-        check_error(c, iterable,
-                    COMBINE(c->arena, "the `comptime for` loops of one body take more than ",
-                            numeral(c->arena, TURNS_MAX), " turns"));
+        too_many_turns(c, iterable);
         return (Turns){0};
     }
     c->body->turn_count += count;
@@ -325,8 +368,14 @@ Turns turns(Checker *c, const Node *loop) {
     return (Turns){.first = first, .count = count, .is_known = true};
 }
 
-const char *piece_name(Checker *c, const Node *n) {
+const char *piece_name(Checker *c, const Node *n, const MadeFor *turns) {
     if (asks(c, n, "name")) {
+        const Node *base = required(n, R_BASE);
+        const char *part =
+            base->kind == N_NAME ? part_named(turns, token_text(c->syntax, base->first)) : NULL;
+        if (part) {
+            return part;
+        }
         const Reflected of = read_reflected(c, required(n, R_BASE));
         if (of.kind == INVALID_REFLECTION) {
             return NULL;
@@ -341,11 +390,11 @@ const char *piece_name(Checker *c, const Node *n) {
     return NULL;
 }
 
-const char *made_name(Checker *c, const Node *n) {
+const char *made_name(Checker *c, const Node *n, const MadeFor *turns) {
     Buffer name = {.arena = c->arena};
     for (const Node *piece = child(n, R_PIECES); piece; piece = piece->next) {
-        const char *text =
-            piece->kind == N_NAME_TEXT ? token_text(c->syntax, piece->first) : piece_name(c, piece);
+        const char *text = piece->kind == N_NAME_TEXT ? token_text(c->syntax, piece->first)
+                                                      : piece_name(c, piece, turns);
         if (!text) {
             return NULL;
         }

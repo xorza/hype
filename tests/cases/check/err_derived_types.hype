@@ -128,3 +128,5 @@ struct OfNoMember<T> { comptime for f in T.f { ${f.name}: &f.type } }
 struct OfName<T> { comptime for f in T.name { ${f.name}: &f.type } }
 
 struct OfAnswer<T> { comptime for f in T.is_number { ${f.name}: &f.type } }
+fn in_tuple<T>(x: &T) { let a = (a: 1_i32, comptime for f in T.fields { 1_i32 }) }
+fn in_tuples() { in_tuple(&Vec2(x: 1.0, y: 2.0)) }

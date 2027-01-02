@@ -1,10 +1,11 @@
 //! The functions whose body is checked for each instance, as they reflect.
 
-use core.path.name
+use collections.id.items_of
 use program.Program
 use program.def.DefId
 use program.generic_param.GenericParam
 use program.instance.{Instance, specialized}
+use program.made_for.MadeFor
 use program.module.ModuleId
 use program.reflected.is_of_type
 use program.ty.TyId
@@ -34,7 +35,10 @@ pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
     let params = program.defs.generics[def]
     let params = &program.defs.generic_params[params.start()..params.end()]
     let has_self = program.defs[def].parent != .Module
-    let named = ParamsNamed(program:, ast:, text:, params:, has_self:)
+    let turns = items_of(&program.defs.made_turns, program.defs.made_run(def))
+    let named = ParamsNamed(program:, ast:, text:, params:, has_self:, turns:)
+    // What a loop's name says of `Self` is not known in a trait, and in an `impl` its `name` alone is known whatever the parameters are.
+    let is_name_known = !(program.defs[def].parent is .Trait(_))
     mut open = Vec.from(program.heap, [body])?
     loop {
         let node = open.pop() else { break }
@@ -64,6 +68,10 @@ pub fn reflects(program: &Program, def: DefId) -> Result<bool, OutOfMemory> {
             },
             .Field(base:, name:) if named.param_at(base) &&
                     is_of_type(token_text(ast.tokens(), text, name)) => return true,
+            .Field(base:, name:) if is_name_known &&
+                    named.turn_at(base) &&
+                    token_text(ast.tokens(), text, name) == "name" => continue,
+            .Name if named.turn_at(node) => return true,
             .ComptimeLet(..) | .ComptimeCheck(..) if named.has_any(node) => return true,
             .Comptime(inner) => {
                 match ast.node(inner) {
@@ -112,6 +120,8 @@ struct ParamsNamed {
     text: &Str,
     params: &[GenericParam],
     has_self: bool,
+    /// What the names of the loops that make the function stand for.
+    turns: &[MadeFor],
 }
 
 impl ParamsNamed {
@@ -128,6 +138,15 @@ impl ParamsNamed {
                 self.is_param(token_text(self.ast.tokens(), self.text, self.ast.first_token(node))),
             _ => false,
         }
+    }
+
+    /// Whether `node` is the name of a loop that makes the function.
+    fn turn_at(self: Self, node: NodeId) -> bool {
+        if self.ast.node(node) != .Name {
+            return false
+        }
+        let name = token_text(self.ast.tokens(), self.text, self.ast.first_token(node))
+        self.turns.iter().any(|turn| &self.program.symbols[turn.name] == name)
     }
 
     /// Whether a token of `node` names one.

@@ -4381,6 +4381,10 @@
             "named": true
           },
           {
+            "type": "comptime",
+            "named": true
+          },
+          {
             "type": "comptime_check",
             "named": true
           },
@@ -6909,9 +6913,19 @@
           }
         ]
       },
+      "made_name": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "made_name",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "name",
@@ -7527,6 +7541,10 @@
           },
           {
             "type": "fields",
+            "named": true
+          },
+          {
+            "type": "items",
             "named": true
           },
           {
@@ -8266,6 +8284,10 @@
             "named": true
           },
           {
+            "type": "items",
+            "named": true
+          },
+          {
             "type": "members",
             "named": true
           }
@@ -8285,6 +8307,10 @@
           },
           {
             "type": "fields",
+            "named": true
+          },
+          {
+            "type": "items",
             "named": true
           },
           {
@@ -8503,6 +8529,10 @@
         "types": [
           {
             "type": "assoc_type",
+            "named": true
+          },
+          {
+            "type": "comptime",
             "named": true
           },
           {
@@ -9429,6 +9459,26 @@
           },
           {
             "type": "with",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "items",
+    "named": true,
+    "fields": {
+      "items": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "fn",
             "named": true
           }
         ]
@@ -12474,6 +12524,10 @@
         "types": [
           {
             "type": "assoc_type",
+            "named": true
+          },
+          {
+            "type": "comptime",
             "named": true
           },
           {

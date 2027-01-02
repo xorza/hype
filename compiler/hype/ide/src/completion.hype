@@ -163,6 +163,8 @@ export enum Rank {
     Near,
     /// What the module declares or brings in.
     Module,
+    /// A function that a loop makes, of which a type may have hundreds.
+    Made,
     /// What every file sees.
     Language,
     /// What a `use` has to bring in.
@@ -318,7 +320,8 @@ impl Offers {
 
     fn function(self: &mut Self, function: OfferedFunction) -> Result<(), OutOfMemory> {
         if function.is_in_scope {
-            self.item(function.def, .Module, .Call)?
+            let is_made = self.program.is_made(function.def)
+            self.item(function.def, if is_made { Rank.Made } else { Rank.Module }, .Call)?
             self.method(function)
             return
         }
