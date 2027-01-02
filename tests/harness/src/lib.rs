@@ -22,7 +22,7 @@ pub mod sha256;
 mod side_by_side;
 mod suite;
 
-pub use crate::corpus::{Corpus, Expected, Mode, Outcome, tell};
+pub use crate::corpus::{Checked, Corpus, Expected, Mode, Outcome, tell, test_name};
 pub use crate::debug_info::{
     DebugCall, DebugFunction, DebugInfo, DebugPlace, DebugRow, DebugVariable,
 };
@@ -36,6 +36,6 @@ pub use crate::pdb_types::{PdbLayout, PdbTypes};
 pub use crate::remove_folder::remove_folder;
 pub use crate::repository::{hype_files, is_hon_path, repository, with_root, without_root};
 pub use crate::scratch::Scratch;
-pub use crate::settled::{Question, Settled, SettledCases};
+pub use crate::settled::{Question, Settled, SettledCases, left_out};
 pub use crate::side_by_side::side_by_side;
 pub use crate::suite::{Suite, cases_folder};

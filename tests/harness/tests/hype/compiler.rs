@@ -38,6 +38,10 @@ pub(crate) fn is_whole_run() -> bool {
 pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     // Not where the cache is first named: who starts a program has a slot by then, and the build of the library waits for one.
     give_library(&CACHE);
+    // What one build of the compiler leaves is 70 MB, and a person's own cache may have 5 GB.
+    let mut limit = Command::new(started());
+    let limit = limit.args(["cache", "--limit", "1GB"]);
+    assert_eq!(ended(limit, &SOURCES.root), printed(""));
     started().to_path_buf()
 });
 

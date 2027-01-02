@@ -5,7 +5,9 @@ use std::fmt::Write as _;
 use std::fs;
 use std::time::Duration;
 
-use harness::{Fixture, Mutator, Question, Suite, is_hon_path, side_by_side};
+use harness::{
+    Fixture, Mutator, Question, Suite, is_hon_path, left_out, side_by_side, tell, test_name,
+};
 
 use crate::asked::{Compiler, NOWHERE};
 use crate::changed::{at_least, is_past_shared_limit, is_tested};
@@ -240,8 +242,15 @@ fn no_accepted_program_does_what_is_undefined() {
             }
         }
     }
+    if let Some(told) = left_out(
+        &test_name(),
+        settled_count,
+        settled_count + asked.len() + late_count,
+    ) {
+        tell(&told);
+    }
     println!(
-        "{settled_count} programs are settled, {checked_count} were checked, {run_count} run, {ended_count} ran to an end, and {late_count} past the limit"
+        "{checked_count} programs were checked, {run_count} run, {ended_count} ran to an end, and {late_count} past the limit"
     );
     if settled_count == 0 {
         assert!(checked_count > at_least(1000), "{checked_count}");

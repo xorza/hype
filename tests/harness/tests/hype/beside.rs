@@ -1,11 +1,13 @@
 //! What a test copies of the repository into a folder of its own, beside the packages it writes.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use harness::{cases_folder, hype_files, repository, with_root};
+use harness::{cases_folder, hype_files, remove_folder, repository, with_root};
 
 use crate::SCRATCH;
+use crate::compiler::files_below;
 
 pub(crate) fn packages() -> PathBuf {
     cases_folder().join("packages")
@@ -44,6 +46,12 @@ pub(crate) fn children_beside(group: &str) -> PathBuf {
 /// repository has it. Returns the folder that holds them.
 pub(crate) fn repository_beside(group: &str) -> PathBuf {
     let root = SCRATCH.folder(group, &[]);
+    bring_up_to_date(&root, &repository(), &workspace_files());
+    root
+}
+
+/// The file of the repository's workspace and those of its packages, by their paths from the root.
+pub(crate) fn workspace_files() -> BTreeSet<String> {
     let workspace = fs::read_to_string(repository().join("workspace.hon")).unwrap();
     // The suites are no packages of it.
     let is_package = |path: &str| {
@@ -53,14 +61,54 @@ pub(crate) fn repository_beside(group: &str) -> PathBuf {
                 .is_some_and(|rest| rest.starts_with('/'))
         })
     };
-    for path in hype_files() {
-        if !path.starts_with("tests/") || is_package(&path) {
-            let to = root.join(&path);
-            fs::create_dir_all(to.parent().unwrap()).unwrap();
-            fs::copy(repository().join(&path), to).unwrap();
+    let files = hype_files().into_iter();
+    files
+        .filter(|path| !path.starts_with("tests/") || is_package(path))
+        .collect()
+}
+
+/// Makes `root`, a workspace or an empty folder, have the `files` of `from` and no other, but for what was built: the `build/` of
+/// the workspace and of each package that is among them. A file that is the same is not written.
+pub(crate) fn bring_up_to_date(root: &Path, from: &Path, files: &BTreeSet<String>) {
+    let parent = |path: &str| String::from(path.rsplit_once('/').map_or("", |(folder, _)| folder));
+    let mut folders = BTreeSet::from([String::new()]);
+    for file in files {
+        let mut folder = parent(file);
+        while folders.insert(folder.clone()) {
+            folder = parent(&folder);
         }
     }
-    root
+    for folder in &folders {
+        let Ok(entries) = fs::read_dir(root.join(folder)) else {
+            continue;
+        };
+        let is_package = folder.is_empty() || files.contains(&format!("{folder}/package.hon"));
+        for entry in entries {
+            let entry = entry.unwrap();
+            let name = entry.file_name().into_string().unwrap();
+            let path = [folder, &name].into_iter().filter(|it| !it.is_empty());
+            let path = path.map(String::as_str).collect::<Vec<_>>().join("/");
+            let is_folder = entry.file_type().unwrap().is_dir();
+            if is_folder {
+                let is_output = is_package && name == "build";
+                if !folders.contains(&path) && !is_output {
+                    remove_folder(&entry.path());
+                }
+            } else if !files.contains(&path) {
+                fs::remove_file(entry.path()).unwrap();
+            }
+        }
+    }
+    for folder in &folders {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    for file in files {
+        let bytes = fs::read(from.join(file)).unwrap();
+        let to = root.join(file);
+        if fs::read(&to).ok().as_ref() != Some(&bytes) {
+            fs::write(to, bytes).unwrap();
+        }
+    }
 }
 
 /// The folder that a line of the repository's `workspace.hon` names, as a member or a dependency.
@@ -139,4 +187,68 @@ pub(crate) fn std_and_a_program(group: &str) -> PathBuf {
     );
     copy_package(&repository().join("library/std"), &root.join("library/std"));
     root
+}
+
+#[test]
+fn a_copy_is_brought_up_to_date_and_keeps_what_was_built_of_its_packages() {
+    let files: [(&str, &[u8]); 8] = [
+        ("workspace.hon", b"w"),
+        ("a/package.hon", b"a"),
+        ("a/src/main.hype", b"1"),
+        ("a/src/build/b.hype", b"1"),
+        ("a/src/file", b"f"),
+        ("a/src/folder/c.hype", b"c"),
+        ("gone/package.hon", b"g"),
+        ("gone/src/main.hype", b"1"),
+    ];
+    let from = SCRATCH.folder("up_to_date/from", &files);
+    let root = SCRATCH.folder("up_to_date/to", &[]);
+    let mut names: BTreeSet<String> = files.map(|(path, _)| String::from(path)).into();
+    bring_up_to_date(&root, &from, &names);
+    let below = |folder: &Path| -> Vec<(String, Vec<u8>)> {
+        let files = files_below(folder).into_iter();
+        let files = files.map(|(path, bytes)| (path.to_str().unwrap().replace('\\', "/"), bytes));
+        files.collect()
+    };
+    assert_eq!(below(&root), below(&from));
+
+    for path in [
+        "build/w",
+        "a/build/deep/a",
+        "a/src/build/old",
+        "gone/build/g",
+    ] {
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "built").unwrap();
+    }
+    let same = root.join("a/package.hon");
+    let written = || fs::metadata(&same).unwrap().modified().unwrap();
+    let first = written();
+    fs::write(from.join("a/src/main.hype"), "2").unwrap();
+    fs::write(from.join("a/src/more.hype"), "3").unwrap();
+    // A folder where a file was, and a file where a folder was.
+    fs::rename(from.join("a/src/file"), from.join("a/src/held")).unwrap();
+    fs::rename(from.join("a/src/folder"), from.join("a/src/file")).unwrap();
+    fs::rename(from.join("a/src/held"), from.join("a/src/folder")).unwrap();
+    let left = ["a/src/build/b.hype", "a/src/file", "a/src/folder/c.hype"];
+    names.retain(|path| !path.starts_with("gone/") && !left.contains(&path.as_str()));
+    names.extend(["a/src/more.hype", "a/src/file/c.hype", "a/src/folder"].map(String::from));
+    bring_up_to_date(&root, &from, &names);
+    let expected: [(&str, &[u8]); 8] = [
+        ("a/build/deep/a", b"built"),
+        ("a/package.hon", b"a"),
+        ("a/src/file/c.hype", b"c"),
+        ("a/src/folder", b"f"),
+        ("a/src/main.hype", b"2"),
+        ("a/src/more.hype", b"3"),
+        ("build/w", b"built"),
+        ("workspace.hon", b"w"),
+    ];
+    assert_eq!(
+        below(&root),
+        expected.map(|(path, bytes)| (String::from(path), bytes.to_vec()))
+    );
+    assert!(!root.join("gone").exists());
+    assert_eq!(written(), first);
 }

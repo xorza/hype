@@ -2,13 +2,13 @@
 //! among the longest of the gate, and here they start among the first.
 
 use std::fs;
-use std::path::Path;
 
 use harness::{hype_files, repository};
 
-use crate::beside::{copy_tree, repository_beside};
+use crate::beside::{bring_up_to_date, repository_beside, workspace_files};
 use crate::compared::{Check, Expects, Files, hold};
 use crate::compiler::hype;
+use crate::earlier::kept_folder;
 use crate::host::TARGETS;
 use crate::run::End;
 use crate::slots;
@@ -17,9 +17,16 @@ use crate::slots;
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_packages_of_the_repository_pass_their_tests() {
-    let above = repository_beside("self-tests");
-    let cases = Path::new("tests/hon");
-    copy_tree(&repository().join(cases), &above.join(cases), 0);
+    // With what an earlier run built of it, as the tests of most packages are known to pass, and 10 of 34 have one that is run.
+    let above = kept_folder("workspace");
+    let mut files = workspace_files();
+    for group in ["valid", "invalid"] {
+        for entry in fs::read_dir(repository().join("tests/hon").join(group)).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            files.insert(format!("tests/hon/{group}/{name}"));
+        }
+    }
+    bring_up_to_date(&above, &repository(), &files);
     let large = slots::take_large();
     let run = hype(&above, &["test"]);
     drop(large);

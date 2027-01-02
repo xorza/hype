@@ -7,9 +7,10 @@ use harness::{Fixture, Mutator, Suite, side_by_side};
 
 use crate::asked::{Compiler, NOWHERE};
 use crate::changed::{at_least, is_past_shared_limit, is_tested};
-use crate::compared::{Batch, Check, Expects, Files, Given, hold};
+use crate::compared::{Batch, Check, Difference, Expects, Files, Given, hold};
 use crate::host::TARGETS;
 use crate::program::Program;
+use crate::sweep::Sweep;
 use crate::texts::{Text, facts};
 
 /// A case with one of its files changed.
@@ -128,6 +129,9 @@ fn placed(suite: Suite, dump: &'static str, mutants: &[Mutant<'_>]) -> (Vec<Chec
 #[test]
 #[ignore = "`cargo gate-changed` runs it"]
 fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
+    let Some(sweep) = Sweep::of(&Compiler::BOTH) else {
+        return;
+    };
     let mut checks = Vec::new();
     let mut batches = Vec::new();
     for (suite, dump) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
@@ -149,8 +153,8 @@ fn a_changed_package_is_checked_as_the_bootstrap_checks_it() {
         batches.extend(together);
     }
     assert!(batches.len() > at_least(40), "{}", batches.len());
-    let wrong = side_by_side(&batches, |_, batch| batch.difference()).concat();
-    assert!(wrong.is_empty(), "{wrong}");
+    Difference::hold(&side_by_side(&batches, |_, batch| batch.difference()));
     hold(&checks);
     assert!(fs::read_dir(&*NOWHERE).unwrap().next().is_none());
+    sweep.keep();
 }

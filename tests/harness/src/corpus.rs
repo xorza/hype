@@ -5,10 +5,11 @@ use std::fs;
 use std::io::{self, Write as _};
 use std::iter;
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use crate::mismatch::{Mismatch, MismatchKind};
 use crate::repository::ROOT_MARK;
-use crate::settled::{Question, Settled, SettledCases};
+use crate::settled::{Question, Settled, SettledCases, left_out};
 use crate::side_by_side::side_by_side;
 
 /// A folder of cases: every file with the case extension, and beside each a file for each thing
@@ -58,6 +59,16 @@ pub struct Outcome {
     pub text: String,
 }
 
+/// What a check of a corpus finds.
+#[derive(Debug)]
+pub struct Checked {
+    /// In the order of the file names, the stale expectations last.
+    pub mismatches: Vec<Mismatch>,
+    /// How many cases were not run.
+    pub settled_count: usize,
+    pub case_count: usize,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     /// Report each expectation that is not what its case gives.
@@ -80,14 +91,23 @@ impl Mode {
 
 impl Corpus {
     /// Runs every case and panics with the list of every mismatch, or writes them: what a test calls, with
-    /// [`Mode::from_env`]. `run_case` takes a case's file name and its text.
+    /// [`Mode::from_env`]. It tells how many cases were settled. `run_case` takes a case's file name and its text.
     pub fn check(
         &self,
         mode: Mode,
         settled: SettledCases<'_>,
         run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
     ) {
-        let mismatches = self.mismatches(settled, run_case);
+        let Checked {
+            mismatches,
+            settled_count,
+            case_count,
+        } = self.checked(settled, run_case);
+        let folder = self.folder.file_name().unwrap().to_str().unwrap();
+        let what = format!("{}, the cases of {folder}", test_name());
+        if let Some(told) = left_out(&what, settled_count, case_count) {
+            tell(&told);
+        }
         if mode == Mode::Compare {
             assert!(
                 mismatches.is_empty(),
@@ -126,15 +146,16 @@ impl Corpus {
         })
     }
 
-    /// Runs every case and returns the mismatches in the order of the file names, the stale expectations last. It writes
-    /// nothing. A corpus with no case is a wrong path, and panics, as does a file that cannot be read. A case that is `settled`
+    /// Runs every case. It writes nothing. A corpus with no case is a wrong path, and panics, as does a file that cannot be read. A case that is `settled`
     /// is not run, and one that is right is settled from here on.
-    pub fn mismatches(
+    pub fn checked(
         &self,
         settled: SettledCases<'_>,
         run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync,
-    ) -> Vec<Mismatch> {
+    ) -> Checked {
         let SettledCases { settled, asked } = settled;
+        let folder = self.folder.file_name().unwrap();
+        settled.begin(Settled::question(&[&asked, folder.as_encoded_bytes()]));
         let cases = self.cases();
         let all = self.files(|_| true);
         let given = side_by_side(&cases, |_, case| {
@@ -154,9 +175,11 @@ impl Corpus {
         let extensions: Vec<&str> = extensions.collect();
         let mut stale = self.files(|extension| extensions.contains(&extension));
 
+        let mut settled_count = 0;
         let mut mismatches = Vec::new();
         for (case, given) in cases.iter().zip(given) {
             let Some((expected, outcomes, question)) = given else {
+                settled_count += 1;
                 // What lies beside it is what it gives.
                 for extension in &extensions {
                     stale.remove(&case.with_extension(extension));
@@ -207,7 +230,11 @@ impl Corpus {
             path,
             kind: MismatchKind::Stale,
         }));
-        mismatches
+        Checked {
+            mismatches,
+            settled_count,
+            case_count: cases.len(),
+        }
     }
 
     /// What a case is asked where `asked` is of each: its text and every file of its name, which are among `all`. `None` of one
@@ -222,10 +249,13 @@ impl Corpus {
         if text.contains(ROOT_MARK) {
             return None;
         }
+        // Not by the stem, as the extension of an expectation may have a dot in it, `x86_64-linux.ir`.
+        let of_case = [case.file_stem().unwrap().as_encoded_bytes(), b"."].concat();
         let beside = all
             .iter()
-            .filter(|path| path.file_stem() == case.file_stem());
-        let beside = beside.map(|path| (path.file_name().unwrap(), fs::read(path).unwrap()));
+            .map(|path| (path.file_name().unwrap(), path))
+            .filter(|(name, _)| name.as_encoded_bytes().starts_with(&of_case));
+        let beside = beside.map(|(name, path)| (name, fs::read(path).unwrap()));
         let beside: Vec<_> = beside.collect();
         let folder = self.folder.file_name().unwrap();
         let mut parts = vec![&asked[..], folder.as_encoded_bytes()];
@@ -267,6 +297,11 @@ impl Corpus {
             })
             .collect()
     }
+}
+
+/// The name of the test that runs on this thread, as the test runner has it.
+pub fn test_name() -> String {
+    String::from(thread::current().name().unwrap_or("a test"))
 }
 
 /// Prints `text` past what the test runner captures, as it shows nothing of a test that passes: what a run with

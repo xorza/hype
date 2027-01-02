@@ -21,6 +21,7 @@ use crate::compiler::{COMPILER, files_below, hype};
 use crate::host::{HOST, TARGETS, debug_file, debug_path, executable, executable_name, mark};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
+use crate::sweep::Sweep;
 
 fn a_package_with_nothing_wrong_prints_nothing(asked: Compiler) {
     let silent = printed("");
@@ -1846,6 +1847,9 @@ fn a_command_line_that_runs_nothing_says_so(asked: Compiler) {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_manifest_is_read_as_the_bootstrap_reads_it() {
+    let Some(sweep) = Sweep::of(&Compiler::BOTH) else {
+        return;
+    };
     let manifests = [
         "",
         "// Nothing set.\n",
@@ -2015,6 +2019,7 @@ fn a_manifest_is_read_as_the_bootstrap_reads_it() {
         })
         .collect();
     hold(&checks);
+    sweep.keep();
 }
 
 fn a_package_or_workspace_can_list_effects(asked: Compiler) {

@@ -6,9 +6,11 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 use harness::{Mutator, Suite, side_by_side};
 
+use crate::asked::Compiler;
 use crate::changed::{at_least, is_tested};
 use crate::compared::cases;
 use crate::lsp::{Server, actions, asked, changed, opened, real, uri, written};
+use crate::sweep::Sweep;
 
 /// An editor has a file that is half written most of the time, so no text ends the server: each changed
 /// copy of a case is checked to its end, which the error of a file beside it is told at. It is one of the
@@ -42,6 +44,9 @@ fn no_text_of_a_file_ends_the_server() {
         "err_workspace_wrong",
     ];
 
+    let Some(sweep) = Sweep::of(&[Compiler::InHype]) else {
+        return;
+    };
     let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]
         .into_iter()
         .flat_map(|suite| cases("lsp", &suite.corpus()))
@@ -109,4 +114,5 @@ fn no_text_of_a_file_ends_the_server() {
     });
     // Some of the texts lack something.
     assert!(picked_count.into_inner() >= at_least(10));
+    sweep.keep();
 }

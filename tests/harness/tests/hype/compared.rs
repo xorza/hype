@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 
-use harness::{Corpus, Fixture, Question, Settled, repository, side_by_side};
+use harness::{
+    Corpus, Fixture, Question, Settled, left_out, repository, side_by_side, tell, test_name,
+};
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE};
@@ -165,6 +167,44 @@ pub(crate) enum Expects {
 struct Runs {
     given: Run,
     expected: Run,
+    /// Whether the bootstrap was not asked, as it gave the same before.
+    is_settled: bool,
+}
+
+/// What comparisons of the two compilers find.
+#[derive(Debug, Default)]
+pub(crate) struct Difference {
+    /// Nothing where they agree.
+    wrong: String,
+    settled_count: usize,
+    count: usize,
+}
+
+impl Difference {
+    fn of(wrong: String, runs_settled: &[bool]) -> Self {
+        Self {
+            wrong,
+            settled_count: runs_settled.iter().filter(|it| **it).count(),
+            count: runs_settled.len(),
+        }
+    }
+
+    fn and(mut self, other: &Self) -> Self {
+        self.wrong += &other.wrong;
+        self.settled_count += other.settled_count;
+        self.count += other.count;
+        self
+    }
+
+    /// Ends the test where one of `all` is wrong, and tells how often the bootstrap was not asked.
+    pub(crate) fn hold(all: &[Self]) {
+        let all = all.iter().fold(Self::default(), Self::and);
+        let what = format!("{}, what the bootstrap gives", test_name());
+        if let Some(told) = left_out(&what, all.settled_count, all.count) {
+            tell(&told);
+        }
+        assert!(all.wrong.is_empty(), "{}", all.wrong);
+    }
 }
 
 /// Whether the bootstrap gives for `args` and the packages of `text` what `hype` `gave`. `None` where these name a file of the
@@ -180,9 +220,10 @@ fn question(args: &[&str], text: &str, gave: &Run) -> Option<Question> {
 }
 
 impl Check {
-    /// The first difference from the bootstrap, or nothing.
-    pub(crate) fn difference(&self) -> String {
+    /// The first difference from the bootstrap.
+    pub(crate) fn difference(&self) -> Difference {
         let runs = self.runs();
+        let is_settled = [runs.is_settled];
         let is_expected = match self.expects {
             Expects::Dump => runs.expected.end == End::Status(0),
             Expects::Read => !runs.expected.is_unread(),
@@ -190,9 +231,10 @@ impl Check {
         };
         if !is_expected {
             let place = self.files.place(&self.package);
-            return format!("{}: {}", place.display(), runs.expected.stderr);
+            let wrong = format!("{}: {}", place.display(), runs.expected.stderr);
+            return Difference::of(wrong, &is_settled);
         }
-        self.difference_of(runs)
+        Difference::of(self.difference_of(runs), &is_settled)
     }
 
     fn runs(&self) -> Runs {
@@ -223,6 +265,7 @@ impl Check {
             return Runs {
                 expected: given.clone(),
                 given,
+                is_settled: true,
             };
         }
         let expected = run(Compiler::Peer);
@@ -231,7 +274,11 @@ impl Check {
         {
             SETTLED.add(&question);
         }
-        Runs { given, expected }
+        Runs {
+            given,
+            expected,
+            is_settled: false,
+        }
     }
 
     fn difference_of(&self, runs: Runs) -> String {
@@ -264,11 +311,12 @@ impl Batch {
     /// What differs from the bootstrap. An error in one member leaves out the dump of
     /// all, so those with none are checked again without the others. One that has an error then had it hidden,
     /// as what is told once a program is, and each is checked alone.
-    pub(crate) fn difference(&self) -> String {
+    pub(crate) fn difference(&self) -> Difference {
         const NO_UNSAFE: &str = "this package has no `unsafe` code";
 
         let members: Vec<&Given> = self.members.iter().collect();
         let (all, runs) = self.together(&members);
+        let first = runs.is_settled;
         // The manifests are the test's own, and all that is wrong with one is what a change took out of the code.
         for line in runs.expected.stderr.lines() {
             let is_manifest = line.contains("/package.hon:") || line.contains("workspace.hon:");
@@ -277,16 +325,17 @@ impl Batch {
         let mut right = members.clone();
         Given::retain_accepted(&mut right, &runs.expected);
         if runs.given != runs.expected {
-            return self.apart(&members, all.difference_of(runs));
+            return self.apart(&members, all.difference_of(runs), &[first]);
         }
         if right.is_empty() {
-            return String::new();
+            return Difference::of(String::new(), &[first]);
         }
         let (again, runs) = self.together(&right);
+        let both = [first, runs.is_settled];
         if runs.given == runs.expected && !runs.expected.stderr.contains("error: ") {
-            return String::new();
+            return Difference::of(String::new(), &both);
         }
-        self.apart(&right, again.difference_of(runs))
+        self.apart(&right, again.difference_of(runs), &both)
     }
 
     fn together(&self, members: &[&Given]) -> (Check, Runs) {
@@ -296,13 +345,19 @@ impl Batch {
     }
 
     /// What is different in each of `members` alone, or where nothing is, `together`.
-    fn apart(&self, members: &[&Given], together: String) -> String {
+    fn apart(&self, members: &[&Given], together: String, settled: &[bool]) -> Difference {
         let alone = members.iter().map(|Given { name, text }| {
             let place = format!("{}/{name}", self.name);
             self.check(name, &place, text.clone()).difference()
         });
-        let alone: String = alone.collect();
-        if alone.is_empty() { together } else { alone }
+        let mut all = Difference::of(String::new(), settled);
+        for one in alone {
+            all = all.and(&one);
+        }
+        if all.wrong.is_empty() {
+            all.wrong = together;
+        }
+        all
     }
 
     fn check(&self, package: &str, name: &str, text: String) -> Check {
@@ -337,8 +392,7 @@ pub(crate) fn first_difference(run: Run, expected: Run) -> String {
 
 pub(crate) fn hold(checks: &[Check]) {
     assert!(!checks.is_empty());
-    let wrong = side_by_side(checks, |_, check| check.difference()).concat();
-    assert!(wrong.is_empty(), "{wrong}");
+    Difference::hold(&side_by_side(checks, |_, check| check.difference()));
 }
 
 /// A case of a suite, written as a package.

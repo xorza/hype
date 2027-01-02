@@ -9,12 +9,14 @@ use std::sync::Mutex;
 
 use harness::{Mutator, Suite, remove_folder, side_by_side};
 
+use crate::asked::Compiler;
 use crate::changed::{at_least, is_tested};
 use crate::compared::cases;
 use crate::compiler::{hype, is_whole_run};
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Position, Server, actions, after, changed, edited, opened, real, unquoted, uri};
 use crate::run::{End, ended, transcript};
+use crate::sweep::Sweep;
 
 /// Where a word, a mark or a run of spaces starts or ends.
 fn is_edge(text: &str, at: usize) -> bool {
@@ -96,6 +98,9 @@ fn a_program_in_another_form_does_what_it_did() {
     const ROUNDS_PER_CASE: usize = 7;
     const PARTS_PER_ROUND: usize = 60;
 
+    let Some(sweep) = Sweep::of(&[Compiler::InHype]) else {
+        return;
+    };
     let mut cases = cases("refactorings", &Suite::Run.corpus());
     // What an assertion says is of how it is written, and so is the size of a closure, which `field_order` prints.
     cases.retain(|case| {
@@ -206,4 +211,5 @@ fn a_program_in_another_form_does_what_it_did() {
     // One is offered where it may be made, but for what the whole check alone tells.
     assert!(made >= at_least(400), "{made}");
     assert!(refused * 10 <= made);
+    sweep.keep();
 }

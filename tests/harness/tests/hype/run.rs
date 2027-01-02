@@ -12,7 +12,7 @@ use std::{env, mem, thread};
 
 use harness::{ENDED_BY_A_SIGNAL, NOT_ENDED, with_root, without_root};
 
-use crate::SCRATCH;
+use crate::earlier::kept_folder;
 use crate::running::Running;
 use crate::slots;
 
@@ -26,9 +26,9 @@ const FIRST_LIMIT: Duration = Duration::from_mins(20);
 /// How long a stream may stay open behind the program that had it, as one that it started has it too.
 const STREAM_LIMIT: Duration = Duration::from_secs(5);
 
-/// What the compilers under test keep, for all of the tests that name no other: each run of these makes it anew, so none
+/// What the compilers under test keep, for all of the tests that name no other. It is one of the tests' own, so none
 /// reads what a person's own compiler kept.
-pub(crate) static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("cache", &[]));
+pub(crate) static CACHE: LazyLock<PathBuf> = LazyLock::new(|| kept_folder("cache"));
 
 /// Had by many who start a program, and by one alone who writes one. A child holds each file that is open here until it is another
 /// program, and Linux starts none that anybody has open to write, `ETXTBSY`. As Go's `syscall.ForkLock`.

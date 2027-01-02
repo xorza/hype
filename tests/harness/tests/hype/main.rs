@@ -18,6 +18,7 @@ mod compared;
 mod compiler;
 mod debug_info;
 mod debugger;
+mod earlier;
 mod examples;
 mod files;
 mod formatter;
@@ -45,6 +46,7 @@ mod secrets;
 mod settled;
 mod slots;
 mod suites;
+mod sweep;
 mod texts;
 mod validator;
 

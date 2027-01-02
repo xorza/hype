@@ -10,6 +10,7 @@ use harness::metrics::told::Told;
 use harness::{Fixture, Mutator, Suite, remove_folder, repository, side_by_side};
 
 use crate::SCRATCH;
+use crate::asked::Compiler;
 use crate::beside::workspace;
 use crate::cache::Cache;
 use crate::changed::is_tested;
@@ -18,6 +19,7 @@ use crate::host::{HOST, executable_name};
 use crate::lsp::{Server, asked, changed, opened, opened_as, real, told, uri, written};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
+use crate::sweep::Sweep;
 
 /// What a build tells, and what it writes to `output` and beside it, with what is kept in `cache`.
 fn built(
@@ -140,6 +142,9 @@ fn the_trees_of_the_library_are_taken_where_they_are_needed() {
 fn a_changed_package_is_built_as_with_nothing_kept() {
     const CHANGES: usize = 12;
 
+    let Some(sweep) = Sweep::of(&[Compiler::InHype]) else {
+        return;
+    };
     let nothing = Cache::of_nothing("self/kept/nothing");
     let mut written = Vec::new();
     for suite in [Suite::Check, Suite::Run] {
@@ -197,6 +202,7 @@ fn a_changed_package_is_built_as_with_nothing_kept() {
     assert!(built_count > 20, "{built_count} are built");
     let wrong: String = results.into_iter().map(|(wrong, _)| wrong).collect();
     assert_eq!(wrong, "");
+    sweep.keep();
 }
 
 #[test]

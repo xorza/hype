@@ -15,6 +15,8 @@ pub struct Settled {
     before: HashSet<Question>,
     /// `None` where nothing is kept.
     file: Option<Mutex<File>>,
+    /// What this run asks of the cases of a folder.
+    begun: Mutex<HashSet<Question>>,
 }
 
 impl Settled {
@@ -26,6 +28,7 @@ impl Settled {
         Self {
             before: HashSet::new(),
             file: None,
+            begun: Mutex::default(),
         }
     }
 
@@ -50,6 +53,7 @@ impl Settled {
                 HashSet::new()
             },
             file: Some(Mutex::new(file)),
+            begun: Mutex::default(),
         }
     }
 
@@ -69,6 +73,14 @@ impl Settled {
         self.before.contains(question)
     }
 
+    /// Says that a check asks `asked` of each case of a folder. Two that ask the same would each take for right what the other found.
+    pub(crate) fn begin(&self, asked: Question) {
+        if self.file.is_some() {
+            let is_new = self.begun.lock().unwrap().insert(asked);
+            assert!(is_new, "two checks of these cases ask by one question");
+        }
+    }
+
     /// Keeps that it is right.
     pub fn add(&self, question: &Question) {
         if let Some(file) = &self.file {
@@ -83,4 +95,14 @@ pub struct SettledCases<'s> {
     pub settled: &'s Settled,
     /// What is asked of each, and all that every answer hangs on.
     pub asked: Question,
+}
+
+/// The line that says what of a test was not asked again, as it was right before. `None` where all was asked.
+pub fn left_out(what: &str, settled_count: usize, count: usize) -> Option<String> {
+    let which = if count == 1 {
+        String::from("was")
+    } else {
+        format!("{settled_count} of {count} were")
+    };
+    (settled_count > 0).then(|| format!("{what}: {which} right before, HYPE_RERUN=1 asks again\n"))
 }

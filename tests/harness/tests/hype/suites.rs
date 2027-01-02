@@ -9,21 +9,22 @@ use std::process::Command;
 use std::time::Duration;
 
 use harness::{
-    Corpus, Fixture, Mode, Outcome, Suite, remove_folder, repository, side_by_side, with_root,
-    without_root,
+    Corpus, Fixture, Mode, Mutator, Outcome, Suite, remove_folder, repository, side_by_side,
+    with_root, without_root,
 };
 
 use crate::SCRATCH;
 use crate::asked::{Compiler, NOWHERE, of_both};
 use crate::beside::{self, copy_tree, repository_beside};
 use crate::bootstrap::PEER;
-use crate::compared::{Check, Expects, Files, cases, hold};
+use crate::compared::{Check, Expects, Files, cases, first_difference, hold};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS, debug_file, executable, mark};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{End, Run, WELL, ended, fed, gave, printed, transcript, without_library_lines};
-use crate::settled::{all_cases, cases_of};
+use crate::settled::cases_of;
+use crate::sweep::Sweep;
 use crate::texts::{Text, facts, trees};
 
 of_both! {
@@ -115,7 +116,7 @@ fn a_syntax_error_is_in_a_case_that_is_named_so() {
 fn syntax(asked: Compiler) {
     for suite in [Suite::Syntax, Suite::Hon] {
         let corpus = suite.corpus();
-        corpus.check(mode(asked), cases_of(asked), |case, text| {
+        corpus.check(mode(asked), cases_of(&[asked]), |case, text| {
             let tree = if asked == Compiler::InHype {
                 let run = asked.run(&corpus.folder, &["syntax", case]);
                 assert_eq!((run.end, &*run.stderr), (End::Status(0), ""), "{case}");
@@ -134,11 +135,17 @@ fn syntax(asked: Compiler) {
 
 /// The errors and the bodies of the packages that both compilers check.
 fn check(asked: Compiler) {
+    // Where an error is in the library, `hype` is held to the other one.
+    let compilers = if asked == Compiler::InHype {
+        &Compiler::BOTH[..]
+    } else {
+        &[asked]
+    };
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let group = asked.place(&format!("{}_{form}", suite.name()));
         let corpus = suite.corpus();
         hold_to_syntax(&corpus);
-        corpus.check(mode(asked), cases_of(asked), |case, text| {
+        corpus.check(mode(asked), cases_of(compilers), |case, text| {
             let program = Program::of_case(&group, case, text);
             let run = program.checked(asked, form);
             // An expectation leaves out where in the library something is.
@@ -179,7 +186,7 @@ fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run +
     let folder = asked.place(suite.name());
     let corpus = suite.corpus();
     hold_to_syntax(&corpus);
-    corpus.check(mode(asked), cases_of(asked), |case, text| {
+    corpus.check(mode(asked), cases_of(&[asked]), |case, text| {
         let program = Program::of_case(&folder, case, text);
         vec![Outcome {
             extension: "out",
@@ -192,13 +199,11 @@ fn check_programs(asked: Compiler, suite: Suite, run: impl Fn(&Program) -> Run +
 /// compiler in C the interpreter, which refuses what a real machine alone has as the case's `.interpret` says.
 fn run(asked: Compiler) {
     let corpus = Suite::Run.corpus();
-    let cases = corpus.cases();
-    corpus.check(mode(asked), cases_of(asked), |case, text| {
+    corpus.check(mode(asked), cases_of(&[asked]), |case, text| {
         let program = Program::of_case(&asked.place("run"), case, text);
         let path = corpus.folder.join(case);
         let other = if asked == Compiler::InHype {
-            let nth = cases.iter().position(|it| *it == path).unwrap();
-            built_by_the_one_in_hype(&program, nth);
+            built_by_the_one_in_hype(&program);
             None
         } else {
             Some(interpreted_and_built(asked, &program, &path, text))
@@ -262,10 +267,10 @@ fn interpreted_and_built(
 /// vectors, and numbers at their bounds.
 const FOR_EVERY_TARGET: [&str; 3] = ["called_by_system", "integer_edges", "simd_instructions"];
 
-/// Builds the `nth` program for this machine, twice, and for one other target, which come in turn, or for all where it is one of
+/// Builds the program for this machine, twice, and for one other target, which its name picks, or for all where it is one of
 /// [`FOR_EVERY_TARGET`]. The first holds each register that it reads to what was put there, and checks every body of `std` that the program
 /// reaches; the second takes these as an earlier build left them, and writes the same bytes.
-fn built_by_the_one_in_hype(program: &Program, nth: usize) {
+fn built_by_the_one_in_hype(program: &Program) {
     let Program { above, name } = program;
     assert_eq!(
         program.build_for(Compiler::InHype, *HOST),
@@ -292,7 +297,7 @@ fn built_by_the_one_in_hype(program: &Program, nth: usize) {
     let others = if FOR_EVERY_TARGET.contains(&&**name) {
         &*others
     } else {
-        &others[nth % others.len()..][..1]
+        &others[Mutator::of(name).below(others.len())..][..1]
     };
     for target in others {
         let run = program.build_for(Compiler::InHype, target);
@@ -475,7 +480,7 @@ fn what_is_no_case_is_refused(asked: Compiler) {
 /// where that refuses to: it alone knows the types of the functions it answers. `hype` has none, so for it the parts are what the case says.
 fn target(asked: Compiler) {
     let corpus = Suite::Target.corpus();
-    corpus.check(mode(asked), cases_of(asked), |case, text| {
+    corpus.check(mode(asked), cases_of(&[asked]), |case, text| {
         let program = Program::of_case(&asked.place("target"), case, text);
         let Program { above, name } = &program;
         let said = corpus.folder.join(case).with_extension("out");
@@ -520,11 +525,19 @@ fn target(asked: Compiler) {
 
 /// The programs that are no executable, whatever the target.
 fn build(asked: Compiler) {
-    for (target, _) in TARGETS {
-        check_programs(asked, Suite::Build, |program| {
-            program.build_for(asked, target)
-        });
-    }
+    check_programs(asked, Suite::Build, |program| {
+        let builds = TARGETS.map(|(target, _)| (target, program.build_for(asked, target)));
+        let [(first, expected), others @ ..] = &builds;
+        for (target, built) in others {
+            let name = &program.name;
+            assert!(
+                built == expected,
+                "{name}, for {target}, and expected is what it gives for {first}:{}",
+                first_difference(built.clone(), expected.clone())
+            );
+        }
+        expected.clone()
+    });
 }
 
 /// The packages of `examples` that need no network run as their comments say. In the interpreter
@@ -608,9 +621,10 @@ const ANOTHER_FORM: [(&str, &str, &str); 3] = [
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn ir() {
-    Suite::Ir
-        .corpus()
-        .check(Mode::from_env(), all_cases(), |case, text| {
+    Suite::Ir.corpus().check(
+        Mode::from_env(),
+        cases_of(&[Compiler::InHype]),
+        |case, text| {
             let Program { above, name } = Program::of_case("ir", case, text);
             let forms = ANOTHER_FORM.iter().filter(|(of, ..)| *of == case);
             let forms = forms.map(|&(_, target, extension)| (target, extension));
@@ -628,7 +642,8 @@ fn ir() {
                     }
                 })
                 .collect()
-        });
+        },
+    );
 }
 
 /// Each shader, which the compiler in Hype alone writes, or why it is not written: as a program has it, and as the tests have it where
@@ -636,9 +651,10 @@ fn ir() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn spirv() {
-    Suite::Spirv
-        .corpus()
-        .check(Mode::from_env(), all_cases(), |case, text| {
+    Suite::Spirv.corpus().check(
+        Mode::from_env(),
+        cases_of(&[Compiler::InHype]),
+        |case, text| {
             let Program { above, name } = Program::of_case("spirv", case, text);
             let [spirv, metal] = if case.starts_with("checked") {
                 ["spirv-test", "metal-test"]
@@ -667,7 +683,8 @@ fn spirv() {
                 }],
                 end => panic!("{case}: {end}\n{}", run.stderr),
             }
-        });
+        },
+    );
 }
 
 /// No workspace has them, as `library/tls/tests/inside.py` puts each together. Their tests need what the gate does not
@@ -755,6 +772,9 @@ fn programs_made_at_random_do_the_same() {
     const PROGRAMS: u64 = 8;
     /// Checking the library is most of what a build of one seed costs.
     const SEEDS_PER_PROGRAM: u64 = 8;
+    let Some(sweep) = Sweep::of(&Compiler::BOTH) else {
+        return;
+    };
     let firsts: Vec<u64> = (0..PROGRAMS).map(|nth| nth * SEEDS_PER_PROGRAM).collect();
     let wrong = side_by_side(&firsts, |_, &first| {
         let programs = RandomPrograms::of(first..first + SEEDS_PER_PROGRAM);
@@ -803,4 +823,5 @@ fn programs_made_at_random_do_the_same() {
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");
+    sweep.keep();
 }
